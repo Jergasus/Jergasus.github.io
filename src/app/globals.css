@@ -234,6 +234,197 @@
   }
 
   /*
+   * Floating stall names (Labels.tsx): a paper tag hung from a leader line that
+   * ends on the stall's noren. The overlay sits under the page's own content
+   * (z -5, above the canvas), is inert, and only the street's own stops are lit:
+   * the element is moved with transform from a rAF loop.
+   */
+  [data-stall-labels] {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: -5;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .stall-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    /* 1px, not 0: an empty box counts as hidden to assistive and test tooling alike. */
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 280ms var(--ease-out),
+      visibility 0s linear 280ms;
+  }
+
+  .stall-label[data-on="true"] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 280ms var(--ease-out),
+      visibility 0s;
+  }
+
+  .stall-label__dot {
+    position: absolute;
+    left: -3.5px;
+    top: -3.5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--lantern);
+    box-shadow:
+      0 0 0 2px color-mix(in oklab, var(--night) 70%, transparent),
+      0 0 14px 3px color-mix(in oklab, var(--lantern) 60%, transparent);
+  }
+
+  .stall-label__line {
+    position: absolute;
+    left: 0;
+    bottom: 1px;
+    width: 1px;
+    height: clamp(2.6rem, 8svh, 4rem);
+    background: var(--paper);
+    box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--night) 55%, transparent);
+    transform-origin: 50% 100%;
+    transform: scaleY(1);
+  }
+
+  .stall-label__tag {
+    --shift: 0px;
+    position: absolute;
+    left: 0.5px;
+    bottom: clamp(2.6rem, 8svh, 4rem);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+    border-radius: 6px;
+    background: var(--paper);
+    color: var(--ink);
+    white-space: nowrap;
+    transform: translateX(calc(-50% + var(--shift)));
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--wood) 55%, transparent),
+      0 10px 22px -10px rgb(5 6 20 / 0.8);
+  }
+
+  .stall-label__tag:not(:has(.stall-label__numeral)) {
+    padding-left: 0.75rem;
+  }
+
+  .stall-label__numeral {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: var(--torii);
+    color: var(--ink);
+    font-size: 0.95rem;
+  }
+
+  .stall-label__name {
+    font-family: var(--ff-display), system-ui, sans-serif;
+    font-size: 0.875rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1;
+  }
+
+  /* The leader line draws up from the noren, then the tag appears; lite skips the drawing. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-stall-labels][data-tier="full"] .stall-label__line {
+      transform: scaleY(0);
+      transition: transform 380ms var(--ease-out);
+    }
+    [data-stall-labels][data-tier="full"] .stall-label[data-on="true"] .stall-label__line {
+      transform: scaleY(1);
+    }
+    [data-stall-labels][data-tier="full"] .stall-label__tag {
+      opacity: 0;
+      transition: opacity 260ms var(--ease-out);
+    }
+    [data-stall-labels][data-tier="full"] .stall-label[data-on="true"] .stall-label__tag {
+      opacity: 1;
+      transition-delay: 220ms;
+    }
+  }
+
+  /*
+   * The lantern loader (LanternLoader.tsx): shown only while the street is
+   * pending, centred behind the hero copy (above the sky, below the page). It
+   * fades out over 400 ms when the attribute leaves `pending`.
+   */
+  .lantern-loader {
+    position: fixed;
+    inset: 0;
+    z-index: -5;
+    display: grid;
+    place-items: center;
+    padding-bottom: 6svh;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 400ms var(--ease-out),
+      visibility 0s linear 400ms;
+  }
+
+  html[data-street="pending"] .lantern-loader {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 300ms var(--ease-out),
+      visibility 0s;
+  }
+
+  .lantern-loader__svg {
+    width: clamp(6.5rem, 22vmin, 11rem);
+    height: auto;
+    overflow: visible;
+    filter: drop-shadow(0 0 0 transparent);
+    transition: filter 700ms var(--ease-out);
+  }
+
+  .lantern-loader[data-lit="true"] .lantern-loader__svg {
+    filter: drop-shadow(0 0 26px color-mix(in oklab, var(--lantern) 70%, transparent));
+  }
+
+  .lantern-loader__stroke {
+    stroke: var(--paper-soft);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .lantern-loader__paper {
+    opacity: 0;
+    transition: opacity 650ms var(--ease-out);
+  }
+
+  .lantern-loader__kanji {
+    fill: var(--torii);
+    opacity: 0;
+    transition: opacity 650ms var(--ease-out) 150ms;
+  }
+
+  .lantern-loader[data-lit="true"] .lantern-loader__paper,
+  .lantern-loader[data-lit="true"] .lantern-loader__kanji {
+    opacity: 1;
+  }
+
+  /* While the loader stands in for it, the CSS hero lantern waits (it is the 3D street's stand-in too). */
+  html[data-street="pending"] [data-street-stop="entrance"] .static-decor {
+    opacity: 0;
+  }
+
+  /*
    * Static-tier decoration (the lantern, the stall signs, the curtain, the
    * torii). When the 3D street is up (Task 7: html[data-street="ready"]) the
    * street itself shows these, so the drawings step aside.

@@ -1,4 +1,5 @@
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getProject } from '@/content/projects';
 import { stalls } from '@/content/stalls';
 import type { Locale } from '@/i18n/routing';
 import { EmptyStallSection } from './EmptyStallSection';
@@ -19,10 +20,17 @@ import { WhatsAppPill } from './WhatsAppPill';
  */
 export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
+  const tStreet = await getTranslations({ locale, namespace: 'street' });
+  // The floating names: the project names, and "your business here" for the empty stall.
+  const labels = stalls.map((stall) => ({
+    id: stall.id,
+    numeral: stall.numeral,
+    name: (stall.project && getProject(stall.project)?.name) || tStreet('emptySign'),
+  }));
   return (
     <>
       {/* The live 3D street, fixed behind everything (client only, lazy). */}
-      <Street />
+      <Street labels={labels} />
       {/* The dock comes first in the document: the index is navigation. */}
       <div
         data-dock

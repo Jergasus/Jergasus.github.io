@@ -217,3 +217,106 @@ test.describe('stall screens', () => {
     });
   });
 });
+
+// Task 9: floating stall names, the desktop look-around and the lantern loader.
+test.describe('stall labels', () => {
+  const label = (page: Page, id: string) => page.locator(`[data-stall-label="${id}"]`);
+
+  test('only the stalls within one stop of you are named', async ({ page }) => {
+    await page.goto('/#questday');
+    await waitReady(page);
+    await expect(label(page, 'questday')).toBeVisible(READY);
+    await expect(label(page, 'questday')).toContainText('QuestDay');
+    await expect(label(page, 'yokaido')).toBeHidden();
+    // Decorative duplicates of the headings: nothing for a screen reader.
+    await expect(page.locator('[data-stall-labels]')).toHaveAttribute('aria-hidden', 'true');
+    const box = await label(page, 'questday').boundingBox();
+    const viewport = page.viewportSize()!;
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+  });
+
+  test('walking on swaps which names are lit', async ({ page }) => {
+    await page.goto('/#questday');
+    await waitReady(page);
+    await expect(label(page, 'questday')).toBeVisible(READY);
+    await page.locator('#yokaido').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => nearStall(page), READY).toBe('yokaido');
+    await expect(label(page, 'yokaido')).toBeVisible(READY);
+    await expect(label(page, 'questday')).toBeHidden(READY);
+  });
+
+  test('the empty stall is named too, the shrine is not', async ({ page }) => {
+    await page.goto('/#tu-negocio');
+    await waitReady(page);
+    await expect(label(page, 'tu-negocio')).toBeVisible(READY);
+    await expect(page.locator('[data-stall-label]')).toHaveCount(6);
+  });
+
+  test.describe('static tier', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('has no labels and no loader', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('data-street', 'static');
+      await expect(page.locator('[data-stall-label]')).toHaveCount(0);
+      await expect(page.locator('[data-lantern-loader]')).toHaveCount(0);
+    });
+  });
+});
+
+test.describe('look-around', () => {
+  test('a fine pointer turns the view a few degrees and never moves the camera', async ({ page }) => {
+    await page.goto('/#questday');
+    await waitReady(page);
+    const look = () => page.evaluate(() => ({ ...window.__street!.look }));
+    expect((await look()).yaw).toBeCloseTo(0, 6);
+
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.move(width - 2, 2);
+    await expect.poll(async () => (await look()).yaw, READY).toBeGreaterThan(0.06);
+    const turned = await look();
+    expect(turned.yaw).toBeLessThanOrEqual((4 * Math.PI) / 180 + 1e-6);
+    expect(turned.pitch).toBeGreaterThan(0.03);
+    expect(turned.pitch).toBeLessThanOrEqual((2.5 * Math.PI) / 180 + 1e-6);
+    expect(await offRail(page)).toBeLessThan(SNAPPED);
+
+    await page.mouse.move(width / 2, height / 2);
+    await expect.poll(async () => Math.abs((await look()).yaw), READY).toBeLessThan(0.005);
+  });
+
+  test.describe('no fine pointer', () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test('never looks around', async ({ page }) => {
+      await page.goto('/#questday');
+      await waitReady(page);
+      await page.touchscreen.tap(20, 20);
+      await page.waitForTimeout(500);
+      const look = await page.evaluate(() => ({ ...window.__street!.look }));
+      expect(look).toEqual({ yaw: 0, pitch: 0 });
+    });
+  });
+});
+
+test.describe('lantern loader', () => {
+  test('draws behind the hero text while the street loads, then steps away', async ({ page }) => {
+    await page.route('**/street/street.glb', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue();
+    });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-street', 'pending');
+    const loader = page.locator('[data-lantern-loader]');
+    await expect(loader).toBeVisible();
+    await expect(loader).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('#entrance h1')).toBeVisible();
+    // Behind the copy: the loader never takes a click from the hero.
+    await expect(loader).toHaveCSS('pointer-events', 'none');
+    // Never stuck at nothing: the creep gives it a few percent.
+    await expect.poll(() => loader.getAttribute('data-progress')).not.toBe('0');
+
+    await waitReady(page);
+    await expect(loader).toBeHidden();
+  });
+});

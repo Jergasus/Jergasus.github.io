@@ -1,6 +1,7 @@
 import { BufferAttribute, Mesh, Vector3, type BufferGeometry } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { streetState } from '../state';
 import { computeOutlineNormals } from './outline';
 
 /** The Blender kit (art/blender/build_street.py, contract in public/street/README.md). */
@@ -78,6 +79,10 @@ export function splitMotion(geometry: BufferGeometry): BufferGeometry {
 }
 
 let pending: Promise<Kit> | null = null;
+let loaded = false;
+
+/** Share of the bar the download fills; parsing and building fill the rest (the last step is `ready`). */
+const DOWNLOAD_SHARE = 0.85;
 
 /**
  * Loads and prepares the kit once (cached). Meshopt decodes with the bundled
@@ -87,13 +92,21 @@ let pending: Promise<Kit> | null = null;
  */
 export function loadKit(): Promise<Kit> {
   pending ??= load();
+  // A remount reuses the cached kit: the loader has nothing left to wait for.
+  if (loaded) streetState.loadProgress = 1;
   return pending;
 }
 
 async function load(): Promise<Kit> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(KIT_URL);
+  const gltf = await loader.loadAsync(KIT_URL, (event) => {
+    // Compressed responses report `loaded` in decoded bytes against an encoded total: cap the share, never overshoot.
+    if (event.lengthComputable && event.total > 0) {
+      streetState.loadProgress = Math.max(streetState.loadProgress, Math.min(event.loaded / event.total, 1) * DOWNLOAD_SHARE);
+    }
+  });
+  streetState.loadProgress = Math.max(streetState.loadProgress, DOWNLOAD_SHARE);
   const geometry: Partial<Record<KitMesh, BufferGeometry>> = {};
   const anchors: Partial<Record<KitAnchor, Vector3>> = {};
   gltf.scene.traverse((node) => {
@@ -108,5 +121,7 @@ async function load(): Promise<Kit> {
   });
   for (const name of KIT_MESHES) if (!geometry[name]) throw new Error(`street.glb: missing ${name}`);
   for (const name of KIT_ANCHORS) if (!anchors[name]) throw new Error(`street.glb: missing ${name}`);
+  loaded = true;
+  streetState.loadProgress = 1;
   return { geometry: geometry as Kit['geometry'], anchors: anchors as Kit['anchors'] };
 }

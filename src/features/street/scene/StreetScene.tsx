@@ -8,6 +8,7 @@ import { STREET } from '../layout';
 import { streetState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { CameraRig } from './CameraRig';
+import { LabelAnchors } from './LabelAnchors';
 import { loadKit } from './kit';
 import { Lanterns } from './Lanterns';
 import { Screens } from './Screens';
@@ -45,6 +46,7 @@ function World({ tier }: { tier: LiveTier }) {
       <StallKit kit={kit} outline={outline} />
       <Screens kit={kit} tier={tier} />
       <Lanterns kit={kit} tier={tier} outline={outline} />
+      <LabelAnchors kit={kit} />
     </>
   );
 }

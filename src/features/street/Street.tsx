@@ -1,8 +1,10 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
+import { LanternLoader } from './LanternLoader';
+import { Labels, type StallLabel } from './Labels';
 import { exposeDebug, resetStreetState, streetState } from './state';
 import { pickTier, type LiveTier, type Tier } from './tier';
 
@@ -29,6 +31,15 @@ function detectTier(): Tier {
   return pickTier({ reducedMotion, webgl: reducedMotion ? false : hasWebGL(), deviceMemory });
 }
 
+/** `<html data-street>` as an external store: the server and the first client render see no value. */
+const subscribeStreetAttr = (notify: () => void) => {
+  const observer = new MutationObserver(notify);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-street'] });
+  return () => observer.disconnect();
+};
+const readStreetAttr = () => document.documentElement.dataset.street ?? '';
+const noStreetAttr = () => '';
+
 const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as const;
 
 /** Visible unless the page is known to be hidden (the server never is). */
@@ -44,7 +55,7 @@ const pageVisible = () => typeof document === 'undefined' || !document.hidden;
  * clears the attribute and the shared state, so coming back snaps the camera
  * again instead of walking in from the origin.
  */
-export function Street() {
+export function Street({ labels }: { labels: readonly StallLabel[] }) {
   const [stage, setStage] = useState<{ status: Status; tier: LiveTier }>({ status: 'off', tier: 'full' });
   const [active, setActive] = useState(pageVisible);
   /** False once unmounted: a late ready or error from the scene must not touch the page. */
@@ -106,8 +117,17 @@ export function Street() {
       streetState.pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
       streetState.pointer.y = (event.clientY / window.innerHeight) * 2 - 1;
     };
+    // Leaving the window lets the view settle back to centre.
+    const onLeave = () => {
+      streetState.pointer.x = 0;
+      streetState.pointer.y = 0;
+    };
     window.addEventListener('pointermove', onMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onMove);
+    document.documentElement.addEventListener('pointerleave', onLeave);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
+    };
   }, []);
 
   const onReady = useCallback(() => {
@@ -124,10 +144,17 @@ export function Street() {
     setStage((s) => ({ ...s, status: 'failed' }));
   }, []);
 
-  if (stage.status === 'off' || stage.status === 'failed') return null;
+  const { status } = stage;
+  const attr = useSyncExternalStore(subscribeStreetAttr, readStreetAttr, noStreetAttr);
+  // The loader waits behind the hero from the first paint; the static tier and a failed street never show it.
+  const loader = attr === 'static' || status === 'failed' ? null : <LanternLoader />;
+  if (status === 'off' || status === 'failed') return loader;
 
   return (
-    <div
+    <>
+      {loader}
+      <Labels labels={labels} tier={stage.tier} />
+      <div
       data-street-canvas
       aria-hidden="true"
       data-ready={stage.status === 'ready'}
@@ -136,6 +163,7 @@ export function Street() {
       <ErrorBoundary onError={onError}>
         <StreetScene tier={stage.tier} active={active} onReady={onReady} onError={onError} />
       </ErrorBoundary>
-    </div>
+      </div>
+    </>
   );
 }

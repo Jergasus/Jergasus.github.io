@@ -5,7 +5,8 @@ import { useFrame } from '@react-three/fiber';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { STOP_ORDER, type StallId } from '@/content/stalls';
 import { framing, shiftXAt } from '../framing';
-import { CAMERA_STOPS } from '../layout';
+import { CAMERA_STOPS, type Vec3 } from '../layout';
+import { LOOK, lookGoal, rotateLook } from '../lookAround';
 import { nearestStop, railT, writePose, type AnchorRect, type Pose } from '../rail';
 import { streetState } from '../state';
 
@@ -30,6 +31,11 @@ export function CameraRig() {
   const pose = useRef<Pose>({ position: [0, 0, 0], target: [0, 0, 0] });
   const position = useRef(new Vector3());
   const target = useRef(new Vector3());
+  // Look-around: the damped yaw/pitch (radians) and scratch tuples for rotateLook.
+  const turn = useRef({ yaw: 0, pitch: 0 });
+  const eye = useRef<Vec3>([0, 0, 0]);
+  const aim = useRef<Vec3>([0, 0, 0]);
+  const turned = useRef<Vec3>([0, 0, 0]);
   // Lens state: what was last applied, and the framing for the current size.
   const lens = useRef({ width: 0, height: 0, fov: 50, shiftY: 0, wide: true, shiftX: 0, appliedX: Number.NaN });
 
@@ -61,10 +67,32 @@ export function CameraRig() {
       q.set(damp(q.x, look[0], LAMBDA, dt), damp(q.y, look[1], LAMBDA, dt), damp(q.z, look[2], LAMBDA, dt));
     }
 
+    // Look-around: a few degrees of yaw and pitch on the TARGET only, so the camera
+    // stays on its rail. The pointer is only ever fed on fine pointers (Street.tsx),
+    // and a centred or absent pointer gives exactly zero.
+    const aimGoal = lookGoal(streetState.pointer);
+    const lk = turn.current;
+    lk.yaw = snap ? 0 : damp(lk.yaw, aimGoal.yaw, LOOK.lambda, dt);
+    lk.pitch = snap ? 0 : damp(lk.pitch, aimGoal.pitch, LOOK.lambda, dt);
+    if (Math.abs(lk.yaw) < 1e-5) lk.yaw = 0;
+    if (Math.abs(lk.pitch) < 1e-5) lk.pitch = 0;
+    streetState.look.yaw = lk.yaw;
+    streetState.look.pitch = lk.pitch;
+    // `q` stays the damped rail target (it is what the next frame damps from); the view aims at a turned copy.
+    const from = eye.current;
+    const at = aim.current;
+    from[0] = p.x;
+    from[1] = p.y;
+    from[2] = p.z;
+    at[0] = q.x;
+    at[1] = q.y;
+    at[2] = q.z;
+    const aimed = rotateLook(turned.current, from, at, lk.yaw, lk.pitch);
+
     const camera = state.camera;
     const breath = Math.sin(streetState.time * BREATH.rate) * BREATH.amplitude;
     camera.position.set(p.x, p.y + breath, p.z);
-    camera.lookAt(q.x, q.y + breath * 0.6, q.z);
+    camera.lookAt(aimed[0], aimed[1] + breath * 0.6, aimed[2]);
     const seen = streetState.camera;
     seen.x = camera.position.x;
     seen.y = camera.position.y;

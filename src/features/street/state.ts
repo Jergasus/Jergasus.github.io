@@ -1,4 +1,5 @@
-import type { StallId } from '@/content/stalls';
+import { stalls, type StallId } from '@/content/stalls';
+import type { ScreenPoint } from './projection';
 import type { Tier } from './tier';
 
 /**
@@ -31,6 +32,12 @@ export const streetState = {
   drawCalls: 0,
   /** Festival-goers on the street (Task 10). */
   crowd: 0,
+  /** 0..1: how much of the kit is in (written by loadKit). The lantern loader draws itself with it. */
+  loadProgress: 0,
+  /** Each stall's label anchor on screen, projected every frame by the scene (LabelAnchors). */
+  labels: Object.fromEntries(stalls.map((s) => [s.id, { x: 0, y: 0, visible: false }])) as Record<StallId, ScreenPoint>,
+  /** The look-around the camera applies to its target, radians (0 when the pointer is centred or absent). */
+  look: { yaw: 0, pitch: 0 },
   /** Where the camera is, written in place every frame (the e2e tests check the rig with it). */
   camera: { x: 0, y: 0, z: 0 },
 };
@@ -45,6 +52,12 @@ export function resetStreetState(): void {
   streetState.time = 0;
   streetState.drawCalls = 0;
   streetState.crowd = 0;
+  streetState.loadProgress = 0;
+  streetState.pointer.x = 0;
+  streetState.pointer.y = 0;
+  streetState.look.yaw = 0;
+  streetState.look.pitch = 0;
+  for (const id in streetState.labels) streetState.labels[id as StallId].visible = false;
 }
 
 export type StreetState = typeof streetState;
