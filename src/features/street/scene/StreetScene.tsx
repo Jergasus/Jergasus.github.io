@@ -10,6 +10,7 @@ import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { CameraRig } from './CameraRig';
 import { loadKit } from './kit';
 import { Lanterns } from './Lanterns';
+import { Screens } from './Screens';
 import { FOG, PALETTE } from './palette';
 import { MOON_DIRECTION, Sky } from './Sky';
 import { StallKit } from './StallKit';
@@ -42,6 +43,7 @@ function World({ tier }: { tier: LiveTier }) {
     <>
       <Surroundings kit={kit} tier={tier} outline={outline} />
       <StallKit kit={kit} outline={outline} />
+      <Screens kit={kit} tier={tier} />
       <Lanterns kit={kit} tier={tier} outline={outline} />
     </>
   );

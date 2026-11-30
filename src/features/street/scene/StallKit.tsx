@@ -44,7 +44,7 @@ export function stallMatrix(stall: Stall): Matrix4 {
 }
 
 /** World matrix of a stall-local point (`offset` in the kit's own space, metres). */
-function at(stall: Stall, local: Vector3, offset?: Vector3): Matrix4 {
+export function at(stall: Stall, local: Vector3, offset?: Vector3): Matrix4 {
   const p = local.clone();
   if (offset) p.add(offset);
   return stallMatrix(stall).multiply(new Matrix4().makeTranslation(p.x, p.y, p.z));
@@ -144,8 +144,7 @@ function signMesh(kit: Kit): Mesh {
 
 /**
  * The six hero stalls: one instanced yatai, the noren tinted per theme, each
- * stall's prop, a screen slot where the project has one (dark until Task 8
- * plays the site on it) and the numeral signs. Everything inked.
+ * stall's prop and the numeral signs (the screens are Screens.tsx). Everything inked.
  */
 export function StallKit({ kit, outline }: { kit: Kit; outline: boolean }) {
   const group = useMemo(() => {
@@ -183,15 +182,6 @@ export function StallKit({ kit, outline }: { kit: Kit; outline: boolean }) {
       prop.matrix.copy(at(stall, kit.anchors[anchor], offset));
       props.push(prop);
       root.add(prop);
-    }
-
-    const screenMaterial = new MeshBasicMaterial({ color: '#20274d', fog: true });
-    for (const stall of stalls.filter((s) => s.screen !== 'none')) {
-      const screen = new Mesh(kit.geometry.screen_slot, screenMaterial);
-      screen.name = `screen-${stall.id}`;
-      screen.matrixAutoUpdate = false;
-      screen.matrix.copy(at(stall, kit.anchors.anchor_screen));
-      root.add(screen);
     }
 
     root.add(signMesh(kit));

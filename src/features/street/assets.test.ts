@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { NodeIO, type Document, type Mesh, type Node } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -231,5 +231,22 @@ describe('street.glb', () => {
         expect(Math.abs(c[3] - (p[1] - min[1]) / height)).toBeLessThan(0.02);
       }
     }
+  });
+});
+
+/** The sites that play on the stall counters (Task 8): a clip and a poster each, plus one still. */
+const SCREENS = resolve(process.cwd(), 'public/street/screens');
+const MAX_CLIP_BYTES = 1_258_291;
+
+describe('stall screens', () => {
+  it.each(['le-tigre-cakes', 'questday', 'sakurai'])('%s has a clip within 1.2 MB and a poster', (id) => {
+    const clip = resolve(SCREENS, `${id}.mp4`);
+    expect(existsSync(clip), `${id}.mp4`).toBe(true);
+    expect(statSync(clip).size).toBeLessThanOrEqual(MAX_CLIP_BYTES);
+    expect(existsSync(resolve(SCREENS, `${id}.webp`)), `${id}.webp`).toBe(true);
+  });
+
+  it('shows Rally Voley as a still', () => {
+    expect(existsSync(resolve(SCREENS, 'rally-voley.webp'))).toBe(true);
   });
 });

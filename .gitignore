@@ -17,6 +17,7 @@ playwright-report
 
 # raw screenshot intermediates (re-generate with: npx tsx scripts/capture-previews.ts)
 assets/raw-previews/
+assets/raw-screens/
 
 # local forbidden-terms list (contains client names that must not appear in public source)
 content/forbidden-terms.local.txt

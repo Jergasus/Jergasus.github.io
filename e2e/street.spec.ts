@@ -160,3 +160,44 @@ test('keyboard: the stall index jump to 四 walks the camera to Rally Voley', as
   expect(Math.abs(before - stopZ)).toBeGreaterThan(5);
   expect(await offRail(page)).toBeLessThan(SNAPPED);
 });
+
+// Task 8: a stall's site plays on its counter only while the camera is near it.
+test.describe('stall screens', () => {
+  const loaded = (page: Page) => page.evaluate(() => [...window.__street!.screensLoaded]);
+
+  test('load only for the stall you are at', async ({ page }) => {
+    await page.goto('/');
+    await waitReady(page);
+    expect(await loaded(page)).toEqual([]);
+
+    await page.locator('#questday').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => nearStall(page), READY).toBe('questday');
+    await expect.poll(() => loaded(page), READY).toContain('questday');
+    expect(await loaded(page)).not.toContain('sakurai');
+  });
+
+  test('a deep link to the still stall loads no video', async ({ page }) => {
+    await page.goto('/#rally-voley');
+    await waitReady(page);
+    expect(await nearStall(page)).toBe('rally-voley');
+    await page.waitForTimeout(500);
+    expect(await loaded(page)).toEqual([]);
+  });
+
+  test.describe('lite tier', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });
+      });
+    });
+
+    test('shows posters only: no video ever loads', async ({ page }) => {
+      await page.goto('/#questday');
+      await waitReady(page);
+      expect((await street(page))?.tier).toBe('lite');
+      expect(await nearStall(page)).toBe('questday');
+      await page.waitForTimeout(800);
+      expect(await loaded(page)).toEqual([]);
+    });
+  });
+});
