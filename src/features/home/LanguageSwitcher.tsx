@@ -27,7 +27,7 @@ export function LanguageSwitcher({ currentLocale }: { currentLocale: Locale }) {
                 hrefLang={code}
                 lang={code}
                 aria-current={current ? 'page' : undefined}
-                className={`grid h-9 min-w-11 place-items-center rounded-full px-2.5 font-display text-sm font-semibold no-underline transition-colors ${
+                className={`grid h-9 min-w-11 place-items-center rounded-full px-2.5 font-text text-sm font-bold no-underline transition-colors ${
                   current ? 'bg-paper text-ink' : 'text-paper-soft hover:text-paper'
                 }`}
               >

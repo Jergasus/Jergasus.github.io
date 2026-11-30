@@ -146,3 +146,40 @@ for (const viewport of SIZES) {
     await expect(heading).toBeFocused();
   });
 }
+
+// A deep link lands on the stop's heading too, so the next Tab starts there.
+test('a deep link to a stall focuses its heading on load', async ({ page }) => {
+  await page.goto('/#sakurai');
+  await expect(page.locator('#sakurai h2')).toBeFocused();
+});
+
+// WCAG 2.2 SC 2.4.11 (Focus Not Obscured): a focused control is never hidden
+// behind the fixed dock (stall index and WhatsApp pill). axe cannot see this.
+test.describe('focus stays clear of the dock at 375x812', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  const targets = {
+    'a shrine link': '#shrine a[href^="mailto:"]',
+    'the last footer link': 'footer a >> nth=-1',
+  };
+
+  for (const [name, selector] of Object.entries(targets)) {
+    test(name, async ({ page }) => {
+      await page.goto('/');
+      const target = page.locator(selector);
+      for (let i = 0; i < 80; i++) {
+        await page.keyboard.press('Tab');
+        if (await target.evaluate((link) => link === document.activeElement)) break;
+      }
+      await expect(target).toBeFocused();
+      const focused = (await target.boundingBox())!;
+      const dock = (await page.locator('[data-dock]').boundingBox())!;
+      const overlaps =
+        focused.y < dock.y + dock.height &&
+        focused.y + focused.height > dock.y &&
+        focused.x < dock.x + dock.width &&
+        focused.x + focused.width > dock.x;
+      expect(overlaps, `${name} at y=${focused.y}, dock from y=${dock.y}`).toBe(false);
+    });
+  }
+});

@@ -21,7 +21,9 @@ export async function HomePage({ locale }: { locale: Locale }) {
   return (
     <>
       {/* The dock comes first in the document: the index is navigation. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-between gap-2 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:pb-6">
+      <div
+        data-dock
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-between gap-2 px-3 pb-[var(--dock-pad)] md:px-6">
         <div className="pointer-events-auto">
           <StallIndex locale={locale} />
         </div>

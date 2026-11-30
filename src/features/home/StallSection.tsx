@@ -48,7 +48,7 @@ export async function StallSection({ stall, locale }: { stall: Stall; locale: Lo
         >
           {stall.numeral}
         </span>
-        <p className="flex items-center gap-2 font-display text-[0.875rem] font-semibold text-ink-soft">
+        <p className="flex items-center gap-2 font-text text-[0.875rem] font-bold text-ink-soft">
           <span aria-hidden="true" className={`size-2 rounded-full ${STATUS_DOT[project.status]}`} />
           {t(STATUS_KEY[project.status])}
         </p>
@@ -82,7 +82,7 @@ export async function StallSection({ stall, locale }: { stall: Stall; locale: Lo
           )}
           {project.hasCaseStudy && (
             <a
-              className="link-quiet font-display text-[1.0625rem] font-bold text-ink underline"
+              className="link-quiet font-text text-[1.0625rem] font-bold text-ink underline"
               href={localizedPath(`/work/${project.slug}/`, locale)}
             >
               {t('readCase')}

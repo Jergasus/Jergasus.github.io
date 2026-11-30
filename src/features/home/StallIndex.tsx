@@ -43,7 +43,7 @@ export async function StallIndex({ locale }: { locale: Locale }) {
             {/* Names the stall on hover or keyboard focus (not read twice). */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2 rounded-full bg-paper px-3 py-1.5 font-display text-[0.875rem] font-semibold whitespace-nowrap text-ink opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:hidden"
+              className="pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2 rounded-full bg-paper px-3 py-1.5 font-text text-[0.875rem] font-bold whitespace-nowrap text-ink opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:hidden"
             >
               {t('approach', { name })}
             </span>

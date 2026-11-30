@@ -69,7 +69,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
           </nav>
           {building && (
             <p className="border-l-2 border-lantern pl-4">
-              <span className="block font-display text-[0.9375rem] font-semibold text-lantern">{t('building')}</span>
+              <span className="block font-text text-[0.9375rem] font-bold text-lantern">{t('building')}</span>
               <span className="text-paper">{building}</span>
             </p>
           )}

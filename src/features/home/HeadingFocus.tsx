@@ -11,10 +11,10 @@ function stopHeading(hash: string): HTMLElement | null {
 }
 
 /**
- * After an in-page jump (the stall index, "back to the entrance"), focus
- * follows the scroll to the stop's heading, so a keyboard visitor's next Tab
- * continues from there (Review Focus 5). The browser does the scrolling; the
- * focus never scrolls on its own.
+ * On a deep link and after an in-page jump (the stall index, "back to the
+ * entrance"), focus follows the scroll to the stop's heading, so a keyboard
+ * visitor's next Tab continues from there (Review Focus 5). The browser does
+ * the scrolling; the focus never scrolls on its own.
  */
 export function HeadingFocus() {
   useEffect(() => {
@@ -24,6 +24,8 @@ export function HeadingFocus() {
       // Same hash again fires no hashchange: focus it here.
       if (link && link.getAttribute('href') === window.location.hash) focus();
     };
+    // A deep link (/#sakurai): the browser already scrolled there on load.
+    focus();
     window.addEventListener('hashchange', focus);
     document.addEventListener('click', onClick);
     return () => {

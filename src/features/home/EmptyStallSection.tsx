@@ -39,7 +39,7 @@ export async function EmptyStallSection({ stall, locale }: { stall: Stall; local
               {step}
             </span>
             <p className="leading-snug">
-              <strong className="font-display text-[1.0625rem] font-bold text-ink">
+              <strong className="font-text text-[1.0625rem] font-bold text-ink">
                 {t(`step${step}Label`)}
               </strong>
               <span className="block text-[0.9375rem] text-ink-soft">{t(`step${step}Desc`)}</span>
