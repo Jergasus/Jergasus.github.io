@@ -176,6 +176,22 @@ test.describe('stall screens', () => {
     expect(await loaded(page)).not.toContain('sakurai');
   });
 
+  test('a fast scroll past a stall does not kill its screen', async ({ page }) => {
+    await page.goto('/');
+    await waitReady(page);
+    const go = (id: string) => page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await go('questday');
+    await expect.poll(() => loaded(page), READY).toContain('questday');
+    // Past it and back before play() settles: pause() aborts the pending play().
+    await go('sakurai');
+    await page.waitForTimeout(60);
+    await go('questday');
+    await expect.poll(() => nearStall(page), READY).toBe('questday');
+    await page.waitForTimeout(800);
+    expect(await loaded(page)).toContain('questday');
+    expect(await page.evaluate(() => [...window.__street!.screensFailed])).toEqual([]);
+  });
+
   test('a deep link to the still stall loads no video', async ({ page }) => {
     await page.goto('/#rally-voley');
     await waitReady(page);

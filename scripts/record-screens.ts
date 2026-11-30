@@ -3,9 +3,9 @@
  *
  * Run locally with:  npx tsx scripts/record-screens.ts   (needs ffmpeg on PATH)
  *
- * Each live site is opened at 390x844 and recorded while it holds for ~1 s and
+ * Each live site is opened at 1280x768 and recorded while it holds for ~1 s and
  * scrolls ~2 screens down and back. ffmpeg trims the preloader and encodes a
- * 360 px wide H.264 clip (30 fps, crf 28, keyframe every 6 frames so a loop
+ * 480 px wide H.264 clip (30 fps, crf 28, keyframe every 6 frames so a loop
  * seeks cheaply, no audio, faststart, yuv420p for Safari). sharp makes a poster
  * from a representative frame. Output: public/street/screens/{id}.mp4 + .webp,
  * plus rally-voley.webp, copied from the existing preview (that one is a still).
@@ -23,7 +23,8 @@ import sharp from 'sharp';
 const run = promisify(execFile);
 const OUT = path.resolve(process.cwd(), 'public/street/screens');
 const RAW = path.resolve(process.cwd(), 'assets/raw-screens');
-const VIEWPORT = { width: 390, height: 844 };
+// Desktop view, 5:3, so the clip fills the kit's 1.0 x 0.6 m screen_slot.
+const VIEWPORT = { width: 1280, height: 768 };
 const MAX_BYTES = 1_258_291;
 const CRF = Number(process.env.CRF ?? 28);
 
@@ -78,8 +79,6 @@ async function record(browser: Awaited<ReturnType<typeof chromium.launch>>, site
   const context = await browser.newContext({
     viewport: VIEWPORT,
     deviceScaleFactor: 1,
-    hasTouch: true,
-    isMobile: true,
     locale: 'es-ES',
     timezoneId: 'Europe/Madrid',
     recordVideo: { dir, size: VIEWPORT },
@@ -106,7 +105,7 @@ async function encode(site: Site, webm: string, from: number) {
   const png = path.join(RAW, `${site.id}.png`);
   await run('ffmpeg', [
     '-y', '-ss', from.toFixed(2), '-i', webm, '-t', '8',
-    '-vf', 'scale=360:-2,fps=30',
+    '-vf', 'scale=480:-2,fps=30',
     '-c:v', 'libx264', '-crf', String(CRF), '-g', '6', '-an',
     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4,
   ]);

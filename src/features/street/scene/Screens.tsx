@@ -16,13 +16,14 @@ import { STOP_ORDER, stalls, type Stall, type StallId } from '@/content/stalls';
 import { streetState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import type { Kit } from './kit';
+import { classifyPlayError, CLIP_TYPE } from './screenPlayback';
 import { at } from './StallKit';
 
 /** A stall's clip gets its `src` and plays only while the rail is this close to its stop (index space). */
 export const SCREEN_RANGE = 0.75;
 
-/** The clips are recorded at 390x844 (scripts/record-screens.ts); the still is a 1440x900 desktop shot. */
-const ASPECT = { video: 390 / 844, still: 1440 / 900 } as const;
+/** The clips are recorded at 1280x768 (scripts/record-screens.ts); the still is a 1440x900 desktop shot. */
+const ASPECT = { video: 1280 / 768, still: 1440 / 900 } as const;
 /** screen_slot is 1.0 x 0.6 m, wider along kit z: the media sits inside it at its own aspect, never stretched. */
 const SLOT = { width: 1.0, height: 0.6 };
 
@@ -60,7 +61,8 @@ function createScreens(kit: Kit, tier: LiveTier): ScreenSet {
   const group = new Group();
   group.name = 'screens';
   const loader = new TextureLoader();
-  const clips = TIER_SETTINGS[tier].screens === 'video';
+  // Lite shows posters; so does a browser that cannot play the H.264 clips.
+  const clips = TIER_SETTINGS[tier].screens === 'video' && document.createElement('video').canPlayType(CLIP_TYPE) !== '';
   const screens: Screen[] = [];
 
   for (const stall of stalls) {
@@ -111,6 +113,11 @@ function createScreens(kit: Kit, tier: LiveTier): ScreenSet {
   };
 }
 
+function fail(screen: Screen): void {
+  screen.failed = true;
+  if (!streetState.screensFailed.includes(screen.stall.id)) streetState.screensFailed.push(screen.stall.id);
+}
+
 /** Moves one screen's clip to where the rail is. Cheap: nothing allocates on the hot path. */
 function update(screen: Screen, t: number): void {
   const { video, videoTexture, material } = screen;
@@ -122,19 +129,21 @@ function update(screen: Screen, t: number): void {
   }
   if (!video.getAttribute('src') && !screen.failed) {
     video.src = src(screen.stall.id, 'mp4');
-    video.addEventListener('error', () => (screen.failed = true), { once: true });
+    video.addEventListener('error', () => fail(screen), { once: true });
     if (!streetState.screensLoaded.includes(screen.stall.id)) streetState.screensLoaded.push(screen.stall.id);
   }
   if (video.paused && !screen.failed && !document.hidden) {
-    // Autoplay can still be refused: the poster stays and nothing is thrown.
-    video.play().catch(() => (screen.failed = true));
+    // Refused autoplay keeps the poster for good; an AbortError (pause() raced
+    // the play) is no failure, the next in-range frame plays again.
+    video.play().catch((error: unknown) => {
+      if (classifyPlayError(error) === 'poster') fail(screen);
+    });
   }
   // The poster until the first frame has decoded, then the live site.
   const live = !screen.failed && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
   const map = live ? videoTexture : screen.poster;
   if (material.map !== map) {
     material.map = map;
-    material.needsUpdate = true;
   }
 }
 

@@ -18,8 +18,13 @@ export const streetState = {
   pointer: { x: 0, y: 0 },
   /** The stall whose stop is nearest, or null at the entrance and the shrine. */
   nearStall: null as StallId | null,
-  /** Stalls whose screen video has a `src` (Task 8). */
+  /**
+   * Every stall whose clip was loaded (got a `src`) this session. Kept on purpose
+   * after you walk away: a paused clip is cheap and coming back is instant (Task 8).
+   */
   screensLoaded: [] as StallId[],
+  /** Stalls whose clip cannot play (autoplay refused, unsupported, errored): they show their poster. */
+  screensFailed: [] as StallId[],
   /** Seconds the street has been running since ready (paused tabs do not count). */
   time: 0,
   /** Draw calls of the last rendered frame (`gl.info.render.calls`). */
@@ -36,6 +41,7 @@ export function resetStreetState(): void {
   streetState.t = 0;
   streetState.nearStall = null;
   streetState.screensLoaded.length = 0;
+  streetState.screensFailed.length = 0;
   streetState.time = 0;
   streetState.drawCalls = 0;
   streetState.crowd = 0;
