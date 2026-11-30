@@ -69,6 +69,8 @@ function createScreens(kit: Kit, tier: LiveTier): ScreenSet {
     if (stall.screen === 'none') continue;
     const poster = loader.load(src(stall.id, 'webp'));
     poster.colorSpace = SRGBColorSpace;
+    // screen_slot has glTF UVs (v runs down the image): an image texture must not be flipped again.
+    poster.flipY = false;
     // No toon, no outline, no tone mapping: the site has to read clearly at night.
     const material = new MeshBasicMaterial({ map: poster, toneMapped: false, fog: true });
     const mesh = new Mesh(kit.geometry.screen_slot, material);
@@ -84,6 +86,7 @@ function createScreens(kit: Kit, tier: LiveTier): ScreenSet {
       video = createVideo();
       videoTexture = new VideoTexture(video);
       videoTexture.colorSpace = SRGBColorSpace;
+      videoTexture.flipY = false;
     }
     screens.push({ stall, index: STOP_ORDER.indexOf(stall.id), material, poster, video, videoTexture, failed: false });
   }
