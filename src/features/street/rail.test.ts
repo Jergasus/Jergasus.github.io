@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { STOP_ORDER } from '@/content/stalls';
 import { nearestStop, poseAt, railT } from './rail';
 import type { CameraStop } from './layout';
 
@@ -24,7 +25,7 @@ describe('railT', () => {
     expect(railT(at(5000), VH)).toBe(2);
   });
   it('ignores zero-height anchors and keeps original indices', () => {
-    expect(railT(at(1000, [1000, 1000, 1000]).map((r, i) => (i === 1 ? { ...r, height: 0 } : r)), VH)).toBeGreaterThan(0);
+    expect(railT(at(1000, [1000, 1000, 1000]).map((r, i) => (i === 1 ? { ...r, height: 0 } : r)), VH)).toBeCloseTo(0.8667, 3); // 0 -> 2 across hidden anchor 1
     const a = [{ top: -5000, height: 1000 }, { top: 0, height: 0 }, { top: 100, height: 1000 }];
     expect(railT(a, VH)).toBe(2); // centre 400 is inside anchor 2's band [350, 850]
     expect(railT([{ top: 0, height: 0 }, { top: 0, height: 1000 }], VH)).toBe(1);
@@ -57,6 +58,6 @@ describe('nearestStop', () => {
     expect(nearestStop(1.4)).toBe(1);
     expect(nearestStop(1.6)).toBe(2);
     expect(nearestStop(-3)).toBe(0);
-    expect(nearestStop(99)).toBe(7);
+    expect(nearestStop(99)).toBe(STOP_ORDER.length - 1);
   });
 });

@@ -39,6 +39,7 @@ describe('CAMERA_STOPS', () => {
     for (const s of stalls) {
       const c = CAMERA_STOPS.find((x) => x.id === s.id)!;
       const a = angleDeg(c.position, c.target);
+      expect(Math.abs(a)).toBeCloseTo(30, 1);
       expect(Math.abs(a)).toBeGreaterThan(25);
       expect(Math.abs(a)).toBeLessThan(35);
       expect(Math.sign(a)).toBe(s.side === 'left' ? -1 : 1);

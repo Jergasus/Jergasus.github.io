@@ -1,3 +1,4 @@
+import { STOP_ORDER } from '@/content/stalls';
 import type { CameraStop, Vec3 } from './layout';
 
 export interface AnchorRect {
@@ -52,7 +53,7 @@ export function poseAt(t: number, stops: readonly CameraStop[]): { position: Vec
   };
 }
 
-/** Index of the closest stop, clamped to the 8 stops. */
+/** Index of the closest stop, clamped to the valid `STOP_ORDER` range. */
 export function nearestStop(t: number): number {
-  return Math.min(Math.max(Math.round(t), 0), 7);
+  return Math.min(Math.max(Math.round(t), 0), STOP_ORDER.length - 1);
 }
