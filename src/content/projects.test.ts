@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { caseStudySlugs, getProject, isCaseStudySlug, projects } from './projects';
 
 describe('projects', () => {
-  it('order is le-tigre-cakes, questday, sakurai, rally-voley, yokaido', () => {
+  it('order is le-tigre-cakes, los-3-toboganes, questday, sakurai, rally-voley, yokaido', () => {
     expect(projects.map((p) => p.slug)).toEqual([
       'le-tigre-cakes',
+      'los-3-toboganes',
       'questday',
       'sakurai',
       'rally-voley',
@@ -17,6 +18,26 @@ describe('projects', () => {
     expect(tigre?.liveUrl).toBe('https://le-tigre-cakes.vercel.app');
     expect(tigre?.status).toBe('live');
     expect(tigre?.hasCaseStudy).toBe(true);
+  });
+
+  it('los-3-toboganes is a live business without a case study yet', () => {
+    const toboganes = projects.find((p) => p.slug === 'los-3-toboganes');
+    expect(toboganes?.liveUrl).toBe('https://los-3-toboganes.vercel.app');
+    expect(toboganes?.status).toBe('live');
+    expect(toboganes?.kind).toBe('business');
+    expect(toboganes?.hasCaseStudy).toBe(false);
+  });
+
+  it('every project has a kind: the two client sites are businesses, the rest products', () => {
+    const kinds = Object.fromEntries(projects.map((p) => [p.slug, p.kind]));
+    expect(kinds).toEqual({
+      'le-tigre-cakes': 'business',
+      'los-3-toboganes': 'business',
+      questday: 'product',
+      sakurai: 'product',
+      'rally-voley': 'product',
+      yokaido: 'product',
+    });
   });
 
   it('yokaido has hasCaseStudy false, liveUrl null, status wip', () => {

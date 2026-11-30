@@ -4,6 +4,7 @@ import type { ProjectSlug } from '@/content/projects';
 // slugs are URL-style.
 export const projectMessageKey = {
   'le-tigre-cakes': 'leTigre',
+  'los-3-toboganes': 'los3Toboganes',
   questday: 'questday',
   sakurai: 'sakurai',
   'rally-voley': 'rallyVoley',

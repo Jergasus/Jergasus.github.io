@@ -11,8 +11,7 @@
     "serve": "serve out -l 4173 --no-clipboard",
     "activity": "tsx scripts/fetch-activity.ts",
     "images": "node scripts/optimize-images.mjs",
-    "icons": "node scripts/generate-icons.mjs",
-    "street": "node scripts/optimize-street.mjs"
+    "icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

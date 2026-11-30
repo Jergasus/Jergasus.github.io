@@ -1,4 +1,4 @@
-// The contact form at the shrine turns a few answers into a prefilled
+// The contact form in the contact section turns a few answers into a prefilled
 // WhatsApp (or email) message; plus the copy rules that hold on every page.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

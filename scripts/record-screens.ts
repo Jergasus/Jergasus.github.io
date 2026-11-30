@@ -1,5 +1,5 @@
 /**
- * Records the live sites that play on the street's stall counters (Task 8).
+ * Records the live sites that play in the shop window.
  *
  * Run locally with:  npx tsx scripts/record-screens.ts   (needs ffmpeg on PATH)
  *
@@ -7,7 +7,7 @@
  * scrolls ~2 screens down and back. ffmpeg trims the preloader and encodes a
  * 480 px wide H.264 clip (30 fps, crf 28, keyframe every 6 frames so a loop
  * seeks cheaply, no audio, faststart, yuv420p for Safari). sharp makes a poster
- * from a representative frame. Output: public/street/screens/{id}.mp4 + .webp,
+ * from a representative frame. Output: public/stage/screens/{id}.mp4 + .webp,
  * plus rally-voley.webp, copied from the existing preview (that one is a still).
  * Each clip has to stay under 1,258,291 bytes (assets.test.ts): raise CRF.
  *
@@ -21,9 +21,9 @@ import { promisify } from 'node:util';
 import sharp from 'sharp';
 
 const run = promisify(execFile);
-const OUT = path.resolve(process.cwd(), 'public/street/screens');
+const OUT = path.resolve(process.cwd(), 'public/stage/screens');
 const RAW = path.resolve(process.cwd(), 'assets/raw-screens');
-// Desktop view, 5:3, so the clip fills the kit's 1.0 x 0.6 m screen_slot.
+// Desktop view, 5:3, so the clip fits the shop window's screen.
 const VIEWPORT = { width: 1280, height: 768 };
 const MAX_BYTES = 1_258_291;
 const CRF = Number(process.env.CRF ?? 28);
@@ -128,4 +128,4 @@ try {
   await browser.close();
 }
 await copyFile(path.resolve(process.cwd(), 'public/previews/rally-voley.webp'), path.join(OUT, 'rally-voley.webp'));
-console.log('Done. Screens are in public/street/screens.');
+console.log('Done. Screens are in public/stage/screens.');

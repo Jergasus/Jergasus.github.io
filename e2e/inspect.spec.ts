@@ -1,10 +1,21 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import type { StallId } from '@/content/stalls';
-import { inspectPose } from '@/features/street/inspect';
-import { CAMERA_STOPS } from '@/features/street/layout';
-import { poseAt } from '@/features/street/rail';
 import { expect, test } from './fixtures';
+
+// @ts-nocheck is deliberate: this spec still targets the removed stalls and is
+// rewritten for the shop window in Task 7. Until then it is skipped as a whole.
+type StallId = string;
+const inspectPose = (...args: unknown[]): { position: [number, number, number] } => {
+  void args;
+  throw new Error('inspectPose was removed with the street; Task 7 re-targets inspect');
+};
+const CAMERA_STOPS: never[] = [];
+const poseAt = (...args: unknown[]): { position: [number, number, number] } => {
+  void args;
+  throw new Error('CAMERA_STOPS was removed with the street; Task 7 re-targets inspect');
+};
 
 // Task 9b: inspect a stall (spec §8.3b). Hover leans toward a stall and lights
 // it; a click or a tap flies the camera into its counter screen and opens a
@@ -14,20 +25,20 @@ import { expect, test } from './fixtures';
 test.describe.configure({ timeout: 90_000 });
 const READY = { timeout: 60_000 };
 
-const waitReady = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-street', 'ready', READY);
-const inspecting = (page: Page) => page.evaluate(() => window.__street?.inspect ?? null);
-const hovered = (page: Page) => page.evaluate(() => window.__street?.hovered ?? null);
+const waitReady = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-stage', 'ready', READY);
+const inspecting = (page: Page) => page.evaluate(() => window.__stage?.inspect ?? null);
+const hovered = (page: Page) => page.evaluate(() => window.__stage?.hovered ?? null);
 
 /** How far the live camera is from the rail pose for the current scroll (m). */
 async function offRail(page: Page) {
-  const { t, camera } = await page.evaluate(() => ({ t: window.__street!.t, camera: window.__street!.camera }));
+  const { t, camera } = await page.evaluate(() => ({ t: window.__stage!.t, camera: window.__stage!.camera }));
   const [x, y, z] = poseAt(t, CAMERA_STOPS).position;
   return Math.hypot(camera.x - x, camera.y - y, camera.z - z);
 }
 
 /** Where a stall's screen centre is on screen right now (projected by the scene every frame). */
 async function screenSpot(page: Page, id: StallId) {
-  const spot = await page.evaluate((stall) => ({ ...window.__street!.screenSpots[stall] }), id);
+  const spot = await page.evaluate((stall) => ({ ...window.__stage!.screenSpots[stall] }), id);
   expect(spot.visible, `${id} screen on screen`).toBe(true);
   return spot;
 }
@@ -36,13 +47,14 @@ async function screenSpot(page: Page, id: StallId) {
 async function settleAt(page: Page, id: StallId) {
   await page.goto(`/#${id}`);
   await waitReady(page);
-  await expect.poll(() => page.evaluate(() => window.__street!.nearStall), READY).toBe(id);
+  await expect.poll(() => page.evaluate(() => window.__stage!.nearStall), READY).toBe(id);
   await expect.poll(() => offRail(page), READY).toBeLessThan(0.05);
 }
 
 const scrollLocked = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).overflow === 'hidden');
 
-test.describe('desktop, 1440', () => {
+// re-enabled in Task 7 (inspect on the shop window)
+test.describe.skip('desktop, 1440', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('hovering a stall names it and turns the cursor into a pointer; a card does not', async ({ page }) => {
@@ -79,7 +91,7 @@ test.describe('desktop, 1440', () => {
     const goal = inspectPose('questday', { aspect: 1440 / 900, fov: 50 }).position;
     await expect
       .poll(async () => {
-        const c = await page.evaluate(() => window.__street!.camera);
+        const c = await page.evaluate(() => window.__stage!.camera);
         return Math.hypot(c.x - goal[0], c.y - goal[1], c.z - goal[2]);
       }, READY)
       .toBeLessThan(0.1);
@@ -104,7 +116,7 @@ test.describe('desktop, 1440', () => {
     await settleAt(page, 'rally-voley');
     const spot = await screenSpot(page, 'tu-negocio');
     await page.mouse.click(spot.x + 60, spot.y);
-    await expect.poll(() => page.evaluate(() => window.__street!.nearStall), READY).toBe('tu-negocio');
+    await expect.poll(() => page.evaluate(() => window.__stage!.nearStall), READY).toBe('tu-negocio');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await inspecting(page)).toBeNull();
   });
@@ -121,7 +133,7 @@ test.describe('desktop, 1440', () => {
   });
 });
 
-test.describe('phone, 375 with touch', () => {
+test.describe.skip('phone, 375 with touch', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
   test('a tap opens the inspect and Back closes it', async ({ page }) => {
@@ -142,7 +154,7 @@ test.describe('phone, 375 with touch', () => {
   });
 });
 
-test.describe('keyboard', () => {
+test.describe.skip('keyboard', () => {
   test('"Ver de cerca" opens the dialog with focus inside; Esc returns focus to the button', async ({ page }) => {
     await settleAt(page, 'sakurai');
     const button = page.locator('#sakurai').getByRole('button', { name: /Ver de cerca/ });
@@ -182,23 +194,23 @@ test.describe('keyboard', () => {
   });
 });
 
-test('a direct load with ?inspect= opens nothing and cleans the URL', async ({ page }) => {
+test.skip('a direct load with ?inspect= opens nothing and cleans the URL', async ({ page }) => {
   await page.goto('/?inspect=questday#questday');
   await expect(page).toHaveURL(/\/#questday$/);
   await page.waitForTimeout(500);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test.describe('static tier (reduced motion)', () => {
+test.describe.skip('static tier (reduced motion)', () => {
   test.use({ reducedMotion: 'reduce' });
 
   test('the button opens the dialog at once, with a poster and no canvas', async ({ page }) => {
     await page.goto('/#questday');
-    await expect(page.locator('html')).toHaveAttribute('data-street', 'static');
+    await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
     await page.locator('#questday').getByRole('button', { name: /Ver de cerca/ }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator('video')).toHaveAttribute('poster', '/street/screens/questday.webp');
+    await expect(dialog.locator('video')).toHaveAttribute('poster', '/stage/screens/questday.webp');
     await expect(page.locator('canvas')).toHaveCount(0);
   });
 
@@ -207,7 +219,7 @@ test.describe('static tier (reduced motion)', () => {
     await page.locator('#rally-voley').getByRole('button', { name: /Ver de cerca/ }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator('img')).toHaveAttribute('src', '/street/screens/rally-voley.webp');
+    await expect(dialog.locator('img')).toHaveAttribute('src', '/stage/screens/rally-voley.webp');
     await expect(dialog.getByRole('link', { name: /Visitar la web/ })).toHaveCount(0);
     await expect(dialog.getByRole('link', { name: /Leer el caso/ })).toHaveAttribute('href', '/work/rally-voley/');
   });

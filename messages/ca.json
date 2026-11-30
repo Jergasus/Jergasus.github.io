@@ -87,6 +87,10 @@
     "leTigre": {
       "oneLiner": "Web d’una cafeteria i pastisseria del Prat de Llobregat, amb el seu rètol de neó en 3D"
     },
+    "los3Toboganes": {
+      "name": "Los Tres Toboganes",
+      "oneLiner": "Web d’un bar de tapes amb terrassa al costat del parc dels tobogans, al Prat de Llobregat"
+    },
     "questday": {
       "oneLiner": "Plataforma de trencaclosques diaris que funciona dins de Discord"
     },
@@ -99,6 +103,11 @@
     "yokaido": {
       "oneLiner": "Un videojoc indie en una fase inicial de desenvolupament"
     }
+  },
+  "sections": {
+    "opening": "El teu negoci, obert també a internet.",
+    "process": "Com treballem",
+    "products": "També construeixo productes"
   },
   "casePage": {
     "metaTitle": "{title} · Jesús García",

@@ -16,10 +16,10 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('activity sources', () => {
-  // Le Tigre Cakes has no public repo, so it is the one project with no source.
+  // The business sites (Le Tigre Cakes, Los Tres Toboganes) have no public repo, so they have no source.
   it('name one repo for every featured project with a public repo, in index order', () => {
     expect(activitySources.map((source) => source.slug)).toEqual(
-      projects.map((p) => p.slug).filter((slug) => slug !== 'le-tigre-cakes'),
+      projects.filter((p) => p.kind !== 'business').map((p) => p.slug),
     );
   });
 

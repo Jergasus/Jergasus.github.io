@@ -21,12 +21,12 @@
   --ink-soft: #4a4150;
   --paper-soft: #cfc4ad;
 
-  /* Layers. The 3D street (later) sits at -10, the sky behind it. */
+  /* Layers. The 3D stage sits at -10. */
   --z-sky: -20;
   --z-dock: 30;
 
   /*
-   * The fixed bottom dock (stall index + WhatsApp pill): 3rem of controls
+   * The fixed bottom dock (WhatsApp pill): 3rem of controls
    * over its bottom padding, which clears the home indicator. --dock-h is
    * the whole height; cards and scroll padding stay clear of it.
    */
@@ -132,7 +132,7 @@
     border-radius: 4px;
   }
 
-  /* Headings take focus from the stall index (tabIndex -1): no ring for that. */
+  /* Headings take focus from in-page links (tabIndex -1): no ring for that. */
   [tabindex="-1"]:focus {
     outline: none;
   }
@@ -215,7 +215,7 @@
     }
   }
 
-  /* A paper card, lit from the street: the stall's sign. */
+  /* A paper card. */
   .paper-card {
     position: relative;
     background:
@@ -229,137 +229,14 @@
       0 18px 40px -18px rgb(5 6 20 / 0.7);
   }
 
-  /* Big lantern light behind a stall's sign. */
+  /* Big lantern light. */
   .lantern-glow {
     background: radial-gradient(closest-side, color-mix(in oklab, var(--lantern) 42%, transparent), transparent);
     filter: blur(8px);
   }
 
   /*
-   * Floating stall names (Labels.tsx): a paper tag hung from a leader line that
-   * ends on the stall's noren. The overlay sits under the page's own content
-   * (z -5, above the canvas), is inert, and only the street's own stops are lit:
-   * the element is moved with transform from a rAF loop.
-   */
-  [data-stall-labels] {
-    position: fixed;
-    inset: 0 0 auto;
-    height: 100lvh;
-    z-index: -5;
-    pointer-events: none;
-    overflow: hidden;
-  }
-
-  .stall-label {
-    position: absolute;
-    top: 0;
-    left: 0;
-    /* 1px, not 0: an empty box counts as hidden to assistive and test tooling alike. */
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 280ms var(--ease-out),
-      visibility 0s linear 280ms;
-  }
-
-  .stall-label[data-on="true"] {
-    opacity: 1;
-    visibility: visible;
-    transition:
-      opacity 280ms var(--ease-out),
-      visibility 0s;
-  }
-
-  .stall-label__dot {
-    position: absolute;
-    left: -3.5px;
-    top: -3.5px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--lantern);
-    box-shadow:
-      0 0 0 2px color-mix(in oklab, var(--night) 70%, transparent),
-      0 0 14px 3px color-mix(in oklab, var(--lantern) 60%, transparent);
-  }
-
-  .stall-label__line {
-    position: absolute;
-    left: 0;
-    bottom: 1px;
-    width: 1px;
-    height: clamp(2.6rem, 8svh, 4rem);
-    background: var(--paper);
-    box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--night) 55%, transparent);
-    transform-origin: 50% 100%;
-    transform: scaleY(1);
-  }
-
-  .stall-label__tag {
-    --shift: 0px;
-    position: absolute;
-    left: 0.5px;
-    bottom: clamp(2.6rem, 8svh, 4rem);
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.3rem 0.7rem 0.3rem 0.3rem;
-    border-radius: 6px;
-    background: var(--paper);
-    color: var(--ink);
-    white-space: nowrap;
-    transform: translateX(calc(-50% + var(--shift)));
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--wood) 55%, transparent),
-      0 10px 22px -10px rgb(5 6 20 / 0.8);
-  }
-
-  .stall-label__tag:not(:has(.stall-label__numeral)) {
-    padding-left: 0.75rem;
-  }
-
-  .stall-label__numeral {
-    display: grid;
-    place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    background: var(--torii);
-    color: var(--ink);
-    font-size: 0.95rem;
-  }
-
-  .stall-label__name {
-    font-family: var(--ff-display), system-ui, sans-serif;
-    font-size: 0.875rem;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    line-height: 1;
-  }
-
-  /* The leader line draws up from the noren, then the tag appears; lite skips the drawing. */
-  @media (prefers-reduced-motion: no-preference) {
-    [data-stall-labels][data-tier="full"] .stall-label__line {
-      transform: scaleY(0);
-      transition: transform 380ms var(--ease-out);
-    }
-    [data-stall-labels][data-tier="full"] .stall-label[data-on="true"] .stall-label__line {
-      transform: scaleY(1);
-    }
-    [data-stall-labels][data-tier="full"] .stall-label__tag {
-      opacity: 0;
-      transition: opacity 260ms var(--ease-out);
-    }
-    [data-stall-labels][data-tier="full"] .stall-label[data-on="true"] .stall-label__tag {
-      opacity: 1;
-      transition-delay: 220ms;
-    }
-  }
-
-  /*
-   * While a stall is inspected the page UI behind the veil (cards, dock) fades
+   * While a case is inspected the page UI behind the veil (cards, dock) fades
    * away, so nothing ghosts through on a phone. Opacity, not visibility: the
    * card's button must still take the focus back on close.
    */
@@ -373,15 +250,10 @@
     }
   }
 
-  /* A stall under the pointer (scene/StallHits.tsx): it can be clicked. */
-  html.street-hover {
-    cursor: pointer;
-  }
-
   /*
-   * Inspect a stall (InspectDialog.tsx, spec §8.3b). The dialog box is the
+   * Inspect a case (InspectDialog.tsx, spec §8.2). The dialog box is the
    * whole view, so a click outside the panel lands on the dialog itself (the
-   * backdrop). The panel is the stall's counter screen pulled up close: the
+   * backdrop). The panel is the case's site pulled up close: the
    * site in a thin wooden frame, lit by the lantern, its name and actions under it.
    */
   .inspect {
@@ -483,18 +355,6 @@
     color: var(--paper);
   }
 
-  .inspect__numeral {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 50%;
-    background: var(--torii);
-    color: var(--ink);
-    font-size: 1.35rem;
-  }
-
   .inspect__actions {
     display: flex;
     flex-wrap: wrap;
@@ -554,7 +414,7 @@
   }
 
   /*
-   * The lantern loader (LanternLoader.tsx): shown only while the street is
+   * The lantern loader (LanternLoader.tsx): shown only while the stage is
    * pending, centred behind the hero copy (above the sky, below the page). It
    * fades out over 400 ms when the attribute leaves `pending`.
    */
@@ -573,7 +433,7 @@
       visibility 0s linear 400ms;
   }
 
-  html[data-street="pending"] .lantern-loader {
+  html[data-stage="pending"] .lantern-loader {
     opacity: 1;
     visibility: visible;
     transition:
@@ -616,93 +476,22 @@
     opacity: 1;
   }
 
-  /* While the loader stands in for it, the CSS hero lantern waits (it is the 3D street's stand-in too). */
-  .static-decor {
-    transition: opacity 400ms var(--ease-out);
-  }
-  html[data-street="pending"] [data-street-stop="entrance"] .static-decor {
-    opacity: 0;
-  }
-
-  /*
-   * Static-tier decoration (the lantern, the stall signs, the curtain, the
-   * torii). When the 3D street is up (Task 7: html[data-street="ready"]) the
-   * street itself shows these, so the drawings step aside.
-   */
-  html[data-street="ready"] .static-decor {
-    display: none;
-  }
-
-  /*
-   * Over the live street the hero copy sits on lit stalls: a night scrim
-   * from its corner (bottom on phones, bottom-left on wider screens) keeps
-   * it readable while the street glows around it.
-   */
-  html[data-street="ready"] [data-street-stop="entrance"]::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    /* Phones: the copy fills the lower two thirds and scrolls up over the lanterns. */
-    background: linear-gradient(
-      to top,
-      color-mix(in oklab, var(--night) 86%, transparent) 0%,
-      color-mix(in oklab, var(--night) 72%, transparent) 50%,
-      color-mix(in oklab, var(--night) 38%, transparent) 70%,
-      transparent 88%
-    );
-  }
-
-  /* Wide screens: the name sits beside the first stall's lit lantern. */
-  @media (min-width: 48rem) {
-    html[data-street="ready"] [data-street-stop="entrance"]::before {
-      background:
-        linear-gradient(to top, color-mix(in oklab, var(--night) 78%, transparent) 0%, transparent 62%),
-        linear-gradient(
-          to right,
-          color-mix(in oklab, var(--night) 82%, transparent) 0%,
-          color-mix(in oklab, var(--night) 62%, transparent) 30%,
-          transparent 52%
-        );
-    }
-  }
-
-  /*
-   * The shrine's heading and line sit over the lit torii: a soft night pool
-   * behind them (the section is tall, so the ellipse is sized and placed in
-   * absolute terms, around the heading block near its top).
-   */
-  html[data-street="ready"] [data-street-stop="shrine"]::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background: radial-gradient(
-      min(40rem, 110vw) 11rem at 50% calc(12svh + 7.5rem),
-      color-mix(in oklab, var(--night) 82%, transparent) 0%,
-      color-mix(in oklab, var(--night) 55%, transparent) 55%,
-      transparent 100%
-    );
-  }
-
-  /* Outline buttons have no fill of their own: over the street they get one. */
-  html[data-street="ready"] .btn-outline {
+  /* Outline buttons have no fill of their own: over the stage they get one. */
+  html[data-stage="ready"] .btn-outline {
     background: color-mix(in oklab, var(--night) 78%, transparent);
   }
   @media (hover: hover) and (pointer: fine) {
-    html[data-street="ready"] .btn-outline:hover {
+    html[data-stage="ready"] .btn-outline:hover {
       background: color-mix(in oklab, var(--night) 70%, var(--paper));
     }
   }
 
-  /* Stills of the street: only when the 3D is not running (Task 11). */
-  [data-street-still] {
+  /* Stills of the stage: only when the 3D is not running (Task 11). */
+  [data-stage-still] {
     display: none;
   }
-  html[data-street="static"] [data-street-still],
-  html[data-street="failed"] [data-street-still] {
+  html[data-stage="static"] [data-stage-still],
+  html[data-stage="failed"] [data-stage-still] {
     display: block;
   }
 }

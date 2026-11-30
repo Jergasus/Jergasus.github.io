@@ -12,7 +12,7 @@ import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import type { Locale } from '@/i18n/routing';
 import { status } from '@/lib/status';
 
-/** Who runs the street, every way to reach him, and what he is building now. */
+/** Who runs the studio, every way to reach him, and what he is building now. */
 export async function SiteFooter({ locale }: { locale: Locale }) {
   const [t, tAbout, tContact] = await Promise.all([
     getTranslations({ locale, namespace: 'footer' }),
@@ -76,7 +76,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
         </div>
       </div>
       <p className="mx-auto mt-12 max-w-[72rem]">
-        <a className="link-quiet text-paper-soft underline" href="#entrance">
+        <a className="link-quiet text-paper-soft underline" href="#hero">
           {t('back')}
         </a>
       </p>

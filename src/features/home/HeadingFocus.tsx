@@ -2,11 +2,11 @@
 
 import { useEffect } from 'react';
 
-/** The heading of a street stop: every section's h1/h2 carries tabIndex -1. */
+/** The heading of a stage stop: every section's h1/h2 carries tabIndex -1. */
 function stopHeading(hash: string): HTMLElement | null {
   const id = decodeURIComponent(hash.replace(/^#/, ''));
   if (!id) return null;
-  const stop = document.querySelector(`[data-street-stop="${CSS.escape(id)}"]`);
+  const stop = document.querySelector(`[data-stage-stop="${CSS.escape(id)}"]`);
   return stop?.querySelector<HTMLElement>('h1[tabindex="-1"], h2[tabindex="-1"]') ?? null;
 }
 
