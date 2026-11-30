@@ -132,11 +132,11 @@
         },
         {
           "title": "One 3D stage that travels down the page",
-          "body": "A single fixed canvas moves between anchors in the document, so the bulldog goes from the hero to the story and ends at the order form. The different paths on mobile and desktop are plain CSS: the stage ignores hidden anchors."
+          "body": "A single fixed canvas moves between anchors in the document, so the bulldog goes from the hero to the story and ends at the order form. On desktop, the bulldog travels to the order section. The different paths on mobile and desktop are plain CSS: the stage ignores hidden anchors."
         },
         {
           "title": "3D loads only when it is worth it",
-          "body": "It is skipped for reduced motion, without WebGL, or on low-memory devices, and it loads when the browser is idle, after the page load or the first interaction. I don’t gate on core count, because iOS Safari always reports two. A 2D version shows in the meantime, and the performance work was measured mobile-first."
+          "body": "It is skipped for reduced motion, without WebGL, or on devices with less than 4 GB of memory, and it loads when the browser is idle, after the page load or the first interaction. I don’t gate on core count, because iOS Safari always reports two. A 2D version shows in the meantime."
         },
         {
           "title": "Zero third-party requests",

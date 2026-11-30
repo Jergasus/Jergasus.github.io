@@ -132,11 +132,11 @@
         },
         {
           "title": "Un solo escenario 3D que viaja por la página",
-          "body": "Hay un único canvas fijo que se mueve entre anclas del documento, así que el bulldog pasa del hero a la historia y acaba en el formulario de encargo. Los recorridos distintos en móvil y escritorio son solo CSS: el escenario ignora las anclas ocultas."
+          "body": "Hay un único canvas fijo que se mueve entre anclas del documento, así que el bulldog pasa del hero a la historia y acaba en el formulario de encargo. En escritorio, el bulldog viaja hasta la sección de encargos. Los recorridos distintos en móvil y escritorio son solo CSS: el escenario ignora las anclas ocultas."
         },
         {
           "title": "El 3D solo se carga si compensa",
-          "body": "Se omite con movimiento reducido, sin WebGL o en dispositivos con poca memoria, y se carga en reposo, después de la carga de la página o de la primera interacción. No filtro por número de núcleos, porque Safari en iOS siempre dice que tiene dos. Mientras tanto se ve una versión 2D, y el trabajo de rendimiento se midió pensando primero en el móvil."
+          "body": "Se omite con movimiento reducido, sin WebGL o en dispositivos con menos de 4 GB de memoria, y se carga en reposo, después de la carga de la página o de la primera interacción. No filtro por número de núcleos, porque Safari en iOS siempre dice que tiene dos. Mientras tanto se ve una versión 2D."
         },
         {
           "title": "Cero peticiones a terceros",

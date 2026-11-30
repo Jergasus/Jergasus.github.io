@@ -132,11 +132,11 @@
         },
         {
           "title": "Un sol escenari 3D que viatja per la pàgina",
-          "body": "Hi ha un únic canvas fix que es mou entre ancoratges del document, de manera que el bulldog passa del hero a la història i acaba al formulari d’encàrrec. Els recorreguts diferents en mòbil i escriptori són només CSS: l’escenari ignora els ancoratges amagats."
+          "body": "Hi ha un únic canvas fix que es mou entre ancoratges del document, de manera que el bulldog passa del hero a la història i acaba al formulari d’encàrrec. A l’escriptori, el bulldog viatja fins a la secció d’encàrrecs. Els recorreguts diferents en mòbil i escriptori són només CSS: l’escenari ignora els ancoratges amagats."
         },
         {
           "title": "El 3D només es carrega si val la pena",
-          "body": "S’omet amb moviment reduït, sense WebGL o en dispositius amb poca memòria, i es carrega en repòs, després de la càrrega de la pàgina o de la primera interacció. No filtro pel nombre de nuclis, perquè Safari a iOS sempre diu que en té dos. Mentrestant es veu una versió 2D, i la feina de rendiment es va mesurar pensant primer en el mòbil."
+          "body": "S’omet amb moviment reduït, sense WebGL o en dispositius amb menys de 4 GB de memòria, i es carrega en repòs, després de la càrrega de la pàgina o de la primera interacció. No filtro pel nombre de nuclis, perquè Safari a iOS sempre diu que en té dos. Mentrestant es veu una versió 2D."
         },
         {
           "title": "Zero peticions a tercers",
