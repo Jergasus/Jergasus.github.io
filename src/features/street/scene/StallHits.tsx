@@ -55,7 +55,7 @@ function hitAt({ camera, size }: Pick<RootState, 'camera' | 'size'>, x: number, 
  * - Click or tap: a press under 8 px and 300 ms (never a scroll gesture) on a
  *   stall opens it (inspectStore).
  *
- * It also projects each screen's centre into `streetState.screenSpots`.
+ * In the E2E build it also projects each screen's centre into `streetState.screenSpots`.
  */
 export function StallHits() {
   const get = useThree((state) => state.get);
@@ -125,10 +125,13 @@ export function StallHits() {
     }
     streetState.hovered = hovered;
 
-    camera.updateMatrixWorld();
-    SCRATCH.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    for (const { id, screen } of BOXES) {
-      projectToScreen(streetState.screenSpots[id], screen[0], screen[1], screen[2], SCRATCH.viewProjection.elements, size.width, size.height);
+    // E2E only (the tests click the screens): NEXT_PUBLIC_E2E is inlined, so the deploy build drops this.
+    if (process.env.NEXT_PUBLIC_E2E === '1') {
+      camera.updateMatrixWorld();
+      SCRATCH.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      for (const { id, screen } of BOXES) {
+        projectToScreen(streetState.screenSpots[id], screen[0], screen[1], screen[2], SCRATCH.viewProjection.elements, size.width, size.height);
+      }
     }
   });
 

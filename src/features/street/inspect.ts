@@ -137,7 +137,7 @@ export function pickStall(hits: readonly { id: StallId; distance: number }[]): S
 }
 
 /** Page UI a pointer over it is meant for, never the street behind. */
-const NOT_SCENE = 'a,button,input,label,select,textarea,form,dialog,[role=dialog],[data-card]';
+const NOT_SCENE = 'a,button,input,label,select,textarea,form,dialog,nav,header,[role=dialog],[data-card],[data-dock],[data-ui]';
 
 /** True when a pointer event on `el` may go to the 3D street (it is page background, not UI). */
 export function isSceneTarget(el: Element | null): boolean {
@@ -152,6 +152,10 @@ export function isTap({ dx, dy, ms }: { dx: number; dy: number; ms: number }): b
   return Math.hypot(dx, dy) < TAP.distance && ms < TAP.ms;
 }
 
+/** Heading (about +y, 0 down -z) and elevation of a direction, radians. */
+const heading = (x: number, z: number) => Math.atan2(x, -z);
+const elevation = (x: number, y: number, z: number) => Math.atan2(y, Math.hypot(x, z));
+
 /**
  * The yaw and pitch (radians) that turn the view aimed from `from` at `aim`
  * toward `point`, each capped at ±`max`. Same sign convention as the
@@ -165,8 +169,6 @@ export function leanToward(
   point: Vec3,
   max: number,
 ): { yaw: number; pitch: number } {
-  const heading = (x: number, z: number) => Math.atan2(x, -z);
-  const elevation = (x: number, y: number, z: number) => Math.atan2(y, Math.hypot(x, z));
   const ax = aim[0] - from[0];
   const ay = aim[1] - from[1];
   const az = aim[2] - from[2];

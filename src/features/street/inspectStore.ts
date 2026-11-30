@@ -31,6 +31,8 @@ const listeners = new Set<() => void>();
 let opener: HTMLElement | null = null;
 let arriveTimer = 0;
 let backTimer = 0;
+/** Set once a close is under way (Back sent, popstate pending): a second Esc, click or tap must not go Back again. */
+let closing = false;
 let locked: { y: number; ios: boolean; gutter: string } | null = null;
 /** The page's own history scroll restoration, put back a while after a close. */
 let restoration: ScrollRestoration | null = null;
@@ -40,7 +42,15 @@ const RESTORATION_HOLD = 1000;
 
 function set(next: InspectSnapshot): void {
   snapshot = next;
+  // While the camera flies the dialog is not up yet: the page must not take clicks or focus meanwhile.
+  setPageInert(next.phase === 'flying');
   listeners.forEach((notify) => notify());
+}
+
+function setPageInert(on: boolean): void {
+  document.querySelectorAll<HTMLElement>('main, header, [data-dock]').forEach((el) => {
+    el.inert = on;
+  });
 }
 
 export function subscribeInspect(notify: () => void): () => void {
@@ -65,6 +75,8 @@ function lockScroll(): void {
   const y = window.scrollY;
   const ios = isIOS();
   locked = { y, ios, gutter: html.style.scrollbarGutter };
+  // The page UI (cards, dock) fades out behind the veil (globals.css).
+  html.dataset.inspect = '';
   // A classic scrollbar would vanish with overflow hidden and shift the page: keep its gutter.
   if (window.innerWidth - html.clientWidth > 0) html.style.scrollbarGutter = 'stable';
   html.style.overflow = 'hidden';
@@ -82,6 +94,7 @@ function unlockScroll(): void {
   locked = null;
   const html = document.documentElement;
   const body = document.body;
+  delete html.dataset.inspect;
   html.style.overflow = '';
   html.style.scrollbarGutter = gutter;
   if (ios) {
@@ -147,10 +160,15 @@ export function arrived(): void {
   if (snapshot.phase === 'flying') set({ id: snapshot.id, phase: 'open' });
 }
 
-/** Closes from the UI: through Back when the history entry is ours, so the entry goes away. */
+/**
+ * Closes from the UI: through Back when the history entry is ours, so the
+ * entry goes away. Idempotent: only the first call goes Back, or a quick
+ * second Esc would leave the site.
+ */
 export function requestClose(): void {
-  if (!snapshot.id) return;
+  if (!snapshot.id || closing) return;
   if (ours(snapshot.id)) {
+    closing = true;
     window.clearTimeout(backTimer);
     backTimer = window.setTimeout(finishClose, BACK_TIMEOUT);
     window.history.back();
@@ -170,6 +188,7 @@ function finishClose(): void {
   window.clearTimeout(backTimer);
   window.clearTimeout(arriveTimer);
   window.removeEventListener('keydown', onKey);
+  closing = false;
   if (!snapshot.id) return;
   streetState.inspect = null;
   if (new URL(window.location.href).searchParams.has('inspect')) {
@@ -180,15 +199,56 @@ function finishClose(): void {
   set(CLOSED);
 }
 
-function releaseRestoration(): void {
-  if (restoration && !snapshot.id) {
+function releaseRestoration(force = false): void {
+  window.clearTimeout(restorationTimer);
+  if (restoration && (force || !snapshot.id)) {
     window.history.scrollRestoration = restoration;
     restoration = null;
   }
 }
 
+/** The history state without our `inspect` key (Next's own keys stay). */
+function stateWithoutInspect(): Record<string, unknown> {
+  const rest: Record<string, unknown> = { ...(window.history.state as Record<string, unknown> | null) };
+  delete rest.inspect;
+  return rest;
+}
+
+/**
+ * Leaving the page from an open inspect ("Leer el caso", or any unload): undo
+ * the page-level changes synchronously, so the entry left behind is the clean
+ * page at its scroll position with the browser's own scroll restoration, and
+ * Back lands there instead of at the top. The dialog itself stays up (a link
+ * removed during its own click would not navigate); a page restored from the
+ * back/forward cache closes it on `pageshow`.
+ */
+export function leaveInspect(): void {
+  if (!snapshot.id) return;
+  window.history.replaceState(stateWithoutInspect(), '', cleanUrl());
+  unlockScroll();
+  releaseRestoration(true);
+}
+
+function onPageShow(event: PageTransitionEvent): void {
+  if (!event.persisted || !snapshot.id) return;
+  window.clearTimeout(backTimer);
+  window.clearTimeout(arriveTimer);
+  window.removeEventListener('keydown', onKey);
+  closing = false;
+  opener = null;
+  streetState.inspect = null;
+  unlockScroll();
+  set(CLOSED);
+}
+
 function onPopState(): void {
-  if (snapshot.id && !ours(snapshot.id)) finishClose();
+  if (snapshot.id) {
+    if (!ours(snapshot.id)) finishClose();
+    return;
+  }
+  // Forward onto an old inspect entry: nothing opens, the parameter goes.
+  const state = window.history.state as { inspect?: unknown } | null;
+  if (state?.inspect !== undefined) window.history.replaceState(stateWithoutInspect(), '', cleanUrl());
 }
 
 /**
@@ -201,17 +261,23 @@ export function connectInspect(): () => void {
     window.history.replaceState(window.history.state, '', cleanUrl());
   }
   window.addEventListener('popstate', onPopState);
+  window.addEventListener('pagehide', leaveInspect);
+  window.addEventListener('pageshow', onPageShow);
   return () => {
     window.removeEventListener('popstate', onPopState);
+    window.removeEventListener('pagehide', leaveInspect);
+    window.removeEventListener('pageshow', onPageShow);
     opener = null;
+    closing = false;
+    streetState.inspect = null;
     if (snapshot.id) {
       window.clearTimeout(backTimer);
       window.clearTimeout(arriveTimer);
       window.removeEventListener('keydown', onKey);
+      setPageInert(false);
       unlockScroll();
       snapshot = CLOSED;
     }
-    window.clearTimeout(restorationTimer);
-    releaseRestoration();
+    releaseRestoration(true);
   };
 }

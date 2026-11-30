@@ -13,6 +13,7 @@ import {
   VideoTexture,
 } from 'three';
 import { STOP_ORDER, stalls, type Stall, type StallId } from '@/content/stalls';
+import { subscribeInspect, inspectSnapshot } from '../inspectStore';
 import { streetState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import type { Kit } from './kit';
@@ -170,6 +171,17 @@ export function Screens({ kit, tier }: { kit: Kit; tier: LiveTier }) {
       created.dispose();
     };
   }, [kit, tier]);
+
+  // The inspect dialog plays the same clip in the DOM: pause the 3D copies meanwhile (the frame
+  // loop stops too, so nothing would pause them). The rail loop plays them again on close.
+  useEffect(
+    () =>
+      subscribeInspect(() => {
+        if (inspectSnapshot().phase !== 'open') return;
+        for (const screen of live.current?.screens ?? []) screen.video?.pause();
+      }),
+    [],
+  );
 
   useFrame(() => {
     const current = live.current;

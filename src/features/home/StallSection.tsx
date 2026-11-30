@@ -86,7 +86,7 @@ export async function StallSection({ stall, locale }: { stall: Stall; locale: Lo
           {inspectable && <InspectButton id={stall.id} label={t('inspect.open')} name={project.name} />}
           {project.hasCaseStudy && (
             <a
-              className="link-quiet font-text text-[1.0625rem] font-bold text-ink underline"
+              className="link-quiet inline-flex min-h-11 items-center font-text text-[1.0625rem] font-bold text-ink underline md:min-h-6"
               href={localizedPath(`/work/${project.slug}/`, locale)}
             >
               {t('readCase')}

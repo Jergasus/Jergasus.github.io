@@ -155,6 +155,19 @@ describe('isSceneTarget', () => {
     expect(isSceneTarget(roleDialog as unknown as Element)).toBe(false);
     expect(isSceneTarget(null)).toBe(false);
   });
+  it('is false for the hero copy, the dock, the header and its language switcher', () => {
+    const hero = node('SECTION', { 'data-street-stop': 'entrance' });
+    const copy = node('DIV', { 'data-ui': '' }, hero);
+    const lede = node('P', {}, copy);
+    const dock = node('DIV', { 'data-dock': '' });
+    const header = node('HEADER');
+    const switcher = node('NAV', { 'aria-label': 'Cambiar idioma' }, header);
+    expect(isSceneTarget(hero as unknown as Element)).toBe(true);
+    expect(isSceneTarget(lede as unknown as Element)).toBe(false);
+    expect(isSceneTarget(dock as unknown as Element)).toBe(false);
+    expect(isSceneTarget(header as unknown as Element)).toBe(false);
+    expect(isSceneTarget(node('LI', {}, switcher) as unknown as Element)).toBe(false);
+  });
   it('is false for form controls and buttons', () => {
     for (const tag of ['BUTTON', 'INPUT', 'LABEL', 'SELECT', 'TEXTAREA']) {
       expect(isSceneTarget(node(tag, {}, section) as unknown as Element)).toBe(false);

@@ -4,9 +4,11 @@
  * Matsuri night tokens (spec §7). The page is always night: indigo sky, warm
  * paper-lantern light, cream paper, warm wood, ink, and torii vermilion as
  * the single accent. --night is also the browser chrome colour
- * (src/design/theme-color.ts) and the html background.
+ * (src/design/theme-color.ts) and the html background. ::backdrop gets them
+ * too: older Safari and Chrome do not let it inherit custom properties.
  */
-:root {
+:root,
+::backdrop {
   --night: #0f1330;
   --night-2: #1c2558;
   --lantern: #ffb54a;
@@ -353,6 +355,21 @@
     [data-stall-labels][data-tier="full"] .stall-label[data-on="true"] .stall-label__tag {
       opacity: 1;
       transition-delay: 220ms;
+    }
+  }
+
+  /*
+   * While a stall is inspected the page UI behind the veil (cards, dock) fades
+   * away, so nothing ghosts through on a phone. Opacity, not visibility: the
+   * card's button must still take the focus back on close.
+   */
+  html[data-inspect] :is([data-card], [data-dock]) {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is([data-card], [data-dock]) {
+      transition: opacity 200ms var(--ease-out);
     }
   }
 

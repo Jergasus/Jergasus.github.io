@@ -133,7 +133,9 @@ export function CameraRig() {
     }
     const inspecting = f.mode === 'in' || f.mode === 'held';
     reduced.current ??= window.matchMedia('(prefers-reduced-motion: reduce)');
-    const step = reduced.current.matches ? 1 : dt / FLIGHT;
+    // The flight keeps to its 0.9 s even on a slow frame rate (dt is clamped for damping, not for this):
+    // the dialog opens on arrival and the frame loop stops behind it.
+    const step = reduced.current.matches ? 1 : Math.min(delta, 0.25) / FLIGHT;
 
     if (snap) {
       p.set(to[0], to[1], to[2]);

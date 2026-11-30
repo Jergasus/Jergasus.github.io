@@ -6,6 +6,7 @@ import {
   closedSnapshot,
   connectInspect,
   inspectSnapshot,
+  leaveInspect,
   requestClose,
   subscribeInspect,
   takeOpener,
@@ -93,8 +94,8 @@ export function InspectDialog({ items, strings }: { items: readonly InspectItem[
     if (phase === 'open' && id) {
       if (!el.open) el.showModal();
       back.current?.focus();
-    } else if (phase === 'closed' && el.open) {
-      el.close();
+    } else if (phase === 'closed') {
+      if (el.open) el.close();
       // After the task: a Back traversal resets the focus once its popstate has run.
       const opener = takeOpener();
       if (opener) window.setTimeout(() => opener.focus({ preventScroll: true }), 0);
@@ -110,6 +111,10 @@ export function InspectDialog({ items, strings }: { items: readonly InspectItem[
       aria-labelledby="inspect-title"
       onCancel={(event) => {
         event.preventDefault();
+        requestClose();
+      }}
+      onClose={() => {
+        // A second Esc can close the dialog natively (its cancel is no longer cancelable): same guarded path.
         requestClose();
       }}
       onClick={(event) => {
@@ -145,7 +150,14 @@ export function InspectDialog({ items, strings }: { items: readonly InspectItem[
                 </a>
               )}
               {item.caseHref && (
-                <a className="btn btn-outline" href={item.caseHref}>
+                <a
+                  className="btn btn-outline"
+                  href={item.caseHref}
+                  onClick={(event) => {
+                    // Leaving for the case study (not a new tab): clean up synchronously first.
+                    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) leaveInspect();
+                  }}
+                >
                   {strings.readCase}
                   <span className="sr-only"> {item.name}</span>
                 </a>

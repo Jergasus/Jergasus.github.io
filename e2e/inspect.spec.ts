@@ -233,6 +233,78 @@ test.describe('static tier (reduced motion)', () => {
     expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`))).toEqual([]);
   });
 
+  test('closing twice in a hurry goes Back only once: the visitor stays on the site', async ({ page }) => {
+    // A previous entry to fall back to, as a visitor arriving from a search would have.
+    await page.goto('about:blank');
+    await page.goto('/#questday');
+    const button = page.locator('#questday').getByRole('button', { name: /Ver de cerca/ });
+    const dialog = page.getByRole('dialog');
+    const onSite = async () => {
+      await page.waitForTimeout(800);
+      const { pathname, hash, search } = await page.evaluate(() => ({ ...location }));
+      expect(pathname).toBe('/');
+      expect(hash).toBe('#questday');
+      expect(search).toBe('');
+      await expect(dialog).toBeHidden();
+    };
+
+    await button.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await onSite();
+
+    await button.click();
+    await expect(dialog).toBeVisible();
+    // Two clicks in the same task, before Back's popstate can arrive.
+    await dialog.getByRole('button', { name: /Volver/ }).evaluate((volver: HTMLElement) => {
+      volver.click();
+      volver.click();
+    });
+    await onSite();
+  });
+
+  test('following "Leer el caso" and coming back lands at the stall, not the top', async ({ page }) => {
+    await page.goto('/#questday');
+    const section = page.locator('#questday');
+    await section.getByRole('button', { name: /Ver de cerca/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('link', { name: /Leer el caso/ }).click();
+    await expect(page).toHaveURL(/\/work\/questday\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/#questday$/);
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const { y: top, height } = (await section.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    // The stall's section still holds the middle of the view.
+    expect(top).toBeLessThan(viewport.height / 2);
+    expect(top + height).toBeGreaterThan(viewport.height / 2);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe('hidden');
+  });
+
+  test('Forward onto a closed inspect opens nothing and loses the parameter', async ({ page }) => {
+    await page.goto('/#questday');
+    await page.locator('#questday').getByRole('button', { name: /Ver de cerca/ }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/#questday$/);
+    await expect(page.getByRole('dialog')).toBeHidden();
+  });
+
+  test('the cards and the dock fade away behind the open dialog', async ({ page }) => {
+    await page.goto('/#questday');
+    await page.locator('#questday').getByRole('button', { name: /Ver de cerca/ }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.locator('#questday [data-card]')).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-dock]')).toHaveCSS('opacity', '0');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#questday [data-card]')).toHaveCSS('opacity', '1');
+  });
+
   test('English: the button and the dialog are localized', async ({ page }) => {
     await page.goto('/en/#questday');
     await page.locator('#questday').getByRole('button', { name: /Take a closer look/ }).click();

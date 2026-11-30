@@ -33,7 +33,8 @@ export async function Hero({ locale }: { locale: Locale }) {
       <StallStill stop="entrance" />
       <HeroLantern />
 
-      <div className="relative max-w-[40rem]">
+      {/* data-ui: the hero copy is page, not street (a click here never picks the stall behind it). */}
+      <div data-ui className="relative max-w-[40rem]">
         <h1
           id="entrance-heading"
           tabIndex={-1}

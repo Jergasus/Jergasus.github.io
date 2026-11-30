@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { ErrorBoundary } from './ErrorBoundary';
 import { LanternLoader } from './LanternLoader';
 import { Labels, type StallLabel } from './Labels';
+import { closedSnapshot, inspectSnapshot, subscribeInspect } from './inspectStore';
 import { exposeDebug, resetStreetState, streetState } from './state';
 import { pickTier, type LiveTier, type Tier } from './tier';
 
@@ -145,6 +146,8 @@ export function Street({ labels }: { labels: readonly StallLabel[] }) {
   }, []);
 
   const { status } = stage;
+  // While an inspect dialog is up the street behind it is veiled and still: stop the frame loop.
+  const { phase } = useSyncExternalStore(subscribeInspect, inspectSnapshot, closedSnapshot);
   const attr = useSyncExternalStore(subscribeStreetAttr, readStreetAttr, noStreetAttr);
   // The loader waits behind the hero from the first paint; the static tier and a failed street never show it.
   const loader = attr === 'static' || status === 'failed' ? null : <LanternLoader />;
@@ -161,7 +164,7 @@ export function Street({ labels }: { labels: readonly StallLabel[] }) {
       className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-lvh opacity-0 transition-opacity duration-500 ease-out data-[ready=true]:opacity-100"
     >
       <ErrorBoundary onError={onError}>
-        <StreetScene tier={stage.tier} active={active} onReady={onReady} onError={onError} />
+        <StreetScene tier={stage.tier} active={active && phase !== 'open'} onReady={onReady} onError={onError} />
       </ErrorBoundary>
       </div>
     </>

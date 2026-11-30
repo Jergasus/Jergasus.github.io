@@ -14,7 +14,7 @@ export function InspectButton({ id, label, name }: { id: StallId; label: string;
   return (
     <button
       type="button"
-      className="link-quiet inline-flex min-h-6 cursor-pointer items-center gap-2 font-text text-[1.0625rem] font-bold text-ink underline"
+      className="link-quiet inline-flex min-h-11 cursor-pointer items-center gap-2 font-text text-[1.0625rem] font-bold text-ink underline md:min-h-6"
       onClick={(event) => openInspect(id, event.currentTarget)}
     >
       <svg aria-hidden="true" viewBox="0 0 20 16" className="h-[0.9em] w-auto flex-none" fill="none" stroke="currentColor" strokeWidth="1.8">

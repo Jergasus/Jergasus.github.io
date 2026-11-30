@@ -44,7 +44,7 @@ export const streetState = {
   hovered: null as StallId | null,
   /** The stall being inspected (its dialog is open or the camera is flying to it), or null. */
   inspect: null as StallId | null,
-  /** Each stall's screen centre on screen, projected every frame by the scene (scene/StallHits.tsx). */
+  /** Each stall's screen centre on screen, projected every frame by the scene (scene/StallHits.tsx), E2E build only. */
   screenSpots: Object.fromEntries(stalls.map((s) => [s.id, { x: 0, y: 0, visible: false }])) as Record<StallId, ScreenPoint>,
 };
 
