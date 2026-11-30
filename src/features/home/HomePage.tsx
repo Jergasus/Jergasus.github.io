@@ -8,6 +8,7 @@ import { ShrineSection } from './ShrineSection';
 import { SiteFooter } from './SiteFooter';
 import { StallIndex } from './StallIndex';
 import { StallSection } from './StallSection';
+import { Street } from '@/features/street/Street';
 import { WhatsAppPill } from './WhatsAppPill';
 
 /**
@@ -20,6 +21,8 @@ export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
   return (
     <>
+      {/* The live 3D street, fixed behind everything (client only, lazy). */}
+      <Street />
       {/* The dock comes first in the document: the index is navigation. */}
       <div
         data-dock

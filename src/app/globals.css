@@ -242,6 +242,22 @@
     display: none;
   }
 
+  /*
+   * Over the live street the hero copy sits on lit stalls: a night scrim
+   * from its corner (bottom on phones, bottom-left on wider screens) keeps
+   * it readable while the street glows around it.
+   */
+  html[data-street="ready"] [data-street-stop="entrance"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(to top, color-mix(in oklab, var(--night) 78%, transparent) 0%, transparent 62%),
+      linear-gradient(to right, color-mix(in oklab, var(--night) 55%, transparent) 0%, transparent 58%);
+  }
+
   /* Stills of the street: only when the 3D is not running (Task 11). */
   [data-street-still] {
     display: none;
