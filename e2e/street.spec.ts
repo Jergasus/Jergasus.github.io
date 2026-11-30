@@ -327,3 +327,50 @@ test.describe('lantern loader', () => {
     await expect(loader).toBeHidden();
   });
 });
+
+// Task 10: the living street (spec §8.4). Wind, people and stall idle life all
+// run from one clock; the life layer must stay inside the draw-call budget.
+test.describe('life layer', () => {
+  test('the clock runs and the full tier fills the street with people', async ({ page }) => {
+    await page.goto('/');
+    await waitReady(page);
+    const first = (await street(page))!.time;
+    await page.waitForTimeout(500);
+    expect((await street(page))!.time).not.toBe(first);
+    // The life clock follows the street clock.
+    expect((await street(page))!.lifeTime).toBeGreaterThan(0);
+    expect((await street(page))!.crowd).toBe(24);
+  });
+
+  test('stays under 100 draw calls at 三, with everything in view', async ({ page }) => {
+    await page.goto('/#sakurai');
+    await waitReady(page);
+    await expect.poll(() => offRail(page), READY).toBeLessThan(SNAPPED);
+    await page.waitForTimeout(300);
+    const calls = (await street(page))!.drawCalls;
+    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBeLessThan(100);
+  });
+
+  test('?still= freezes the life clock for captures', async ({ page }) => {
+    await page.goto('/?still=12.5');
+    await waitReady(page);
+    expect((await street(page))!.lifeTime).toBe(12.5);
+    await page.waitForTimeout(500);
+    expect((await street(page))!.lifeTime).toBe(12.5);
+  });
+
+  test.describe('lite tier', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });
+      });
+    });
+
+    test('has fewer people', async ({ page }) => {
+      await page.goto('/');
+      await waitReady(page);
+      expect((await street(page))!.crowd).toBe(10);
+    });
+  });
+});

@@ -6,6 +6,7 @@ import {
   MeshBasicMaterial,
   type BufferGeometry,
 } from 'three';
+import { injectMotion, type Motion } from './life/wind';
 import { PALETTE } from './palette';
 
 /**
@@ -62,10 +63,17 @@ export function computeOutlineNormals(geometry: BufferGeometry): BufferAttribute
 }
 
 const materials = new Map<number, MeshBasicMaterial>();
+const moving = new WeakMap<Motion, Map<number, MeshBasicMaterial>>();
 
-/** Ink hull material: back faces only, pushed out along `outlineNormal`; fogs like the rest. */
-export function outlineMaterial(thickness: number): MeshBasicMaterial {
-  let material = materials.get(thickness);
+/**
+ * Ink hull material: back faces only, pushed out along `outlineNormal`; fogs
+ * like the rest. With a `motion` (life/wind.ts), the hull gets the same
+ * displacement as its mesh, applied after the push, so the line stays on.
+ * One material per thickness and Motion (a Motion carries its own uniforms).
+ */
+export function outlineMaterial(thickness: number, motion?: Motion): MeshBasicMaterial {
+  const cache = motion ? (moving.get(motion) ?? moving.set(motion, new Map()).get(motion)!) : materials;
+  let material = cache.get(thickness);
   if (!material) {
     material = new MeshBasicMaterial({ color: PALETTE.ink, side: BackSide, fog: true });
     material.onBeforeCompile = (shader) => {
@@ -73,9 +81,11 @@ export function outlineMaterial(thickness: number): MeshBasicMaterial {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 outlineNormal;\nuniform float uOutline;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += outlineNormal * uOutline;');
+      if (motion) injectMotion(shader, motion, false);
     };
-    material.customProgramCacheKey = () => 'street-outline';
-    materials.set(thickness, material);
+    const key = motion ? `street-outline|${motion.key}` : 'street-outline';
+    material.customProgramCacheKey = () => key;
+    cache.set(thickness, material);
   }
   return material;
 }
@@ -83,12 +93,13 @@ export function outlineMaterial(thickness: number): MeshBasicMaterial {
 /**
  * Adds an inverted-hull ink outline as a child of `mesh` and returns it. It
  * shares the geometry (and, for an InstancedMesh, the instance matrices), so
- * it costs one draw call and no copies.
+ * it costs one draw call and no copies. A moving mesh passes its Motion, so
+ * the hull moves with it (and an instanced hull follows its instances).
  */
-export function withOutline<T extends Mesh>(mesh: T, thickness = 0.02): Mesh {
+export function withOutline<T extends Mesh>(mesh: T, thickness = 0.02, motion?: Motion): Mesh {
   const geometry = mesh.geometry;
   if (!geometry.getAttribute('outlineNormal')) computeOutlineNormals(geometry);
-  const material = outlineMaterial(thickness);
+  const material = outlineMaterial(thickness, motion);
   let hull: Mesh;
   if (mesh instanceof InstancedMesh) {
     const instanced = new InstancedMesh(geometry, material, mesh.count);
@@ -98,6 +109,7 @@ export function withOutline<T extends Mesh>(mesh: T, thickness = 0.02): Mesh {
     hull = new Mesh(geometry, material);
   }
   hull.name = `${mesh.name || 'mesh'}-outline`;
+  hull.frustumCulled = mesh.frustumCulled;
   hull.raycast = () => {};
   hull.matrixAutoUpdate = false;
   mesh.add(hull);

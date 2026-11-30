@@ -17,6 +17,7 @@ import {
 import { stalls, type Stall, type StallTheme } from '@/content/stalls';
 import { stallPlacement } from '../layout';
 import type { Kit, KitAnchor, KitMesh } from './kit';
+import { applyMotion, maskMotion, windMotion, type Motion } from './life/wind';
 import { withOutline } from './outline';
 import { NOREN_TINT, PALETTE } from './palette';
 import { toonMaterial } from './toon';
@@ -32,6 +33,15 @@ const PROP: Record<StallTheme, KitMesh> = {
 };
 
 const NOREN = ['anchor_noren_0', 'anchor_noren_1', 'anchor_noren_2', 'anchor_noren_3'] as const;
+
+/** The noren ripple from the hang line down (shared with their ink hull). */
+const RIPPLE = windMotion({ amplitude: 0.075, frequency: 1.7, anchor: 'top' });
+
+/** Props that move: the masks sway on their pegs, the empty stall's curtain breathes. */
+const PROP_MOTION: Partial<Record<StallTheme, Motion>> = {
+  masks: maskMotion(),
+  closed: windMotion({ amplitude: 0.06, frequency: 0.65, anchor: 'top' }),
+};
 
 /** World matrix of a stall (the kit faces +X; layout turns it to face the street). */
 export function stallMatrix(stall: Stall): Matrix4 {
@@ -58,7 +68,8 @@ export function stallPoint(stall: Stall, local: Vector3): Vector3 {
 /** Stalls without a screen put their prop where the screen would stand, a little toward the middle. */
 const NO_SCREEN_OFFSET = new Vector3(0, 0, 0.3);
 
-function propAnchor(stall: Stall): { anchor: KitAnchor; offset?: Vector3 } {
+/** Where a stall's counter prop stands (stall-local anchor and offset). */
+export function propAnchor(stall: Stall): { anchor: KitAnchor; offset?: Vector3 } {
   if (stall.theme === 'closed') return { anchor: 'anchor_shutter' };
   if (stall.screen === 'none') return { anchor: 'anchor_screen', offset: NO_SCREEN_OFFSET };
   return { anchor: 'anchor_prop' };
@@ -144,7 +155,9 @@ function signMesh(kit: Kit): Mesh {
 
 /**
  * The six hero stalls: one instanced yatai, the noren tinted per theme, each
- * stall's prop and the numeral signs (the screens are Screens.tsx). Everything inked.
+ * stall's prop and the numeral signs (the screens are Screens.tsx). Everything
+ * inked. The noren ripple, the masks sway and the empty stall's curtain
+ * breathes (life/wind.ts); the rest of each stall's life is life/StallLife.tsx.
  */
 export function StallKit({ kit, outline }: { kit: Kit; outline: boolean }) {
   const group = useMemo(() => {
@@ -158,9 +171,9 @@ export function StallKit({ kit, outline }: { kit: Kit; outline: boolean }) {
     root.add(yatai);
 
     // Noren: four panels on every stall that is open. Own material, so the
-    // wind (Task 10) can ripple them without touching the rigid kit.
+    // wind ripples them from the hang line down without touching the rigid kit.
     const open = stalls.filter((s) => s.theme !== 'closed');
-    const noren = new InstancedMesh(kit.geometry.noren_panel, toonMaterial(), open.length * NOREN.length);
+    const noren = new InstancedMesh(kit.geometry.noren_panel, applyMotion(toonMaterial(), RIPPLE), open.length * NOREN.length);
     noren.name = 'noren';
     const tint = new Color();
     open.forEach((stall, s) => {
@@ -173,14 +186,16 @@ export function StallKit({ kit, outline }: { kit: Kit; outline: boolean }) {
     });
     root.add(noren);
 
-    const props: Mesh[] = [];
+    const props: { mesh: Mesh; motion?: Motion }[] = [];
     for (const stall of stalls) {
       const { anchor, offset } = propAnchor(stall);
-      const prop = new Mesh(kit.geometry[PROP[stall.theme]], toonMaterial());
+      const motion = PROP_MOTION[stall.theme];
+      const material = motion ? applyMotion(toonMaterial(), motion) : toonMaterial();
+      const prop = new Mesh(kit.geometry[PROP[stall.theme]], material);
       prop.name = `prop-${stall.id}`;
       prop.matrixAutoUpdate = false;
       prop.matrix.copy(at(stall, kit.anchors[anchor], offset));
-      props.push(prop);
+      props.push({ mesh: prop, motion });
       root.add(prop);
     }
 
@@ -188,8 +203,8 @@ export function StallKit({ kit, outline }: { kit: Kit; outline: boolean }) {
 
     if (outline) {
       withOutline(yatai, 0.018);
-      withOutline(noren, 0.01);
-      for (const prop of props) withOutline(prop, 0.012);
+      withOutline(noren, 0.01, RIPPLE);
+      for (const { mesh, motion } of props) withOutline(mesh, 0.012, motion);
     }
     return root;
   }, [kit, outline]);

@@ -32,6 +32,10 @@ export const streetState = {
   drawCalls: 0,
   /** Festival-goers on the street (Task 10). */
   crowd: 0,
+  /** The life layer's clock (wind, people, stall life): `time`, or `still` when set. */
+  lifeTime: 0,
+  /** E2E only: `?still=<seconds>` freezes the life clock there, for deterministic captures. */
+  still: null as number | null,
   /** 0..1: how much of the kit is in (written by loadKit). The lantern loader draws itself with it. */
   loadProgress: 0,
   /** Each stall's label anchor on screen, projected every frame by the scene (LabelAnchors). */
@@ -58,6 +62,8 @@ export function resetStreetState(): void {
   streetState.time = 0;
   streetState.drawCalls = 0;
   streetState.crowd = 0;
+  streetState.lifeTime = 0;
+  streetState.still = null;
   streetState.loadProgress = 0;
   streetState.pointer.x = 0;
   streetState.pointer.y = 0;
@@ -78,9 +84,13 @@ declare global {
 }
 
 /**
- * E2E-only: exposes the state as `window.__street`. The deploy build never
- * sets NEXT_PUBLIC_E2E, so Next inlines the condition as false and drops this.
+ * E2E-only: exposes the state as `window.__street`, and reads `?still=` (the
+ * frozen life clock for captures). The deploy build never sets
+ * NEXT_PUBLIC_E2E, so Next inlines the condition as false and drops this.
  */
 export function exposeDebug(): void {
-  if (process.env.NEXT_PUBLIC_E2E === '1') window.__street = streetState;
+  if (process.env.NEXT_PUBLIC_E2E !== '1') return;
+  window.__street = streetState;
+  const still = new URLSearchParams(window.location.search).get('still');
+  streetState.still = still !== null && still.trim() !== '' && Number.isFinite(Number(still)) ? Number(still) : null;
 }

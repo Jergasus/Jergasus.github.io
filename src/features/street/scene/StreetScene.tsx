@@ -17,6 +17,11 @@ import { FOG, PALETTE } from './palette';
 import { MOON_DIRECTION, Sky } from './Sky';
 import { StallKit } from './StallKit';
 import { Surroundings } from './Surroundings';
+import { Crowd } from './life/Crowd';
+import { Fireflies } from './life/Fireflies';
+import { StallLife } from './life/StallLife';
+import { Steam } from './life/Steam';
+import { tickLife } from './life/wind';
 
 /*
  * Only the three.js classes the JSX below uses. R3F's <Canvas> registers the
@@ -47,6 +52,10 @@ function World({ tier }: { tier: LiveTier }) {
       <StallKit kit={kit} outline={outline} />
       <Screens kit={kit} tier={tier} />
       <Lanterns kit={kit} tier={tier} outline={outline} />
+      <StallLife kit={kit} outline={outline} />
+      <Crowd kit={kit} tier={tier} outline={outline} />
+      <Fireflies kit={kit} tier={tier} />
+      <Steam kit={kit} tier={tier} />
       <LabelAnchors kit={kit} />
       <StallHits />
     </>
@@ -69,6 +78,9 @@ function Heartbeat({ onReady }: { onReady: () => void }) {
       frame.current = requestAnimationFrame(onReady);
     }
     if (streetState.ready) streetState.time += Math.min(delta, 0.1);
+    // One clock for the whole life layer (wind, people, stall life); `?still=` freezes it.
+    streetState.lifeTime = streetState.still ?? streetState.time;
+    tickLife(streetState.lifeTime);
     streetState.drawCalls = gl.info.render.calls;
   });
   return null;

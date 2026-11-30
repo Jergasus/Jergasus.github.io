@@ -29,6 +29,7 @@ import { withOutline } from './outline';
 import { FOG, PALETTE } from './palette';
 import { stallPoint } from './StallKit';
 import { paint, toonMaterial } from './toon';
+import { LANTERN_GLSL, LIFE_GLSL, applyMotion, lanternMotion, windUniforms } from './life/wind';
 
 /** Lantern paper lit from inside: linear tints above 1 read as emissive. */
 const LIT_WHITE = new Color(1.25, 1.02, 0.7);
@@ -56,14 +57,27 @@ function hangs(kit: Kit): Hang[] {
   return out;
 }
 
+/** The glow sits this far below its lantern's hook (see the glow matrices). */
+const GLOW_DROP = LANTERN_DROP * 0.55;
+
+/*
+ * The glow swings and flickers with its lantern: the same hook (its xz is the
+ * lantern's), the same sway and the same flicker (life/wind.ts LANTERN_GLSL).
+ */
 const GLOW_VERTEX = /* glsl */ `
 uniform float uNearRange;
 uniform vec2 uFog;
+uniform float uDrop;
 varying vec2 vUv;
 varying vec3 vTint;
 varying float vFade;
+${LIFE_GLSL}
+${LANTERN_GLSL}
 void main() {
   vec4 world = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  vec3 hook = world.xyz + vec3(0.0, uDrop, 0.0);
+  vec3 hang = vec3(0.0, -uDrop, 0.0);
+  world.xyz += swing(hang, lanternSway(hook)) - hang;
   float size = length(instanceMatrix[0].xyz);
   vec4 view = viewMatrix * world;
   float fog = 1.0 - smoothstep(uFog.x, uFog.y, -view.z);
@@ -73,7 +87,7 @@ void main() {
   view.xyz += normalize(-view.xyz) * 0.3;
   view.xy += position.xy * size;
   vUv = position.xy;
-  vTint = instanceColor;
+  vTint = instanceColor * lanternFlicker(hook);
   gl_Position = projectionMatrix * view;
   if (vFade < 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -156,7 +170,9 @@ export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: LiveTier; out
     root.name = 'lanterns';
     const all = hangs(kit);
 
-    const lanternMaterial = new MeshBasicMaterial({ vertexColors: true, fog: true });
+    // Every lantern swings on its hook and flickers (life/wind.ts); its ink hull swings with it.
+    const sway = lanternMotion();
+    const lanternMaterial = applyMotion(new MeshBasicMaterial({ vertexColors: true, fog: true }), sway);
     const lanterns = new InstancedMesh(kit.geometry.lantern, lanternMaterial, all.length);
     lanterns.name = 'lantern';
     const m = new Matrix4();
@@ -173,6 +189,8 @@ export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: LiveTier; out
           uIntensity: { value: 0.5 },
           uFog: { value: [FOG.near, FOG.far] },
           uNearRange: { value: settings.glowSprites === 'near' ? NEAR_GLOW : 1e5 },
+          uDrop: { value: GLOW_DROP },
+          ...windUniforms,
         },
         vertexShader: GLOW_VERTEX,
         fragmentShader: GLOW_FRAGMENT,
@@ -186,7 +204,7 @@ export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: LiveTier; out
     glow.frustumCulled = false;
     all.forEach((h, i) => {
       const size = h.glow;
-      glow.setMatrixAt(i, m.makeScale(size, size, size).setPosition(h.hook.x, h.hook.y - LANTERN_DROP * 0.55, h.hook.z));
+      glow.setMatrixAt(i, m.makeScale(size, size, size).setPosition(h.hook.x, h.hook.y - GLOW_DROP, h.hook.z));
       glow.setColorAt(i, h.red ? GLOW_RED : GLOW_WHITE);
     });
     glow.renderOrder = 2;
@@ -219,7 +237,7 @@ export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: LiveTier; out
     root.add(poles);
 
     if (outline) {
-      withOutline(lanterns, 0.012);
+      withOutline(lanterns, 0.012, sway);
       withOutline(poles, 0.015);
     }
     return root;

@@ -16,4 +16,9 @@ describe('TIER_SETTINGS', () => {
     expect(TIER_SETTINGS.full.dpr[1]).toBeLessThanOrEqual(1.5);
     expect(TIER_SETTINGS.lite.dpr).toEqual([1, 1]);
   });
+
+  it('sets the life layer per tier: lite has fewer people and fireflies, and no smoke', () => {
+    expect(TIER_SETTINGS.full).toMatchObject({ crowd: 24, fireflies: 120, life: 'full' });
+    expect(TIER_SETTINGS.lite).toMatchObject({ crowd: 10, fireflies: 40, life: 'reduced' });
+  });
 });
