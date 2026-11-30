@@ -19,8 +19,10 @@ function clientComponents(dir: string): string[] {
 describe('client messages', () => {
   it('carry only the client namespaces', () => {
     const picked = clientMessages(es);
-    expect(Object.keys(picked)).toEqual([...CLIENT_NAMESPACES]);
+    expect(Object.keys(picked)).toEqual(['switcher', 'contact']);
     expect(picked.switcher).toEqual(es.switcher);
+    // Only the form subtree of contact travels, not the whole namespace.
+    expect(picked.contact).toEqual({ form: es.contact.form });
   });
 
   // Server components translate on the server; only what a client component
@@ -33,7 +35,10 @@ describe('client messages', () => {
       const source = readFileSync(file, 'utf8');
       expect(source, `${file} reads all messages`).not.toMatch(/useMessages\(|useTranslations\(\s*\)/);
       for (const [, namespace] of source.matchAll(/useTranslations\(\s*['"]([^'"]+)['"]/g)) {
-        expect(CLIENT_NAMESPACES as readonly string[], file).toContain(namespace.split('.')[0]);
+        const covered = (CLIENT_NAMESPACES as readonly string[]).some(
+          (entry) => namespace === entry || namespace.startsWith(`${entry}.`),
+        );
+        expect(covered, `${file} reads ${namespace}`).toBe(true);
       }
     }
   });

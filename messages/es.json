@@ -52,16 +52,10 @@
     "form": {
       "step1": "¿Qué negocio tienes?",
       "step2": "¿Qué necesitas?",
-      "step3": "¿Cómo te contacto?",
       "nameLabel": "Tu nombre (opcional)",
       "detailsLabel": "Cuéntame algo más (opcional)",
       "channelTitle": "¿Por dónde te llego?",
-      "channelWhatsapp": "WhatsApp",
-      "channelEmail": "Correo",
-      "back": "Atrás",
-      "next": "Siguiente",
       "emailSubject": "Una web para mi negocio",
-      "summaryTitle": "Tu mensaje",
       "send": {
         "whatsapp": "Enviar por WhatsApp",
         "email": "Enviar por correo"
@@ -85,7 +79,8 @@
         "needs": "Me interesa: {needs}.",
         "name": "Me llamo {name}.",
         "details": "{details}"
-      }
+      },
+      "hint": "Elige al menos una necesidad"
     }
   },
   "projects": {

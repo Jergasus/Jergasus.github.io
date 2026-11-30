@@ -52,16 +52,10 @@
     "form": {
       "step1": "Quin negoci tens?",
       "step2": "Què necessites?",
-      "step3": "Com et contacto?",
       "nameLabel": "El teu nom (opcional)",
       "detailsLabel": "Explica’m alguna cosa més (opcional)",
       "channelTitle": "Per on t’arribo?",
-      "channelWhatsapp": "WhatsApp",
-      "channelEmail": "Correu",
-      "back": "Enrere",
-      "next": "Següent",
       "emailSubject": "Una web per al meu negoci",
-      "summaryTitle": "El teu missatge",
       "send": {
         "whatsapp": "Enviar per WhatsApp",
         "email": "Enviar per correu"
@@ -85,7 +79,8 @@
         "needs": "M’interessa: {needs}.",
         "name": "Em dic {name}.",
         "details": "{details}"
-      }
+      },
+      "hint": "Tria almenys una necessitat"
     }
   },
   "projects": {

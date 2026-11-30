@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { EnvelopeSimpleIcon, InstagramLogoIcon, WhatsappLogoIcon } from '@phosphor-icons/react/ssr';
 import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import type { Locale } from '@/i18n/routing';
+import { ContactForm } from '@/features/contact/ContactForm';
 import { StallStill } from './StallStill';
 
 /** The end of the street: a torii, a small shrine, and the ways to write. */
@@ -30,6 +31,10 @@ export async function ShrineSection({ locale }: { locale: Locale }) {
       </h2>
       <p className="relative mt-4 max-w-[30ch] text-[1.125rem] text-paper-soft">{tStreet('shrineLine')}</p>
 
+      <div data-contact-form-slot className="relative w-full max-w-[34rem]">
+        <ContactForm />
+      </div>
+
       <ul className="relative mt-8 flex w-full max-w-[34rem] flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:justify-center">
         <li>
           <a className="btn btn-torii w-full" href={whatsappHref(t('whatsappMessage'))}>
@@ -51,8 +56,6 @@ export async function ShrineSection({ locale }: { locale: Locale }) {
         </li>
       </ul>
 
-      {/* Task 4 mounts the contact form here (ContactForm). */}
-      <div data-contact-form-slot className="relative w-full max-w-[34rem]" />
     </section>
   );
 }

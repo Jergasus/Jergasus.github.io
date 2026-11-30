@@ -159,7 +159,7 @@ test.describe('focus stays clear of the dock at 375x812', () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
   const targets = {
-    'a shrine link': '#shrine a[href^="mailto:"]',
+    'a shrine link': '#shrine a[href^="mailto:"] >> nth=-1',
     'the last footer link': 'footer a >> nth=-1',
   };
 

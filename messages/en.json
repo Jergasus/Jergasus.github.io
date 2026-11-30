@@ -52,16 +52,10 @@
     "form": {
       "step1": "What kind of business do you have?",
       "step2": "What do you need?",
-      "step3": "How should I get in touch?",
       "nameLabel": "Your name (optional)",
       "detailsLabel": "Tell me a bit more (optional)",
       "channelTitle": "How should I reach you?",
-      "channelWhatsapp": "WhatsApp",
-      "channelEmail": "Email",
-      "back": "Back",
-      "next": "Next",
       "emailSubject": "A website for my business",
-      "summaryTitle": "Your message",
       "send": {
         "whatsapp": "Send via WhatsApp",
         "email": "Send by email"
@@ -85,7 +79,8 @@
         "needs": "I’m interested in: {needs}.",
         "name": "My name is {name}.",
         "details": "{details}"
-      }
+      },
+      "hint": "Pick at least one need"
     }
   },
   "projects": {
