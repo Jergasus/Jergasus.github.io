@@ -40,6 +40,12 @@ export const streetState = {
   look: { yaw: 0, pitch: 0 },
   /** Where the camera is, written in place every frame (the e2e tests check the rig with it). */
   camera: { x: 0, y: 0, z: 0 },
+  /** The stall under a fine pointer (spec §8.3b), or null. Only set over page background. */
+  hovered: null as StallId | null,
+  /** The stall being inspected (its dialog is open or the camera is flying to it), or null. */
+  inspect: null as StallId | null,
+  /** Each stall's screen centre on screen, projected every frame by the scene (scene/StallHits.tsx). */
+  screenSpots: Object.fromEntries(stalls.map((s) => [s.id, { x: 0, y: 0, visible: false }])) as Record<StallId, ScreenPoint>,
 };
 
 /** Back to the state before any street mounted, so a remount snaps again (Review Focus 1). */
@@ -58,6 +64,9 @@ export function resetStreetState(): void {
   streetState.look.yaw = 0;
   streetState.look.pitch = 0;
   for (const id in streetState.labels) streetState.labels[id as StallId].visible = false;
+  for (const id in streetState.screenSpots) streetState.screenSpots[id as StallId].visible = false;
+  streetState.hovered = null;
+  streetState.inspect = null;
 }
 
 export type StreetState = typeof streetState;

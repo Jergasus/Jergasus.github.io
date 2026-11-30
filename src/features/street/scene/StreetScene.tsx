@@ -12,6 +12,7 @@ import { LabelAnchors } from './LabelAnchors';
 import { loadKit } from './kit';
 import { Lanterns } from './Lanterns';
 import { Screens } from './Screens';
+import { StallHits } from './StallHits';
 import { FOG, PALETTE } from './palette';
 import { MOON_DIRECTION, Sky } from './Sky';
 import { StallKit } from './StallKit';
@@ -47,6 +48,7 @@ function World({ tier }: { tier: LiveTier }) {
       <Screens kit={kit} tier={tier} />
       <Lanterns kit={kit} tier={tier} outline={outline} />
       <LabelAnchors kit={kit} />
+      <StallHits />
     </>
   );
 }

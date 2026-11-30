@@ -5,6 +5,7 @@ import type { Stall, StopId } from '@/content/stalls';
 import type { Locale } from '@/i18n/routing';
 import { projectMessageKey } from '@/i18n/project-message-key';
 import { localizedPath } from '@/i18n/localized-path';
+import { InspectButton } from '@/features/street/InspectButton';
 import { StallStill } from './StallStill';
 
 const STATUS_KEY = {
@@ -33,6 +34,8 @@ export async function StallSection({ stall, locale }: { stall: Stall; locale: Lo
     getTranslations({ locale, namespace: 'about' }),
   ]);
   const headingId = `${stall.id}-heading`;
+  // Stalls with a screen can be looked at up close (spec §8.3b); the others have nothing more to show.
+  const inspectable = stall.screen !== 'none';
 
   return (
     <StallFrame
@@ -69,7 +72,7 @@ export async function StallSection({ stall, locale }: { stall: Stall; locale: Lo
           <li key={tech}>{tech}</li>
         ))}
       </ul>
-      {(project.liveUrl || project.hasCaseStudy) && (
+      {(project.liveUrl || project.hasCaseStudy || inspectable) && (
         <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
           {project.liveUrl && (
             <a className="btn btn-ink" href={project.liveUrl} target="_blank" rel="noopener noreferrer">
@@ -80,6 +83,7 @@ export async function StallSection({ stall, locale }: { stall: Stall; locale: Lo
               </span>
             </a>
           )}
+          {inspectable && <InspectButton id={stall.id} label={t('inspect.open')} name={project.name} />}
           {project.hasCaseStudy && (
             <a
               className="link-quiet font-text text-[1.0625rem] font-bold text-ink underline"
@@ -135,6 +139,7 @@ export function StallFrame({
         }`}
       >
         <article
+          data-card
           className={`paper-card w-full p-5 md:sticky md:top-[22svh] md:bottom-auto md:w-[min(28rem,40vw)] md:p-7 ${
             pinOnPhones ? 'sticky bottom-[calc(var(--dock-h)+1.75rem)]' : ''
           }`}

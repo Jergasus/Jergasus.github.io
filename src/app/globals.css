@@ -356,6 +356,186 @@
     }
   }
 
+  /* A stall under the pointer (scene/StallHits.tsx): it can be clicked. */
+  html.street-hover {
+    cursor: pointer;
+  }
+
+  /*
+   * Inspect a stall (InspectDialog.tsx, spec §8.3b). The dialog box is the
+   * whole view, so a click outside the panel lands on the dialog itself (the
+   * backdrop). The panel is the stall's counter screen pulled up close: the
+   * site in a thin wooden frame, lit by the lantern, its name and actions under it.
+   */
+  .inspect {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+      max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+    border: 0;
+    background: transparent;
+    color: var(--paper);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .inspect[open] {
+    display: grid;
+    place-items: center;
+  }
+
+  /* A night veil: deep enough that the page behind never competes with the panel, lighter where the screen glows. */
+  .inspect::backdrop {
+    background: radial-gradient(
+      ellipse 70% 65% at 50% 42%,
+      color-mix(in oklab, var(--night) 82%, transparent),
+      color-mix(in oklab, var(--night) 96%, transparent)
+    );
+  }
+
+  /* Outline pills sit on the veil, never on whatever shows through it. */
+  .inspect .inspect__actions .btn-outline {
+    background: var(--night-2);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .inspect .inspect__actions .btn-outline:hover {
+      background: color-mix(in oklab, var(--night-2) 80%, var(--paper));
+    }
+  }
+
+  .inspect__panel {
+    --frame: 6px;
+    display: grid;
+    gap: 1.25rem;
+    /* As wide as the view allows while the screen, its frame and one row of actions fit the height. */
+    width: min(100%, 60rem, calc((100dvh - 10rem) * 5 / 3));
+  }
+
+  .inspect__panel[data-media="still"] {
+    width: min(100%, 60rem, calc((100dvh - 10rem) * 16 / 10));
+  }
+
+  .inspect__screen {
+    position: relative;
+    padding: var(--frame);
+    border-radius: 6px;
+    background: linear-gradient(180deg, color-mix(in oklab, var(--wood) 88%, var(--paper)), var(--wood) 30%, color-mix(in oklab, var(--wood) 70%, var(--ink)));
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--ink) 70%, transparent),
+      0 0 90px 6px color-mix(in oklab, var(--lantern) 26%, transparent),
+      0 40px 70px -30px rgb(5 6 20 / 0.85);
+  }
+
+  .inspect__media {
+    display: block;
+    width: 100%;
+    aspect-ratio: 5 / 3;
+    object-fit: cover;
+    border-radius: 2px;
+    background: var(--ink);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5);
+  }
+
+  .inspect__panel[data-media="still"] .inspect__media {
+    aspect-ratio: 16 / 10;
+  }
+
+  .inspect__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
+  }
+
+  .inspect__title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-family: var(--ff-display), system-ui, sans-serif;
+    font-size: clamp(1.625rem, 4vw, 2.25rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--paper);
+  }
+
+  .inspect__numeral {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--torii);
+    color: var(--ink);
+    font-size: 1.35rem;
+  }
+
+  .inspect__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  /* Phones: the frame takes the width, the actions stack under the name, and the veil is all but opaque (the card sits right behind). */
+  @media (max-width: 47.99rem) {
+    .inspect::backdrop {
+      background: color-mix(in oklab, var(--night) 95%, transparent);
+    }
+    .inspect__panel[data-media] {
+      width: 100%;
+    }
+    .inspect__actions {
+      display: grid;
+      width: 100%;
+    }
+  }
+
+  /* A phone on its side: the screen beside its name and actions. */
+  @media (max-height: 30rem) and (orientation: landscape) {
+    .inspect__panel,
+    .inspect__panel[data-media] {
+      grid-template-columns: auto minmax(12rem, 1fr);
+      align-items: center;
+      width: 100%;
+    }
+    .inspect__screen {
+      width: calc((100dvh - 2rem - 2 * var(--frame)) * 5 / 3);
+    }
+    .inspect__actions {
+      display: grid;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .inspect[open] .inspect__panel {
+      animation: inspect-in 280ms var(--ease-out);
+    }
+    .inspect[open]::backdrop {
+      animation: inspect-veil 320ms var(--ease-out);
+    }
+  }
+
+  @keyframes inspect-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  @keyframes inspect-veil {
+    from {
+      opacity: 0;
+    }
+  }
+
   /*
    * The lantern loader (LanternLoader.tsx): shown only while the street is
    * pending, centred behind the hero copy (above the sky, below the page). It

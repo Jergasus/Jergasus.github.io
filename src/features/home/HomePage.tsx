@@ -9,6 +9,9 @@ import { ShrineSection } from './ShrineSection';
 import { SiteFooter } from './SiteFooter';
 import { StallIndex } from './StallIndex';
 import { StallSection } from './StallSection';
+import { localizedPath } from '@/i18n/localized-path';
+import { inspectable } from '@/features/street/inspect';
+import { InspectDialog, type InspectItem } from '@/features/street/InspectDialog';
 import { Street } from '@/features/street/Street';
 import { WhatsAppPill } from './WhatsAppPill';
 
@@ -20,17 +23,46 @@ import { WhatsAppPill } from './WhatsAppPill';
  */
 export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
-  const tStreet = await getTranslations({ locale, namespace: 'street' });
+  const [tStreet, tCase] = await Promise.all([
+    getTranslations({ locale, namespace: 'street' }),
+    getTranslations({ locale, namespace: 'casePage' }),
+  ]);
   // The floating names: the project names, and "your business here" for the empty stall.
   const labels = stalls.map((stall) => ({
     id: stall.id,
     numeral: stall.numeral,
     name: (stall.project && getProject(stall.project)?.name) || tStreet('emptySign'),
   }));
+  // What "Ver de cerca" and a click on a stall show (spec §8.3b): the stalls with a screen.
+  const inspectItems: InspectItem[] = stalls.flatMap((stall) => {
+    const project = stall.project ? getProject(stall.project) : undefined;
+    const kind = inspectable(stall.id);
+    if (!project || !stall.numeral || kind === 'section') return [];
+    return [
+      {
+        id: stall.id,
+        numeral: stall.numeral,
+        name: project.name,
+        media: kind,
+        liveUrl: project.liveUrl,
+        caseHref: project.hasCaseStudy ? localizedPath(`/work/${project.slug}/`, locale) : null,
+        alt: tCase('imageAlt', { project: project.name }),
+      },
+    ];
+  });
   return (
     <>
       {/* The live 3D street, fixed behind everything (client only, lazy). */}
       <Street labels={labels} />
+      <InspectDialog
+        items={inspectItems}
+        strings={{
+          close: tStreet('inspect.close'),
+          visit: tStreet('inspect.visit'),
+          readCase: tStreet('inspect.readCase'),
+          newTab: tCase('newTab'),
+        }}
+      />
       {/* The dock comes first in the document: the index is navigation. */}
       <div
         data-dock

@@ -229,7 +229,13 @@
     "studioLine": "Estoy montando un pequeño estudio web para negocios locales.",
     "emptySign": "Tu negocio aquí",
     "shrineLine": "Escríbeme por donde te vaya mejor.",
-    "formSlot": "Formulario de contacto"
+    "formSlot": "Formulario de contacto",
+    "inspect": {
+      "open": "Ver de cerca",
+      "close": "Volver",
+      "visit": "Visitar la web",
+      "readCase": "Leer el caso"
+    }
   },
   "footer": {
     "channels": "Dónde encontrarme",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending,
@@ -9,6 +9,7 @@ import {
   CylinderGeometry,
   Group,
   InstancedMesh,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -21,6 +22,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stalls } from '@/content/stalls';
 import { LANTERN_DROP, SHRINE_Z, TORII_Z, WIRE, catenaryY, createLightPool, wireLanterns, wireZs } from '../dressing';
+import { streetState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import type { Kit } from './kit';
 import { withOutline } from './outline';
@@ -109,6 +111,26 @@ const NEAR_GLOW = WIRE.spacing * 2.6;
 
 const LIGHT = { near: 3, far: 10, intensity: 6.5, distance: 9, decay: 2 } as const;
 
+/** A hovered stall's lanterns burn this much brighter (spec §8.3b), easing in and out at this rate (1/s). */
+const HOVER = { gain: 1.3, lambda: 8 } as const;
+
+/** The instances that belong to each stall: its white and its red corner lantern (see `hangs`). */
+function stallInstances(): number[][] {
+  const first = wireLanterns().length;
+  return stalls.map((_, i) => [first + i * 2, first + i * 2 + 1]);
+}
+
+interface Brighten {
+  lanterns: InstancedMesh;
+  glow: InstancedMesh;
+  /** The lit colour of every instance, as built. */
+  base: { lantern: Color[]; glow: Color[] };
+  /** Each stall's current gain (1 = as built). */
+  gain: number[];
+  slots: number[][];
+  color: Color;
+}
+
 /**
  * Lantern wires across the street, their poles, every lantern (emissive,
  * instanced, inked) and an additive glow sprite on each. A small pool of point
@@ -126,6 +148,8 @@ export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: LiveTier; out
     distances: SOURCES.map(() => 0),
     pool: createLightPool(SOURCES.length, slots),
   });
+
+  const brighten = useRef<Brighten | null>(null);
 
   const group = useMemo(() => {
     const root = new Group();
@@ -201,7 +225,49 @@ export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: LiveTier; out
     return root;
   }, [kit, outline, settings.glowSprites]);
 
-  useFrame(({ camera }) => {
+  // Keep what the hover brightening rewrites: the two instanced meshes and their lit colours.
+  useEffect(() => {
+    const lanterns = group.getObjectByName('lantern') as InstancedMesh | undefined;
+    const glow = group.getObjectByName('lantern-glow') as InstancedMesh | undefined;
+    if (!lanterns?.instanceColor || !glow?.instanceColor) return;
+    const read = (mesh: InstancedMesh) => Array.from({ length: mesh.count }, (_, i) => mesh.getColorAt(i, new Color()));
+    brighten.current = {
+      lanterns,
+      glow,
+      base: { lantern: read(lanterns), glow: read(glow) },
+      gain: stalls.map(() => 1),
+      slots: stallInstances(),
+      color: new Color(),
+    };
+    return () => {
+      brighten.current = null;
+    };
+  }, [group]);
+
+  useFrame(({ camera }, delta) => {
+    const b = brighten.current;
+    if (b) {
+      const dt = Math.min(delta, 1 / 20);
+      let changed = false;
+      for (let i = 0; i < stalls.length; i++) {
+        const goal = streetState.hovered === stalls[i].id ? HOVER.gain : 1;
+        const was = b.gain[i];
+        if (was === goal) continue;
+        let next = MathUtils.damp(was, goal, HOVER.lambda, dt);
+        if (Math.abs(next - goal) < 0.002) next = goal;
+        b.gain[i] = next;
+        for (const k of b.slots[i]) {
+          b.lanterns.setColorAt(k, b.color.copy(b.base.lantern[k]).multiplyScalar(next));
+          b.glow.setColorAt(k, b.color.copy(b.base.glow[k]).multiplyScalar(next));
+        }
+        changed = true;
+      }
+      if (changed) {
+        b.lanterns.instanceColor!.needsUpdate = true;
+        b.glow.instanceColor!.needsUpdate = true;
+      }
+    }
+
     const s = scratch.current;
     camera.getWorldDirection(s.dir);
     s.focus.copy(camera.position).addScaledVector(s.dir, 3);

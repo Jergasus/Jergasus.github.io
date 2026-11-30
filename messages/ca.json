@@ -229,7 +229,13 @@
     "studioLine": "Estic muntant un petit estudi web per a negocis locals.",
     "emptySign": "El teu negoci aquí",
     "shrineLine": "Escriu-me per on et vagi millor.",
-    "formSlot": "Formulari de contacte"
+    "formSlot": "Formulari de contacte",
+    "inspect": {
+      "open": "Mira-ho de prop",
+      "close": "Torna",
+      "visit": "Visita la web",
+      "readCase": "Llegeix el cas"
+    }
   },
   "footer": {
     "channels": "On em trobes",

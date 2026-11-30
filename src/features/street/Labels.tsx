@@ -80,11 +80,12 @@ export function Labels({ labels, tier }: { labels: readonly StallLabel[]; tier: 
     let frame = 0;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
-      const { t, ready, active } = streetState;
+      const { t, ready, active, hovered, inspect } = streetState;
       if (!ready || !active) return;
       for (const { id, slot } of slots) {
         const spot = streetState.labels[id];
-        const on = spot.visible && Math.abs(t - slot.stop) <= REACH;
+        // Lit near its stop or under the pointer (spec §8.3b); all off while a stall is inspected.
+        const on = spot.visible && !inspect && (Math.abs(t - slot.stop) <= REACH || hovered === id);
         if (on !== slot.on) {
           slot.on = on;
           slot.el.dataset.on = String(on);

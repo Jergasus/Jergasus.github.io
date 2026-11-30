@@ -229,7 +229,13 @@
     "studioLine": "I’m setting up a small web studio for local businesses.",
     "emptySign": "Your business here",
     "shrineLine": "Write to me wherever suits you best.",
-    "formSlot": "Contact form"
+    "formSlot": "Contact form",
+    "inspect": {
+      "open": "Take a closer look",
+      "close": "Back",
+      "visit": "Visit the site",
+      "readCase": "Read the case study"
+    }
   },
   "footer": {
     "channels": "Find me",

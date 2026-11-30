@@ -4,6 +4,7 @@ import { NodeIO, type Document, type Mesh, type Node } from '@gltf-transform/cor
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { SCREEN } from './inspect';
 
 /**
  * The street kit built by `art/blender/build_street.py`. Every mesh node has an
@@ -195,6 +196,14 @@ describe('street.glb', () => {
       expect(x).toBeLessThan(0);
       expect(x).toBeGreaterThan(-0.8);
     }
+  });
+
+  it('matches the screen anchor and slot the inspect camera frames (inspect.ts SCREEN)', () => {
+    const anchor = nodeByName('anchor_screen').getTranslation();
+    for (let k = 0; k < 3; k++) expect(anchor[k]).toBeCloseTo(SCREEN.anchor[k], 3);
+    const slot = bounds(meshOf('screen_slot'));
+    expect(slot.max[1] - slot.min[1]).toBeCloseTo(SCREEN.height, 3);
+    expect(slot.max[2] - slot.min[2]).toBeCloseTo(SCREEN.width, 3);
   });
 
   it('uses vertex alpha as a motion weight: 0 on rigid meshes, 0-1 down the noren', () => {
