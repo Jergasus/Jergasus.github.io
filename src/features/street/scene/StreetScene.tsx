@@ -1,11 +1,12 @@
 'use client';
 
-import { Component, Suspense, use, useEffect, useRef, type ReactNode } from 'react';
+import { Suspense, use, useEffect, useRef } from 'react';
 import { createRoot, extend, useFrame, type ReconcilerRoot, type RootState } from '@react-three/fiber';
 import { Color, DirectionalLight, Fog, Group, HemisphereLight, PointLight } from 'three';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { STREET } from '../layout';
 import { streetState } from '../state';
-import { TIER_SETTINGS } from '../tier';
+import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { CameraRig } from './CameraRig';
 import { loadKit } from './kit';
 import { Lanterns } from './Lanterns';
@@ -21,11 +22,10 @@ import { Surroundings } from './Surroundings';
  */
 extend({ Color, DirectionalLight, Fog, Group, HemisphereLight, PointLight });
 
-type Tier = keyof typeof TIER_SETTINGS;
 type Size = RootState['size'];
 
 export interface StreetSceneProps {
-  tier: Tier;
+  tier: LiveTier;
   active: boolean;
   onReady: () => void;
   onError: () => void;
@@ -35,7 +35,7 @@ const MOON_POSITION = MOON_DIRECTION.clone().multiplyScalar(40).toArray();
 const CAMERA = { fov: 50, near: 0.1, far: 220, position: [0, STREET.eyeHeight, 0] as [number, number, number] };
 
 /** The kit-dependent street; suspends until street.glb is loaded and prepared. */
-function World({ tier }: { tier: Tier }) {
+function World({ tier }: { tier: LiveTier }) {
   const kit = use(loadKit());
   const { outline } = TIER_SETTINGS[tier];
   return (
@@ -54,10 +54,13 @@ function World({ tier }: { tier: Tier }) {
  */
 function Heartbeat({ onReady }: { onReady: () => void }) {
   const announced = useRef(false);
+  const frame = useRef(0);
+  // A ready queued for the next frame must not land after the street is gone.
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   useFrame(({ gl }, delta) => {
     if (!announced.current) {
       announced.current = true;
-      requestAnimationFrame(onReady);
+      frame.current = requestAnimationFrame(onReady);
     }
     if (streetState.ready) streetState.time += Math.min(delta, 0.1);
     streetState.drawCalls = gl.info.render.calls;
@@ -65,26 +68,9 @@ function Heartbeat({ onReady }: { onReady: () => void }) {
   return null;
 }
 
-/** Errors inside the R3F tree (a GLB that fails to load, a shader) end up here. */
-class SceneErrorBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch() {
-    this.props.onError();
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
 function Street3D({ tier, onReady, onError }: Omit<StreetSceneProps, 'active'>) {
   return (
-    <SceneErrorBoundary onError={onError}>
+    <ErrorBoundary onError={onError}>
       <color attach="background" args={[PALETTE.night]} />
       <fog attach="fog" args={[PALETTE.horizon, FOG.near, FOG.far]} />
       <hemisphereLight args={[PALETTE.skyFill, PALETTE.groundFill, 0.9]} />
@@ -95,7 +81,7 @@ function Street3D({ tier, onReady, onError }: Omit<StreetSceneProps, 'active'>) 
         <World tier={tier} />
         <Heartbeat onReady={onReady} />
       </Suspense>
-    </SceneErrorBoundary>
+    </ErrorBoundary>
   );
 }
 

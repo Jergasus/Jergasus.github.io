@@ -99,8 +99,50 @@ export function poolLights(
   near: number,
   far: number,
 ): { index: number; intensity: number }[] {
-  const weights = distances.map((d) => 1 - smoothstep(near, far, d));
-  const order = weights.map((_, i) => i).sort((a, b) => weights[b] - weights[a]);
-  const cutoff = order.length > slots ? weights[order[slots]] : 0;
-  return order.slice(0, slots).map((index) => ({ index, intensity: Math.max(0, weights[index] - cutoff) }));
+  return createLightPool(distances.length, slots)
+    .update(distances, near, far)
+    .filter((slot) => slot.index >= 0)
+    .map((slot) => ({ ...slot }));
+}
+
+export interface LightSlot {
+  /** The source this light sits on, or -1 when there are fewer sources than slots. */
+  index: number;
+  intensity: number;
+}
+
+/**
+ * `poolLights` for the frame loop: every array and slot object is allocated
+ * once here, and `update` rewrites and returns the same `slots` array.
+ */
+export function createLightPool(count: number, slots: number) {
+  const weights = new Float64Array(count);
+  const taken = new Uint8Array(count);
+  const out: LightSlot[] = Array.from({ length: slots }, () => ({ index: -1, intensity: 0 }));
+  const strongest = () => {
+    let best = -1;
+    for (let i = 0; i < count; i++) if (!taken[i] && (best < 0 || weights[i] > weights[best])) best = i;
+    return best;
+  };
+  return {
+    slots: out as readonly LightSlot[],
+    update(distances: readonly number[], near: number, far: number): readonly LightSlot[] {
+      for (let i = 0; i < count; i++) {
+        weights[i] = 1 - smoothstep(near, far, distances[i]);
+        taken[i] = 0;
+      }
+      for (let k = 0; k < slots; k++) {
+        const index = strongest();
+        out[k].index = index;
+        if (index >= 0) taken[index] = 1;
+      }
+      const next = strongest();
+      const cutoff = next >= 0 ? weights[next] : 0;
+      for (let k = 0; k < slots; k++) {
+        const index = out[k].index;
+        out[k].intensity = index >= 0 ? Math.max(0, weights[index] - cutoff) : 0;
+      }
+      return out;
+    },
+  };
 }

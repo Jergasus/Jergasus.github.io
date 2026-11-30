@@ -1,14 +1,14 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { exposeDebug, streetState } from './state';
-import { pickTier, type Tier } from './tier';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ErrorBoundary } from './ErrorBoundary';
+import { exposeDebug, resetStreetState, streetState } from './state';
+import { pickTier, type LiveTier, type Tier } from './tier';
 
 const StreetScene = dynamic(() => import('./scene/StreetScene'), { ssr: false });
 
 type Status = 'off' | 'loading' | 'ready' | 'failed';
-type LiveTier = Exclude<Tier, 'static'>;
 
 /** WebGL probe on a throwaway canvas; its context is released straight away. */
 function hasWebGL(): boolean {
@@ -31,22 +31,8 @@ function detectTier(): Tier {
 
 const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as const;
 
-/** Any scene, WebGL or GLB failure drops the canvas; the HTML page carries on. */
-class StreetErrorBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch() {
-    this.props.onError();
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
+/** Visible unless the page is known to be hidden (the server never is). */
+const pageVisible = () => typeof document === 'undefined' || !document.hidden;
 
 /**
  * The live 3D street behind the page (spec §8.3, §8.6), a progressive
@@ -54,27 +40,37 @@ class StreetErrorBoundary extends Component<{ onError: () => void; children: Rea
  * motion, no WebGL) marks `<html data-street="static">` and stops there.
  * Otherwise `pending`, and the scene chunk loads on the first intent or on
  * idle after `load`. The scene's first frame sets `ready`; an error sets
- * `failed`. A hidden tab stops the frame loop.
+ * `failed`. A hidden tab stops the frame loop. Unmounting (leaving the home)
+ * clears the attribute and the shared state, so coming back snaps the camera
+ * again instead of walking in from the origin.
  */
 export function Street() {
   const [stage, setStage] = useState<{ status: Status; tier: LiveTier }>({ status: 'off', tier: 'full' });
-  const [active, setActive] = useState(true);
+  const [active, setActive] = useState(pageVisible);
+  /** False once unmounted: a late ready or error from the scene must not touch the page. */
+  const live = useRef(false);
 
   useEffect(() => {
+    live.current = true;
     const tier = detectTier();
     streetState.tier = tier;
+    streetState.active = pageVisible();
     exposeDebug();
     const html = document.documentElement;
+    const teardown = () => {
+      live.current = false;
+      resetStreetState();
+      delete html.dataset.street;
+    };
     if (tier === 'static') {
       html.dataset.street = 'static';
-      return;
+      return teardown;
     }
     html.dataset.street = 'pending';
-    let cancelled = false;
     let idleHandle = 0;
     const start = () => {
       INTENT.forEach((type) => window.removeEventListener(type, start));
-      if (!cancelled) setStage((s) => (s.status === 'off' ? { status: 'loading', tier } : s));
+      if (live.current) setStage((s) => (s.status === 'off' ? { status: 'loading', tier } : s));
     };
     INTENT.forEach((type) => window.addEventListener(type, start, { passive: true }));
     const idle = () => {
@@ -84,18 +80,18 @@ export function Street() {
     if (document.readyState === 'complete') idle();
     else window.addEventListener('load', idle, { once: true });
     return () => {
-      cancelled = true;
       window.removeEventListener('load', idle);
       INTENT.forEach((type) => window.removeEventListener(type, start));
       if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleHandle);
       window.clearTimeout(idleHandle);
+      teardown();
     };
   }, []);
 
   // Pause rendering while the tab is hidden (Review Focus 4).
   useEffect(() => {
     const onVisibility = () => {
-      const visible = !document.hidden;
+      const visible = pageVisible();
       streetState.active = visible;
       setActive(visible);
     };
@@ -115,12 +111,14 @@ export function Street() {
   }, []);
 
   const onReady = useCallback(() => {
+    if (!live.current) return;
     streetState.ready = true;
     document.documentElement.dataset.street = 'ready';
     setStage((s) => (s.status === 'loading' ? { ...s, status: 'ready' } : s));
   }, []);
 
   const onError = useCallback(() => {
+    if (!live.current) return;
     streetState.ready = false;
     document.documentElement.dataset.street = 'failed';
     setStage((s) => ({ ...s, status: 'failed' }));
@@ -135,9 +133,9 @@ export function Street() {
       data-ready={stage.status === 'ready'}
       className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-lvh opacity-0 transition-opacity duration-500 ease-out data-[ready=true]:opacity-100"
     >
-      <StreetErrorBoundary onError={onError}>
+      <ErrorBoundary onError={onError}>
         <StreetScene tier={stage.tier} active={active} onReady={onReady} onError={onError} />
-      </StreetErrorBoundary>
+      </ErrorBoundary>
     </div>
   );
 }

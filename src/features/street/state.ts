@@ -26,7 +26,20 @@ export const streetState = {
   drawCalls: 0,
   /** Festival-goers on the street (Task 10). */
   crowd: 0,
+  /** Where the camera is, written in place every frame (the e2e tests check the rig with it). */
+  camera: { x: 0, y: 0, z: 0 },
 };
+
+/** Back to the state before any street mounted, so a remount snaps again (Review Focus 1). */
+export function resetStreetState(): void {
+  streetState.ready = false;
+  streetState.t = 0;
+  streetState.nearStall = null;
+  streetState.screensLoaded.length = 0;
+  streetState.time = 0;
+  streetState.drawCalls = 0;
+  streetState.crowd = 0;
+}
 
 export type StreetState = typeof streetState;
 

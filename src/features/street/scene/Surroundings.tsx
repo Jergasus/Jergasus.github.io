@@ -1,18 +1,13 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
 import { SHRINE_Z, TORII_Z, backgroundStalls } from '../dressing';
-import { TIER_SETTINGS } from '../tier';
+import { TIER_SETTINGS, type LiveTier } from '../tier';
 import type { Kit } from './kit';
 import { withOutline } from './outline';
 import { toonMaterial } from './toon';
-
-type Tier = keyof typeof TIER_SETTINGS;
-
-const UP = new Vector3(0, 1, 0);
-const ONE = new Vector3(1, 1, 1);
-const turn = (rotationY: number) => new Quaternion().setFromAxisAngle(UP, rotationY);
+import { ONE, turn } from './transform';
 
 /** Ground columns: [x, rotationY]. The tile's kerb runs along its -X edge. */
 const GROUND_COLUMNS: readonly [number, number][] = [
@@ -31,7 +26,7 @@ const TILE = 4;
  * second row of stall silhouettes fading into the fog, and the torii and the
  * shrine at the end (both kit pieces face +X, so they turn to face +z).
  */
-export function Surroundings({ kit, tier, outline }: { kit: Kit; tier: Tier; outline: boolean }) {
+export function Surroundings({ kit, tier, outline }: { kit: Kit; tier: LiveTier; outline: boolean }) {
   const count = TIER_SETTINGS[tier].backgroundStalls;
   const group = useMemo(() => {
     const root = new Group();

@@ -79,12 +79,14 @@ export function splitMotion(geometry: BufferGeometry): BufferGeometry {
 
 let pending: Promise<Kit> | null = null;
 
-/** Loads and prepares the kit once (cached). Meshopt decodes with the bundled decoder: no CDN. */
+/**
+ * Loads and prepares the kit once (cached). Meshopt decodes with the bundled
+ * decoder: no CDN. A failure stays cached too: `use()` re-renders after a
+ * rejection, and a fresh promise there would suspend forever instead of
+ * reaching the error boundary (the street then reports `failed`).
+ */
 export function loadKit(): Promise<Kit> {
-  pending ??= load().catch((error: unknown) => {
-    pending = null;
-    throw error;
-  });
+  pending ??= load();
   return pending;
 }
 

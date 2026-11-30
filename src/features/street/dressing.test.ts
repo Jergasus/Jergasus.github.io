@@ -8,6 +8,7 @@ import {
   WIRE,
   backgroundStalls,
   catenaryY,
+  createLightPool,
   poolLights,
   wireLanterns,
   wireZs,
@@ -109,5 +110,23 @@ describe('poolLights', () => {
   it('keeps the closest source near full strength', () => {
     const pool = poolLights(sources.map((z) => Math.abs(z + 4.6)), 3, 3, 10);
     expect(Math.max(...pool.map((p) => p.intensity))).toBeGreaterThan(0.7);
+  });
+});
+
+describe('createLightPool', () => {
+  const sources = [0, -4.6, -9.2, -13.8, -18.4, -23, -27.6, -34];
+
+  it('matches poolLights and reuses its own arrays on every update', () => {
+    const pool = createLightPool(sources.length, 3);
+    const first = pool.update(sources.map((z) => Math.abs(z + 5)), 3, 10);
+    for (let cam = 2; cam > -40; cam -= 0.7) {
+      const distances = sources.map((z) => Math.abs(z - cam));
+      const slots = pool.update(distances, 3, 10);
+      expect(slots).toBe(first);
+      const expected = poolLights(distances, 3, 3, 10);
+      const byIndex = (list: readonly { index: number; intensity: number }[]) =>
+        Object.fromEntries(list.filter((s) => s.intensity > 0).map((s) => [s.index, s.intensity.toFixed(6)]));
+      expect(byIndex(slots)).toEqual(byIndex(expected));
+    }
   });
 });

@@ -15,10 +15,8 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
-import { TIER_SETTINGS } from '../tier';
+import type { LiveTier } from '../tier';
 import { PALETTE } from './palette';
-
-type Tier = keyof typeof TIER_SETTINGS;
 
 /** Where the moon hangs: ahead and to the left of the walk, low over the stalls. */
 export const MOON_DIRECTION = new Vector3(-0.42, 0.3, -1).normalize();
@@ -92,7 +90,7 @@ function makeStars(count: number): Points {
  * which is also the fog colour, so the street dissolves into it), a moon and
  * a few stars. It travels with the camera, so it is always infinitely far.
  */
-export function Sky({ tier }: { tier: Tier }) {
+export function Sky({ tier }: { tier: LiveTier }) {
   const group = useRef<Group>(null);
   const dome = useMemo(() => {
     const mesh = new Mesh(

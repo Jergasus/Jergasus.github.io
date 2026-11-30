@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STOP_ORDER } from '@/content/stalls';
-import { nearestStop, poseAt, railT } from './rail';
+import { nearestStop, poseAt, railT, writePose } from './rail';
 import type { CameraStop } from './layout';
 
 const VH = 800;
@@ -59,5 +59,25 @@ describe('nearestStop', () => {
     expect(nearestStop(1.6)).toBe(2);
     expect(nearestStop(-3)).toBe(0);
     expect(nearestStop(99)).toBe(STOP_ORDER.length - 1);
+  });
+});
+
+describe('writePose', () => {
+  const stops: CameraStop[] = [
+    { id: 'entrance', position: [0, 0, 0], target: [0, 0, -10] },
+    { id: 'le-tigre-cakes', position: [0, 2, -4], target: [-3, 2, -8] },
+    { id: 'shrine', position: [0, 4, -8], target: [0, 4, -20] },
+  ];
+  it('writes the same pose as poseAt into the object it is given (no allocation per frame)', () => {
+    const out = { position: [0, 0, 0] as [number, number, number], target: [0, 0, 0] as [number, number, number] };
+    const { position, target } = out;
+    for (const t of [-1, 0, 0.3, 1, 1.75, 2, 9]) {
+      expect(writePose(t, stops, out)).toBe(out);
+      expect(out.position).toBe(position);
+      expect(out.target).toBe(target);
+      const expected = poseAt(t, stops);
+      out.position.forEach((v, i) => expect(v).toBeCloseTo(expected.position[i], 10));
+      out.target.forEach((v, i) => expect(v).toBeCloseTo(expected.target[i], 10));
+    }
   });
 });

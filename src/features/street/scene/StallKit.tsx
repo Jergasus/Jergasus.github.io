@@ -11,7 +11,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  Quaternion,
   SRGBColorSpace,
   Vector3,
 } from 'three';
@@ -21,9 +20,7 @@ import type { Kit, KitAnchor, KitMesh } from './kit';
 import { withOutline } from './outline';
 import { NOREN_TINT, PALETTE } from './palette';
 import { toonMaterial } from './toon';
-
-const UP = new Vector3(0, 1, 0);
-const ONE = new Vector3(1, 1, 1);
+import { ONE, turn } from './transform';
 
 const PROP: Record<StallTheme, KitMesh> = {
   sweets: 'prop_sweets',
@@ -41,7 +38,7 @@ export function stallMatrix(stall: Stall): Matrix4 {
   const { position, rotationY } = stallPlacement(stall.id);
   return new Matrix4().compose(
     new Vector3(...position),
-    new Quaternion().setFromAxisAngle(UP, rotationY),
+    turn(rotationY),
     ONE,
   );
 }

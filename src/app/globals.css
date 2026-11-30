@@ -253,9 +253,57 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background:
-      linear-gradient(to top, color-mix(in oklab, var(--night) 78%, transparent) 0%, transparent 62%),
-      linear-gradient(to right, color-mix(in oklab, var(--night) 55%, transparent) 0%, transparent 58%);
+    /* Phones: the copy fills the lower two thirds and scrolls up over the lanterns. */
+    background: linear-gradient(
+      to top,
+      color-mix(in oklab, var(--night) 86%, transparent) 0%,
+      color-mix(in oklab, var(--night) 72%, transparent) 50%,
+      color-mix(in oklab, var(--night) 38%, transparent) 70%,
+      transparent 88%
+    );
+  }
+
+  /* Wide screens: the name sits beside the first stall's lit lantern. */
+  @media (min-width: 48rem) {
+    html[data-street="ready"] [data-street-stop="entrance"]::before {
+      background:
+        linear-gradient(to top, color-mix(in oklab, var(--night) 78%, transparent) 0%, transparent 62%),
+        linear-gradient(
+          to right,
+          color-mix(in oklab, var(--night) 82%, transparent) 0%,
+          color-mix(in oklab, var(--night) 62%, transparent) 30%,
+          transparent 52%
+        );
+    }
+  }
+
+  /*
+   * The shrine's heading and line sit over the lit torii: a soft night pool
+   * behind them (the section is tall, so the ellipse is sized and placed in
+   * absolute terms, around the heading block near its top).
+   */
+  html[data-street="ready"] [data-street-stop="shrine"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      min(40rem, 110vw) 11rem at 50% calc(12svh + 7.5rem),
+      color-mix(in oklab, var(--night) 82%, transparent) 0%,
+      color-mix(in oklab, var(--night) 55%, transparent) 55%,
+      transparent 100%
+    );
+  }
+
+  /* Outline buttons have no fill of their own: over the street they get one. */
+  html[data-street="ready"] .btn-outline {
+    background: color-mix(in oklab, var(--night) 78%, transparent);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    html[data-street="ready"] .btn-outline:hover {
+      background: color-mix(in oklab, var(--night) 70%, var(--paper));
+    }
   }
 
   /* Stills of the street: only when the 3D is not running (Task 11). */

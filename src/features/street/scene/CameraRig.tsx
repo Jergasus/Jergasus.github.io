@@ -6,7 +6,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { STOP_ORDER, type StallId } from '@/content/stalls';
 import { framing, shiftXAt } from '../framing';
 import { CAMERA_STOPS } from '../layout';
-import { nearestStop, poseAt, railT, type AnchorRect } from '../rail';
+import { nearestStop, railT, writePose, type AnchorRect, type Pose } from '../rail';
 import { streetState } from '../state';
 
 /** Damping rate (1/s) for the walk: ~0.6 s to settle. */
@@ -27,9 +27,11 @@ const { damp } = MathUtils;
 export function CameraRig() {
   const anchors = useRef<(Element | null)[]>([]);
   const rects = useRef<AnchorRect[]>(STOP_ORDER.map(() => ({ top: 0, height: 0 })));
+  const pose = useRef<Pose>({ position: [0, 0, 0], target: [0, 0, 0] });
   const position = useRef(new Vector3());
   const target = useRef(new Vector3());
-  const lens = useRef({ width: 0, height: 0, fov: 0, shiftX: 0, shiftY: 0 });
+  // Lens state: what was last applied, and the framing for the current size.
+  const lens = useRef({ width: 0, height: 0, fov: 50, shiftY: 0, wide: true, shiftX: 0, appliedX: Number.NaN });
 
   useFrame((state, delta) => {
     if (anchors.current.length === 0) {
@@ -46,48 +48,48 @@ export function CameraRig() {
     const stop = STOP_ORDER[nearestStop(t)];
     streetState.nearStall = stop === 'entrance' || stop === 'shrine' ? null : (stop as StallId);
 
-    const pose = poseAt(t, CAMERA_STOPS);
+    const { position: to, target: look } = writePose(t, CAMERA_STOPS, pose.current);
     const snap = !streetState.ready;
     const dt = Math.min(delta, 1 / 20);
     const p = position.current;
     const q = target.current;
     if (snap) {
-      p.set(...pose.position);
-      q.set(...pose.target);
+      p.set(to[0], to[1], to[2]);
+      q.set(look[0], look[1], look[2]);
     } else {
-      p.set(
-        damp(p.x, pose.position[0], LAMBDA, dt),
-        damp(p.y, pose.position[1], LAMBDA, dt),
-        damp(p.z, pose.position[2], LAMBDA, dt),
-      );
-      q.set(
-        damp(q.x, pose.target[0], LAMBDA, dt),
-        damp(q.y, pose.target[1], LAMBDA, dt),
-        damp(q.z, pose.target[2], LAMBDA, dt),
-      );
+      p.set(damp(p.x, to[0], LAMBDA, dt), damp(p.y, to[1], LAMBDA, dt), damp(p.z, to[2], LAMBDA, dt));
+      q.set(damp(q.x, look[0], LAMBDA, dt), damp(q.y, look[1], LAMBDA, dt), damp(q.z, look[2], LAMBDA, dt));
     }
 
     const camera = state.camera;
     const breath = Math.sin(streetState.time * BREATH.rate) * BREATH.amplitude;
     camera.position.set(p.x, p.y + breath, p.z);
     camera.lookAt(q.x, q.y + breath * 0.6, q.z);
+    const seen = streetState.camera;
+    seen.x = camera.position.x;
+    seen.y = camera.position.y;
+    seen.z = camera.position.z;
 
     if (camera instanceof PerspectiveCamera) {
-      const { width, height } = state.size;
-      const frame = framing(width, height);
       const l = lens.current;
-      const shiftX = shiftXAt(t, frame.wide);
-      const nextShiftX = snap ? shiftX : damp(l.shiftX, shiftX, LAMBDA, dt);
-      if (
-        l.width !== width ||
-        l.height !== height ||
-        l.fov !== frame.fov ||
-        l.shiftY !== frame.shiftY ||
-        Math.abs(l.shiftX - nextShiftX) > 1e-5
-      ) {
-        Object.assign(l, { width, height, fov: frame.fov, shiftX: nextShiftX, shiftY: frame.shiftY });
-        camera.fov = frame.fov;
-        camera.setViewOffset(width, height, nextShiftX * width, frame.shiftY * height, width, height);
+      const { width, height } = state.size;
+      let resized = false;
+      if (l.width !== width || l.height !== height) {
+        const frame = framing(width, height);
+        l.width = width;
+        l.height = height;
+        l.fov = frame.fov;
+        l.shiftY = frame.shiftY;
+        l.wide = frame.wide;
+        resized = true;
+      }
+      const goal = shiftXAt(t, l.wide);
+      l.shiftX = snap ? goal : damp(l.shiftX, goal, LAMBDA, dt);
+      // Re-project only when something moved by a visible amount (~0.1 px).
+      if (resized || Math.abs(l.shiftX - l.appliedX) * width > 0.1 || Number.isNaN(l.appliedX)) {
+        l.appliedX = l.shiftX;
+        camera.fov = l.fov;
+        camera.setViewOffset(width, height, l.shiftX * width, l.shiftY * height, width, height);
         camera.updateProjectionMatrix();
       }
     }

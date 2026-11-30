@@ -12,45 +12,57 @@ export interface AnchorRect {
  * Anchor i owns the viewport centre while its middle 50% crosses `viewportH / 2`
  * and returns exactly i there (dwell); between dwells it is linear from i to i+1.
  * Zero-height (hidden) anchors are ignored, yet `t` still indexes the original list.
- * Clamped to `[0, anchors.length - 1]`.
+ * Clamped to `[0, anchors.length - 1]`. Runs every frame, so it allocates nothing.
  */
 export function railT(anchors: readonly AnchorRect[], viewportH: number): number {
   const c = viewportH / 2;
-  const live = anchors
-    .map((a, index) => ({ index, from: a.top + a.height * 0.25, to: a.top + a.height * 0.75, h: a.height }))
-    .filter((a) => a.h > 0);
-  if (live.length === 0) return 0;
-  if (c <= live[0].from) return live[0].index;
-  for (let k = 0; k < live.length; k++) {
-    const a = live[k];
-    if (c <= a.to) return a.index;
-    const next = live[k + 1];
-    if (!next) return a.index;
-    if (c < next.from) {
-      const f = (c - a.to) / (next.from - a.to);
-      return a.index + f * (next.index - a.index);
+  let prev = -1;
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i];
+    if (a.height <= 0) continue;
+    const from = a.top + a.height * 0.25;
+    const to = a.top + a.height * 0.75;
+    if (prev < 0) {
+      if (c <= from) return i;
+    } else {
+      const p = anchors[prev];
+      const prevTo = p.top + p.height * 0.75;
+      if (c < from) return prev + ((c - prevTo) / (from - prevTo)) * (i - prev);
     }
+    if (c <= to) return i;
+    prev = i;
   }
-  return live[live.length - 1].index;
+  return prev < 0 ? 0 : prev;
 }
 
-const lerp3 = (a: Vec3, b: Vec3, f: number): Vec3 => [
-  a[0] + (b[0] - a[0]) * f,
-  a[1] + (b[1] - a[1]) * f,
-  a[2] + (b[2] - a[2]) * f,
-];
+/** A camera pose; `writePose` fills one in place. */
+export interface Pose {
+  position: Vec3;
+  target: Vec3;
+}
 
-/** Camera pose: smoothstep between `stops[floor(t)]` and `stops[ceil(t)]`. */
-export function poseAt(t: number, stops: readonly CameraStop[]): { position: Vec3; target: Vec3 } {
+/**
+ * Camera pose at `t` (smoothstep between `stops[floor(t)]` and `stops[ceil(t)]`),
+ * written into `out`, which it returns. The per-frame form: no allocation.
+ */
+export function writePose<T extends Pose>(t: number, stops: readonly CameraStop[], out: T): T {
   const tc = Math.min(Math.max(t, 0), stops.length - 1);
   const lo = Math.floor(tc);
   const hi = Math.ceil(tc);
   const x = tc - lo;
   const f = x * x * (3 - 2 * x);
-  return {
-    position: lerp3(stops[lo].position, stops[hi].position, f),
-    target: lerp3(stops[lo].target, stops[hi].target, f),
-  };
+  const a = stops[lo];
+  const b = stops[hi];
+  for (let k = 0; k < 3; k++) {
+    out.position[k] = a.position[k] + (b.position[k] - a.position[k]) * f;
+    out.target[k] = a.target[k] + (b.target[k] - a.target[k]) * f;
+  }
+  return out;
+}
+
+/** Camera pose: smoothstep between `stops[floor(t)]` and `stops[ceil(t)]`. */
+export function poseAt(t: number, stops: readonly CameraStop[]): Pose {
+  return writePose(t, stops, { position: [0, 0, 0], target: [0, 0, 0] });
 }
 
 /** Index of the closest stop, clamped to the valid `STOP_ORDER` range. */

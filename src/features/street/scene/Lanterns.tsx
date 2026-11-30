@@ -20,15 +20,13 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stalls } from '@/content/stalls';
-import { LANTERN_DROP, SHRINE_Z, TORII_Z, WIRE, catenaryY, poolLights, wireLanterns, wireZs } from '../dressing';
-import { TIER_SETTINGS } from '../tier';
+import { LANTERN_DROP, SHRINE_Z, TORII_Z, WIRE, catenaryY, createLightPool, wireLanterns, wireZs } from '../dressing';
+import { TIER_SETTINGS, type LiveTier } from '../tier';
 import type { Kit } from './kit';
 import { withOutline } from './outline';
 import { FOG, PALETTE } from './palette';
 import { stallPoint } from './StallKit';
 import { paint, toonMaterial } from './toon';
-
-type Tier = keyof typeof TIER_SETTINGS;
 
 /** Lantern paper lit from inside: linear tints above 1 read as emissive. */
 const LIT_WHITE = new Color(1.25, 1.02, 0.7);
@@ -85,6 +83,7 @@ varying vec3 vTint;
 varying float vFade;
 void main() {
   float r = length(vUv);
+  if (r > 1.0) discard;
   float a = pow(max(1.0 - r, 0.0), 2.2) * vFade * uIntensity;
   gl_FragColor = vec4(vTint * a, 1.0);
   #include <colorspace_fragment>
@@ -116,12 +115,17 @@ const LIGHT = { near: 3, far: 10, intensity: 6.5, distance: 9, decay: 2 } as con
  * lights follows the camera and lights the nearest stalls (dressing.ts
  * `poolLights`, so lights fade in and out instead of popping).
  */
-export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: Tier; outline: boolean }) {
+export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: LiveTier; outline: boolean }) {
   const settings = TIER_SETTINGS[tier];
   const slots = tier === 'full' ? 4 : 3;
   const lights = useRef<(PointLight | null)[]>([]);
   const sources = SOURCES;
-  const scratch = useRef({ focus: new Vector3(), dir: new Vector3(), distances: SOURCES.map(() => 0) });
+  const scratch = useRef({
+    focus: new Vector3(),
+    dir: new Vector3(),
+    distances: SOURCES.map(() => 0),
+    pool: createLightPool(SOURCES.length, slots),
+  });
 
   const group = useMemo(() => {
     const root = new Group();
@@ -202,13 +206,13 @@ export function Lanterns({ kit, tier, outline }: { kit: Kit; tier: Tier; outline
     camera.getWorldDirection(s.dir);
     s.focus.copy(camera.position).addScaledVector(s.dir, 3);
     for (let i = 0; i < sources.length; i++) s.distances[i] = s.focus.distanceTo(sources[i]);
-    const pool = poolLights(s.distances, slots, LIGHT.near, LIGHT.far);
+    const pool = s.pool.update(s.distances, LIGHT.near, LIGHT.far);
     for (let k = 0; k < slots; k++) {
       const light = lights.current[k];
       if (!light) continue;
       const slot = pool[k];
-      if (slot) light.position.copy(sources[slot.index]);
-      light.intensity = slot ? LIGHT.intensity * slot.intensity : 0;
+      if (slot.index >= 0) light.position.copy(sources[slot.index]);
+      light.intensity = slot.index >= 0 ? LIGHT.intensity * slot.intensity : 0;
     }
   });
 

@@ -1,4 +1,7 @@
 import type { Page } from '@playwright/test';
+import { STOP_ORDER } from '@/content/stalls';
+import { CAMERA_STOPS } from '@/features/street/layout';
+import { poseAt } from '@/features/street/rail';
 import { expect, test } from './fixtures';
 
 // The live 3D street (spec §8.3, §8.6). Headless Chromium has WebGL through
@@ -14,6 +17,14 @@ const READY = { timeout: 60_000 };
 const street = (page: Page) => page.evaluate(() => window.__street ?? null);
 const nearStall = (page: Page) => page.evaluate(() => window.__street?.nearStall ?? null);
 const waitReady = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-street', 'ready', READY);
+
+/** How far the live camera is from the rail pose for the current scroll (m). The idle bob is ±1.2 cm. */
+async function offRail(page: Page) {
+  const { t, camera } = (await page.evaluate(() => ({ t: window.__street!.t, camera: window.__street!.camera })))!;
+  const [x, y, z] = poseAt(t, CAMERA_STOPS).position;
+  return Math.hypot(camera.x - x, camera.y - y, camera.z - z);
+}
+const SNAPPED = 0.05;
 
 test('the street loads behind the page and its camera follows the scroll', async ({ page }) => {
   await page.goto('/');
@@ -80,6 +91,35 @@ test('a deep link starts the camera at its stall', async ({ page }) => {
   await page.goto('/#sakurai');
   await waitReady(page);
   expect(await nearStall(page)).toBe('sakurai');
+  // The camera itself, not just the scroll: already on the 三 pose, not walking in from the entrance.
+  expect(await offRail(page)).toBeLessThan(SNAPPED);
+  const sakurai = CAMERA_STOPS[STOP_ORDER.indexOf('sakurai')].position;
+  const camera = (await street(page))!.camera;
+  expect(Math.abs(camera.z - sakurai[2])).toBeLessThan(SNAPPED);
+});
+
+// Review Focus 1 again, after a remount: leave for a case study and come back.
+test('coming back from a case study snaps the camera again', async ({ page }) => {
+  await page.goto('/#sakurai');
+  await waitReady(page);
+  await page.locator('#sakurai a[href="/work/sakurai/"]').click();
+  await expect(page).toHaveURL(/\/work\/sakurai\/$/);
+  await expect(page.locator('[data-street-canvas]')).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/#sakurai$/);
+  await waitReady(page);
+  expect(await nearStall(page)).toBe('sakurai');
+  expect(await offRail(page)).toBeLessThan(SNAPPED);
+});
+
+// The 3D fails after the gate passed: the page carries on without it.
+test('a street.glb that fails to load leaves the page whole', async ({ page }) => {
+  await page.route('**/street/street.glb', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-street', 'failed', READY);
+  await expect(page.locator('[data-street-canvas]')).toHaveCount(0);
+  await expect(page.locator('#entrance h1')).toBeVisible();
+  await expect(page.locator('[data-stall-index]')).toBeVisible();
 });
 
 // Review Focus 4: a background tab stops rendering (frameloop "never").
@@ -111,6 +151,12 @@ test('keyboard: the stall index jump to 四 walks the camera to Rally Voley', as
     if (await target.evaluate((link) => link === document.activeElement)) break;
   }
   await expect(target).toBeFocused();
+  const before = (await street(page))!.camera.z;
   await page.keyboard.press('Enter');
   await expect.poll(() => nearStall(page), READY).toBe('rally-voley');
+  // The camera walks there: it leaves the entrance and settles on the 四 pose.
+  const stopZ = CAMERA_STOPS[STOP_ORDER.indexOf('rally-voley')].position[2];
+  await expect.poll(async () => Math.abs((await street(page))!.camera.z - stopZ), READY).toBeLessThan(0.1);
+  expect(Math.abs(before - stopZ)).toBeGreaterThan(5);
+  expect(await offRail(page)).toBeLessThan(SNAPPED);
 });

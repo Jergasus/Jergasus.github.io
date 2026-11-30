@@ -24,7 +24,16 @@ export function HeadingFocus() {
       // Same hash again fires no hashchange: focus it here.
       if (link && link.getAttribute('href') === window.location.hash) focus();
     };
-    // A deep link (/#sakurai): the browser already scrolled there on load.
+    // A deep link (/#sakurai): the browser is already scrolling there, but
+    // with `scroll-behavior: smooth` it glides down from the top, and the 3D
+    // camera would walk in from the entrance with it (Review Focus 1). Land at
+    // once instead. Only on a fresh navigation: a reload or a Back keeps the
+    // scroll position the browser restored.
+    const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    if (window.location.hash && navigation?.type === 'navigate') {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' });
+    }
     focus();
     window.addEventListener('hashchange', focus);
     document.addEventListener('click', onClick);
