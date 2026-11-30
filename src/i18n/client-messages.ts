@@ -9,7 +9,7 @@ import type { AbstractIntlMessages } from 'next-intl';
  * namespace adds it here in the same commit; client-messages.test.ts fails
  * otherwise. Prefer server-rendered children over new client namespaces.
  */
-export const CLIENT_NAMESPACES = ['os', 'work'] as const;
+export const CLIENT_NAMESPACES = ['switcher'] as const;
 
 export function clientMessages(messages: Record<string, unknown>): AbstractIntlMessages {
   return Object.fromEntries(

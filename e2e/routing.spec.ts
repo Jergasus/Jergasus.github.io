@@ -1,4 +1,4 @@
-import { expect, test, visit } from './fixtures';
+import { expect, test } from './fixtures';
 
 test('/ is Spanish', async ({ page }) => {
   await page.goto('/');
@@ -17,29 +17,28 @@ test('/es/ is not generated', async ({ page }) => {
   expect(response!.status()).toBe(404);
 });
 
-// R6: language links now live in [data-tray="language"]; the switcher keeps page test
-// points at the tray so it works with the real client-rendered links.
+// The switcher's links are rendered by a client component, so they work only once it has hydrated.
 test('switcher keeps page', async ({ page }) => {
-  await visit(page, '/');
-  await page.locator('[data-tray="language"] a[hreflang="en"]').click();
+  await page.goto('/');
+  await page.locator('[data-language-switcher] a[hreflang="en"]').click();
   await expect(page).toHaveURL('/en/');
 
-  await visit(page, '/work/questday/');
-  await page.locator('[data-tray="language"] a[hreflang="en"]').click();
+  await page.goto('/work/questday/');
+  await page.locator('[data-language-switcher] a[hreflang="en"]').click();
   await expect(page).toHaveURL('/en/work/questday/');
 });
 
 test('switcher hrefs are path-aware on a case page', async ({ page }) => {
   await page.goto('/en/work/questday/');
-  await expect(page.locator('[data-tray="language"] a[hreflang="es"]')).toHaveAttribute(
+  await expect(page.locator('[data-language-switcher] a[hreflang="es"]')).toHaveAttribute(
     'href',
     '/work/questday/',
   );
-  await expect(page.locator('[data-tray="language"] a[hreflang="ca"]')).toHaveAttribute(
+  await expect(page.locator('[data-language-switcher] a[hreflang="ca"]')).toHaveAttribute(
     'href',
     '/ca/work/questday/',
   );
-  await expect(page.locator('[data-tray="language"] a[hreflang="en"]')).toHaveAttribute(
+  await expect(page.locator('[data-language-switcher] a[hreflang="en"]')).toHaveAttribute(
     'href',
     '/en/work/questday/',
   );
@@ -48,10 +47,10 @@ test('switcher hrefs are path-aware on a case page', async ({ page }) => {
 test('switcher hrefs are path-aware on /en/', async ({ page }) => {
   await page.goto('/en/');
   const esHref = await page
-    .locator('[data-tray="language"] a[hreflang="es"]')
+    .locator('[data-language-switcher] a[hreflang="es"]')
     .getAttribute('href');
   const caHref = await page
-    .locator('[data-tray="language"] a[hreflang="ca"]')
+    .locator('[data-language-switcher] a[hreflang="ca"]')
     .getAttribute('href');
   expect(esHref).toBe('/');
   expect(caHref).toBe('/ca/');

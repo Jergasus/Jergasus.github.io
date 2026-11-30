@@ -20,8 +20,7 @@ describe('client messages', () => {
   it('carry only the client namespaces', () => {
     const picked = clientMessages(es);
     expect(Object.keys(picked)).toEqual([...CLIENT_NAMESPACES]);
-    expect(picked.os).toEqual(es.os);
-    expect(picked.work).toEqual(es.work);
+    expect(picked.switcher).toEqual(es.switcher);
   });
 
   // Server components translate on the server; only what a client component

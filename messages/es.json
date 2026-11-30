@@ -48,7 +48,45 @@
   "contact": {
     "heading": "Hablemos",
     "whatsappMessage": "Hola Jesús, he visto tu portfolio y me gustaría hablar de una web.",
-    "whatsappAriaLabel": "WhatsApp: {number}"
+    "whatsappAriaLabel": "WhatsApp: {number}",
+    "form": {
+      "step1": "¿Qué negocio tienes?",
+      "step2": "¿Qué necesitas?",
+      "step3": "¿Cómo te contacto?",
+      "nameLabel": "Tu nombre (opcional)",
+      "detailsLabel": "Cuéntame algo más (opcional)",
+      "channelTitle": "¿Por dónde te llego?",
+      "channelWhatsapp": "WhatsApp",
+      "channelEmail": "Correo",
+      "back": "Atrás",
+      "next": "Siguiente",
+      "emailSubject": "Una web para mi negocio",
+      "summaryTitle": "Tu mensaje",
+      "send": {
+        "whatsapp": "Enviar por WhatsApp",
+        "email": "Enviar por correo"
+      },
+      "business": {
+        "hospitality": "Bar o restaurante",
+        "beauty": "Peluquería o estética",
+        "shop": "Tienda",
+        "other": "Otro"
+      },
+      "needs": {
+        "newSite": "Una web nueva",
+        "redesign": "Renovar la que tengo",
+        "bookings": "Reservas online",
+        "menu": "Carta o catálogo",
+        "other": "Otra cosa"
+      },
+      "message": {
+        "greeting": "Hola Jesús,",
+        "business": "Mi negocio: {business}.",
+        "needs": "Me interesa: {needs}.",
+        "name": "Me llamo {name}.",
+        "details": "{details}"
+      }
+    }
   },
   "projects": {
     "questday": {
@@ -153,220 +191,6 @@
         }
       ],
       "stackNote": "Next.js 16 en exportación estática, Dexie sobre IndexedDB en el móvil y un Worker de Cloudflare con D1 para sincronizar. GSAP para el movimiento, que respeta la preferencia de movimiento reducido, y Vitest y Playwright para las pruebas."
-    }
-  },
-  "welcome": {
-    "question": "¿Por dónde empiezas?",
-    "seeProjects": "Ver proyectos",
-    "explore": "Cierra esta ventana para explorar JG-OS ↓",
-    "explorePhone": "O explora las apps de abajo ↓"
-  },
-  "os": {
-    "name": "JG-OS",
-    "apps": {
-      "welcome": {
-        "title": "bienvenida.txt",
-        "label": "Bienvenida"
-      },
-      "about": {
-        "title": "sobre_mi.txt",
-        "label": "Sobre mí"
-      },
-      "projects": {
-        "title": "proyectos",
-        "label": "Proyectos"
-      },
-      "activity": {
-        "title": "actividad",
-        "label": "Actividad"
-      },
-      "business": {
-        "title": "nuevo_proyecto",
-        "label": "Nuevo proyecto"
-      },
-      "contact": {
-        "title": "contacto",
-        "label": "Contacto"
-      },
-      "terminal": {
-        "title": "terminal",
-        "label": "Terminal"
-      },
-      "browser": {
-        "title": "navegador",
-        "label": "Navegador"
-      },
-      "system": {
-        "title": "propiedades del sistema",
-        "label": "Propiedades del sistema"
-      },
-      "settings": {
-        "title": "personalizar",
-        "label": "Personalizar"
-      },
-      "yokaido": {
-        "title": "yokaido",
-        "label": "Yokaido"
-      },
-      "questday": {
-        "title": "QuestDay",
-        "label": "QuestDay"
-      },
-      "sakurai": {
-        "title": "SakurAI",
-        "label": "SakurAI"
-      },
-      "rallyVoley": {
-        "title": "Rally Voley",
-        "label": "Rally Voley"
-      }
-    },
-    "window": {
-      "close": "Cerrar",
-      "minimize": "Minimizar",
-      "maximize": "Maximizar",
-      "restore": "Restaurar",
-      "move": "Mover {title}",
-      "resize": "Cambiar el tamaño de {title}"
-    },
-    "activity": {
-      "project": "Proyecto",
-      "total": "Commits",
-      "recent": "26 semanas",
-      "last": "Último commit"
-    },
-    "system": {
-      "heading": "Propiedades del sistema",
-      "os": "Sistema",
-      "user": "Usuario",
-      "location": "Ubicación",
-      "components": "Componentes"
-    },
-    "yokaido": {
-      "engine": "Motor"
-    },
-    "taskbar": {
-      "start": "Menú JG-OS",
-      "language": "Idioma",
-      "clockLabel": "Hora en Barcelona: {time}"
-    },
-    "menu": {
-      "desktop": "Escritorio",
-      "arrange": "Ordenar ventanas",
-      "settings": "Personalizar…",
-      "changeWallpaper": "Cambiar fondo"
-    },
-    "wallpapers": {
-      "heading": "Fondo de escritorio",
-      "dots": "Puntos",
-      "grid": "Cuadrícula",
-      "sunset": "Atardecer",
-      "cream": "Crema",
-      "barcelona": "Barcelona"
-    },
-    "theme": {
-      "heading": "Tema",
-      "system": "Sistema",
-      "light": "Día",
-      "dark": "Noche",
-      "toggle": "Modo noche"
-    },
-    "settings": {
-      "heading": "Personalizar",
-      "language": "Idioma"
-    },
-    "phone": {
-      "back": "‹ Inicio",
-      "homeLabel": "Inicio",
-      "dock": {
-        "mailLabel": "Correo",
-        "whatsappLabel": "WhatsApp"
-      },
-      "backTo": "‹ {app}"
-    },
-    "boot": {
-      "line1": "Iniciando JG-OS…",
-      "line2": "Cargando {count, plural, one {# proyecto} other {# proyectos}}…",
-      "line3": "{total, number} commits encontrados",
-      "line4": "Listo.",
-      "skip": "Pulsa cualquier tecla para continuar",
-      "skipTouch": "Toca la pantalla para continuar"
-    },
-    "notifications": {
-      "commit": "Nuevo commit en {project} {when}",
-      "dismiss": "Cerrar aviso",
-      "region": "Avisos"
-    },
-    "terminal": {
-      "welcome": "Bienvenido a JG-OS. Escribe «ayuda» para ver los comandos.",
-      "inputLabel": "Terminal",
-      "help": {
-        "ayuda": "ayuda: muestra esta ayuda",
-        "proyectos": "proyectos: lista todos los proyectos",
-        "abrir": "abrir ‹app›: abre una ventana",
-        "contacto": "contacto: abre el contacto",
-        "sobre": "sobre: abre sobre_mi.txt",
-        "idioma": "idioma ‹es|ca|en›: cambia el idioma",
-        "tema": "tema ‹dia|noche›: cambia el tema",
-        "limpiar": "limpiar: limpia la pantalla",
-        "sudo": "sudo contratar: abre el contacto"
-      },
-      "project": "{name}: {status}",
-      "contact": "Abriendo contacto…",
-      "about": "Jesús García, desarrollador full-stack en Barcelona.",
-      "badLocale": "Idioma «{locale}» desconocido. Prueba: idioma es, idioma ca, idioma en.",
-      "unknownApp": "«{app}» no encontrado. Escribe «ayuda» para ver las apps disponibles.",
-      "sudo": "Contratando…",
-      "unknown": "«{cmd}» no reconocido. Escribe «ayuda» para ver los comandos."
-    },
-    "wizard": {
-      "step1": "¿Qué negocio tienes?",
-      "step2": "¿Qué necesitas?",
-      "step3": "¿Cómo te contacto?",
-      "nameLabel": "Tu nombre (opcional)",
-      "detailsLabel": "Cuéntame algo más (opcional)",
-      "channelTitle": "¿Por dónde te llego?",
-      "channelWhatsapp": "WhatsApp",
-      "channelEmail": "Correo",
-      "back": "Atrás",
-      "next": "Siguiente",
-      "emailSubject": "Una web para mi negocio",
-      "summaryTitle": "Tu mensaje",
-      "send": {
-        "whatsapp": "Enviar por WhatsApp",
-        "email": "Enviar por correo"
-      },
-      "business": {
-        "hospitality": "Bar o restaurante",
-        "beauty": "Peluquería o estética",
-        "shop": "Tienda",
-        "other": "Otro"
-      },
-      "needs": {
-        "newSite": "Una web nueva",
-        "redesign": "Renovar la que tengo",
-        "bookings": "Reservas online",
-        "menu": "Carta o catálogo",
-        "other": "Otra cosa"
-      },
-      "message": {
-        "greeting": "Hola Jesús,",
-        "business": "Mi negocio: {business}.",
-        "needs": "Me interesa: {needs}.",
-        "name": "Me llamo {name}.",
-        "details": "{details}"
-      }
-    },
-    "browser": {
-      "openButton": "Abrir en el navegador",
-      "toolbarLabel": "Barra del navegador",
-      "addressLabel": "Dirección",
-      "reload": "Recargar",
-      "openInNewTab": "Abrir en una pestaña nueva",
-      "loading": "Cargando…",
-      "failed": "No se ha podido cargar aquí.",
-      "startPrompt": "Visita un proyecto:",
-      "iframeTitle": "Vista previa de {url}"
     }
   }
 }

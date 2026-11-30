@@ -1,98 +1,36 @@
 @import "tailwindcss";
-@import "../design/os-tokens.css";
-@import "../os/os.css";
 
-/* Only design tokens become utilities: Tailwind's default palette, families,
-   sizes, leading, radii and easings are removed, so a component cannot reach
-   past os-tokens.css (bg-red-500 or text-xl generate nothing). */
-@theme {
-  --color-*: initial;
-  --font-*: initial;
-  --text-*: initial;
-  --leading-*: initial;
-  --radius-*: initial;
-  --ease-*: initial;
+/* The browser chrome takes the page colour (src/design/theme-color.ts). */
+:root {
+  --page: #f4efe6;
+  --ink: #1a1a1a;
 }
 
-/* Hover styles only for a mouse or trackpad. Tailwind's default `hover:`
-   checks (hover: hover) alone; this adds (pointer: fine) and applies to every
-   hover-based variant (group-hover:, peer-hover: ...). Touch gets `active:`
-   feedback instead. */
-@custom-variant hover {
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      @slot;
-    }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #141b2b;
+    --ink: #eef0f5;
   }
-}
-
-/* 1:1 map from os-tokens.css to utilities (os- prefix: bg-os-desk,
-   text-os-ink, font-os-pixel). `inline reference` makes utilities read the
-   token directly without re-declaring the variable. */
-@theme inline reference {
-  --color-os-desk: var(--os-desk);
-  --color-os-window: var(--os-window);
-  --color-os-ink: var(--os-ink);
-  --color-os-border: var(--os-border);
-  --color-os-shadow: var(--os-shadow);
-
-  /* App colours */
-  --color-os-c-yellow: var(--os-c-yellow);
-  --color-os-c-pink: var(--os-c-pink);
-  --color-os-c-green: var(--os-c-green);
-  --color-os-c-blue: var(--os-c-blue);
-  --color-os-c-lilac: var(--os-c-lilac);
-  --color-os-c-peach: var(--os-c-peach);
-  --color-os-c-mint: var(--os-c-mint);
-  --color-os-c-sky: var(--os-c-sky);
-  --color-os-c-cream: var(--os-c-cream);
-
-  /* Families: next/font sets the variables on <html> (osFontVariables). */
-  --font-os-pixel: var(--os-font-pixel);
-  --font-os-sans: var(--os-font-sans);
-  --font-os-mono: var(--os-font-mono);
 }
 
 @layer base {
   html {
-    background-color: var(--os-desk);
-    color: var(--os-ink);
-    font-family: var(--os-font-sans, sans-serif);
+    background-color: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans, sans-serif);
     line-height: 1.5;
-    /* Touch: no grey flash over a tapped control; every one has its own
-       :active cue instead. iOS Safari applies :active only when the page has
-       a touch listener: React registers passive ones when it hydrates
-       (pinned by e2e/layout.spec.ts). */
     -webkit-tap-highlight-color: transparent;
-  }
-
-  /* A tap is a click at once: links and buttons never wait to see whether a
-     double-tap zoom is coming. Pinch zoom stays. */
-  a,
-  button {
-    touch-action: manipulation;
-  }
-
-  body {
-    font-size: var(--os-step-0);
   }
 
   code,
   kbd,
   samp,
   pre {
-    font-family: var(--os-font-mono, monospace);
+    font-family: var(--font-mono, monospace);
   }
 
-  ::selection {
-    background-color: var(--os-ink);
-    color: var(--os-window);
-  }
-
-  /* A retro focus rectangle, thick enough to see on every surface: it takes
-     the text colour of whatever it surrounds. */
-  :focus-visible {
-    outline: var(--os-border-w) dashed currentColor;
-    outline-offset: 2px;
+  img {
+    max-width: 100%;
+    height: auto;
   }
 }

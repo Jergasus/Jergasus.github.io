@@ -10,3 +10,8 @@ export const CASE_PAGES = PREFIXES.flatMap((prefix) =>
 );
 
 export const ALL_PAGES = [...HOME_PAGES, ...CASE_PAGES];
+
+/** One case page per locale: enough to keep the layout and a11y gates meaningful. */
+export const SAMPLE_CASE_PAGES = ['/work/questday/', '/ca/work/sakurai/', '/en/work/rally-voley/'];
+
+export const SAMPLE_PAGES = [...HOME_PAGES, ...SAMPLE_CASE_PAGES];

@@ -1,9 +1,8 @@
 import { hasLocale } from 'next-intl';
 import { notFound } from 'next/navigation';
 import { routing } from '@/i18n/routing';
-import { HomeTitle } from '@/os/HomeTitle';
+import { HomePage } from '@/features/home/HomePage';
 
-// The windows live in the layout; the home page adds only its title.
 export default async function LocaleHomePage({
   params,
 }: {
@@ -11,5 +10,5 @@ export default async function LocaleHomePage({
 }) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
-  return <HomeTitle locale={locale} />;
+  return <HomePage locale={locale} />;
 }

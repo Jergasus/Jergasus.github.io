@@ -31,7 +31,6 @@ describe('activity sources', () => {
     const importers = [
       ...sourceFiles(join(SRC, 'app')),
       ...sourceFiles(join(SRC, 'components')),
-      ...sourceFiles(join(SRC, 'os')),
     ].filter(
       (file) => /from ['"][^'"]*(activity-sources|github-activity)['"]/.test(readFileSync(file, 'utf8')),
     );
