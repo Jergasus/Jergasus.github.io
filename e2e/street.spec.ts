@@ -342,14 +342,35 @@ test.describe('life layer', () => {
     expect((await street(page))!.crowd).toBe(24);
   });
 
-  test('stays under 100 draw calls at 三, with everything in view', async ({ page }) => {
-    await page.goto('/#sakurai');
+  test('stays under 100 draw calls at the entrance, 一, 三 and the shrine', async ({ page }) => {
+    await page.goto('/');
+    await waitReady(page);
+    const calls: Record<string, number> = {};
+    for (const stop of ['entrance', 'le-tigre-cakes', 'sakurai', 'shrine']) {
+      await page.evaluate((id) => {
+        const el = document.querySelector(`[data-street-stop="${id}"]`)!;
+        const rect = el.getBoundingClientRect();
+        const top = id === 'entrance' ? 0 : rect.top + window.scrollY + rect.height / 2 - window.innerHeight / 2;
+        window.scrollTo({ top, behavior: 'instant' });
+      }, stop);
+      await expect.poll(() => offRail(page), READY).toBeLessThan(SNAPPED);
+      await page.waitForTimeout(300);
+      calls[stop] = (await street(page))!.drawCalls;
+    }
+    expect(Math.min(...Object.values(calls))).toBeGreaterThan(0);
+    expect(Math.max(...Object.values(calls)), JSON.stringify(calls)).toBeLessThan(100);
+  });
+
+  test('keeps the sight line to a stall screen clear of people', async ({ page }) => {
+    // At life time 11 s a walker crosses the line from the 二 stop to QuestDay's screen (seeded crowd, crowd-paths.ts).
+    await page.goto('/?still=11#questday');
     await waitReady(page);
     await expect.poll(() => offRail(page), READY).toBeLessThan(SNAPPED);
-    await page.waitForTimeout(300);
-    const calls = (await street(page))!.drawCalls;
-    expect(calls).toBeGreaterThan(0);
-    expect(calls).toBeLessThan(100);
+    const sight = () => page.evaluate(() => ({ ...window.__street!.sight }));
+    await expect.poll(async () => (await sight()).stall, READY).toBe('questday');
+    await expect.poll(async () => (await sight()).inCorridor, READY).toBeGreaterThanOrEqual(1);
+    // Whoever stands in the line is dissolved, never drawn whole over the screen.
+    expect((await sight()).opaque).toBe(0);
   });
 
   test('?still= freezes the life clock for captures', async ({ page }) => {

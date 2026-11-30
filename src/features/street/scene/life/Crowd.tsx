@@ -20,11 +20,14 @@ import type { Kit, KitMesh } from '../kit';
 import { withOutline } from '../outline';
 import { toonMaterial } from '../toon';
 import { ONE, UP } from '../transform';
-import { TINTS, makeCrowd, walkerPose, type Walker, type WalkerPose } from './crowd-paths';
+import { stalls, type StallId } from '@/content/stalls';
+import { screenCenter } from '../../inspect';
+import type { Vec3 } from '../../layout';
+import { SIGHT, segmentDistanceXZ, sightFade } from './sightline';
+import { SEED, TINTS, makeCrowd, walkerPose, type Walker, type WalkerPose } from './crowd-paths';
 import { applyMotion, personMotion, windUniforms } from './wind';
 
 const VARIANTS: readonly KitMesh[] = ['person_a', 'person_b', 'person_c', 'person_d'];
-const SEED = 20261130;
 
 /** Festival yukata: indigo, plum, teal, ochre, cream (sRGB). */
 const YUKATA = ['#34427a', '#7d3d63', '#3f7a72', '#c48d34', '#e6d8bb'] as const;
@@ -81,6 +84,20 @@ function touch(attribute: { needsUpdate: boolean }) {
   attribute.needsUpdate = true;
 }
 
+/** Writes a scalar uniform (a call, for the same reason as `touch`). */
+function setUniform(uniform: { value: number }, value: number) {
+  uniform.value = value;
+}
+
+/** Each stall's screen centre: the far end of the sight line kept clear of people. */
+const SCREENS = Object.fromEntries(stalls.map((s) => [s.id, screenCenter(s.id)])) as Record<StallId, Vec3>;
+
+interface Sight {
+  uSightA: { value: Vector3 };
+  uSightB: { value: Vector3 };
+  uSightOn: { value: number };
+}
+
 interface Band {
   mesh: InstancedMesh;
   walk: InstancedBufferAttribute;
@@ -97,6 +114,7 @@ interface Band {
 export function Crowd({ kit, tier, outline }: { kit: Kit; tier: LiveTier; outline: boolean }) {
   const count = TIER_SETTINGS[tier].crowd;
   const bands = useRef<Band[]>([]);
+  const sight = useRef<Sight | null>(null);
   const scratch = useRef({
     pose: { position: [0, 0, 0], yaw: 0, walking: 0, stride: 0 } as WalkerPose,
     matrix: new Matrix4(),
@@ -141,24 +159,54 @@ export function Crowd({ kit, tier, outline }: { kit: Kit; tier: LiveTier; outlin
       root.add(mesh);
       out.push({ mesh, walk, walkers: mine });
     });
-    return { root, bands: out };
+    return { root, bands: out, sight: motion.uniforms as unknown as Sight };
   }, [kit, count, outline]);
 
   useEffect(() => {
     bands.current = built.bands;
+    sight.current = built.sight;
     streetState.crowd = count;
     return () => {
       bands.current = [];
+      sight.current = null;
       streetState.crowd = 0;
+      streetState.sight.stall = null;
+      streetState.sight.inCorridor = 0;
+      streetState.sight.opaque = 0;
     };
   }, [built, count]);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const time = windUniforms.uTime.value;
     const s = scratch.current;
+    // Keep the screen of the stall in view (or being flown into) clear of people.
+    const u = sight.current;
+    const stall = streetState.inspect ?? streetState.nearStall;
+    if (u) {
+      if (stall) {
+        const c = SCREENS[stall];
+        u.uSightA.value.copy(camera.position);
+        u.uSightB.value.set(c[0], c[1], c[2]);
+      }
+      setUniform(u.uSightOn, stall ? 1 : 0);
+    }
+    const report = streetState.sight;
+    report.stall = u && stall ? stall : null;
+    report.inCorridor = 0;
+    report.opaque = 0;
     for (const band of bands.current) {
       for (let i = 0; i < band.walkers.length; i++) {
         const pose = walkerPose(band.walkers[i], time, s.pose);
+        if (u && u.uSightOn.value > 0.5) {
+          // The shader's test, on the values it was given (sightline.ts): who stands in the line, and is any still whole?
+          const a = u.uSightA.value;
+          const b = u.uSightB.value;
+          const d = segmentDistanceXZ(pose.position[0], pose.position[2], a.x, a.z, b.x, b.z);
+          if (d < SIGHT.clear) {
+            report.inCorridor++;
+            if (sightFade(d) > 0.001) report.opaque++;
+          }
+        }
         s.position.set(pose.position[0], 0, pose.position[2]);
         s.quaternion.setFromAxisAngle(UP, pose.yaw);
         band.mesh.setMatrixAt(i, s.matrix.compose(s.position, s.quaternion, ONE));

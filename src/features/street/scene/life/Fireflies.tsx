@@ -18,6 +18,10 @@ import type { Kit } from '../kit';
 import { FOG } from '../palette';
 import { LIFE_GLSL, windUniforms } from './wind';
 import { propMatrix } from './StallLife';
+import { random } from '../random';
+
+/** View depth (m) over which a spark fades in from the camera: gone at [0], whole from [1]. */
+const NEAR_FADE = [0.8, 2.2];
 
 /** Kinds of spark, one additive draw for all of them. */
 const KIND = { firefly: 0, ember: 1, glint: 2 } as const;
@@ -35,18 +39,6 @@ const MASK_EYES: readonly [number, number][] = [
   [0.36, 0.43],
 ];
 
-/** mulberry32. */
-function random(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 export interface Spark {
   position: [number, number, number];
   kind: number;
@@ -55,10 +47,11 @@ export interface Spark {
 }
 
 /**
- * Where the fireflies hover: most around the stall fronts, a cloud by the
- * torii and the shrine, a few over the back rows; never on the camera's
- * walk (|x| >= 1.6, drift included). About one in six is an ember rising
- * from a stall's lanterns instead.
+ * Where the fireflies hover: most around the stall fronts (|x| 2.4..4.4), a
+ * cloud by the torii and the shrine (|x| 2.3..5.5), a few over the back rows.
+ * The drift (VERTEX) swings a spark up to ~0.9 m in x, so they stay clear of
+ * the camera's walk (|x| >= 1.4); one that still drifts near the lens fades
+ * out (NEAR_FADE). About one in six is an ember rising from a stall instead.
  */
 export function fireflySpots(count: number, seed: number): Spark[] {
   const next = random(seed);
@@ -76,7 +69,7 @@ export function fireflySpots(count: number, seed: number): Spark[] {
       z = sz + (next() - 0.5) * 4.4;
     } else if (r < 0.8) {
       const side = next() < 0.5 ? -1 : 1;
-      x = side * (1.6 + next() * 3.2);
+      x = side * (2.3 + next() * 3.2);
       y = 0.3 + next() * 3.0;
       z = SHRINE_Z + 1 + next() * (TORII_Z + 3 - SHRINE_Z - 1);
     } else {
@@ -100,6 +93,7 @@ const VERTEX = /* glsl */ `
 attribute vec3 aOrigin;
 attribute vec3 aData;
 uniform vec2 uFog;
+uniform vec2 uNear;
 varying vec2 vUv;
 varying vec3 vColor;
 varying float vAlpha;
@@ -145,10 +139,12 @@ void main() {
   }
   vec4 view = viewMatrix * vec4(p, 1.0);
   float fog = 1.0 - smoothstep(uFog.x, uFog.y, -view.z);
+  // Never a spark on the lens: fade out close to the camera.
+  float near = smoothstep(uNear.x, uNear.y, -view.z);
   view.xy += position.xy * size;
   vUv = position.xy;
   vColor = color;
-  vAlpha = alpha * fog;
+  vAlpha = alpha * fog * near;
   gl_Position = projectionMatrix * view;
   if (vAlpha < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -193,7 +189,7 @@ export function Fireflies({ kit, tier }: { kit: Kit; tier: LiveTier }) {
     geometry.setAttribute('aData', new InstancedBufferAttribute(new Float32Array(sparks.flatMap((s) => [s.kind, s.seed, s.size])), 3));
     geometry.instanceCount = sparks.length;
     const material = new ShaderMaterial({
-      uniforms: { ...windUniforms, uFog: { value: [FOG.near, FOG.far] } },
+      uniforms: { ...windUniforms, uFog: { value: [FOG.near, FOG.far] }, uNear: { value: NEAR_FADE } },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       blending: AdditiveBlending,

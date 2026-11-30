@@ -36,6 +36,12 @@ export const streetState = {
   lifeTime: 0,
   /** E2E only: `?still=<seconds>` freezes the life clock there, for deterministic captures. */
   still: null as number | null,
+  /**
+   * The sight line kept clear of people (scene/life/sightline.ts): the stall
+   * whose screen it ends at (null: off), how many walkers stand in it, and how
+   * many of those are not fully dissolved (always 0 when it works).
+   */
+  sight: { stall: null as StallId | null, inCorridor: 0, opaque: 0 },
   /** 0..1: how much of the kit is in (written by loadKit). The lantern loader draws itself with it. */
   loadProgress: 0,
   /** Each stall's label anchor on screen, projected every frame by the scene (LabelAnchors). */
@@ -64,6 +70,9 @@ export function resetStreetState(): void {
   streetState.crowd = 0;
   streetState.lifeTime = 0;
   streetState.still = null;
+  streetState.sight.stall = null;
+  streetState.sight.inCorridor = 0;
+  streetState.sight.opaque = 0;
   streetState.loadProgress = 0;
   streetState.pointer.x = 0;
   streetState.pointer.y = 0;

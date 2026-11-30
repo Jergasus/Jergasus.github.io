@@ -1,4 +1,5 @@
-import type { IUniform, Material, WebGLProgramParametersWithUniforms } from 'three';
+import { Vector3, type IUniform, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import { SIGHT_GLSL } from './sightline';
 
 /*
  * The life layer's one clock (spec §8.4). Every animated material reads
@@ -85,6 +86,11 @@ export interface Motion {
    * right beside the camera never fills the frame.
    */
   nearFade?: [number, number];
+  /**
+   * A further dissolve factor, 0 (gone) .. 1 (whole): a GLSL float expression
+   * in the vertex shader (it may use the header's functions). Mesh and outline alike.
+   */
+  fade?: string;
 }
 
 /** A 4x4 Bayer threshold in 0..1 for the screen-door dissolve. */
@@ -104,11 +110,13 @@ export function injectMotion(shader: WebGLProgramParametersWithUniforms, motion:
     .replace('#include <common>', `#include <common>\n${LIFE_GLSL}\n${motion.header}`)
     .replace('#include <project_vertex>', `${motion.body}\n#include <project_vertex>`);
   if (withColor && motion.color) vertex = vertex.replace('#include <color_vertex>', `#include <color_vertex>\n${motion.color}`);
-  if (motion.nearFade) {
-    const [gone, whole] = motion.nearFade.map((v) => v.toFixed(3));
+  if (motion.nearFade || motion.fade) {
+    const near = motion.nearFade
+      ? `smoothstep(${motion.nearFade[0].toFixed(3)}, ${motion.nearFade[1].toFixed(3)}, length(mvPosition.xyz))`
+      : '1.0';
     vertex = vertex
       .replace('#include <common>', '#include <common>\nvarying float vLifeFade;')
-      .replace('#include <project_vertex>', `#include <project_vertex>\nvLifeFade = smoothstep(${gone}, ${whole}, length(mvPosition.xyz));`);
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvLifeFade = ${near} * (${motion.fade ?? '1.0'});`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${DITHER_GLSL}`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vLifeFade < 0.999 && lifeBayer(gl_FragCoord.xy) > vLifeFade) discard;');
@@ -228,14 +236,22 @@ export function maskMotion(): Motion {
  * Crowd.tsx every frame. Walking: the head bobs with each step and the
  * shoulders rock; standing: a slow weight shift and breathing.
  * `aTint`/`robe` recolour the yukata only (Crowd.tsx). Passers-by dissolve
- * as they come within ~3 m of the camera, so nobody fills a stall stop's frame.
+ * as they come within ~3 m of the camera, so nobody fills a stall stop's frame,
+ * and anyone standing in the sight line to the stall's screen (uSight*,
+ * sightline.ts, written by Crowd.tsx) dissolves too.
  */
 export function personMotion(): Motion {
   return {
     key: 'person',
-    uniforms: {},
+    uniforms: {
+      uSightA: { value: new Vector3() },
+      uSightB: { value: new Vector3() },
+      uSightOn: { value: 0 },
+    },
     nearFade: [2.4, 3.3],
+    fade: 'lifeSightFade(lifeAnchor())',
     header: /* glsl */ `
+${SIGHT_GLSL}
 attribute float motion;
 attribute vec3 aWalk;
 attribute vec3 aTint;

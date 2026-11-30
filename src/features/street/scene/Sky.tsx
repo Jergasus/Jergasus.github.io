@@ -17,23 +17,12 @@ import {
 } from 'three';
 import type { LiveTier } from '../tier';
 import { PALETTE } from './palette';
+import { random } from './random';
 
 /** Where the moon hangs: ahead and to the left of the walk, low over the stalls. */
 export const MOON_DIRECTION = new Vector3(-0.42, 0.3, -1).normalize();
 const SKY_RADIUS = 150;
 const STAR_RADIUS = 140;
-
-/** Seeded PRNG (mulberry32), so the star field is the same on every load. */
-function random(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const SKY_VERTEX = /* glsl */ `
 varying vec3 vDir;

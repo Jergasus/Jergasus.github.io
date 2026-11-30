@@ -1,6 +1,7 @@
 import { stalls, type StallId } from '@/content/stalls';
 import { TORII_Z } from '../../dressing';
 import { stallPlacement, type Vec3 } from '../../layout';
+import { random } from '../random';
 
 /*
  * Where the festival-goers walk (spec §8.4). Pure and seeded: the same seed
@@ -9,11 +10,12 @@ import { stallPlacement, type Vec3 } from '../../layout';
  *
  * Each walker strolls down its side of the street from behind the entrance
  * camera to just short of the torii, U-turns, and strolls back up, forever.
- * Three sub-lanes half a metre apart keep bodies from passing through each
- * other: back up the street at |x| = 1.4, down it at 1.9, and down it to stop
- * at a stall at 2.4 (by the counter). A stopper pauses ~4 s at its stall,
- * turned to the counter, standing where it never hides the stall's screen or
- * prop from the camera stop.
+ * Two sub-lanes half a metre apart keep bodies from passing through each
+ * other: back up the street at |x| = 1.4, down it at 1.9. Every k-th walker
+ * on a side stops at a stall (each of its side's stalls in turn): it
+ * sidesteps to the counter (|x| = 2.4) in its last metre, pauses ~4 s turned
+ * to the counter, at a spot in front of the counter that never hides the
+ * stall's screen or prop from the camera stop, and sidesteps back out.
  *
  * Every walker on a side shares one cycle length (the difference waits out
  * behind the entrance camera, where nobody sees it), so the crowd repeats
@@ -24,15 +26,21 @@ import { stallPlacement, type Vec3 } from '../../layout';
 /** |x| of every walker: the lanes never reach the camera's centreline (|x| < 1.0) nor the counters (|x| ≈ 2.9). */
 export const LANES = { inner: 1.4, outer: 2.4 } as const;
 const SUBLANE = { up: 1.4, down: 1.9, stop: 2.4 } as const;
+/** Metres over which a stopper sidesteps between the down lane and the counter. */
+const SIDESTEP = 1;
 /**
  * Strolling speed (m/s) per side and sub-lane. Everyone in a sub-lane walks at
  * its pace, so nobody walks through the person ahead; the sub-lanes differ,
  * so the street does not move like one conveyor.
  */
 export const PACE = {
-  left: { up: 0.86, down: 0.98, stop: 0.9 },
-  right: { up: 0.93, down: 1.05, stop: 0.84 },
+  left: { up: 0.86, down: 0.98 },
+  right: { up: 0.93, down: 1.05 },
 } as const;
+/** The production seed (Crowd.tsx). */
+export const SEED = 20261130;
+/** Every STOP_EVERY-th walker on a side stops at a stall. */
+const STOP_EVERY = 3;
 /** The ends of the walk: behind the entrance camera (z = 0), and short of the torii. */
 export const PATH = { near: 3, far: TORII_Z + 2.5 } as const;
 export const STOP_SECONDS = 4;
@@ -47,31 +55,34 @@ export const CLEARANCE = 0.48;
 /** Behind the entrance camera (z = 0, looking down -z): offstage, where walkers wait and may bunch up. */
 export const OFFSTAGE_Z = 0;
 
+/** A stall's counter frontage: stand spots are within ±FRONTAGE of its centre (z). */
+export const FRONTAGE = 1.6;
+
 /**
- * Where a stopper stands at a stall, along z from the stall centre, and how
- * far it turns from square-on toward the stall's middle. Left stalls show
- * their prop on the near side and the screen on the far side; right stalls
- * the other way round: either way the stopper stands past both, as seen from
- * the camera stop.
+ * The two places a stopper can stand at a stall (z from the stall centre, at
+ * the counter), and how far it turns from square-on toward the stall's
+ * middle. Left stalls show their prop on the near side (+z) and the screen
+ * further on; right stalls the other way round. Seen from the camera stop,
+ * both spots stand clear of the screen and the prop, and outside the sight
+ * line to the screen (sightline.ts).
  */
-const STAND = { left: { dz: -1.15, lookIn: 0.3 }, right: { dz: -1.85, lookIn: 0.45 } } as const;
-/** The second place at a counter is this much further along. */
-const STAND_SPACING = 0.65;
+export const STAND = {
+  left: { spots: [-0.5, -1.15], lookIn: 0.3 },
+  right: { spots: [-1.0, -1.5], lookIn: 0.45 },
+} as const;
 
 export interface Walker {
   lane: 'left' | 'right';
-  /** Where the walker is at time 0 (z). */
-  z0: number;
   /** Strolling speed down the street, m/s (back up it, the side's `up` pace). */
   speed: number;
   variant: 0 | 1 | 2 | 3;
   stopAt: StallId | null;
   /** Which of two places at the counter a stopper takes (so two stoppers stand side by side). */
   spot: 0 | 1;
-  /** 1 when walking toward -z at time 0, -1 toward +z (0 standing). */
-  dir: 1 | 0 | -1;
   /** Seconds into its cycle at time 0. */
   offset: number;
+  /** Seconds per round trip, shared by everyone on the side (the pose repeats with it). */
+  cycle: number;
   /** z of the far U-turn. */
   far: number;
   /** Index into the yukata palette. */
@@ -88,23 +99,22 @@ export interface WalkerPose {
   stride: number;
 }
 
-/** mulberry32: a small seeded PRNG. */
-function random(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** Number of yukata tints the crowd picks from (Crowd.tsx owns the colours). */
 export const TINTS = 5;
 
 type Segment =
-  | { kind: 'walk'; from: number; to: number; x: number; speed: number; duration: number }
+  | {
+      kind: 'walk';
+      from: number;
+      to: number;
+      x: number;
+      /** Sidestep from this x over the first SIDESTEP metres. */
+      startX?: number;
+      /** Sidestep to this x over the last SIDESTEP metres. */
+      endX?: number;
+      speed: number;
+      duration: number;
+    }
   | { kind: 'stand'; z: number; x: number; duration: number; heading: number; facing: number }
   | { kind: 'turn'; z: number; fromX: number; toX: number; duration: number; fromYaw: number; toYaw: number };
 
@@ -121,25 +131,27 @@ const walkSeconds = (distance: number, speed: number) => distance / speed + EASE
 /** The walker's segments, without the wait that pads its cycle to the side's length. */
 function segmentsOf(w: Pick<Walker, 'lane' | 'speed' | 'stopAt' | 'spot' | 'far'>): Segment[] {
   const side = w.lane === 'left' ? -1 : 1;
-  const downX = side * (w.stopAt ? SUBLANE.stop : SUBLANE.down);
+  const downX = side * SUBLANE.down;
   const upX = side * SUBLANE.up;
-  const walk = (from: number, to: number, x: number, speed = w.speed): Segment => ({
+  const walk = (from: number, to: number, x: number, speed = w.speed, ends: { startX?: number; endX?: number } = {}): Segment => ({
     kind: 'walk',
     from,
     to,
     x,
+    ...ends,
     speed,
     duration: walkSeconds(Math.abs(to - from), speed),
   });
   const out: Segment[] = [];
   if (w.stopAt) {
     const stand = STAND[w.lane];
-    const z = stallPlacement(w.stopAt).position[2] + stand.dz - w.spot * STAND_SPACING;
+    const z = stallPlacement(w.stopAt).position[2] + stand.spots[w.spot];
+    const counterX = side * SUBLANE.stop;
     // Square-on is π (left, facing -X) or 0 (right, facing +X); then a little toward the stall's middle (+z).
     const facing = side < 0 ? Math.PI + stand.lookIn : -stand.lookIn;
-    out.push(walk(PATH.near, z, downX));
-    out.push({ kind: 'stand', z, x: downX, duration: STOP_SECONDS, heading: DOWN, facing });
-    out.push(walk(z, w.far, downX));
+    out.push(walk(PATH.near, z, downX, w.speed, { endX: counterX }));
+    out.push({ kind: 'stand', z, x: counterX, duration: STOP_SECONDS, heading: DOWN, facing });
+    out.push(walk(z, w.far, downX, w.speed, { startX: counterX }));
   } else {
     out.push(walk(PATH.near, w.far, downX));
   }
@@ -203,8 +215,11 @@ function poseIn(plan: Plan, cycleTime: number, pose: WalkerPose): WalkerPose {
   const p = pose.position;
   p[1] = 0;
   if (seg.kind === 'walk') {
-    trapezoid(u, Math.abs(seg.to - seg.from), seg.speed, scratch);
+    const d = Math.abs(seg.to - seg.from);
+    trapezoid(u, d, seg.speed, scratch);
     p[0] = seg.x;
+    if (seg.startX !== undefined) p[0] += (seg.startX - seg.x) * smooth(1 - scratch.s / SIDESTEP);
+    if (seg.endX !== undefined) p[0] += (seg.endX - seg.x) * smooth(1 - (d - scratch.s) / SIDESTEP);
     p[2] = seg.from + Math.sign(seg.to - seg.from) * scratch.s;
     pose.yaw = seg.to < seg.from ? DOWN : UP;
     pose.walking = scratch.k;
@@ -234,8 +249,10 @@ const SIDE_CYCLE_SPARE = 2;
 const CHECK_STEP = 0.4;
 
 /**
- * `count` seeded walkers, alternating sides; about a third stop at a stall on
- * their side. Each one starts at the first point of its cycle (from a seeded
+ * `count` seeded walkers, alternating sides. On each side, every
+ * STOP_EVERY-th walker stops at the side's stalls in turn (the j-th stopper
+ * at stall j, alternating the two spots), so every stall gets people. Each
+ * one starts at the first point of its cycle (from a seeded
  * guess, in CHECK_STEP steps) where, over a whole cycle, it never comes within
  * CLEARANCE of a walker already placed on its side, or failing that the
  * roomiest start. Offstage (behind the entrance camera) does not count.
@@ -245,13 +262,15 @@ export function makeCrowd(count: number, seed: number): Walker[] {
   const drafts = Array.from({ length: count }, (_, i) => {
     const lane: Walker['lane'] = i % 2 === 0 ? 'left' : 'right';
     const mine = stalls.filter((s) => s.side === lane);
-    const stopAt = next() < 0.4 ? mine[Math.floor(next() * mine.length)].id : null;
+    const onSide = Math.floor(i / 2);
+    const j = onSide / STOP_EVERY;
+    const stops = onSide % STOP_EVERY === 0;
     return {
       lane,
-      speed: stopAt ? PACE[lane].stop : PACE[lane].down,
+      speed: PACE[lane].down,
       variant: (i % 4) as Walker['variant'],
-      stopAt,
-      spot: (next() < 0.5 ? 0 : 1) as Walker['spot'],
+      stopAt: stops ? mine[j % mine.length].id : null,
+      spot: (stops ? j % 2 : 0) as Walker['spot'],
       far: PATH.far,
       tint: Math.floor(next() * TINTS),
       start: next(),
@@ -306,35 +325,30 @@ export function makeCrowd(count: number, seed: number): Walker[] {
       }
     }
     placed[d.lane].push({ track, shift: best.shift });
-    const offset = best.shift * CHECK_STEP;
-    poseIn(plan, offset, pose);
     const walker: Walker = {
       lane: d.lane,
-      z0: pose.position[2],
       speed: d.speed,
       variant: d.variant,
       stopAt: d.stopAt,
       spot: d.spot,
-      dir: pose.walking > 0 ? (Math.sin(pose.yaw) > 0 ? 1 : -1) : 0,
-      offset,
+      offset: best.shift * CHECK_STEP,
+      cycle,
       far: d.far,
       tint: d.tint,
     };
     plans.set(walker, plan);
-    cycleOf.set(walker, cycle);
     walkers.push(walker);
   }
   return walkers;
 }
 
+/** A cache only: the plan is a pure function of the walker's fields, so a copy gets the same one. */
 const plans = new WeakMap<Walker, Plan>();
-const cycleOf = new WeakMap<Walker, number>();
 
 function planOf(w: Walker): Plan {
   let plan = plans.get(w);
   if (!plan) {
-    // A walker not made here (a copy): its own round trip, unpadded.
-    plan = planFor(w, cycleOf.get(w) ?? busy(segmentsOf(w)));
+    plan = planFor(w, w.cycle);
     plans.set(w, plan);
   }
   return plan;
@@ -342,7 +356,7 @@ function planOf(w: Walker): Plan {
 
 /** Seconds for one full round trip (the pose repeats with this period). */
 export function cycleSeconds(w: Walker): number {
-  return planOf(w).cycle;
+  return w.cycle;
 }
 
 /**
