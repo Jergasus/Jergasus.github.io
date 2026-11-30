@@ -179,11 +179,18 @@ test.describe('stall screens', () => {
   test('a fast scroll past a stall does not kill its screen', async ({ page }) => {
     await page.goto('/');
     await waitReady(page);
-    const go = (id: string) => page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    // Instant jumps to a section's centre (smooth scrolling can drop a second jump on a loaded machine).
+    const go = (id: string) =>
+      page.evaluate((stall) => {
+        const rect = document.getElementById(stall)!.getBoundingClientRect();
+        window.scrollTo({ top: rect.top + window.scrollY + rect.height / 2 - window.innerHeight / 2, behavior: 'instant' });
+      }, id);
     await go('questday');
+    await expect.poll(() => nearStall(page), READY).toBe('questday');
     await expect.poll(() => loaded(page), READY).toContain('questday');
     // Past it and back before play() settles: pause() aborts the pending play().
     await go('sakurai');
+    await expect.poll(() => nearStall(page), READY).toBe('sakurai');
     await page.waitForTimeout(60);
     await go('questday');
     await expect.poll(() => nearStall(page), READY).toBe('questday');
