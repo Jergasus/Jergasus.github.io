@@ -420,6 +420,9 @@
   }
 
   /* While the loader stands in for it, the CSS hero lantern waits (it is the 3D street's stand-in too). */
+  .static-decor {
+    transition: opacity 400ms var(--ease-out);
+  }
   html[data-street="pending"] [data-street-stop="entrance"] .static-decor {
     opacity: 0;
   }

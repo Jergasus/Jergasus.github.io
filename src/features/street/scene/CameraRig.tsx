@@ -36,6 +36,7 @@ export function CameraRig() {
   const eye = useRef<Vec3>([0, 0, 0]);
   const aim = useRef<Vec3>([0, 0, 0]);
   const turned = useRef<Vec3>([0, 0, 0]);
+  const goalLook = useRef({ yaw: 0, pitch: 0 });
   // Lens state: what was last applied, and the framing for the current size.
   const lens = useRef({ width: 0, height: 0, fov: 50, shiftY: 0, wide: true, shiftX: 0, appliedX: Number.NaN });
 
@@ -70,7 +71,7 @@ export function CameraRig() {
     // Look-around: a few degrees of yaw and pitch on the TARGET only, so the camera
     // stays on its rail. The pointer is only ever fed on fine pointers (Street.tsx),
     // and a centred or absent pointer gives exactly zero.
-    const aimGoal = lookGoal(streetState.pointer);
+    const aimGoal = lookGoal(streetState.pointer, goalLook.current);
     const lk = turn.current;
     lk.yaw = snap ? 0 : damp(lk.yaw, aimGoal.yaw, LOOK.lambda, dt);
     lk.pitch = snap ? 0 : damp(lk.pitch, aimGoal.pitch, LOOK.lambda, dt);

@@ -23,10 +23,17 @@ interface Slot {
   tag: HTMLElement;
   stop: number;
   on: boolean;
+  /** When it went off (ms), so the transform keeps following the stall through the fade-out. */
+  offAt: number;
   x: number;
   y: number;
   shift: number;
+  /** Half the tag's width (px), kept by a ResizeObserver: the frame loop never measures. */
+  half: number;
 }
+
+/** A little longer than the CSS fade (280 ms). */
+const FADE_MS = 320;
 
 /**
  * Igloo-style floating names: each stall's numeral and name on a paper tag, hung
@@ -34,7 +41,9 @@ interface Slot {
  * duplicate of the headings (the HTML stays the real content). The scene
  * projects the anchors every frame (scene/LabelAnchors.tsx); here one rAF loop
  * moves the elements with `transform` and flips `data-on` on a stop change, so
- * React never re-renders per frame. Mounted only while the street is live.
+ * React never re-renders per frame. The loop only writes: sizes come from
+ * ResizeObservers. It idles while the tab is hidden or the street is not ready.
+ * Mounted only while the street is live.
  */
 export function Labels({ labels, tier }: { labels: readonly StallLabel[]; tier: LiveTier }) {
   const root = useRef<HTMLDivElement>(null);
@@ -42,45 +51,66 @@ export function Labels({ labels, tier }: { labels: readonly StallLabel[]; tier: 
   useEffect(() => {
     const host = root.current;
     if (!host) return;
+    let width = host.clientWidth;
     const slots: { id: StallId; slot: Slot }[] = [];
+    const bySlot = new Map<Element, Slot>();
     host.querySelectorAll<HTMLDivElement>('[data-stall-label]').forEach((el) => {
       const id = el.dataset.stallLabel as StallId;
       const tag = el.querySelector<HTMLElement>('[data-stall-label-tag]');
-      if (tag) slots.push({ id, slot: { el, tag, stop: STOP_ORDER.indexOf(id), on: false, x: Number.NaN, y: Number.NaN, shift: 0 } });
+      if (!tag) return;
+      const slot: Slot = { el, tag, stop: STOP_ORDER.indexOf(id), on: false, offAt: -Infinity, x: Number.NaN, y: Number.NaN, shift: Number.NaN, half: tag.offsetWidth / 2 };
+      slots.push({ id, slot });
+      bySlot.set(tag, slot);
     });
 
+    const resizes = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === host) width = host.clientWidth;
+        const slot = bySlot.get(entry.target);
+        if (slot) {
+          slot.half = (entry.target as HTMLElement).offsetWidth / 2;
+          slot.shift = Number.NaN;
+          slot.x = Number.NaN;
+        }
+      }
+    });
+    resizes.observe(host);
+    bySlot.forEach((_, tag) => resizes.observe(tag));
+
     let frame = 0;
-    const tick = () => {
+    const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
-      const { t, ready } = streetState;
-      const width = host.clientWidth;
+      const { t, ready, active } = streetState;
+      if (!ready || !active) return;
       for (const { id, slot } of slots) {
         const spot = streetState.labels[id];
-        const on = ready && spot.visible && Math.abs(t - slot.stop) <= REACH;
+        const on = spot.visible && Math.abs(t - slot.stop) <= REACH;
         if (on !== slot.on) {
           slot.on = on;
           slot.el.dataset.on = String(on);
-          slot.shift = Number.NaN;
+          if (!on) slot.offAt = now;
         }
-        if (!on) continue;
+        // Follow the stall while lit and through the fade-out; settled-off labels cost nothing.
+        if (!on && now - slot.offAt > FADE_MS) continue;
         const x = Math.round(spot.x * 10) / 10;
         const y = Math.round(spot.y * 10) / 10;
-        if (x !== slot.x || y !== slot.y) {
-          slot.x = x;
-          slot.y = y;
-          slot.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-          // Keep the tag inside the view without moving its leader line.
-          const half = slot.tag.offsetWidth / 2;
-          const shift = Math.round(Math.min(Math.max(x, half + EDGE), width - half - EDGE) - x);
-          if (shift !== slot.shift) {
-            slot.shift = shift;
-            slot.tag.style.setProperty('--shift', `${shift}px`);
-          }
+        if (x === slot.x && y === slot.y) continue;
+        slot.x = x;
+        slot.y = y;
+        slot.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        // Keep the tag inside the view without moving its leader line.
+        const shift = Math.round(Math.min(Math.max(x, slot.half + EDGE), width - slot.half - EDGE) - x);
+        if (shift !== slot.shift) {
+          slot.shift = shift;
+          slot.tag.style.setProperty('--shift', `${shift}px`);
         }
       }
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      resizes.disconnect();
+    };
   }, []);
 
   return (

@@ -7,9 +7,14 @@ export const LOOK = { yaw: rad(4), pitch: rad(2.5), lambda: 3.5 } as const;
 
 const clamp1 = (v: number) => Math.min(Math.max(v, -1), 1);
 
-/** Goal yaw/pitch (radians) for a normalised pointer, -1..1. Right looks right, low looks down. Centred is exactly 0. */
-export function lookGoal(pointer: { x: number; y: number }): { yaw: number; pitch: number } {
-  return { yaw: clamp1(pointer.x) * LOOK.yaw, pitch: -clamp1(pointer.y) * LOOK.pitch + 0 }; // + 0: never -0
+/** Goal yaw/pitch (radians) for a normalised pointer, -1..1 (pass `out` to reuse an object per frame). Right looks right, low looks down. Centred is exactly 0. */
+export function lookGoal(
+  pointer: { x: number; y: number },
+  out: { yaw: number; pitch: number } = { yaw: 0, pitch: 0 },
+): { yaw: number; pitch: number } {
+  out.yaw = clamp1(pointer.x) * LOOK.yaw;
+  out.pitch = -clamp1(pointer.y) * LOOK.pitch + 0; // + 0: never -0
+  return out;
 }
 
 /**

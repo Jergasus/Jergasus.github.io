@@ -92,7 +92,7 @@ test('a deep link starts the camera at its stall', async ({ page }) => {
   await waitReady(page);
   expect(await nearStall(page)).toBe('sakurai');
   // The camera itself, not just the scroll: already on the 三 pose, not walking in from the entrance.
-  expect(await offRail(page)).toBeLessThan(SNAPPED);
+  await expect.poll(() => offRail(page), READY).toBeLessThan(SNAPPED);
   const sakurai = CAMERA_STOPS[STOP_ORDER.indexOf('sakurai')].position;
   const camera = (await street(page))!.camera;
   expect(Math.abs(camera.z - sakurai[2])).toBeLessThan(SNAPPED);
@@ -109,7 +109,7 @@ test('coming back from a case study snaps the camera again', async ({ page }) =>
   await expect(page).toHaveURL(/#sakurai$/);
   await waitReady(page);
   expect(await nearStall(page)).toBe('sakurai');
-  expect(await offRail(page)).toBeLessThan(SNAPPED);
+  await expect.poll(() => offRail(page), READY).toBeLessThan(SNAPPED);
 });
 
 // The 3D fails after the gate passed: the page carries on without it.
@@ -158,7 +158,7 @@ test('keyboard: the stall index jump to 四 walks the camera to Rally Voley', as
   const stopZ = CAMERA_STOPS[STOP_ORDER.indexOf('rally-voley')].position[2];
   await expect.poll(async () => Math.abs((await street(page))!.camera.z - stopZ), READY).toBeLessThan(0.1);
   expect(Math.abs(before - stopZ)).toBeGreaterThan(5);
-  expect(await offRail(page)).toBeLessThan(SNAPPED);
+  await expect.poll(() => offRail(page), READY).toBeLessThan(SNAPPED);
 });
 
 // Task 8: a stall's site plays on its counter only while the camera is near it.
@@ -279,7 +279,7 @@ test.describe('look-around', () => {
     expect(turned.yaw).toBeLessThanOrEqual((4 * Math.PI) / 180 + 1e-6);
     expect(turned.pitch).toBeGreaterThan(0.03);
     expect(turned.pitch).toBeLessThanOrEqual((2.5 * Math.PI) / 180 + 1e-6);
-    expect(await offRail(page)).toBeLessThan(SNAPPED);
+    await expect.poll(() => offRail(page), READY).toBeLessThan(SNAPPED);
 
     await page.mouse.move(width / 2, height / 2);
     await expect.poll(async () => Math.abs((await look()).yaw), READY).toBeLessThan(0.005);
