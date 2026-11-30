@@ -34,19 +34,16 @@ const latinText = LATIN.flatMap(([from, to]) =>
   Array.from({ length: to - from + 1 }, (_, i) => String.fromCodePoint(from + i)),
 ).join('');
 
-// The only Japanese on the site (spec §7): the stall numerals and 祭.
-const KANJI = '一二三四五祭';
-
 const FONTS = [
   {
-    // Display: names, headings, the hero.
-    dir: 'bricolagegrotesque',
-    file: 'BricolageGrotesque[opsz,wdth,wght].ttf',
-    out: 'bricolage-grotesque-latin.woff2',
-    licence: 'OFL-bricolage-grotesque.txt',
+    // Display: the statement headlines, names and headings. A tight, heavy
+    // grotesk that holds its own next to the clay renders at 80-120 px.
+    dir: 'schibstedgrotesk',
+    file: 'SchibstedGrotesk[wght].ttf',
+    out: 'schibsted-grotesk-800-latin.woff2',
+    licence: 'OFL-schibsted-grotesk.txt',
     text: latinText,
-    // Width and optical size are pinned (display sizes only): 1/4 of the bytes.
-    axes: { wght: { min: 500, max: 800 }, wdth: 90, opsz: 96 },
+    axes: { wght: 800 },
   },
   {
     // Text: everything people read.
@@ -58,12 +55,13 @@ const FONTS = [
     axes: { wght: { min: 400, max: 700 } },
   },
   {
-    // Kanji: 一二三四五祭 only.
-    dir: 'shipporiminchob1',
-    file: 'ShipporiMinchoB1-ExtraBold.ttf',
-    out: 'shippori-mincho-b1-800-kanji.woff2',
-    licence: 'OFL-shippori-mincho-b1.txt',
-    text: KANJI,
+    // Mono: the small kickers and the process numerals only, one weight.
+    dir: 'geistmono',
+    file: 'GeistMono[wght].ttf',
+    out: 'geist-mono-500-latin.woff2',
+    licence: 'OFL-geist-mono.txt',
+    text: latinText,
+    axes: { wght: 500 },
   },
 ];
 

@@ -137,7 +137,7 @@ export function InspectDialog({ items, strings }: { items: readonly InspectItem[
             </h2>
             <div className="inspect__actions">
               {item.liveUrl && (
-                <a className="btn btn-torii" href={item.liveUrl} target="_blank" rel="noopener noreferrer">
+                <a className="btn btn-glow" href={item.liveUrl} target="_blank" rel="noopener noreferrer">
                   {strings.visit}
                   <span className="sr-only">
                     {' '}

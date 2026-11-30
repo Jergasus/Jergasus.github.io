@@ -7,7 +7,6 @@
     "label": "Canviar idioma"
   },
   "hero": {
-    "lede": "Desenvolupador full-stack a Barcelona.",
     "availability": {
       "available": "Acceptant nous projectes",
       "unavailable": "Ara mateix no accepto projectes"
@@ -46,7 +45,6 @@
     "stackLabel": "Tecnologies"
   },
   "contact": {
-    "heading": "Parlem",
     "whatsappMessage": "Hola Jesús, he vist el teu portfolio i m’agradaria parlar d’una web.",
     "whatsappAriaLabel": "WhatsApp: {number}",
     "form": {
@@ -103,11 +101,6 @@
     "yokaido": {
       "oneLiner": "Un videojoc indie en una fase inicial de desenvolupament"
     }
-  },
-  "sections": {
-    "opening": "El teu negoci, obert també a internet.",
-    "process": "Com treballem",
-    "products": "També construeixo productes"
   },
   "casePage": {
     "metaTitle": "{title} · Jesús García",
@@ -225,25 +218,52 @@
       "stackNote": "Next.js 16 en exportació estàtica, Dexie sobre IndexedDB al mòbil i un Worker de Cloudflare amb D1 per sincronitzar. GSAP per al moviment, que respecta la preferència de moviment reduït, i Vitest i Playwright per a les proves."
     }
   },
-  "street": {
-    "scrollHint": "Llisca i passeja pel carrer",
-    "indexLabel": "Parades del carrer",
-    "approach": "Ves a {name}",
+  "home": {
+    "scrollHint": "Llisca",
     "visitSite": "Visita la web",
     "readCase": "Llegeix el cas",
-    "statusLive": "En línia",
-    "statusBuilding": "En desenvolupament",
-    "statusWip": "En disseny",
     "whatsappCta": "Escriu-me per WhatsApp",
     "studioLine": "Estic muntant un petit estudi web per a negocis locals.",
-    "emptySign": "El teu negoci aquí",
-    "shrineLine": "Escriu-me per on et vagi millor.",
-    "formSlot": "Formulari de contacte",
     "inspect": {
       "open": "Mira-ho de prop",
       "close": "Torna",
       "visit": "Visita la web",
       "readCase": "Llegeix el cas"
+    }
+  },
+  "showcase": {
+    "hero": {
+      "kicker": "Jesús García · Webs per a negocis",
+      "statement": "El teu negoci, <hi>obert</hi> també a internet.",
+      "sub": "Webs a mida per a bars, cafeteries i botigues de Barcelona."
+    },
+    "opening": {
+      "statement": "S’<hi>encén</hi> la llum."
+    },
+    "leTigre": {
+      "kicker": "Cafeteria i pastisseria · El Prat"
+    },
+    "los3Toboganes": {
+      "kicker": "Bar de tapes · El Prat"
+    },
+    "process": {
+      "statement": "Així es <hi>munta</hi> una web."
+    },
+    "products": {
+      "statement": "També construeixo <hi>productes</hi>."
+    },
+    "contact": {
+      "statement": "Passa, <hi>parlem.</hi>",
+      "sub": "Explica’m què tens i et dic com ho faria.",
+      "direct": "O escriu-me directament"
+    },
+    "index": {
+      "label": "Seccions",
+      "hero": "Inici",
+      "opening": "Què faig",
+      "process": "Com treballo",
+      "products": "Productes",
+      "contact": "Contacte"
     }
   },
   "footer": {

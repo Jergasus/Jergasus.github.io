@@ -1,37 +1,50 @@
 @import "tailwindcss";
 
 /*
- * Matsuri night tokens (spec §7). The page is always night: indigo sky, warm
- * paper-lantern light, cream paper, warm wood, ink, and torii vermilion as
- * the single accent. --night is also the browser chrome colour
- * (src/design/theme-color.ts) and the html background. ::backdrop gets them
- * too: older Safari and Chrome do not let it inherit custom properties.
+ * El escaparate (spec §7). The page is a run of single-colour blocks, one per
+ * section (Palmo-style), with the clay shop in front of them. The colour
+ * belongs to the page, so the static tier keeps it and the 3D canvas stays
+ * transparent. --bd-navy is also the browser chrome colour
+ * (src/design/theme-color.ts) and the html background. ::backdrop gets the
+ * tokens too: older Safari and Chrome do not let it inherit custom properties.
  */
 :root,
 ::backdrop {
-  --night: #0f1330;
-  --night-2: #1c2558;
-  --lantern: #ffb54a;
-  --paper: #f4ead3;
-  --wood: #9a6440;
-  --ink: #1a1520;
-  --torii: #ea4c30;
+  /* Backdrops, matched to the approved renders. */
+  --bd-navy: #0e1a3d;
+  --bd-dusk: #15306a;
+  --bd-plum: #3a0d2c;
+  --bd-terracotta: #e8896a;
+  --bd-mist: #d7d6d3;
+  --bd-cream: #f1eadb;
+  --bd-ember: #16101f;
 
-  /* Derived: text on paper and on night that is not the main voice. */
-  --ink-soft: #4a4150;
-  --paper-soft: #cfc4ad;
+  /* Ink and paper: text on the light and the dark blocks. */
+  --paper: #f5f2ec;
+  --paper-soft: #c9c6d2;
+  --ink: #16151b;
+  --ink-soft: #4c4952;
+
+  /* The warm light in the shop: the hero's highlight and the focus ring. */
+  --glow: #ffb25e;
+  /* WhatsApp's own green: every WhatsApp action, nothing else. */
+  --wa: #25d366;
+  --wa-ink: #062e18;
+  /* Floating controls (index, language switcher): dark glass over any block. */
+  --chrome: rgb(14 13 20 / 0.62);
+  --chrome-line: rgb(255 255 255 / 0.14);
 
   /* Layers. The 3D stage sits at -10. */
-  --z-sky: -20;
   --z-dock: 30;
 
   /*
-   * The fixed bottom dock (WhatsApp pill): 3rem of controls
-   * over its bottom padding, which clears the home indicator. --dock-h is
-   * the whole height; cards and scroll padding stay clear of it.
+   * The fixed bottom dock (index and WhatsApp pill): 3rem of controls over
+   * its bottom padding, which clears the home indicator. --dock-h is the
+   * whole height; cards and scroll padding stay clear of it.
    */
   --dock-pad: max(0.75rem, env(safe-area-inset-bottom, 0px));
   --dock-h: calc(3rem + var(--dock-pad));
+  --gutter: 1.25rem;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
 }
@@ -39,27 +52,28 @@
 @media (min-width: 48rem) {
   :root {
     --dock-pad: max(1.5rem, env(safe-area-inset-bottom, 0px));
+    --gutter: 6vw;
   }
 }
 
 @theme inline {
-  --color-night: var(--night);
-  --color-night-2: var(--night-2);
-  --color-lantern: var(--lantern);
   --color-paper: var(--paper);
   --color-paper-soft: var(--paper-soft);
-  --color-wood: var(--wood);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
-  --color-torii: var(--torii);
-  --font-display: var(--ff-display), system-ui, sans-serif;
+  --color-glow: var(--glow);
+  --color-wa: var(--wa);
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-hi: var(--hi);
+  --font-display: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
   --font-text: var(--ff-text), system-ui, sans-serif;
-  --font-kanji: var(--ff-kanji), serif;
+  --font-mono: var(--ff-mono), ui-monospace, Menlo, monospace;
 }
 
 @layer base {
   html {
-    background-color: var(--night);
+    background-color: var(--bd-navy);
     color: var(--paper);
     font-family: var(--ff-text), system-ui, sans-serif;
     line-height: 1.55;
@@ -75,38 +89,11 @@
     }
   }
 
-  /* The night sky: a fixed layer, so it never repaints while scrolling. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-sky);
-    pointer-events: none;
-    background:
-      radial-gradient(120% 55% at 50% 108%, color-mix(in oklab, var(--lantern) 26%, transparent), transparent 70%),
-      radial-gradient(60% 40% at 50% 100%, color-mix(in oklab, var(--torii) 16%, transparent), transparent 75%),
-      linear-gradient(to bottom, var(--night) 0%, var(--night) 35%, var(--night-2) 100%);
-  }
-
-  /*
-   * Paper grain over everything, fixed and inert. Normal blending, baked to
-   * grey at a low opacity: no blend mode to recomposite over the 3D canvas
-   * on every frame.
-   */
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    pointer-events: none;
-    opacity: 0.045;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-
   h1,
   h2,
   h3 {
-    font-family: var(--ff-display), system-ui, sans-serif;
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
     line-height: 1.05;
     text-wrap: balance;
   }
@@ -126,8 +113,14 @@
     touch-action: manipulation;
   }
 
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+
   :focus-visible {
-    outline: 3px solid var(--lantern);
+    outline: 3px solid var(--focus, var(--glow));
     outline-offset: 3px;
     border-radius: 4px;
   }
@@ -143,29 +136,128 @@
   }
 
   ::selection {
-    background: var(--lantern);
+    background: var(--glow);
     color: var(--ink);
   }
 }
 
 @layer components {
-  /* Kanji (一二三四五祭) in the subset mincho. */
-  .kanji {
-    font-family: var(--ff-kanji), serif;
-    font-weight: 800;
-    line-height: 1;
+  /*
+   * The colour blocks. Each section carries its backdrop (data-backdrop, from
+   * src/content/showcase.ts) and gets its colour, its text colours and the
+   * colour of its one highlighted word. Every pair passes WCAG AA.
+   */
+  [data-backdrop] {
+    background-color: var(--bd);
+    color: var(--fg);
   }
 
-  /* Controls are pills; paper surfaces have a 6px radius. */
+  [data-backdrop="navy"] {
+    --bd: var(--bd-navy);
+    --fg: var(--paper);
+    --fg-soft: #bcc3dc;
+    --hi: var(--glow);
+  }
+
+  [data-backdrop="dusk"] {
+    --bd: var(--bd-dusk);
+    --fg: var(--paper);
+    --fg-soft: #c6cfec;
+    --hi: #ffd08f;
+  }
+
+  [data-backdrop="plum"] {
+    --bd: var(--bd-plum);
+    --fg: var(--paper);
+    --fg-soft: #e2c3d6;
+    --hi: #ff63c6;
+  }
+
+  [data-backdrop="terracotta"] {
+    --bd: var(--bd-terracotta);
+    --fg: #2a0e09;
+    --fg-soft: #461a10;
+    --hi: #5c121c;
+    --focus: var(--ink);
+  }
+
+  [data-backdrop="mist"] {
+    --bd: var(--bd-mist);
+    --fg: var(--ink);
+    --fg-soft: var(--ink-soft);
+    --hi: #2453c4;
+    --focus: var(--ink);
+  }
+
+  [data-backdrop="cream"] {
+    --bd: var(--bd-cream);
+    --fg: var(--ink);
+    --fg-soft: var(--ink-soft);
+    --hi: #2453c4;
+    --focus: var(--ink);
+  }
+
+  [data-backdrop="ember"] {
+    --bd: var(--bd-ember);
+    --fg: var(--paper);
+    --fg-soft: #cdc3c4;
+    --hi: var(--glow);
+  }
+
+  /* A section of the home: its own stacking context, so the still sits behind its copy. */
+  .stop {
+    position: relative;
+    isolation: isolate;
+    padding-inline: var(--gutter);
+  }
+
+  /*
+   * The small mono kicker over a statement: who, or what kind of business.
+   * Not on every section; only where it says something the headline does not.
+   */
+  .kicker {
+    display: block;
+    font-family: var(--ff-mono), ui-monospace, Menlo, monospace;
+    font-weight: 500;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--fg-soft);
+  }
+
+  /* Statement type: big, tight, heavy, with one word in the section's light. */
+  .statement {
+    display: block;
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: var(--statement-size, clamp(2.75rem, 1.6rem + 5.2vw, 6.5rem));
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+
+  .statement em {
+    font-style: normal;
+    color: var(--hi);
+  }
+
+  .lede {
+    font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.3125rem);
+    line-height: 1.45;
+    color: var(--fg-soft);
+    max-width: 34ch;
+  }
+
+  /* Controls are pills; cards are 20px; images inside them 14px. */
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: 0.6rem;
     min-height: 3rem;
     padding: 0 1.4rem;
     border-radius: 999px;
-    /* UI text is in the text face: the display cut is pinned to opsz 96. */
     font-family: var(--ff-text), system-ui, sans-serif;
     font-weight: 700;
     font-size: 1.0625rem;
@@ -176,18 +268,23 @@
     -webkit-user-select: none;
     transition:
       transform 140ms var(--ease-out),
-      background-color 140ms var(--ease-out),
-      box-shadow 140ms var(--ease-out);
+      background-color 160ms var(--ease-out),
+      box-shadow 160ms var(--ease-out);
   }
 
   .btn:active {
     transform: scale(0.97);
   }
 
-  .btn-torii {
-    background: var(--torii);
+  .btn-wa {
+    background: var(--wa);
+    color: var(--wa-ink);
+    box-shadow: 0 12px 30px -14px rgb(37 211 102 / 0.7);
+  }
+
+  .btn-glow {
+    background: var(--glow);
     color: var(--ink);
-    box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--torii) 80%, transparent);
   }
 
   .btn-ink {
@@ -195,44 +292,633 @@
     color: var(--paper);
   }
 
+  /* A solid pill in the block's own text colour: "Visit the site" on a case. */
+  .btn-solid {
+    background: var(--fg);
+    color: var(--bd);
+  }
+
   .btn-outline {
     color: var(--paper);
     box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--paper) 45%, transparent);
   }
 
+  .link-quiet {
+    text-decoration-line: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  }
+
   @media (hover: hover) and (pointer: fine) {
+    .btn-wa:hover {
+      background: color-mix(in oklab, var(--wa) 88%, white);
+    }
+    .btn-glow:hover {
+      background: color-mix(in oklab, var(--glow) 85%, white);
+    }
+    .btn-ink:hover {
+      background: color-mix(in oklab, var(--ink) 85%, white);
+    }
+    .btn-solid:hover {
+      background: color-mix(in oklab, var(--fg) 86%, var(--bd));
+    }
     .btn-outline:hover {
       background: color-mix(in oklab, var(--paper) 10%, transparent);
     }
-    .btn-torii:hover {
-      background: color-mix(in oklab, var(--torii) 88%, var(--paper));
-    }
-    .btn-ink:hover {
-      background: color-mix(in oklab, var(--ink) 82%, var(--torii));
-    }
     .link-quiet:hover {
-      text-decoration-thickness: 2px;
+      text-decoration-color: currentColor;
     }
   }
 
-  /* A paper card. */
-  .paper-card {
-    position: relative;
-    background:
-      radial-gradient(140% 90% at 0% 0%, color-mix(in oklab, var(--lantern) 14%, transparent), transparent 60%),
-      var(--paper);
-    color: var(--ink);
-    border-radius: 6px;
-    box-shadow:
-      0 -6px 0 0 var(--wood),
-      0 30px 60px -30px color-mix(in oklab, var(--lantern) 45%, transparent),
-      0 18px 40px -18px rgb(5 6 20 / 0.7);
+  /* Dark glass for the floating controls: readable over every block. */
+  .glass {
+    background: var(--chrome);
+    box-shadow: inset 0 0 0 1px var(--chrome-line);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
   }
 
-  /* Big lantern light. */
-  .lantern-glow {
-    background: radial-gradient(closest-side, color-mix(in oklab, var(--lantern) 42%, transparent), transparent);
-    filter: blur(8px);
+  /*
+   * The stills (StageStill.tsx): the approved renders standing in for the
+   * shop while the 3D is not running (static or failed tier). They fill the
+   * section's stage area and melt into its colour at the edges.
+   */
+  [data-stage-still] {
+    display: none;
+  }
+  html[data-stage="static"] [data-stage-still],
+  html[data-stage="failed"] [data-stage-still] {
+    display: block;
+  }
+
+  .stage-still {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .stage-still img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--still-x, 50%) var(--still-y, 50%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+  }
+
+  /* ---------- Hero ---------- */
+  .stop--hero {
+    display: grid;
+    min-height: 100svh;
+    padding-top: max(5.5rem, calc(env(safe-area-inset-top, 0px) + 4.5rem));
+    padding-bottom: calc(var(--dock-h) + 1.25rem);
+  }
+
+  .hero__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    --statement-size: clamp(2.875rem, 1.2rem + 5vw, 5.75rem);
+  }
+
+  .hero__copy h1 {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .hero__cta {
+    margin-top: auto;
+    align-self: flex-start;
+  }
+
+  .scroll-hint {
+    display: none;
+  }
+
+  .stop--hero .stage-still {
+    --still-x: 50%;
+    --still-y: 100%;
+    --fade-top: 0%;
+  }
+
+  @media (min-width: 64rem) {
+    .stop--hero {
+      align-items: center;
+      padding-top: 6rem;
+    }
+    .hero__copy {
+      max-width: min(44vw, 42rem);
+      gap: 1.5rem;
+    }
+    .hero__cta {
+      margin-top: 0.75rem;
+    }
+    .scroll-hint {
+      position: absolute;
+      left: var(--gutter);
+      bottom: var(--dock-pad);
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-height: 3rem;
+      font-family: var(--ff-mono), ui-monospace, monospace;
+      font-size: 0.75rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--fg-soft);
+    }
+    .scroll-hint::before {
+      content: "";
+      width: 1px;
+      height: 2rem;
+      background: currentColor;
+    }
+    .stop--hero .stage-still {
+      --still-x: 70%;
+      --still-y: 50%;
+    }
+  }
+
+  /* ---------- Opening ---------- */
+  .stop--opening {
+    display: grid;
+    min-height: 100svh;
+    padding-block: 6rem calc(var(--dock-h) + 2rem);
+  }
+
+  .opening__copy {
+    display: grid;
+    gap: 1.25rem;
+    align-content: start;
+    --statement-size: clamp(3rem, 1.4rem + 5vw, 5.75rem);
+  }
+
+  .stop--opening .stage-still {
+    --still-x: 74%;
+    --still-y: 50%;
+  }
+
+  @media (max-width: 63.99rem) {
+    .stop--opening .stage-still {
+      top: 34%;
+      --fade-top: 18%;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .stop--opening {
+      align-items: center;
+    }
+    .opening__copy {
+      max-width: min(42vw, 40rem);
+    }
+  }
+
+  /* ---------- Cases ---------- */
+  /*
+   * On a phone a case is ~180svh: the frame sticks while you read, with the
+   * shop above and the card pinned at the bottom (40svh at most). On a wide
+   * screen the card sits on the left, the shop on the right.
+   */
+  .stop--case {
+    min-height: 180svh;
+    padding-inline: 0;
+  }
+
+  .case__frame {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    isolation: isolate;
+  }
+
+  .case__ui {
+    position: absolute;
+    inset-inline: var(--gutter);
+    bottom: calc(var(--dock-h) + 0.75rem);
+  }
+
+  .case-card {
+    display: grid;
+    gap: 0.7rem;
+    max-height: 40svh;
+    --statement-size: clamp(2.5rem, 1.4rem + 5.2vw, 6.25rem);
+  }
+
+  .case-card__line {
+    color: var(--fg-soft);
+    max-width: 38ch;
+    line-height: 1.4;
+  }
+
+  .case-card__stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0;
+    font-family: var(--ff-mono), ui-monospace, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    color: var(--fg-soft);
+  }
+
+  .case-card__stack li + li::before {
+    content: "/";
+    margin-inline: 0.55rem;
+    opacity: 0.5;
+  }
+
+  .case-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    margin-top: 0.35rem;
+  }
+
+  .case-card__actions .link-quiet {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-weight: 700;
+  }
+
+  .stop--case .stage-still {
+    bottom: auto;
+    height: 64%;
+    --fade-top: 10%;
+    --fade-bottom: 22%;
+  }
+
+  #le-tigre-cakes .stage-still {
+    --still-x: 50%;
+    --still-y: 72%;
+  }
+
+  #los-3-toboganes .stage-still {
+    --still-x: 80%;
+    --still-y: 50%;
+  }
+
+  @media (max-width: 63.99rem) {
+    .case-card__stack {
+      display: none;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .stop--case {
+      min-height: 120svh;
+    }
+    .case__ui {
+      inset: 0 auto 0 var(--gutter);
+      display: flex;
+      align-items: center;
+      width: min(36vw, 34rem);
+    }
+    .case-card {
+      max-height: none;
+      gap: 1rem;
+    }
+    .case-card__line {
+      font-size: 1.1875rem;
+    }
+    .stop--case .stage-still {
+      height: 100%;
+      --fade-top: 8%;
+      --fade-bottom: 12%;
+    }
+    #le-tigre-cakes .stage-still,
+    #los-3-toboganes .stage-still {
+      --still-x: 70%;
+      --still-y: 50%;
+    }
+  }
+
+  /* ---------- Process ---------- */
+  .stop--process {
+    display: grid;
+    gap: 1.5rem;
+    padding-block: 6rem calc(var(--dock-h) + 3rem);
+  }
+
+  .process__stage {
+    position: relative;
+    margin-inline: calc(-1 * var(--gutter));
+    aspect-ratio: 16 / 10;
+  }
+
+  .stop--process .stage-still {
+    z-index: 0;
+    --fade-top: 12%;
+    --fade-bottom: 12%;
+  }
+
+  .process__steps {
+    display: grid;
+    gap: 2rem;
+    counter-reset: step;
+  }
+
+  .process__step {
+    display: grid;
+    gap: 0.4rem;
+    padding-top: 1rem;
+    border-top: 1px solid color-mix(in oklab, var(--fg) 22%, transparent);
+  }
+
+  .process__num {
+    font-family: var(--ff-mono), ui-monospace, monospace;
+    font-size: 0.8125rem;
+    letter-spacing: 0.1em;
+    color: var(--hi);
+  }
+
+  .process__step h3 {
+    font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+    letter-spacing: -0.025em;
+  }
+
+  .process__step p {
+    color: var(--fg-soft);
+    max-width: 34ch;
+  }
+
+  @media (min-width: 64rem) {
+    .stop--process {
+      min-height: 100svh;
+      grid-template-rows: auto 1fr;
+      padding-block: 6rem 2.5rem;
+    }
+    .process__stage {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      margin: 0;
+      aspect-ratio: auto;
+    }
+    .stop--process .stage-still {
+      --still-x: 40%;
+      --still-y: 40%;
+    }
+    .process__steps {
+      align-self: end;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3vw;
+      padding-right: 3rem;
+    }
+  }
+
+  /* ---------- Products ---------- */
+  .stop--products {
+    display: grid;
+    gap: 3rem;
+    padding-block: 7rem 6rem;
+    --statement-size: clamp(2.5rem, 1.5rem + 4.4vw, 5.5rem);
+  }
+
+  .products {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .product {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+    text-decoration: none;
+    border-radius: 20px;
+  }
+
+  .product__shot {
+    display: block;
+    border-radius: 14px;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    background: color-mix(in oklab, var(--fg) 8%, var(--bd));
+    box-shadow:
+      0 1px 2px rgb(40 30 10 / 0.08),
+      0 18px 36px -22px rgb(40 30 10 / 0.45);
+  }
+
+  .product__shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 500ms var(--ease-out);
+  }
+
+  .product__text {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .product__name {
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: 1.375rem;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+
+  .product__line {
+    color: var(--fg-soft);
+    line-height: 1.4;
+  }
+
+  .product__status {
+    font-family: var(--ff-mono), ui-monospace, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-soft);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .product:hover .product__shot img {
+      transform: scale(1.03);
+    }
+    .product:hover .product__name {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 0.15em;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .product {
+      grid-template-columns: 13rem minmax(0, 1fr);
+      gap: 1.75rem;
+    }
+    .product__name {
+      font-size: 1.75rem;
+    }
+  }
+
+  /* Wide: the statement on the left, the three products as a list beside it. */
+  @media (min-width: 64rem) {
+    .stop--products {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      align-items: start;
+      gap: 6vw;
+      padding-block: 8rem;
+    }
+    .products {
+      gap: 2rem;
+      padding-right: 3rem;
+    }
+  }
+
+  /* ---------- Contact ---------- */
+  .stop--contact {
+    padding-inline: 0;
+    padding-bottom: 6rem;
+  }
+
+  .contact__frame {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    min-height: 100svh;
+    padding: 6rem var(--gutter) calc(var(--dock-h) + 1.5rem);
+  }
+
+  .contact__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    --statement-size: clamp(3rem, 1.4rem + 5.4vw, 6.5rem);
+  }
+
+  .contact__copy .btn {
+    margin-top: auto;
+    align-self: flex-start;
+  }
+
+  .stop--contact .stage-still {
+    --still-x: 50%;
+    --still-y: 100%;
+    --fade-top: 0%;
+    --fade-bottom: 18%;
+  }
+
+  .contact__body {
+    display: grid;
+    gap: 3rem;
+    padding-inline: var(--gutter);
+  }
+
+  .contact__direct h3 {
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.75rem;
+  }
+
+  @media (min-width: 64rem) {
+    .contact__frame {
+      align-items: center;
+    }
+    .contact__copy {
+      max-width: min(40vw, 38rem);
+    }
+    .contact__copy .btn {
+      margin-top: 0.75rem;
+    }
+    .stop--contact .stage-still {
+      --still-x: 70%;
+      --still-y: 50%;
+    }
+    .contact__body {
+      grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
+      gap: 6vw;
+      align-items: start;
+    }
+  }
+
+  /*
+   * The section index (SectionIndex.tsx): seven dots in a glass pill. In the
+   * phone dock it runs left to right; on a wide screen it stands on the right
+   * edge and names each section on hover or focus.
+   */
+  .section-index ol {
+    display: flex;
+    align-items: center;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    height: 3rem;
+  }
+
+  .section-index a {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+  }
+
+  .section-index a::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.5);
+    transition:
+      background-color 200ms var(--ease-out),
+      height 240ms var(--ease-out),
+      width 240ms var(--ease-out);
+  }
+
+  .section-index a[aria-current="true"]::before {
+    background: #fff;
+    width: 1.25rem;
+  }
+
+  .section-index__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (min-width: 64rem) {
+    .section-index {
+      position: fixed;
+      right: 1.25rem;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .section-index ol {
+      flex-direction: column;
+      height: auto;
+      padding: 0.375rem 0;
+    }
+    .section-index a {
+      width: 2.5rem;
+      height: 1.75rem;
+    }
+    .section-index a[aria-current="true"]::before {
+      width: 0.5rem;
+      height: 1.25rem;
+    }
+    .section-index a:is(:hover, :focus-visible) .section-index__label {
+      right: calc(100% + 0.75rem);
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: var(--chrome);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      color: #fff;
+      font-size: 0.875rem;
+      font-weight: 700;
+    }
   }
 
   /*
@@ -253,8 +939,8 @@
   /*
    * Inspect a case (InspectDialog.tsx, spec §8.2). The dialog box is the
    * whole view, so a click outside the panel lands on the dialog itself (the
-   * backdrop). The panel is the case's site pulled up close: the
-   * site in a thin wooden frame, lit by the lantern, its name and actions under it.
+   * backdrop). The panel is the case's site pulled up close, in a thin dark
+   * frame, its name and actions under it. Task 7 re-targets it at the window.
    */
   .inspect {
     position: fixed;
@@ -278,23 +964,21 @@
     place-items: center;
   }
 
-  /* A night veil: deep enough that the page behind never competes with the panel, lighter where the screen glows. */
   .inspect::backdrop {
     background: radial-gradient(
       ellipse 70% 65% at 50% 42%,
-      color-mix(in oklab, var(--night) 82%, transparent),
-      color-mix(in oklab, var(--night) 96%, transparent)
+      color-mix(in oklab, var(--bd-ember) 84%, transparent),
+      color-mix(in oklab, var(--bd-ember) 96%, transparent)
     );
   }
 
-  /* Outline pills sit on the veil, never on whatever shows through it. */
   .inspect .inspect__actions .btn-outline {
-    background: var(--night-2);
+    background: var(--bd-ember);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .inspect .inspect__actions .btn-outline:hover {
-      background: color-mix(in oklab, var(--night-2) 80%, var(--paper));
+      background: color-mix(in oklab, var(--bd-ember) 80%, var(--paper));
     }
   }
 
@@ -302,7 +986,6 @@
     --frame: 6px;
     display: grid;
     gap: 1.25rem;
-    /* As wide as the view allows while the screen, its frame and one row of actions fit the height. */
     width: min(100%, 60rem, calc((100dvh - 10rem) * 5 / 3));
   }
 
@@ -313,12 +996,11 @@
   .inspect__screen {
     position: relative;
     padding: var(--frame);
-    border-radius: 6px;
-    background: linear-gradient(180deg, color-mix(in oklab, var(--wood) 88%, var(--paper)), var(--wood) 30%, color-mix(in oklab, var(--wood) 70%, var(--ink)));
+    border-radius: 14px;
+    background: #24212b;
     box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--ink) 70%, transparent),
-      0 0 90px 6px color-mix(in oklab, var(--lantern) 26%, transparent),
-      0 40px 70px -30px rgb(5 6 20 / 0.85);
+      0 0 0 1px rgb(255 255 255 / 0.08),
+      0 40px 70px -30px rgb(5 4 10 / 0.85);
   }
 
   .inspect__media {
@@ -326,9 +1008,8 @@
     width: 100%;
     aspect-ratio: 5 / 3;
     object-fit: cover;
-    border-radius: 2px;
+    border-radius: 9px;
     background: var(--ink);
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5);
   }
 
   .inspect__panel[data-media="still"] .inspect__media {
@@ -347,10 +1028,10 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    font-family: var(--ff-display), system-ui, sans-serif;
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
     font-size: clamp(1.625rem, 4vw, 2.25rem);
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
     line-height: 1;
     color: var(--paper);
   }
@@ -361,10 +1042,9 @@
     gap: 0.75rem;
   }
 
-  /* Phones: the frame takes the width, the actions stack under the name, and the veil is all but opaque (the card sits right behind). */
   @media (max-width: 47.99rem) {
     .inspect::backdrop {
-      background: color-mix(in oklab, var(--night) 95%, transparent);
+      background: color-mix(in oklab, var(--bd-ember) 95%, transparent);
     }
     .inspect__panel[data-media] {
       width: 100%;
@@ -375,7 +1055,6 @@
     }
   }
 
-  /* A phone on its side: the screen beside its name and actions. */
   @media (max-height: 30rem) and (orientation: landscape) {
     .inspect__panel,
     .inspect__panel[data-media] {
@@ -414,9 +1093,9 @@
   }
 
   /*
-   * The lantern loader (LanternLoader.tsx): shown only while the stage is
-   * pending, centred behind the hero copy (above the sky, below the page). It
-   * fades out over 400 ms when the attribute leaves `pending`.
+   * The stage loader (LanternLoader.tsx, unmounted until Task 6 turns it into
+   * the sign loader): shown only while the stage is pending, centred behind
+   * the hero copy. It fades out over 400 ms when the attribute leaves `pending`.
    */
   .lantern-loader {
     position: fixed;
@@ -445,12 +1124,6 @@
     width: clamp(6.5rem, 22vmin, 11rem);
     height: auto;
     overflow: visible;
-    filter: drop-shadow(0 0 0 transparent);
-    transition: filter 700ms var(--ease-out);
-  }
-
-  .lantern-loader[data-lit="true"] .lantern-loader__svg {
-    filter: drop-shadow(0 0 26px color-mix(in oklab, var(--lantern) 70%, transparent));
   }
 
   .lantern-loader__stroke {
@@ -460,15 +1133,14 @@
     stroke-linejoin: round;
   }
 
-  .lantern-loader__paper {
+  .lantern-loader__paper,
+  .lantern-loader__kanji {
     opacity: 0;
     transition: opacity 650ms var(--ease-out);
   }
 
   .lantern-loader__kanji {
-    fill: var(--torii);
-    opacity: 0;
-    transition: opacity 650ms var(--ease-out) 150ms;
+    fill: var(--glow);
   }
 
   .lantern-loader[data-lit="true"] .lantern-loader__paper,
@@ -478,59 +1150,32 @@
 
   /* Outline buttons have no fill of their own: over the stage they get one. */
   html[data-stage="ready"] .btn-outline {
-    background: color-mix(in oklab, var(--night) 78%, transparent);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    html[data-stage="ready"] .btn-outline:hover {
-      background: color-mix(in oklab, var(--night) 70%, var(--paper));
-    }
-  }
-
-  /* Stills of the stage: only when the 3D is not running (Task 11). */
-  [data-stage-still] {
-    display: none;
-  }
-  html[data-stage="static"] [data-stage-still],
-  html[data-stage="failed"] [data-stage-still] {
-    display: block;
+    background: color-mix(in oklab, var(--bd-ember) 78%, transparent);
   }
 }
 
-/* One orchestrated moment on load: the hero lantern lights up and sways. */
+/*
+ * Motion, CSS only. One orchestrated moment on load (the hero copy rises in),
+ * then each section's copy rises once as it enters (SectionIndex.tsx marks
+ * it). html[data-reveal] is set only by script, so without JavaScript, or
+ * with reduced motion, everything is simply there.
+ */
 @media (prefers-reduced-motion: no-preference) {
-  .lantern-sway {
-    transform-origin: 50% 0;
-    animation: lantern-sway 7s ease-in-out infinite;
-  }
-
-  .lantern-light {
-    animation: lantern-light 1.6s var(--ease-out) both;
-  }
-
   .hero-rise {
     animation: hero-rise 900ms var(--ease-out) both;
-    animation-delay: calc(var(--i, 0) * 90ms + 250ms);
+    animation-delay: calc(var(--i, 0) * 90ms + 60ms);
   }
-}
 
-@keyframes lantern-sway {
-  0%,
-  100% {
-    transform: rotate(-1.6deg);
+  [data-rise] {
+    transition:
+      opacity 800ms var(--ease-out),
+      transform 800ms var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 90ms);
   }
-  50% {
-    transform: rotate(1.6deg);
-  }
-}
 
-@keyframes lantern-light {
-  from {
-    opacity: 0.15;
-    filter: saturate(0.3) brightness(0.6);
-  }
-  to {
-    opacity: 1;
-    filter: none;
+  html[data-reveal] [data-stage-stop]:not([data-inview]) [data-rise] {
+    opacity: 0;
+    transform: translateY(18px);
   }
 }
 

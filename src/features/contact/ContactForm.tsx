@@ -21,7 +21,7 @@ const FIELD =
   'mt-1 block w-full rounded-md bg-white/55 px-3 py-2.5 text-base text-ink shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--ink)_28%,transparent)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
 /**
- * The shrine's form: a few answers become a prefilled WhatsApp (or email)
+ * The contact form: a few answers become a prefilled WhatsApp (or email)
  * message. Both send actions are real links; without a need they are
  * aria-disabled and a polite live region says why.
  */
@@ -52,7 +52,7 @@ export function ContactForm() {
   return (
     <form
       onSubmit={(event) => event.preventDefault()}
-      className="relative mt-8 w-full rounded-md bg-paper p-5 text-left text-ink shadow-[0_24px_60px_-28px_rgba(0,0,0,0.8)] sm:p-7"
+      className="relative w-full rounded-[20px] bg-paper p-5 text-left text-ink shadow-[0_30px_70px_-34px_rgb(0_0_0/0.9)] [--focus:var(--ink)] sm:p-8"
     >
       <fieldset>
         <legend className="mb-2 font-display text-[1.375rem] leading-tight font-bold">{t('step1')}</legend>
@@ -65,7 +65,7 @@ export function ContactForm() {
                 value={kind}
                 checked={business === kind}
                 onChange={() => setBusiness(kind)}
-                className="size-5 shrink-0 accent-torii"
+                className="size-5 shrink-0 accent-ink"
               />
               {t(`business.${kind}`)}
             </label>
@@ -83,7 +83,7 @@ export function ContactForm() {
                 value={kind}
                 checked={needs.includes(kind)}
                 onChange={(event) => toggleNeed(kind, event.target.checked)}
-                className="size-5 shrink-0 accent-torii"
+                className="size-5 shrink-0 accent-ink"
               />
               {t(`needs.${key}`)}
             </label>
@@ -118,7 +118,7 @@ export function ContactForm() {
         <p className="mb-2 font-display text-[1.375rem] leading-tight font-bold">{t('channelTitle')}</p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <a
-            className="btn btn-torii flex-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className="btn btn-wa flex-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             href={whatsappHref(message)}
             aria-disabled={!ready}
             onClick={block}

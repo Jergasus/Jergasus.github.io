@@ -17,7 +17,7 @@ export function LanguageSwitcher({ currentLocale }: { currentLocale: Locale }) {
   const pathname = usePathname();
   return (
     <nav data-language-switcher aria-label={t('label')}>
-      <ul className="flex items-center gap-1 rounded-full bg-night/70 p-1 backdrop-blur-sm ring-1 ring-paper/15">
+      <ul className="glass flex items-center gap-1 rounded-full p-1">
         {LOCALES.map(({ code, label }) => {
           const current = code === currentLocale;
           return (
@@ -28,7 +28,7 @@ export function LanguageSwitcher({ currentLocale }: { currentLocale: Locale }) {
                 lang={code}
                 aria-current={current ? 'page' : undefined}
                 className={`grid h-9 min-w-11 place-items-center rounded-full px-2.5 font-text text-sm font-bold no-underline transition-colors ${
-                  current ? 'bg-paper text-ink' : 'text-paper-soft hover:text-paper'
+                  current ? 'bg-paper text-ink' : 'text-white/80 hover:text-white'
                 }`}
               >
                 {label}

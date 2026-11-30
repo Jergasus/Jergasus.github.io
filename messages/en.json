@@ -7,7 +7,6 @@
     "label": "Switch language"
   },
   "hero": {
-    "lede": "Full-stack developer in Barcelona.",
     "availability": {
       "available": "Taking new projects",
       "unavailable": "Not taking projects right now"
@@ -46,7 +45,6 @@
     "stackLabel": "Stack"
   },
   "contact": {
-    "heading": "Let’s talk",
     "whatsappMessage": "Hi Jesús, I’ve seen your portfolio and I’d like to talk about a website.",
     "whatsappAriaLabel": "WhatsApp: {number}",
     "form": {
@@ -103,11 +101,6 @@
     "yokaido": {
       "oneLiner": "An indie game in early development"
     }
-  },
-  "sections": {
-    "opening": "Your business, open on the internet too.",
-    "process": "How we work",
-    "products": "I also build products"
   },
   "casePage": {
     "metaTitle": "{title} · Jesús García",
@@ -225,25 +218,52 @@
       "stackNote": "Next.js 16 as a static export, Dexie over IndexedDB on the phone, and a Cloudflare Worker with D1 for sync. GSAP for motion that respects the reduced-motion preference, and Vitest and Playwright for testing."
     }
   },
-  "street": {
-    "scrollHint": "Scroll to walk the street",
-    "indexLabel": "Stalls on the street",
-    "approach": "Go to {name}",
+  "home": {
+    "scrollHint": "Scroll",
     "visitSite": "Visit the site",
     "readCase": "Read the case study",
-    "statusLive": "Live",
-    "statusBuilding": "In development",
-    "statusWip": "In design",
     "whatsappCta": "Message me on WhatsApp",
     "studioLine": "I’m setting up a small web studio for local businesses.",
-    "emptySign": "Your business here",
-    "shrineLine": "Write to me wherever suits you best.",
-    "formSlot": "Contact form",
     "inspect": {
       "open": "Take a closer look",
       "close": "Back",
       "visit": "Visit the site",
       "readCase": "Read the case study"
+    }
+  },
+  "showcase": {
+    "hero": {
+      "kicker": "Jesús García · Websites for businesses",
+      "statement": "Your business, <hi>open</hi> online too.",
+      "sub": "Custom websites for bars, cafés and shops in Barcelona."
+    },
+    "opening": {
+      "statement": "The <hi>lights</hi> come on."
+    },
+    "leTigre": {
+      "kicker": "Café and bakery · El Prat"
+    },
+    "los3Toboganes": {
+      "kicker": "Tapas bar · El Prat"
+    },
+    "process": {
+      "statement": "How a website <hi>comes together</hi>."
+    },
+    "products": {
+      "statement": "I also build <hi>products</hi>."
+    },
+    "contact": {
+      "statement": "Come in, <hi>let’s talk.</hi>",
+      "sub": "Tell me what you have and I’ll tell you how I’d do it.",
+      "direct": "Or write to me directly"
+    },
+    "index": {
+      "label": "Sections",
+      "hero": "Home",
+      "opening": "What I do",
+      "process": "How I work",
+      "products": "Products",
+      "contact": "Contact"
     }
   },
   "footer": {

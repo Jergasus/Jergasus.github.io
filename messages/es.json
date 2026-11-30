@@ -7,7 +7,6 @@
     "label": "Cambiar idioma"
   },
   "hero": {
-    "lede": "Desarrollador full-stack en Barcelona.",
     "availability": {
       "available": "Aceptando nuevos proyectos",
       "unavailable": "Ahora mismo no acepto proyectos"
@@ -46,7 +45,6 @@
     "stackLabel": "Tecnologías"
   },
   "contact": {
-    "heading": "Hablemos",
     "whatsappMessage": "Hola Jesús, he visto tu portfolio y me gustaría hablar de una web.",
     "whatsappAriaLabel": "WhatsApp: {number}",
     "form": {
@@ -103,11 +101,6 @@
     "yokaido": {
       "oneLiner": "Un videojuego indie en desarrollo temprano"
     }
-  },
-  "sections": {
-    "opening": "Tu negocio, abierto también en internet.",
-    "process": "Cómo trabajamos",
-    "products": "También construyo productos"
   },
   "casePage": {
     "metaTitle": "{title} · Jesús García",
@@ -225,25 +218,52 @@
       "stackNote": "Next.js 16 en exportación estática, Dexie sobre IndexedDB en el móvil y un Worker de Cloudflare con D1 para sincronizar. GSAP para el movimiento, que respeta la preferencia de movimiento reducido, y Vitest y Playwright para las pruebas."
     }
   },
-  "street": {
-    "scrollHint": "Desliza y pasea por la calle",
-    "indexLabel": "Puestos de la calle",
-    "approach": "Ir a {name}",
+  "home": {
+    "scrollHint": "Desliza",
     "visitSite": "Visitar la web",
     "readCase": "Leer el caso",
-    "statusLive": "Online",
-    "statusBuilding": "En desarrollo",
-    "statusWip": "En diseño",
     "whatsappCta": "Escríbeme por WhatsApp",
     "studioLine": "Estoy montando un pequeño estudio web para negocios locales.",
-    "emptySign": "Tu negocio aquí",
-    "shrineLine": "Escríbeme por donde te vaya mejor.",
-    "formSlot": "Formulario de contacto",
     "inspect": {
       "open": "Ver de cerca",
       "close": "Volver",
       "visit": "Visitar la web",
       "readCase": "Leer el caso"
+    }
+  },
+  "showcase": {
+    "hero": {
+      "kicker": "Jesús García · Webs para negocios",
+      "statement": "Tu negocio, <hi>abierto</hi> también en internet.",
+      "sub": "Webs a medida para bares, cafeterías y tiendas de Barcelona."
+    },
+    "opening": {
+      "statement": "Se <hi>enciende</hi> la luz."
+    },
+    "leTigre": {
+      "kicker": "Cafetería y pastelería · El Prat"
+    },
+    "los3Toboganes": {
+      "kicker": "Bar de tapas · El Prat"
+    },
+    "process": {
+      "statement": "Así se <hi>monta</hi> una web."
+    },
+    "products": {
+      "statement": "También construyo <hi>productos</hi>."
+    },
+    "contact": {
+      "statement": "Pasa, <hi>hablemos.</hi>",
+      "sub": "Cuéntame qué tienes y te digo cómo lo haría.",
+      "direct": "O escríbeme directamente"
+    },
+    "index": {
+      "label": "Secciones",
+      "hero": "Inicio",
+      "opening": "Qué hago",
+      "process": "Cómo trabajo",
+      "products": "Productos",
+      "contact": "Contacto"
     }
   },
   "footer": {

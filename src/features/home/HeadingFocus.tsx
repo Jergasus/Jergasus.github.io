@@ -11,7 +11,7 @@ function stopHeading(hash: string): HTMLElement | null {
 }
 
 /**
- * On a deep link and after an in-page jump (the stall index, "back to the
+ * On a deep link and after an in-page jump (the section index, "back to the
  * entrance"), focus follows the scroll to the stop's heading, so a keyboard
  * visitor's next Tab continues from there (Review Focus 5). The browser does
  * the scrolling; the focus never scrolls on its own.

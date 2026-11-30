@@ -23,7 +23,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
   const building = status.currentlyBuilding[locale].trim();
 
   return (
-    <footer className="relative border-t border-paper/10 bg-night/80 px-4 pt-14 pb-[calc(var(--dock-h)+3rem)] md:px-[7vw]">
+    <footer className="relative bg-[#0e0a15] px-[var(--gutter)] pt-16 pb-[calc(var(--dock-h)+3rem)] text-paper">
       <div className="mx-auto grid max-w-[72rem] gap-12 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-16">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           <picture className="shrink-0">
@@ -35,11 +35,11 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
               height={1000}
               loading="lazy"
               decoding="async"
-              className="w-24 rounded-[6px] shadow-[0_0_0_4px_var(--paper),0_0_40px_-6px_var(--lantern)]"
+              className="w-24 rounded-[14px]"
             />
           </picture>
           <div>
-            <p className="font-display text-[1.75rem] leading-none font-extrabold text-paper">{SITE_NAME}</p>
+            <p className="font-display text-[1.75rem] leading-none font-extrabold tracking-[-0.03em]">{SITE_NAME}</p>
             <p className="mt-3 max-w-[58ch] text-paper-soft">{tAbout('bio')}</p>
           </div>
         </div>
@@ -68,9 +68,9 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
             </ul>
           </nav>
           {building && (
-            <p className="border-l-2 border-lantern pl-4">
-              <span className="block font-text text-[0.9375rem] font-bold text-lantern">{t('building')}</span>
-              <span className="text-paper">{building}</span>
+            <p className="border-l-2 border-glow pl-4">
+              <span className="block font-mono text-[0.75rem] tracking-[0.14em] text-paper-soft uppercase">{t('building')}</span>
+              <span>{building}</span>
             </p>
           )}
         </div>
@@ -103,10 +103,10 @@ function Channel({
         href={href}
         target={target}
         rel={rel}
-        className="link-quiet flex min-h-11 w-fit items-center gap-3 text-[1.0625rem] text-paper no-underline"
+        className="group flex min-h-11 w-fit items-center gap-3 text-[1.0625rem] no-underline"
       >
-        <span className="text-lantern">{icon}</span>
-        <span className="underline decoration-paper/30 underline-offset-[0.25em]">{children}</span>
+        <span className="text-glow">{icon}</span>
+        <span className="underline decoration-paper/30 underline-offset-[0.25em] group-hover:decoration-paper">{children}</span>
       </a>
     </li>
   );
