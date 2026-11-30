@@ -1,30 +1,38 @@
 import localFont from 'next/font/local';
 
 /*
- * Typefaces, self-hosted (SIL OFL 1.1, licences in ./fonts), Latin subset:
- * covers Spanish and Catalan (à è é í ï ò ó ú ü ç ñ, l·l). Each `.variable`
- * class declares one font variable; globals.css reads them as --font-sans and
- * --font-mono. Every root document puts both on <html> (fontVariables).
+ * Typefaces, self-hosted (SIL OFL 1.1, licences in ./fonts). The woff2 files
+ * are built by scripts/subset-fonts.mjs: a Latin subset that covers Spanish
+ * and Catalan (à è é í ï ò ó ú ü ç ñ, l·l), plus a kanji subset with only the
+ * stall numerals and 祭. Each `.variable` class declares one font variable;
+ * globals.css reads them (--ff-display, --ff-text, --ff-kanji). Every root document puts all three on <html>
+ * (fontVariables).
  */
 
-/** IBM Plex Sans (wght 400–600): long-form text (case studies, bio). */
-export const sansFont = localFont({
-  src: './fonts/ibm-plex-sans-wght-latin.woff2',
-  weight: '400 600',
-  variable: '--font-sans',
-  fallback: ['sans-serif'],
+/** Bricolage Grotesque (wght 500–800, wdth 90, opsz 96): names and headings. */
+export const displayFont = localFont({
+  src: './fonts/bricolage-grotesque-latin.woff2',
+  weight: '500 800',
+  variable: '--ff-display',
+  fallback: ['system-ui', 'sans-serif'],
 });
 
-/** IBM Plex Mono (400 and 500): data, labels and code. */
-export const monoFont = localFont({
-  src: [
-    { path: './fonts/ibm-plex-mono-400-latin.woff2', weight: '400', style: 'normal' },
-    { path: './fonts/ibm-plex-mono-500-latin.woff2', weight: '500', style: 'normal' },
-  ],
-  variable: '--font-mono',
-  fallback: ['ui-monospace', 'monospace'],
+/** Atkinson Hyperlegible Next (wght 400–700): everything people read. */
+export const textFont = localFont({
+  src: './fonts/atkinson-hyperlegible-next-latin.woff2',
+  weight: '400 700',
+  variable: '--ff-text',
+  fallback: ['system-ui', 'sans-serif'],
+});
+
+/** Shippori Mincho B1 ExtraBold, 一二三四五祭 only: the stall numerals. */
+export const kanjiFont = localFont({
+  src: './fonts/shippori-mincho-b1-800-kanji.woff2',
+  weight: '800',
+  variable: '--ff-kanji',
+  fallback: ['serif'],
   adjustFontFallback: false,
 });
 
 /** The variable classes, for the className of every root <html>. */
-export const fontVariables = [sansFont.variable, monoFont.variable].join(' ');
+export const fontVariables = [displayFont.variable, textFont.variable, kanjiFont.variable].join(' ');

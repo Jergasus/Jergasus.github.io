@@ -21,3 +21,6 @@ assets/raw-previews/
 # local forbidden-terms list (contains client names that must not appear in public source)
 content/forbidden-terms.local.txt
 .playwright-mcp/
+
+# font sources for scripts/subset-fonts.mjs (downloaded on demand)
+assets/font-src/

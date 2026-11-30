@@ -1,15 +1,47 @@
-import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { SITE_NAME } from '@/content/site';
+import { setRequestLocale } from 'next-intl/server';
+import { stalls } from '@/content/stalls';
 import type { Locale } from '@/i18n/routing';
+import { EmptyStallSection } from './EmptyStallSection';
+import { HeadingFocus } from './HeadingFocus';
+import { Hero } from './Hero';
+import { ShrineSection } from './ShrineSection';
+import { SiteFooter } from './SiteFooter';
+import { StallIndex } from './StallIndex';
+import { StallSection } from './StallSection';
+import { WhatsAppPill } from './WhatsAppPill';
 
-/** Temporary home: the name and the lede. Later tasks build the real page. */
+/**
+ * The home, HTML first (spec §8.1): the entrance, one section per stall in
+ * walking order, the empty stall, the shrine and the footer. Every stop is a
+ * `[data-street-stop]` section; the 3D street (later tasks) reads them to
+ * place its camera, and the page is complete without it.
+ */
 export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
-  const t = await getTranslations({ locale, namespace: 'hero' });
   return (
-    <main>
-      <h1>{SITE_NAME}</h1>
-      <p>{t('lede')}</p>
-    </main>
+    <>
+      {/* The dock comes first in the document: the index is navigation. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-between gap-2 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:pb-6">
+        <div className="pointer-events-auto">
+          <StallIndex locale={locale} />
+        </div>
+        <div className="pointer-events-auto">
+          <WhatsAppPill locale={locale} />
+        </div>
+      </div>
+      <main>
+        <Hero locale={locale} />
+        {stalls.map((stall) =>
+          stall.project ? (
+            <StallSection key={stall.id} stall={stall} locale={locale} />
+          ) : (
+            <EmptyStallSection key={stall.id} stall={stall} locale={locale} />
+          ),
+        )}
+        <ShrineSection locale={locale} />
+      </main>
+      <SiteFooter locale={locale} />
+      <HeadingFocus />
+    </>
   );
 }

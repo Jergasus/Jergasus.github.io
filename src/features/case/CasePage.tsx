@@ -24,7 +24,8 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
   const id = (part: string) => `${slug}-${part}`;
 
   return (
-    <main>
+    // Clears the absolute language switcher; Task 12 gives the case pages their look.
+    <main className="mx-auto max-w-[68ch] px-4 pt-24 pb-16">
       <h1>{project.name}</h1>
       <p>{tWork(`status.${project.status}`)}</p>
       <p>{tStudy('summary')}</p>

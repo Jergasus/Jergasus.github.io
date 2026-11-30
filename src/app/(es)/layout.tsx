@@ -7,7 +7,7 @@ import { themeColor, themeColorDark } from '@/design/theme-color';
 import { SITE_URL } from '@/content/site';
 import { clientMessages } from '@/i18n/client-messages';
 import { openGraph } from '@/i18n/open-graph';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { LanguageSwitcher } from '@/features/home/LanguageSwitcher';
 import '../globals.css';
 
 // The browser chrome (Android toolbar, Safari tab bar) takes the page colour.
@@ -47,7 +47,7 @@ export default async function EsLayout({ children }: { children: ReactNode }) {
       <body>
         {/* Only what client components translate goes to the browser. */}
         <NextIntlClientProvider messages={clientMessages(messages)}>
-          <header>
+          <header className="absolute top-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6">
             <LanguageSwitcher currentLocale="es" />
           </header>
           {children}

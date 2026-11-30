@@ -9,7 +9,7 @@ import { routing, type Locale } from '@/i18n/routing';
 import { SITE_URL } from '@/content/site';
 import { clientMessages } from '@/i18n/client-messages';
 import { openGraph } from '@/i18n/open-graph';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { LanguageSwitcher } from '@/features/home/LanguageSwitcher';
 import '../globals.css';
 
 export const dynamicParams = false;
@@ -69,7 +69,7 @@ export default async function LocaleLayout({
       <body>
         {/* Only what client components translate goes to the browser. */}
         <NextIntlClientProvider messages={clientMessages(messages)}>
-          <header>
+          <header className="absolute top-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6">
             <LanguageSwitcher currentLocale={locale as Locale} />
           </header>
           {children}

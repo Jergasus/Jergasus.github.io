@@ -1,36 +1,284 @@
 @import "tailwindcss";
 
-/* The browser chrome takes the page colour (src/design/theme-color.ts). */
+/*
+ * Matsuri night tokens (spec §7). The page is always night: indigo sky, warm
+ * paper-lantern light, cream paper, warm wood, ink, and torii vermilion as
+ * the single accent. --night is also the browser chrome colour
+ * (src/design/theme-color.ts) and the html background.
+ */
 :root {
-  --page: #f4efe6;
-  --ink: #1a1a1a;
+  --night: #0f1330;
+  --night-2: #1c2558;
+  --lantern: #ffb54a;
+  --paper: #f4ead3;
+  --wood: #9a6440;
+  --ink: #1a1520;
+  --torii: #ea4c30;
+
+  /* Derived: text on paper and on night that is not the main voice. */
+  --ink-soft: #4a4150;
+  --paper-soft: #cfc4ad;
+
+  /* Layers. The 3D street (later) sits at -10, the sky behind it. */
+  --z-sky: -20;
+  --z-dock: 30;
+
+  --dock-h: 4rem;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #141b2b;
-    --ink: #eef0f5;
-  }
+@theme inline {
+  --color-night: var(--night);
+  --color-night-2: var(--night-2);
+  --color-lantern: var(--lantern);
+  --color-paper: var(--paper);
+  --color-paper-soft: var(--paper-soft);
+  --color-wood: var(--wood);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-torii: var(--torii);
+  --font-display: var(--ff-display), system-ui, sans-serif;
+  --font-text: var(--ff-text), system-ui, sans-serif;
+  --font-kanji: var(--ff-kanji), serif;
 }
 
 @layer base {
   html {
-    background-color: var(--page);
-    color: var(--ink);
-    font-family: var(--font-sans, sans-serif);
-    line-height: 1.5;
+    background-color: var(--night);
+    color: var(--paper);
+    font-family: var(--ff-text), system-ui, sans-serif;
+    line-height: 1.55;
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
   }
 
-  code,
-  kbd,
-  samp,
-  pre {
-    font-family: var(--font-mono, monospace);
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  /* The night sky: a fixed layer, so it never repaints while scrolling. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-sky);
+    pointer-events: none;
+    background:
+      radial-gradient(120% 55% at 50% 108%, color-mix(in oklab, var(--lantern) 26%, transparent), transparent 70%),
+      radial-gradient(60% 40% at 50% 100%, color-mix(in oklab, var(--torii) 16%, transparent), transparent 75%),
+      linear-gradient(to bottom, var(--night) 0%, var(--night) 35%, var(--night-2) 100%);
+  }
+
+  /* Paper grain over everything, fixed and inert. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    opacity: 0.07;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--ff-display), system-ui, sans-serif;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a {
+    color: inherit;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+
+  a,
+  button {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--lantern);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  /* Headings take focus from the stall index (tabIndex -1): no ring for that. */
+  [tabindex="-1"]:focus {
+    outline: none;
   }
 
   img {
     max-width: 100%;
     height: auto;
+  }
+
+  ::selection {
+    background: var(--lantern);
+    color: var(--ink);
+  }
+}
+
+@layer components {
+  /* Kanji (一二三四五祭) in the subset mincho. */
+  .kanji {
+    font-family: var(--ff-kanji), serif;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  /* Controls are pills; paper surfaces have a 6px radius. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0 1.4rem;
+    border-radius: 999px;
+    font-family: var(--ff-display), system-ui, sans-serif;
+    font-weight: 700;
+    font-size: 1.05rem;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      transform 140ms var(--ease-out),
+      background-color 140ms var(--ease-out),
+      box-shadow 140ms var(--ease-out);
+  }
+
+  .btn:active {
+    transform: scale(0.97);
+  }
+
+  .btn-torii {
+    background: var(--torii);
+    color: var(--ink);
+    box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--torii) 80%, transparent);
+  }
+
+  .btn-ink {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .btn-outline {
+    color: var(--paper);
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--paper) 45%, transparent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .btn-outline:hover {
+      background: color-mix(in oklab, var(--paper) 10%, transparent);
+    }
+    .btn-torii:hover {
+      background: color-mix(in oklab, var(--torii) 88%, var(--paper));
+    }
+    .btn-ink:hover {
+      background: color-mix(in oklab, var(--ink) 82%, var(--torii));
+    }
+    .link-quiet:hover {
+      text-decoration-thickness: 2px;
+    }
+  }
+
+  /* A paper card, lit from the street: the stall's sign. */
+  .paper-card {
+    position: relative;
+    background:
+      radial-gradient(140% 90% at 0% 0%, color-mix(in oklab, var(--lantern) 14%, transparent), transparent 60%),
+      var(--paper);
+    color: var(--ink);
+    border-radius: 6px;
+    box-shadow:
+      0 -6px 0 0 var(--wood),
+      0 30px 60px -30px color-mix(in oklab, var(--lantern) 45%, transparent),
+      0 18px 40px -18px rgb(5 6 20 / 0.7);
+  }
+
+  /* Big lantern light behind a stall's sign. */
+  .lantern-glow {
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--lantern) 42%, transparent), transparent);
+    filter: blur(8px);
+  }
+
+  /*
+   * Static-tier decoration (the lantern, the stall signs, the curtain, the
+   * torii). When the 3D street is up (Task 7: html[data-street="ready"]) the
+   * street itself shows these, so the drawings step aside.
+   */
+  html[data-street="ready"] .static-decor {
+    display: none;
+  }
+
+  /* Stills of the street: only when the 3D is not running (Task 11). */
+  [data-street-still] {
+    display: none;
+  }
+  html[data-street="static"] [data-street-still],
+  html[data-street="failed"] [data-street-still] {
+    display: block;
+  }
+}
+
+/* One orchestrated moment on load: the hero lantern lights up and sways. */
+@media (prefers-reduced-motion: no-preference) {
+  .lantern-sway {
+    transform-origin: 50% 0;
+    animation: lantern-sway 7s ease-in-out infinite;
+  }
+
+  .lantern-light {
+    animation: lantern-light 1.6s var(--ease-out) both;
+  }
+
+  .hero-rise {
+    animation: hero-rise 900ms var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 90ms + 250ms);
+  }
+}
+
+@keyframes lantern-sway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@keyframes lantern-light {
+  from {
+    opacity: 0.15;
+    filter: saturate(0.3) brightness(0.6);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

@@ -220,5 +220,25 @@
       ],
       "stackNote": "Next.js 16 en exportación estática, Dexie sobre IndexedDB en el móvil y un Worker de Cloudflare con D1 para sincronizar. GSAP para el movimiento, que respeta la preferencia de movimiento reducido, y Vitest y Playwright para las pruebas."
     }
+  },
+  "street": {
+    "scrollHint": "Desliza y pasea por la calle",
+    "indexLabel": "Puestos de la calle",
+    "approach": "Ir a {name}",
+    "visitSite": "Visitar la web",
+    "readCase": "Leer el caso",
+    "statusLive": "Online",
+    "statusBuilding": "En desarrollo",
+    "statusWip": "En diseño",
+    "whatsappCta": "Escríbeme por WhatsApp",
+    "studioLine": "Estoy montando un pequeño estudio web para negocios locales.",
+    "emptySign": "Tu negocio aquí",
+    "shrineLine": "Escríbeme por donde te vaya mejor.",
+    "formSlot": "Formulario de contacto"
+  },
+  "footer": {
+    "channels": "Dónde encontrarme",
+    "building": "Construyendo ahora",
+    "back": "Volver a la entrada"
   }
 }
