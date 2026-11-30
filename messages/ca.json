@@ -89,6 +89,9 @@
     }
   },
   "projects": {
+    "leTigre": {
+      "oneLiner": "Web d’una cafeteria i pastisseria del Prat de Llobregat, amb el seu rètol de neó en 3D"
+    },
     "questday": {
       "oneLiner": "Plataforma de trencaclosques diaris que funciona dins de Discord"
     },
@@ -117,6 +120,31 @@
     "allWork": "Tots els projectes"
   },
   "caseStudies": {
+    "leTigre": {
+      "title": "Le Tigre Cakes: el web d’una cafeteria del Prat",
+      "summary": "Un web per a una cafeteria i pastisseria real del Prat de Llobregat, fet de nit i encès pel neó del seu propi rètol.",
+      "problem": "Qui busca la cafeteria a Google Maps i obre el seu web hauria de voler-hi anar: un lloc acollidor i ben cuidat, sense aclaparar, que convidi a seguir baixant. L’he construït com a peça de portfoli per a un local real, partint del que el local ja té: el seu rètol de neó amb el bulldog francès, que vaig trobar a la foto de perfil del seu Instagram.",
+      "built": "Un web d’una sola pàgina, de nit, amb el neó com a únic focus de llum. Una intro amb portes de cafeteria que s’obren sobre el rètol; un hero amb el bulldog de neó en 3D que es dibuixa sol i segueix el punter; la història del local, amb el seu 4,6 de nota a Google i les seves més de 1.190 ressenyes mostrades com a xifra, sense cites; un àlbum de fotos reals del lloc; una carta amb targetes de producte que giren 360° en moure el punter; un configurador per encarregar un pastís que acaba en trucada, resum copiable o missatge per Instagram; i una secció de visita amb l’horari, un indicador en directe d’obert o tancat i un mapa que no es carrega fins que el demanes.",
+      "decisions": [
+        {
+          "title": "El neó surt de la foto real del rètol",
+          "body": "Vaig traçar el logo a partir de la foto del rètol i vaig convertir aquest traçat en tubs de neó en 3D: un nucli brillant i dues capes de halo amb barreja per màxim, perquè no hi hagi punts calents a les unions. No fa servir postprocessat. Perquè sembli pintat amb llum, cada tub es dibuixa en ordre al llarg del traçat i després parpelleja com un rètol que s’encén."
+        },
+        {
+          "title": "Un sol escenari 3D que viatja per la pàgina",
+          "body": "Hi ha un únic canvas fix que es mou entre ancoratges del document, de manera que el bulldog passa del hero a la història i acaba al formulari d’encàrrec. Els recorreguts diferents en mòbil i escriptori són només CSS: l’escenari ignora els ancoratges amagats."
+        },
+        {
+          "title": "El 3D només es carrega si val la pena",
+          "body": "S’omet amb moviment reduït, sense WebGL o en dispositius amb poca memòria, i es carrega en repòs, després de la càrrega de la pàgina o de la primera interacció. No filtro pel nombre de nuclis, perquè Safari a iOS sempre diu que en té dos. Mentrestant es veu una versió 2D, i la feina de rendiment es va mesurar pensant primer en el mòbil."
+        },
+        {
+          "title": "Zero peticions a tercers",
+          "body": "Les fonts són allotjades al mateix web i el mapa és un botó que carrega l’iframe només quan el prems, de manera que la pàgina no necessita bàner de galetes. L’indicador d’obert o tancat es calcula amb l’hora de Madrid, no amb la del visitant."
+        }
+      ],
+      "stackNote": "Next.js 16 amb React 19 i Tailwind 4. GSAP i Lenis per al moviment i l’scroll, three.js amb React Three Fiber per al neó en 3D, i shadcn per als components."
+    },
     "questday": {
       "title": "QuestDay: trencaclosques diaris de videojocs",
       "summary": "Tres minijocs diaris per a fans dels videojocs, iguals per a tothom, que es juguen al web i dins de Discord.",

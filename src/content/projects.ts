@@ -1,4 +1,4 @@
-export type ProjectSlug = 'questday' | 'sakurai' | 'rally-voley' | 'yokaido';
+export type ProjectSlug = 'le-tigre-cakes' | 'questday' | 'sakurai' | 'rally-voley' | 'yokaido';
 export type ProjectStatus = 'live' | 'building' | 'wip';
 
 export interface Project {
@@ -12,6 +12,15 @@ export interface Project {
 }
 
 export const projects: readonly Project[] = [
+  {
+    slug: 'le-tigre-cakes',
+    name: 'Le Tigre Cakes',
+    status: 'live',
+    liveUrl: 'https://le-tigre-cakes.vercel.app',
+    stack: ['Next.js 16', 'React 19', 'Tailwind 4', 'GSAP', 'three.js', 'React Three Fiber'],
+    hasCaseStudy: true,
+    preview: { avif: '/previews/le-tigre-cakes.avif', webp: '/previews/le-tigre-cakes.webp' },
+  },
   {
     slug: 'questday',
     name: 'QuestDay',

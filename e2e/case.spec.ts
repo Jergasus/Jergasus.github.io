@@ -18,7 +18,7 @@ type CaseCopy = {
 };
 type Messages = {
   casePage: Record<'problem' | 'built' | 'decisions' | 'stack', string>;
-  caseStudies: Record<'questday' | 'sakurai' | 'rallyVoley', CaseCopy>;
+  caseStudies: Record<'leTigre' | 'questday' | 'sakurai' | 'rallyVoley', CaseCopy>;
 };
 const es = readJson<Messages>('../messages/es.json');
 const en = readJson<Messages>('../messages/en.json');
@@ -29,6 +29,7 @@ const LOCALES = [
   { locale: 'en', prefix: '/en' },
 ];
 const CASES = [
+  { slug: 'le-tigre-cakes', name: 'Le Tigre Cakes' },
   { slug: 'questday', name: 'QuestDay' },
   { slug: 'sakurai', name: 'SakurAI' },
   { slug: 'rally-voley', name: 'Rally Voley' },
@@ -160,6 +161,7 @@ test.describe('without JavaScript', () => {
 // its own case study and none of the others.
 test('a page ships no other case study copy', async ({ request }) => {
   const studies = [
+    { slug: 'le-tigre-cakes', copy: es.caseStudies.leTigre },
     { slug: 'questday', copy: es.caseStudies.questday },
     { slug: 'sakurai', copy: es.caseStudies.sakurai },
     { slug: 'rally-voley', copy: es.caseStudies.rallyVoley },

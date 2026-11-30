@@ -2,8 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { caseStudySlugs, getProject, isCaseStudySlug, projects } from './projects';
 
 describe('projects', () => {
-  it('order is questday, sakurai, rally-voley, yokaido', () => {
-    expect(projects.map((p) => p.slug)).toEqual(['questday', 'sakurai', 'rally-voley', 'yokaido']);
+  it('order is le-tigre-cakes, questday, sakurai, rally-voley, yokaido', () => {
+    expect(projects.map((p) => p.slug)).toEqual([
+      'le-tigre-cakes',
+      'questday',
+      'sakurai',
+      'rally-voley',
+      'yokaido',
+    ]);
+  });
+
+  it('le-tigre-cakes is live with a case study', () => {
+    const tigre = projects.find((p) => p.slug === 'le-tigre-cakes');
+    expect(tigre?.liveUrl).toBe('https://le-tigre-cakes.vercel.app');
+    expect(tigre?.status).toBe('live');
+    expect(tigre?.hasCaseStudy).toBe(true);
   });
 
   it('yokaido has hasCaseStudy false, liveUrl null, status wip', () => {
@@ -26,15 +39,15 @@ describe('projects', () => {
     expect(rally?.stack).not.toContain('next-intl');
   });
 
-  it('caseStudySlugs equals first three slugs', () => {
-    expect(caseStudySlugs).toEqual(['questday', 'sakurai', 'rally-voley']);
+  it('caseStudySlugs lists the four case studies', () => {
+    expect(caseStudySlugs).toEqual(['le-tigre-cakes', 'questday', 'sakurai', 'rally-voley']);
   });
 
   it('getProject returns the matching project', () => {
     expect(getProject('questday')?.name).toBe('QuestDay');
   });
 
-  it('isCaseStudySlug accepts only the three case studies', () => {
+  it('isCaseStudySlug accepts only the four case studies', () => {
     expect(caseStudySlugs.every(isCaseStudySlug)).toBe(true);
     expect(isCaseStudySlug('yokaido')).toBe(false);
     expect(isCaseStudySlug('unknown')).toBe(false);

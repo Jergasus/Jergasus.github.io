@@ -1,7 +1,7 @@
 // Every page the static export ships: three home pages and three case pages
 // per locale. Spanish lives at the root, Catalan and English under a prefix.
 const PREFIXES = ['', '/ca', '/en'] as const;
-const CASE_SLUGS = ['questday', 'sakurai', 'rally-voley'] as const;
+const CASE_SLUGS = ['le-tigre-cakes', 'questday', 'sakurai', 'rally-voley'] as const;
 
 export const HOME_PAGES = PREFIXES.map((prefix) => `${prefix}/`);
 

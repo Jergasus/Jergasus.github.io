@@ -62,7 +62,7 @@ const straightApostrophes = (messages: unknown) =>
   entries(messages).filter(([, value]) => STRAIGHT_APOSTROPHE.test(value));
 
 const LOCALES = { es, ca, en };
-const CASE_KEYS = ['questday', 'sakurai', 'rallyVoley'] as const;
+const CASE_KEYS = ['leTigre', 'questday', 'sakurai', 'rallyVoley'] as const;
 
 describe('copy rules', () => {
   it('the guards catch what they guard', () => {

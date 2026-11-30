@@ -16,8 +16,11 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('activity sources', () => {
-  it('name one repo for every featured project, in index order', () => {
-    expect(activitySources.map((source) => source.slug)).toEqual(projects.map((p) => p.slug));
+  // Le Tigre Cakes has no public repo, so it is the one project with no source.
+  it('name one repo for every featured project with a public repo, in index order', () => {
+    expect(activitySources.map((source) => source.slug)).toEqual(
+      projects.map((p) => p.slug).filter((slug) => slug !== 'le-tigre-cakes'),
+    );
   });
 
   it('read rally voley from its working branch (spec §4)', () => {

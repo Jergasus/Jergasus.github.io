@@ -9,7 +9,7 @@ const HOME_PAGES = [
   { url: '/en/', locale: 'en' },
 ];
 
-const CASE_SLUGS = ['questday', 'sakurai', 'rally-voley'] as const;
+const CASE_SLUGS = ['le-tigre-cakes', 'questday', 'sakurai', 'rally-voley'] as const;
 const LOCALES = [
   { prefix: '', locale: 'es' },
   { prefix: '/ca', locale: 'ca' },
@@ -88,7 +88,7 @@ test('each case page has non-empty title, description, canonical and og:image', 
   }
 });
 
-test('case page titles and descriptions are unique across all 9 pages', async ({ page }) => {
+test('case page titles and descriptions are unique across all 12 pages', async ({ page }) => {
   const titles: string[] = [];
   const descs: string[] = [];
 
@@ -100,7 +100,7 @@ test('case page titles and descriptions are unique across all 9 pages', async ({
     }
   }
 
-  const total = LOCALES.length * CASE_SLUGS.length; // 9
+  const total = LOCALES.length * CASE_SLUGS.length; // 12
 
   const uniqueTitles = new Set(titles);
   expect(uniqueTitles.size, `titles must be unique: ${JSON.stringify(titles)}`).toBe(total);
@@ -111,7 +111,7 @@ test('case page titles and descriptions are unique across all 9 pages', async ({
 
 // ── sitemap.xml ───────────────────────────────────────────────────────────────
 
-test('sitemap.xml lists all 12 URLs (3 homes + 9 case pages)', async ({ page }) => {
+test('sitemap.xml lists all 15 URLs (3 homes + 12 case pages)', async ({ page }) => {
   const response = await page.goto('/sitemap.xml');
   expect(response!.status()).toBe(200);
   const content = await response!.text();
@@ -121,16 +121,16 @@ test('sitemap.xml lists all 12 URLs (3 homes + 9 case pages)', async ({ page }) 
   expect(content).toContain(`${SITE_URL}/ca/`);
   expect(content).toContain(`${SITE_URL}/en/`);
 
-  // 9 case-page URLs (3 slugs × 3 locales)
+  // 12 case-page URLs (4 slugs × 3 locales)
   for (const slug of CASE_SLUGS) {
     expect(content).toContain(`${SITE_URL}/work/${slug}/`);
     expect(content).toContain(`${SITE_URL}/ca/work/${slug}/`);
     expect(content).toContain(`${SITE_URL}/en/work/${slug}/`);
   }
 
-  // Exactly 12 <loc> entries
+  // Exactly 15 <loc> entries
   const locs = content.match(/<loc>/g) ?? [];
-  expect(locs.length, 'sitemap must have exactly 12 <loc> entries').toBe(12);
+  expect(locs.length, 'sitemap must have exactly 15 <loc> entries').toBe(15);
 });
 
 // ── robots.txt ────────────────────────────────────────────────────────────────

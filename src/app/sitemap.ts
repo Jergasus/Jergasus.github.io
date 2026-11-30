@@ -8,8 +8,8 @@ export const dynamic = 'force-static';
 const LOCALES = ['es', 'ca', 'en'] as const;
 
 /**
- * Generates /sitemap.xml with the 12 public URLs:
- * 3 home pages (es, ca, en) + 3 case pages × 3 locales = 12.
+ * Generates /sitemap.xml with the 15 public URLs:
+ * 3 home pages (es, ca, en) + 4 case pages × 3 locales = 15.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const homeUrls: MetadataRoute.Sitemap = LOCALES.map((locale) => ({

@@ -119,6 +119,24 @@ describe('aggregate', () => {
   });
 });
 
+describe('a project without activity', () => {
+  // Le Tigre Cakes has no public repo, so the snapshot never lists it.
+  it('is left out of the snapshot without breaking parse or aggregate', () => {
+    expect(projects.some((p) => p.slug === 'le-tigre-cakes')).toBe(true);
+    const snapshot = makeSnapshot();
+    expect(snapshot.repos.some((r) => r.slug === 'le-tigre-cakes')).toBe(false);
+    expect(parseActivitySnapshot(snapshot).repos).toHaveLength(4);
+    expect(aggregate(snapshot).totalCommits).toBe(495 + 281 + 247 + 143);
+  });
+
+  it('aggregates an empty snapshot to zeros', () => {
+    const agg = aggregate({ generatedAt: '2026-11-18T00:00:00Z', repos: [] });
+    expect(agg.totalCommits).toBe(0);
+    expect(agg.weekly).toEqual(new Array<number>(26).fill(0));
+    expect(agg.lastCommitAt).toBe('');
+  });
+});
+
 describe('resolveCurrentlyBuilding', () => {
   it('returns status line when non-empty', () => {
     const status: Status = {

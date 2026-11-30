@@ -89,6 +89,9 @@
     }
   },
   "projects": {
+    "leTigre": {
+      "oneLiner": "Web de una cafetería y pastelería de El Prat de Llobregat, con su cartel de neón en 3D"
+    },
     "questday": {
       "oneLiner": "Plataforma de puzles diarios que funciona dentro de Discord"
     },
@@ -117,6 +120,31 @@
     "allWork": "Todos los proyectos"
   },
   "caseStudies": {
+    "leTigre": {
+      "title": "Le Tigre Cakes: la web de una cafetería de El Prat",
+      "summary": "Una web para una cafetería y pastelería real de El Prat de Llobregat, hecha de noche y encendida por el neón de su propio cartel.",
+      "problem": "Quien busca la cafetería en Google Maps y abre su web debería querer ir: un sitio acogedor y cuidado, sin agobiar, que invite a seguir bajando. Lo construí como pieza de portfolio para un local real, partiendo de lo que el local ya tiene: su cartel de neón con el bulldog francés, que encontré en la foto de perfil de su Instagram.",
+      "built": "Una web de una sola página, de noche, con el neón como único foco de luz. Una intro con puertas de cafetería que se abren sobre el cartel; un hero con el bulldog en neón en 3D que se dibuja solo y sigue el puntero; la historia del local, con su 4,6 de nota en Google y sus más de 1.190 reseñas mostradas como cifra, sin citas; un álbum de fotos reales del sitio; una carta con tarjetas de producto que giran 360° al mover el puntero; un configurador para encargar una tarta que acaba en llamada, resumen copiable o mensaje por Instagram; y una sección de visita con el horario, un indicador en vivo de abierto o cerrado y un mapa que no carga hasta que lo pides.",
+      "decisions": [
+        {
+          "title": "El neón sale de la foto real del cartel",
+          "body": "Tracé el logo a partir de la foto del cartel y convertí ese trazado en tubos de neón en 3D: un núcleo brillante y dos capas de halo con mezcla por máximo, para que no haya puntos calientes en las uniones. No usa postprocesado. Para que parezca pintado con luz, cada tubo se dibuja en orden a lo largo del trazado y después parpadea como un letrero que se enciende."
+        },
+        {
+          "title": "Un solo escenario 3D que viaja por la página",
+          "body": "Hay un único canvas fijo que se mueve entre anclas del documento, así que el bulldog pasa del hero a la historia y acaba en el formulario de encargo. Los recorridos distintos en móvil y escritorio son solo CSS: el escenario ignora las anclas ocultas."
+        },
+        {
+          "title": "El 3D solo se carga si compensa",
+          "body": "Se omite con movimiento reducido, sin WebGL o en dispositivos con poca memoria, y se carga en reposo, después de la carga de la página o de la primera interacción. No filtro por número de núcleos, porque Safari en iOS siempre dice que tiene dos. Mientras tanto se ve una versión 2D, y el trabajo de rendimiento se midió pensando primero en el móvil."
+        },
+        {
+          "title": "Cero peticiones a terceros",
+          "body": "Las fuentes están alojadas en la propia web y el mapa es un botón que carga el iframe solo cuando lo pulsas, así que la página no necesita banner de cookies. El indicador de abierto o cerrado se calcula con la hora de Madrid, no con la del visitante."
+        }
+      ],
+      "stackNote": "Next.js 16 con React 19 y Tailwind 4. GSAP y Lenis para el movimiento y el scroll, three.js con React Three Fiber para el neón en 3D, y shadcn para los componentes."
+    },
     "questday": {
       "title": "QuestDay: puzles diarios de videojuegos",
       "summary": "Tres minijuegos diarios para fans de los videojuegos, iguales para todo el mundo, que se juegan en la web y dentro de Discord.",

@@ -5,7 +5,7 @@ import { expect, test } from './fixtures';
 // ── No prices ────────────────────────────────────────────────────────────
 
 const caseUrls = ['', '/ca', '/en'].flatMap((prefix) =>
-  ['questday', 'sakurai', 'rally-voley'].map((slug) => `${prefix}/work/${slug}/`),
+  ['le-tigre-cakes', 'questday', 'sakurai', 'rally-voley'].map((slug) => `${prefix}/work/${slug}/`),
 );
 
 for (const path of ['/', '/ca/', '/en/', ...caseUrls]) {
