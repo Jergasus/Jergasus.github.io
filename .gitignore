@@ -24,3 +24,6 @@ content/forbidden-terms.local.txt
 
 # font sources for scripts/subset-fonts.mjs (downloaded on demand)
 assets/font-src/
+
+# Blender kit build output (raw GLB; public/street/street.glb is the shipped file)
+art/blender/out/
