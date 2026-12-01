@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Timing budgets (tagged @perf) are their own step, `PERF=1 npx playwright test --project=perf`,
+// so parallel tests cannot skew them. The project only exists with PERF=1.
+const perf = process.env.PERF === '1' ? [{ name: 'perf', use: { ...devices['Desktop Chrome'] }, grep: /@perf/ }] : [];
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -18,8 +22,6 @@ export default defineConfig({
     // Every iOS browser is WebKit, and its session history differs: the live site's
     // history tests (tagged @history) run there too.
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /alive\.spec\.ts$/, grep: /@history/ },
-    // Timing budgets (tagged @perf): run them as their own step, `npx playwright test --project=perf`,
-    // so parallel tests cannot skew them.
-    { name: 'perf', use: { ...devices['Desktop Chrome'] }, grep: /@perf/ },
+    ...perf,
   ],
 });

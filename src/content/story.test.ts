@@ -35,10 +35,10 @@ describe('the film story', () => {
     expect(beatAt(2).id).toBe('finale');
   });
 
-  it('finds a beat by its anchor and gives its middle', () => {
+  it('finds a beat by its anchor and gives where a deep link lands (the build lands on the finished site, the rest in the middle)', () => {
     const build = beatByAnchor('construccion')!;
     expect(build.id).toBe('build');
-    expect(beatMid(build)).toBeCloseTo((build.from + build.to) / 2, 12);
+    expect(beatMid(build)).toBeCloseTo(build.from + (build.to - build.from) * 0.74, 12);
     expect(beatByAnchor('nope')).toBeUndefined();
   });
 

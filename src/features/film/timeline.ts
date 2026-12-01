@@ -15,7 +15,7 @@ import { BEATS, beatAt, type BeatId } from '@/content/story';
  * progress onto a stretch of that clock: night holds its first frame
  * (s 0 → 0.025), the dive runs the approach, the crossing and the landing
  * (→ 0.44), and the build draws, flies and snaps the site in, then settles
- * and holds (→ 1.24). Beat 4 holds the camera on the finished site, which
+ * and holds (→ 0.98). Beat 4 holds the camera on the finished site, which
  * becomes explorable (a glowing outline and a label: a click or a tap opens
  * the real site), and beats 5-7 hold it, dimmed, until their own tasks.
  */
@@ -111,7 +111,7 @@ const SHOP_CENTRE: Vec3 = [0, 1.75, -1.6];
 
 /* ---------------------------------------------------------------- the spike's clock */
 
-const T = { p0: 0.025, pc: 0.3, pl: 0.44, settleA: 0.84, settleB: 0.95, end: 1.24 } as const;
+const T = { p0: 0.025, pc: 0.3, pl: 0.44, settleA: 0.84, settleB: 0.95, end: 0.98 } as const;
 /** The site is complete once the last piece is in (its window's end). */
 const BUILT = 0.835;
 /** Each beat's stretch of the spike clock. */
@@ -426,8 +426,8 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
     out.decode[i] = clamp01((s - a) / (b - a));
   }
 
-  /* beat 4: the built site becomes explorable soon after the beat starts, and stops before it ends. */
-  out.explore = smooth(ALIVE.from + 0.12 * ALIVE_LEN, ALIVE.from + 0.32 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));
+  /* beat 4: the built site becomes explorable right as the beat starts (the page has just settled), and stops before it ends. */
+  out.explore = smooth(ALIVE.from, ALIVE.from + 0.06 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));
 
   /* beats 5-7: not built yet */
   out.placeholder = smooth(NEXT_FROM, NEXT_FROM + 0.03, p);

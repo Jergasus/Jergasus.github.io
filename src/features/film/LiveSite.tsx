@@ -100,12 +100,28 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
   /** A press that started on the dialog's own box (outside the site): only its click closes. */
   const pressedOutside = useRef(false);
   /** The transition (liveTransition.ts): the film's zoom, the site's arrival (once per open), the site's exit. */
-  const motion = useRef<{ zoom: Animation | null; film: HTMLElement | null; arrived: boolean; leaving: Animation | null }>({
+  const motion = useRef<{
+    zoom: Animation | null;
+    film: HTMLElement | null;
+    arrived: boolean;
+    leaving: Animation | null;
+    arrival: Animation | null;
+    /** The film's zoom that is rewinding after a close. */
+    rewinding: Animation | null;
+    /** Counts the opens: a close's cleanup that outlives a reopen is stale and does nothing. */
+    openId: number;
+  }>({
     zoom: null,
     film: null,
     arrived: false,
     leaving: null,
+    arrival: null,
+    rewinding: null,
+    openId: 0,
   });
+  /** The case on screen: it stays through the exit (the slug is already null once the close is done). */
+  const [shown, setShown] = useState<ProjectSlug | null>(slug);
+  if (slug && slug !== shown) setShown(slug);
 
   useEffect(() => connectLive(), []);
 
@@ -138,6 +154,10 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
     m.leaving?.cancel();
     m.leaving = null;
     m.arrived = false;
+    m.openId++;
+    // A close's rewind still running: this open takes over the film.
+    m.rewinding?.cancel();
+    m.rewinding = null;
     const film = document.querySelector<HTMLElement>('[data-film-canvas]');
     if (!film || reducedMotion() || document.documentElement.dataset.stage !== 'ready') return;
     m.film = film;
@@ -178,8 +198,12 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
     if (zoom) {
       m.zoom = null;
       const film = m.film;
+      const id = m.openId;
       const settle = () => {
         zoom.cancel();
+        if (m.rewinding === zoom) m.rewinding = null;
+        // A reopen since this close owns the film's origin and will-change now.
+        if (id !== m.openId) return;
         if (film) {
           film.style.transformOrigin = '';
           film.style.willChange = '';
@@ -189,6 +213,7 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
       else {
         zoom.playbackRate = OPEN.total / CLOSE.total;
         zoom.reverse();
+        m.rewinding = zoom;
         zoom.finished.then(settle, settle);
       }
     }
@@ -202,7 +227,12 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
       return;
     }
     box.style.willChange = 'transform, filter, opacity';
-    const leaving = box.animate(siteOut(), { duration: CLOSE.site, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+    // From wherever the site is now: an Esc before its arrival has begun (or while it runs) never flashes it sharp.
+    const now = getComputedStyle(box);
+    const from = { opacity: now.opacity, filter: now.filter, transform: now.transform };
+    m.arrival?.cancel();
+    m.arrival = null;
+    const leaving = box.animate(siteOut(from), { duration: CLOSE.site, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
     m.leaving = leaving;
     // On the clock, not on the animation's frames: a busy page never keeps the site on screen longer.
     window.setTimeout(() => {
@@ -223,6 +253,7 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
     if (reducedMotion()) return;
     box.style.willChange = 'transform, filter, opacity';
     const arrival = box.animate(siteIn(), { duration: OPEN.site, delay: OPEN.siteDelay, easing: SITE_EASE, fill: 'backwards' });
+    m.arrival = arrival;
     arrival.finished.then(
       () => {
         box.style.willChange = '';
@@ -231,7 +262,7 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
     );
   }, [open, mode]);
 
-  const item = items.find((i) => i.slug === slug) ?? null;
+  const item = items.find((i) => i.slug === (slug ?? shown)) ?? null;
   const style: CSSProperties | undefined =
     placement && placement.mode !== 'full'
       ? ({

@@ -32,10 +32,10 @@ export function siteIn(): Keyframe[] {
   ];
 }
 
-/** The site, back into the blur as it leaves: a little smaller, then gone. */
-export function siteOut(): Keyframe[] {
+/** The site, back into the blur as it leaves: a little smaller, then gone. It starts from `from` (its look right now) when given. */
+export function siteOut(from?: { opacity: string; filter: string; transform: string }): Keyframe[] {
   return [
-    { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
+    from ? { ...from } : { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
     { opacity: 0, filter: 'blur(10px)', transform: 'scale(0.97)' },
   ];
 }

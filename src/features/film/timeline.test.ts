@@ -65,7 +65,7 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
       expect(f.build).toBeGreaterThanOrEqual(0);
       expect(f.build).toBeLessThanOrEqual(1);
     }
-    expect(frameAt((build.from + build.to) / 2, layout).build).toBe(1);
+    expect(frameAt(build.to, layout).build).toBe(1);
     expect(frameAt(build.from + (build.to - build.from) * 0.2, layout).build).toBeGreaterThan(0);
   });
 
@@ -132,6 +132,18 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     }
     // A deep link to #vida lands on the explorable page.
     expect(frameAt(beatMid(alive), layout).explore).toBe(1);
+  });
+
+  it('beat 4: the explore cue is full right after the build settles, with little scroll in between', () => {
+    const alive = beat('alive');
+    const settled = samples(1e-4).find((p) => frameAt(p, layout).settle >= 0.999)!;
+    const cued = samples(1e-4).find((p) => frameAt(p, layout).explore >= 0.5)!;
+    // The settled site is explorable no later than the alive beat's start plus a sliver, and at most ~0.25 vh of idle scroll (13 vh run) separates the two.
+    expect(settled).toBeLessThanOrEqual(alive.from);
+    expect((cued - settled) * 13).toBeLessThan(0.25);
+    expect(frameAt(alive.from + 0.08 * (alive.to - alive.from), layout).explore).toBe(1);
+    // It fades out again near the end of the beat.
+    expect(frameAt(alive.to - 0.02 * (alive.to - alive.from), layout).explore).toBeLessThan(0.5);
   });
 
   it('beat 4 plays no video: the frame has no clip state at all', () => {

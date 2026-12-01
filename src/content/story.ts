@@ -21,6 +21,8 @@ export interface Beat {
   from: number;
   to: number;
   subtitle?: string;
+  /** Where a deep link lands within the beat (0..1, default the middle): the build lands on the finished site. */
+  land?: number;
   /** The featured case the beat shows (spec §8c: chosen by data, so a better case is a one-line swap). */
   project?: ProjectSlug;
 }
@@ -31,11 +33,11 @@ export const FILM_HEIGHT_VH = 14;
 export const BEATS: readonly Beat[] = [
   { id: 'night', anchor: 'noche', from: 0, to: 0.035 },
   { id: 'dive', anchor: 'cristal', from: 0.035, to: 0.195 },
-  { id: 'build', anchor: 'construccion', from: 0.195, to: 0.503 },
-  { id: 'alive', anchor: 'vida', from: 0.503, to: 0.58, project: 'le-tigre-cakes' },
-  { id: 'next', anchor: 'siguiente', from: 0.58, to: 0.73, project: 'los-3-toboganes' },
-  { id: 'street', anchor: 'calle', from: 0.73, to: 0.87 },
-  { id: 'finale', anchor: 'contacto', from: 0.87, to: 1 },
+  { id: 'build', anchor: 'construccion', from: 0.195, to: 0.4029, land: 0.74 },
+  { id: 'alive', anchor: 'vida', from: 0.4029, to: 0.48, project: 'le-tigre-cakes' },
+  { id: 'next', anchor: 'siguiente', from: 0.48, to: 0.666, project: 'los-3-toboganes' },
+  { id: 'street', anchor: 'calle', from: 0.666, to: 0.839 },
+  { id: 'finale', anchor: 'contacto', from: 0.839, to: 1 },
 ];
 
 /** The featured case the film dives into first: the one that builds and comes alive (beats 2-4). */
@@ -51,5 +53,5 @@ export function beatByAnchor(anchor: string): Beat | undefined {
   return BEATS.find((b) => b.anchor === anchor);
 }
 
-/** Where a deep link to the beat lands. */
-export const beatMid = (beat: Beat): number => (beat.from + beat.to) / 2;
+/** Where a deep link to the beat lands (the middle, unless the beat sets `land`). */
+export const beatMid = (beat: Beat): number => beat.from + (beat.to - beat.from) * (beat.land ?? 0.5);

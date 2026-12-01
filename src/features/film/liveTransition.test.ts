@@ -37,6 +37,13 @@ describe('the explore transition (owner, 2026-12-01: zoom into the site, then bl
     expect(OPEN.siteDelay + OPEN.site).toBe(OPEN.total);
   });
 
+  it('the exit starts from the look the site has right now, so an early Esc never flashes it sharp', () => {
+    const now = { opacity: '0', filter: 'blur(12px)', transform: 'scale(1.04)' };
+    const out = siteOut(now);
+    expect(out[0]).toMatchObject(now);
+    expect(out[out.length - 1].opacity).toBe(0);
+  });
+
   it('zooms toward the tap point, kept on the view', () => {
     expect(zoomOrigin({ x: 200, y: 300 }, { width: 390, height: 844 })).toBe('200px 300px');
     expect(zoomOrigin({ x: -40, y: 900 }, { width: 390, height: 844 })).toBe('0px 844px');

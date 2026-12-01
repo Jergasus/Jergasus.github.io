@@ -92,7 +92,7 @@ for (const { name, viewport } of SIZES) {
   });
 }
 
-// Run alone (`npx playwright test --project=perf`): parallel tests would skew the timing.
+// Run alone (`PERF=1 npx playwright test --project=perf`): parallel tests would skew the timing.
 test('@perf throttled like a mid-range phone, the loader hands over in under 2 s (median of 3 loads)', async ({ browser, browserName, baseURL }, testInfo) => {
   test.skip(browserName !== 'chromium', 'CPU throttling needs the Chrome DevTools Protocol');
   const runs: number[] = [];

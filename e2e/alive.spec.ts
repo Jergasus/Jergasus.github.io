@@ -235,6 +235,75 @@ for (const { name, viewport } of SIZES) {
       });
     }
 
+    test('the close exit plays out: the site is still on screen, fading, part-way through its blur-out', async ({ page }) => {
+      await stubClient(page);
+      await atAlive(page);
+      await clickPage(page);
+      // Timed inside the page (no round trip): the frame must still be mounted ~100 ms into the exit.
+      const mid = await page.evaluate(
+        () =>
+          new Promise<number | null>((done) => {
+            document.querySelector<HTMLButtonElement>('.live__close')!.click();
+            const start = performance.now();
+            const tick = () => {
+              if (performance.now() - start < 100) return requestAnimationFrame(tick);
+              const box = document.querySelector<HTMLElement>('.live__frame');
+              done(box ? Number(getComputedStyle(box).opacity) : null);
+            };
+            tick();
+          }),
+      );
+      expect(mid, 'the frame unmounted before its exit finished').not.toBeNull();
+      expect(mid!).toBeLessThan(1);
+      expect(mid!).toBeGreaterThan(0);
+      await expect(dialog(page)).toBeHidden(READY);
+      await expect(frame(page)).toHaveCount(0);
+    });
+
+    test('an Esc before the site has arrived never flashes it sharp', async ({ page }) => {
+      await stubClient(page);
+      await atAlive(page);
+      const c = await pageCentre(page);
+      await page.mouse.click(c.x, c.y);
+      await page.locator('.live__frame').waitFor({ state: 'attached' });
+      const peak = await page.evaluate(
+        () =>
+          new Promise<number>((done) => {
+            const box = document.querySelector<HTMLElement>('.live__frame')!;
+            let max = 0;
+            const end = performance.now() + 320;
+            document.querySelector('dialog[data-live-site]')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+            const tick = () => {
+              max = Math.max(max, Number(getComputedStyle(box).opacity));
+              if (performance.now() < end) requestAnimationFrame(tick);
+              else done(max);
+            };
+            tick();
+          }),
+      );
+      expect(peak).toBeLessThan(0.3);
+    });
+
+    test('reopening right after a close keeps the new zoom: its origin and will-change survive the old rewind', async ({ page }) => {
+      await stubClient(page);
+      await atAlive(page);
+      await clickPage(page);
+      await close(page).click();
+      // As soon as the site has left (the film's 450 ms rewind is still running), tap the page again.
+      await expect(dialog(page)).toBeHidden(READY);
+      const c = await pageCentre(page);
+      await page.mouse.click(c.x, c.y);
+      await expect(frame(page)).toBeVisible();
+      // Past the old rewind's end (450 ms) and the new zoom's.
+      await page.waitForTimeout(900);
+      const film = await page.evaluate(() => {
+        const el = document.querySelector<HTMLElement>('[data-film-canvas]')!;
+        return { origin: el.style.transformOrigin, will: el.style.willChange };
+      });
+      expect(film.origin).not.toBe('');
+      expect(film.will).toContain('transform');
+    });
+
     // The real sites are Next.js apps: a tap inside the iframe adds a history entry under ours.
     // However many, and however it is closed, the visitor stays on the portfolio, on the same frame.
     for (const navs of [1, 3]) {
