@@ -1,39 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SECTION_ORDER } from '@/content/showcase';
-import { nearestStop, poseAt, railT, writePose, type CameraStop } from './rail';
+import { nearestStop, poseAt, writePose, type CameraStop } from './rail';
 
-
-const VH = 800;
-const at = (scroll: number, heights = [1000, 1000, 1000]) => {
-  let top = 0;
-  return heights.map((height) => {
-    const r = { top: top - scroll, height };
-    top += height;
-    return r;
-  });
-};
-
-describe('railT', () => {
-  it('dwells exactly on an anchor while its middle band crosses the centre', () => {
-    for (const s of [850, 1000, 1350]) expect(railT(at(s), VH)).toBe(1);
-  });
-  it('is linear between dwells', () => {
-    expect(railT(at(600), VH)).toBeCloseTo(0.5, 2);
-  });
-  it('clamps above the first and below the last', () => {
-    expect(railT(at(-500), VH)).toBe(0);
-    expect(railT(at(5000), VH)).toBe(2);
-  });
-  it('ignores zero-height anchors and keeps original indices', () => {
-    expect(railT(at(1000, [1000, 1000, 1000]).map((r, i) => (i === 1 ? { ...r, height: 0 } : r)), VH)).toBeCloseTo(0.8667, 3); // 0 -> 2 across hidden anchor 1
-    const a = [{ top: -5000, height: 1000 }, { top: 0, height: 0 }, { top: 100, height: 1000 }];
-    expect(railT(a, VH)).toBe(2); // centre 400 is inside anchor 2's band [350, 850]
-    expect(railT([{ top: 0, height: 0 }, { top: 0, height: 1000 }], VH)).toBe(1);
-  });
-  it('returns 0 for no anchors', () => {
-    expect(railT([], VH)).toBe(0);
-  });
-});
 
 describe('poseAt', () => {
   const stops: CameraStop[] = [

@@ -10,40 +10,6 @@ export interface CameraStop {
   target: Vec3;
 }
 
-export interface AnchorRect {
-  /** Anchor top relative to the viewport, as `getBoundingClientRect().top`. */
-  top: number;
-  height: number;
-}
-
-/**
- * Continuous rail position over the full `SECTION_ORDER` (index space).
- * Anchor i owns the viewport centre while its middle 50% crosses `viewportH / 2`
- * and returns exactly i there (dwell); between dwells it is linear from i to i+1.
- * Zero-height (hidden) anchors are ignored, yet `t` still indexes the original list.
- * Clamped to `[0, anchors.length - 1]`. Runs every frame, so it allocates nothing.
- */
-export function railT(anchors: readonly AnchorRect[], viewportH: number): number {
-  const c = viewportH / 2;
-  let prev = -1;
-  for (let i = 0; i < anchors.length; i++) {
-    const a = anchors[i];
-    if (a.height <= 0) continue;
-    const from = a.top + a.height * 0.25;
-    const to = a.top + a.height * 0.75;
-    if (prev < 0) {
-      if (c <= from) return i;
-    } else {
-      const p = anchors[prev];
-      const prevTo = p.top + p.height * 0.75;
-      if (c < from) return prev + ((c - prevTo) / (from - prevTo)) * (i - prev);
-    }
-    if (c <= to) return i;
-    prev = i;
-  }
-  return prev < 0 ? 0 : prev;
-}
-
 /** A camera pose; `writePose` fills one in place. */
 export interface Pose {
   position: Vec3;
