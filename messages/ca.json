@@ -321,6 +321,15 @@
         "title": "Encén-lo amb mi",
         "body": "Escriu-me per WhatsApp i parlem del web del teu negoci."
       }
+    },
+    "live": {
+      "enter": "Entra-hi i prova-la",
+      "visit": "Veure el web",
+      "readCase": "Llegeix el cas",
+      "back": "Torna",
+      "newTab": "s’obre en una pestanya nova",
+      "frameTitle": "{name}: el web real",
+      "loading": "Obrint el web…"
     }
   }
 }

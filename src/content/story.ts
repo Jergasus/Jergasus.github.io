@@ -10,6 +10,8 @@
  * and the build, which ends with a short hold on the finished site.
  */
 
+import type { ProjectSlug } from './projects';
+
 export type BeatId = 'night' | 'dive' | 'build' | 'alive' | 'next' | 'street' | 'finale';
 
 export interface Beat {
@@ -19,6 +21,8 @@ export interface Beat {
   from: number;
   to: number;
   subtitle?: string;
+  /** The featured case the beat shows (spec §8c: chosen by data, so a better case is a one-line swap). */
+  project?: ProjectSlug;
 }
 
 /** The film wrapper's height in viewport heights: the scroll runs over all but the last one. */
@@ -28,11 +32,14 @@ export const BEATS: readonly Beat[] = [
   { id: 'night', anchor: 'noche', from: 0, to: 0.035 },
   { id: 'dive', anchor: 'cristal', from: 0.035, to: 0.195 },
   { id: 'build', anchor: 'construccion', from: 0.195, to: 0.503 },
-  { id: 'alive', anchor: 'vida', from: 0.503, to: 0.58 },
-  { id: 'next', anchor: 'siguiente', from: 0.58, to: 0.73 },
+  { id: 'alive', anchor: 'vida', from: 0.503, to: 0.58, project: 'le-tigre-cakes' },
+  { id: 'next', anchor: 'siguiente', from: 0.58, to: 0.73, project: 'los-3-toboganes' },
   { id: 'street', anchor: 'calle', from: 0.73, to: 0.87 },
   { id: 'finale', anchor: 'contacto', from: 0.87, to: 1 },
 ];
+
+/** The featured case the film dives into first: the one that builds and comes alive (beats 2-4). */
+export const FIRST_CASE: ProjectSlug = BEATS.find((b) => b.id === 'alive')!.project!;
 
 /** The beat at progress p (clamped; p = 1 is the last beat). */
 export function beatAt(p: number): Beat {

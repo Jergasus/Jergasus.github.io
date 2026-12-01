@@ -3,7 +3,7 @@
 import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot, useFrame, useThree, type ReconcilerRoot, type RootState } from '@react-three/fiber';
 import { Color, NeutralToneMapping, SRGBColorSpace, TextureLoader, type PerspectiveCamera, type Texture } from 'three';
-import shots from '@/content/shots/le-tigre-cakes.json';
+import { FIRST_CASE } from '@/content/story';
 import type { Locale } from '@/i18n/routing';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { forgetFailedLoads, loadShop, type ShopKit } from '@/features/stage/scene/kit';
@@ -11,9 +11,11 @@ import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
 import { applyChrome } from '../chrome';
 import { createPerfMonitor } from '../perfMonitor';
 import { damp } from '../progress';
+import { filmMedia, type CaseMedia } from '../media';
 import { filmState } from '../state';
-import { PIECE_NAMES, SHOT_LAYOUT, frameAt, type Layout, type PieceName } from '../timeline';
-import { createBuild, type Rect, type Shot } from './Build';
+import { frameAt, type Layout } from '../timeline';
+import { createAlive } from './Alive';
+import { createBuild, type Shot } from './Build';
 import { applyCamera } from './Camera';
 import { createDive } from './Dive';
 import { createNight } from './Night';
@@ -23,8 +25,8 @@ import { createNight } from './Night';
  * Film.tsx. It drives an R3F root directly (as the stage did: <Canvas> would
  * register the whole THREE namespace and defeat tree-shaking). Each frame it
  * damps p toward the scroll's exact progress (the only damped value), takes
- * the timeline's frame at p and hands it to the beats: Night, Dive, Build and
- * the Camera.
+ * the timeline's frame at p and hands it to the beats: Night, Dive, Build,
+ * Alive and the Camera. The featured case it builds is data (story.ts).
  */
 
 /** How fast p catches up with the scroll (the spike's cinematic lag). */
@@ -34,19 +36,22 @@ const BLUE_BG = new Color('#020714');
 
 /* ---------------------------------------------------------------- assets */
 
-const shotPromises = new Map<Layout, Promise<Shot>>();
+interface LoadedShot extends Shot {
+  media: CaseMedia;
+}
+
+const shotPromises = new Map<Layout, Promise<LoadedShot>>();
 const failedShots = new Set<Layout>();
 
-/** The client site's shot for a layout (scripts/capture-shots.ts), once per session. */
-function loadShot(layout: Layout): Promise<Shot> {
+/** The featured case's shot for a layout (scripts/capture-shots.ts), once per session. */
+function loadShot(layout: Layout): Promise<LoadedShot> {
   let promise = shotPromises.get(layout);
   if (!promise) {
-    const data = shots[SHOT_LAYOUT[layout]];
-    promise = new TextureLoader().loadAsync(data.image).then((texture: Texture) => {
+    const media = filmMedia(FIRST_CASE, layout);
+    promise = new TextureLoader().loadAsync(media.image).then((texture: Texture) => {
       texture.colorSpace = SRGBColorSpace;
       texture.anisotropy = 4;
-      const slices = Object.fromEntries(PIECE_NAMES.map((n) => [n, data.slices[n] as Rect])) as Record<PieceName, Rect>;
-      return { texture, slices };
+      return { texture, slices: media.slices, media };
     });
     promise.catch(() => failedShots.add(layout));
     shotPromises.set(layout, promise);
@@ -64,17 +69,23 @@ function forgetFailedShots() {
 interface World {
   update(state: RootState, dt: number): void;
   resize(width: number, height: number, dpr: number): void;
+  /** The frame loop stopped: the clip rests. */
+  pause(): void;
   dispose(): void;
 }
 
-function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, state: RootState): World {
+/** The mounted world, so the page can rest its clip when the loop stops. */
+let currentWorld: World | null = null;
+
+function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Locale, tier: LiveTier, state: RootState): World {
   const { scene, gl } = state;
   const camera = state.camera as PerspectiveCamera;
   scene.background = NIGHT_BG.clone();
   const night = createNight(kit, locale);
   const build = createBuild(layout, shot);
   const dive = createDive(camera);
-  scene.add(night.group, build.group, camera);
+  const alive = createAlive(layout, shot.media, TIER_SETTINGS[tier].screens === 'video');
+  scene.add(night.group, build.group, alive.group, camera);
 
   // Compile every program now (one long task at load), not mid-dive when the blueprint first shows.
   build.showAll(true);
@@ -118,6 +129,7 @@ function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, s
             if (filmState.layout !== wanted) return;
             gl.initTexture(s.texture);
             build.setLayout(wanted, s);
+            alive.setLayout(wanted, s.media);
           })
           .catch(() => undefined)
           .finally(() => {
@@ -140,6 +152,8 @@ function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, s
       night.update(frame, time, dt, camera, filmState.pointer);
       dive.update(frame, time, camera, filmState.lite);
       build.update(frame, time, camera, filmState.lite);
+      alive.group.visible = frame.crossed;
+      alive.update(frame, dt, camera, size, { lite: filmState.lite, live: filmState.live !== null }, filmState.pageRect);
 
       // The chrome follows the frame (written only when it changes).
       applyChrome(frame);
@@ -158,17 +172,21 @@ function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, s
       size.height = height;
       build.resize(height, dpr, width / height);
     },
+    pause() {
+      alive.pause();
+    },
     dispose() {
       dive.dispose();
-      scene.remove(night.group, build.group, camera);
+      scene.remove(night.group, build.group, alive.group, camera);
       night.dispose();
       build.dispose();
+      alive.dispose();
     },
   };
 }
 
 /** Inside the Suspense boundary: its first frame is the first frame with the shop in it. */
-function FilmWorld({ locale, onReady }: { locale: Locale; onReady: () => void }) {
+function FilmWorld({ locale, tier, onReady }: { locale: Locale; tier: LiveTier; onReady: () => void }) {
   const [layout] = useState(() => filmState.layout);
   const kit = use(loadShop());
   const shot = use(loadShot(layout));
@@ -180,13 +198,15 @@ function FilmWorld({ locale, onReady }: { locale: Locale; onReady: () => void })
   const readyFrame = useRef(0);
 
   useLayoutEffect(() => {
-    const w = createWorld(kit, shot, layout, locale, get());
+    const w = createWorld(kit, shot, layout, locale, tier, get());
     world.current = w;
+    currentWorld = w;
     return () => {
       world.current = null;
+      if (currentWorld === w) currentWorld = null;
       w.dispose();
     };
-  }, [kit, shot, layout, locale, get]);
+  }, [kit, shot, layout, locale, tier, get]);
 
   useLayoutEffect(() => {
     world.current?.resize(size.width, size.height, dpr);
@@ -230,7 +250,7 @@ function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: Fil
     root.render(
       <ErrorBoundary onError={onError}>
         <Suspense fallback={null}>
-          <FilmWorld locale={locale} onReady={onReady} />
+          <FilmWorld locale={locale} tier={tier} onReady={onReady} />
         </Suspense>
       </ErrorBoundary>,
     );
@@ -255,6 +275,7 @@ export default function FilmScene(props: FilmSceneProps) {
   const { active } = props;
   useEffect(() => {
     if (active) filmState.resumes++;
+    else currentWorld?.pause();
   }, [active]);
 
   useEffect(() => {

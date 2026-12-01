@@ -1,4 +1,5 @@
 import type { Locale } from '@/i18n/routing';
+import { getProject } from './projects';
 import type { Dressing } from './showcase';
 
 /*
@@ -16,7 +17,12 @@ export interface DressingSpec {
   window: string;
 }
 
-const same = (name: string): Record<Locale, string> => ({ es: name, ca: name, en: name });
+/** A client's dressing lives with its project (projects.ts): adding a client is data (spec §8c). */
+const clientDressing = (slug: Exclude<Dressing, 'neutral'>): DressingSpec => {
+  const dressing = getProject(slug)?.dressing;
+  if (!dressing) throw new Error(`${slug} has no dressing`);
+  return dressing;
+};
 
 export const DRESSINGS: Record<Dressing, DressingSpec> = {
   neutral: {
@@ -33,35 +39,8 @@ export const DRESSINGS: Record<Dressing, DressingSpec> = {
     },
     window: '#2a2230', // matched to esc-1.png (shuttered window, in shade)
   },
-  'le-tigre-cakes': {
-    // Sources: /Users/jergasus/Instagram Websites/Le Tigre Cakes/src/app/globals.css @theme for the
-    // brand colours; the clay itself is the approved render's near-black charcoal (esc-3), whose
-    // values are art/blender/build_shop.py beat 3 (the site's --color-dough #17101c read as purple).
-    facade: '#26222b', // build_shop.py beat 3 facade (charcoal)
-    trim: '#312c37', // build_shop.py beat 3 trim
-    awning: ['#ff2ec4', '#0e0a12'], // --color-neon, --color-cream (the night base)
-    sign: {
-      text: same('LE TIGRE'),
-      color: '#ffe3f7', // --color-neon-core
-      glow: '#ff2ec4', // --color-neon
-      font: 'display', // --font-neon (Righteous), the sign face
-    },
-    window: '#08050b', // --color-espresso (deepest night)
-  },
-  'los-3-toboganes': {
-    // Source: /Users/jergasus/WEB/los-3-toboganes/src/app/globals.css @theme
-    facade: '#f6f0e6', // --color-paper (the cream background)
-    trim: '#d9cbb5', // --color-stone
-    door: '#5e1b1d', // --color-burgundy-deep (the burgundy door of esc-4)
-    awning: ['#8c2a2a', '#f6f0e6'], // --color-burgundy, --color-paper
-    sign: {
-      text: same('LOS TRES TOBOGANES'),
-      color: '#8c2a2a', // --color-burgundy
-      glow: '#5e1b1d', // --color-burgundy-deep
-      font: 'serif', // --font-display (Zilla Slab)
-    },
-    window: '#1c1a17', // --color-ink
-  },
+  'le-tigre-cakes': clientDressing('le-tigre-cakes'),
+  'los-3-toboganes': clientDressing('los-3-toboganes'),
 };
 
 /** The door leaf's colour: its own, or the trim's. */

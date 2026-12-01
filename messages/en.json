@@ -321,6 +321,15 @@
         "title": "Light it up with me",
         "body": "Message me on WhatsApp and let’s talk about your business’s website."
       }
+    },
+    "live": {
+      "enter": "Step inside and try it",
+      "visit": "See the site",
+      "readCase": "Case study",
+      "back": "Back",
+      "newTab": "opens in a new tab",
+      "frameTitle": "{name}: the real website",
+      "loading": "Opening the site…"
     }
   }
 }

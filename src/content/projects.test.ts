@@ -72,4 +72,12 @@ describe('projects', () => {
   it('getProject returns undefined for unknown slug', () => {
     expect(getProject('unknown')).toBeUndefined();
   });
+
+  it('the client sites carry their own shop dressing (adding a client is data, spec §8c); products none', () => {
+    for (const p of projects) {
+      if (p.kind === 'business') expect(p.dressing, p.slug).not.toBeNull();
+      else expect(p.dressing, p.slug).toBeNull();
+    }
+    expect(getProject('le-tigre-cakes')?.dressing?.sign.text.es).toBe('LE TIGRE');
+  });
 });

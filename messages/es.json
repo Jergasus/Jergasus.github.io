@@ -321,6 +321,15 @@
         "title": "Enciéndelo conmigo",
         "body": "Escríbeme por WhatsApp y hablamos de la web de tu negocio."
       }
+    },
+    "live": {
+      "enter": "Entrar y probarla",
+      "visit": "Ver la web",
+      "readCase": "Leer el caso",
+      "back": "Volver",
+      "newTab": "se abre en una pestaña nueva",
+      "frameTitle": "{name}: la web real",
+      "loading": "Abriendo la web…"
     }
   }
 }

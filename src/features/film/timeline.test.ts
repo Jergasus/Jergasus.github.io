@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEATS } from '@/content/story';
+import { BEATS, beatMid } from '@/content/story';
 import { createFrame, fitFov, frameAt, layoutFor, LAYOUTS, pageCentre, PIECE_COUNT, type FilmFrame, type Layout } from './timeline';
 
 const LAYOUT_NAMES: Layout[] = ['mobile', 'desktop'];
@@ -120,6 +120,43 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
   it('holds the camera still through the placeholder beats', () => {
     const alive = beat('alive');
     expect(cameraGap(frameAt(alive.from, layout), frameAt(1, layout))).toBe(0);
+  });
+
+  it('beat 4: the built page cross-fades into its clip early in the beat and stays alive', () => {
+    const alive = beat('alive');
+    for (const p of samples(1e-3)) {
+      const f = frameAt(p, layout);
+      if (p <= alive.from) expect(f.alive, `p ${p}`).toBe(0);
+      if (p >= alive.from + 0.35 * (alive.to - alive.from)) expect(f.alive, `p ${p}`).toBe(1);
+    }
+    // A deep link to #vida lands on the live site with its caption up.
+    const mid = frameAt(beatMid(alive), layout);
+    expect(mid.alive).toBe(1);
+    expect(mid.caption).toBe(1);
+    expect(mid.placeholder).toBe(0);
+  });
+
+  it('beat 4: the caption shows only inside the beat, never over the build', () => {
+    const alive = beat('alive');
+    for (const p of samples(1e-3)) {
+      const { caption } = frameAt(p, layout);
+      if (p <= alive.from || p >= alive.to) expect(caption, `p ${p}`).toBe(0);
+    }
+  });
+
+  it('beat 4: the clip loads only near its beat (not during the night, the dive or most of the build)', () => {
+    const alive = beat('alive');
+    expect(frameAt(beatMid(beat('build')), layout).clipNear).toBe(false);
+    expect(frameAt(0, layout).clipNear).toBe(false);
+    expect(frameAt(alive.from - 0.06, layout).clipNear).toBe(false);
+    expect(frameAt(alive.from - 0.03, layout).clipNear).toBe(true);
+    expect(frameAt(beatMid(alive), layout).clipNear).toBe(true);
+  });
+
+  it('beat 4 is real: the dimmed placeholder starts only after it', () => {
+    const alive = beat('alive');
+    for (const p of samples(1e-3)) if (p <= alive.to) expect(frameAt(p, layout).placeholder, `p ${p}`).toBe(0);
+    expect(frameAt(beatMid(beat('next')), layout).placeholder).toBeGreaterThan(0);
   });
 
   it('fills a given frame in place: no new objects or arrays', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getProject } from './projects';
 import { BEATS, FILM_HEIGHT_VH, beatAt, beatByAnchor, beatMid } from './story';
 
 describe('the film story', () => {
@@ -39,5 +40,12 @@ describe('the film story', () => {
     expect(build.id).toBe('build');
     expect(beatMid(build)).toBeCloseTo((build.from + build.to) / 2, 12);
     expect(beatByAnchor('nope')).toBeUndefined();
+  });
+
+  it('names the featured case each case beat shows: Le Tigre comes alive, Los Tres Toboganes is next', () => {
+    const by = Object.fromEntries(BEATS.map((b) => [b.id, b.project]));
+    expect(by.alive).toBe('le-tigre-cakes');
+    expect(by.next).toBe('los-3-toboganes');
+    for (const b of BEATS.filter((x) => x.project)) expect(getProject(b.project!)?.featured, b.id).toBe(true);
   });
 });

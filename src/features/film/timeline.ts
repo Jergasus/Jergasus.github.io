@@ -1,3 +1,4 @@
+import { SHOT_PIECES } from '@/content/shots/pieces';
 import { BEATS, beatAt, type BeatId } from '@/content/story';
 
 /*
@@ -14,8 +15,9 @@ import { BEATS, beatAt, type BeatId } from '@/content/story';
  * progress onto a stretch of that clock: night holds its first frame
  * (s 0 → 0.025), the dive runs the approach, the crossing and the landing
  * (→ 0.44), and the build draws, flies and snaps the site in, then settles
- * and holds (→ 1.24). Beats 4-7 hold the camera on the finished site, dimmed,
- * until their own tasks.
+ * and holds (→ 1.24). Beat 4 holds the camera on the finished site while it
+ * comes alive (the page cross-fades into its clip, the caption shows), and
+ * beats 5-7 hold it, dimmed, until their own tasks.
  */
 
 export type Vec3 = [number, number, number];
@@ -82,7 +84,13 @@ export interface FilmFrame {
   appear: number[];
   flood: number[];
   pieceFlash: number[];
-  /** Beats 4-7 are not built yet: the finished site dims while the camera holds. */
+  /** Beat 4: the built page cross-fades into its real clip, 0..1 (it stays alive after). */
+  alive: number;
+  /** Beat 4: the small caption (name, Entrar y probarla, Ver la web, Leer el caso), 0..1 opacity. */
+  caption: number;
+  /** True from just before beat 4: the clip may load (it never loads before). */
+  clipNear: boolean;
+  /** Beats 5-7 are not built yet: the finished site dims while the camera holds. */
   placeholder: number;
   /** The floating WhatsApp pill: hidden through the film, it fades in from the contacto beat on, 0..1. */
   pill: number;
@@ -112,7 +120,7 @@ const CLOCK: Partial<Record<BeatId, [number, number]>> = {
 /* ---------------------------------------------------------------- the pieces */
 
 /** The pieces of the site, in the order of the shot's slices (src/content/shots). */
-export const PIECE_NAMES = ['header', 'hero', 'text', 'btn1', 'btn2'] as const;
+export const PIECE_NAMES = SHOT_PIECES;
 export type PieceName = (typeof PIECE_NAMES)[number];
 export const PIECE_COUNT = PIECE_NAMES.length;
 /** Which captured shot each layout builds from. */
@@ -272,6 +280,9 @@ export function createFrame(): FilmFrame {
     appear: new Array(PIECE_COUNT).fill(0),
     flood: new Array(PIECE_COUNT).fill(0),
     pieceFlash: new Array(PIECE_COUNT).fill(0),
+    alive: 0,
+    caption: 0,
+    clipNear: false,
     placeholder: 0,
     pill: 0,
   };
@@ -286,7 +297,11 @@ function clockAt(p: number): number {
   return lerp(span[0], span[1], local);
 }
 
-const ALIVE_FROM = BEATS.find((b) => b.id === 'alive')!.from;
+const ALIVE = BEATS.find((b) => b.id === 'alive')!;
+const ALIVE_LEN = ALIVE.to - ALIVE.from;
+const NEXT_FROM = BEATS.find((b) => b.id === 'next')!.from;
+/** How far before beat 4 the clip may start loading (≈0.5 vh of scroll): ready when the page turns. */
+export const CLIP_LEAD = 0.04;
 const FINALE_FROM = BEATS.find((b) => b.id === 'finale')!.from;
 
 /**
@@ -385,8 +400,14 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   }
   out.kick = Math.min(kick, 1);
 
-  /* beats 4-7: not built yet */
-  out.placeholder = smooth(ALIVE_FROM, ALIVE_FROM + 0.03, p);
+  /* beat 4: it comes alive. The page cross-fades into its clip over the first third of the
+     beat; the caption rises after it and leaves before the beat ends. */
+  out.alive = smooth(ALIVE.from, ALIVE.from + 0.3 * ALIVE_LEN, p);
+  out.caption = smooth(ALIVE.from + 0.18 * ALIVE_LEN, ALIVE.from + 0.38 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));
+  out.clipNear = p >= ALIVE.from - CLIP_LEAD;
+
+  /* beats 5-7: not built yet */
+  out.placeholder = smooth(NEXT_FROM, NEXT_FROM + 0.03, p);
   /* the pill, only once the call to action is near (beat 7) */
   out.pill = smooth(FINALE_FROM, FINALE_FROM + 0.01, p);
   return out;

@@ -1,8 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { FILM_HEIGHT_VH, beatByAnchor, beatMid } from '@/content/story';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { BEATS, FILM_HEIGHT_VH, beatByAnchor, beatMid, type Beat } from '@/content/story';
 import type { Locale } from '@/i18n/routing';
 import { detectTier } from '@/features/stage/detectTier';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
@@ -10,6 +10,8 @@ import { SignLoader } from '@/features/stage/SignLoader';
 import { resetStageState } from '@/features/stage/state';
 import type { LiveTier } from '@/features/stage/tier';
 import { applyChrome, resetChrome } from './chrome';
+import { closedLiveSnapshot, liveSnapshot, subscribeLive } from './liveStore';
+import { PHONE_MAX_WIDTH } from './livePlacement';
 import { filmProgress, scrollForProgress } from './progress';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
@@ -22,6 +24,10 @@ const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as co
 
 /** Visible unless the page is known to be hidden (the server never is). */
 const pageVisible = () => typeof document === 'undefined' || !document.hidden;
+
+const ALIVE = BEATS.find((b) => b.id === 'alive')!;
+/** The live site covers the whole screen on a phone (livePlacement): nothing of the film shows. */
+const coversFilm = () => typeof window !== 'undefined' && window.innerWidth < PHONE_MAX_WIDTH;
 
 /**
  * The film (spec §6): a tall wrapper whose scroll drives one 3D scene fixed
@@ -56,6 +62,7 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     filmState.chrome.name = wrapper.current?.querySelector<HTMLElement>('[data-film-name]') ?? null;
     filmState.chrome.cue = cue.current;
     filmState.chrome.pill = document.querySelector<HTMLElement>('[data-dock]');
+    filmState.chrome.caption = wrapper.current?.querySelector<HTMLElement>('[data-film-caption]') ?? null;
     const teardown = () => {
       live.current = false;
       resetChrome();
@@ -109,12 +116,8 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
         if (document.documentElement.dataset.stage === 'pending') applyChrome(filmState.frame);
       }
     };
-    const land = (hash: string) => {
-      const beat = beatByAnchor(decodeURIComponent(hash.replace(/^#/, '')));
-      if (!beat) return false;
-      // Focus follows the jump to the beat's heading, so a keyboard visitor's next Tab continues there.
-      film.querySelector<HTMLElement>(`#${beat.anchor} :is(h1, h2)`)?.focus({ preventScroll: true });
-      if (document.documentElement.dataset.stage === 'static') return false;
+    /** Jumps the film to the middle of a beat and snaps there (no damping). */
+    const jump = (beat: Beat) => {
       const rect = film.getBoundingClientRect();
       const top = scrollForProgress(beatMid(beat), rect.top + window.scrollY, rect.height, window.innerHeight);
       window.scrollTo({ top, behavior: 'instant' });
@@ -124,15 +127,33 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
       filmState.snap = true;
       frameAt(filmState.p, filmState.layout, filmState.frame);
       applyChrome(filmState.frame);
+    };
+    const land = (hash: string) => {
+      const beat = beatByAnchor(decodeURIComponent(hash.replace(/^#/, '')));
+      if (!beat) return false;
+      // Focus follows the jump to the beat's heading, so a keyboard visitor's next Tab continues there.
+      film.querySelector<HTMLElement>(`#${beat.anchor} :is(h1, h2)`)?.focus({ preventScroll: true });
+      if (document.documentElement.dataset.stage === 'static') return false;
+      jump(beat);
       return true;
     };
     const onHash = () => land(location.hash);
+    // A keyboard visitor tabbing onto beat 4's caption (hidden elsewhere in the film) is taken to beat 4.
+    const onFocusIn = (event: FocusEvent) => {
+      const caption = filmState.chrome.caption;
+      if (!caption || !(event.target instanceof Node) || !caption.contains(event.target)) return;
+      const stage = document.documentElement.dataset.stage;
+      if (stage === 'static' || stage === 'failed' || caption.hasAttribute('data-shown')) return;
+      jump(ALIVE);
+    };
+    film.addEventListener('focusin', onFocusIn);
     read();
     land(location.hash);
     window.addEventListener('scroll', read, { passive: true });
     window.addEventListener('resize', read);
     window.addEventListener('hashchange', onHash);
     return () => {
+      film.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('scroll', read);
       window.removeEventListener('resize', read);
       window.removeEventListener('hashchange', onHash);
@@ -202,6 +223,10 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     setStage((s) => ({ ...s, status: 'failed' }));
   }, []);
 
+  // The real site open full screen (a phone): the film rests until it closes.
+  const liveSite = useSyncExternalStore(subscribeLive, liveSnapshot, closedLiveSnapshot);
+  const covered = liveSite.phase === 'open' && coversFilm();
+
   const { status } = stage;
   const running = status === 'loading' || status === 'ready';
 
@@ -227,7 +252,7 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
       {running && (
         <div data-film-canvas aria-hidden="true" data-ready={status === 'ready'} className="film-canvas">
           <ErrorBoundary onError={onError}>
-            <FilmScene tier={stage.tier} locale={locale} active={active && inView} onReady={onReady} onError={onError} />
+            <FilmScene tier={stage.tier} locale={locale} active={active && inView && !covered} onReady={onReady} onError={onError} />
           </ErrorBoundary>
         </div>
       )}
