@@ -6,14 +6,16 @@ import { BEATS, FILM_HEIGHT_VH, beatByAnchor, beatMid, type Beat } from '@/conte
 import type { Locale } from '@/i18n/routing';
 import { detectTier } from '@/features/stage/detectTier';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
-import { SignLoader } from '@/features/stage/SignLoader';
 import { resetStageState } from '@/features/stage/state';
 import type { LiveTier } from '@/features/stage/tier';
+import { BuildHud, type HudStrings } from './BuildHud';
 import { applyChrome, resetChrome } from './chrome';
-import { exploreHit, isExploreTap, isPageTarget } from './explore';
+import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget } from './explore';
+import { bindHud } from './hud';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
-import { exposeFilmDebug, filmState, resetFilmState } from './state';
+import { ShopWire } from './ShopWire';
+import { TRAIL, exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
 
 const FilmScene = dynamic(() => import('./scene/FilmScene'), { ssr: false });
@@ -33,14 +35,19 @@ const ALIVE = BEATS.find((b) => b.id === 'alive')!;
  * screen readers, search and the static tier (spec §8d). On mount it picks
  * the tier: `static` (reduced motion, no WebGL) marks
  * `<html data-stage="static">` and the sections become a calm vertical page.
- * Otherwise `pending`: the localized sign loader shows, and the scene's chunk
+ * Otherwise `pending`: the shopfront draws itself as a wireframe (ShopWire), and the scene's chunk
  * loads on the first intent or once the page is idle after `load`. The
  * scene's first frame sets `ready`; an error sets `failed` (back to the calm
  * page). Scroll sets the film's exact progress (`filmState.target`); the
  * scene damps toward it. A deep link to a beat (`/#construccion`) lands on
  * the middle of that beat and snaps there, with no damping.
  */
-export function Film({ locale, signText, children }: { locale: Locale; signText: string; children: ReactNode }) {
+/** After this long the warm dissolve that opens the real site is over and the scene may rest (LiveSite.tsx). */
+const DISSOLVE_MS = 900;
+/** A finger's trail point at most this often (ms). */
+const TRAIL_EVERY = 45;
+
+export function Film({ locale, signText, hud, children }: { locale: Locale; signText: string; hud: HudStrings; children: ReactNode }) {
   const [stage, setStage] = useState<{ status: Status; tier: LiveTier }>({ status: 'off', tier: 'full' });
   const [active, setActive] = useState(pageVisible);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -61,8 +68,11 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     filmState.chrome.cue = cue.current;
     filmState.chrome.pill = document.querySelector<HTMLElement>('[data-dock]');
     filmState.chrome.explore = wrapper.current?.querySelector<HTMLElement>('[data-film-explore]') ?? null;
+    filmState.chrome.hud = document.querySelector<HTMLElement>('[data-film-hud]');
+    bindHud(filmState.chrome.hud);
     const teardown = () => {
       live.current = false;
+      bindHud(null);
       resetChrome();
       resetFilmState();
       resetStageState();
@@ -179,18 +189,30 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  // The warm light follows the finger or the cursor (spec §6 beat 1).
+  // The warm light and the blueprint lens follow the finger or the cursor (spec §6 beat 1, §8e item 1).
+  // A finger also leaves a short trail (a ring buffer of its recent points).
   useEffect(() => {
     const pointer = filmState.pointer;
-    const set = (x: number, y: number) => {
+    let lastTrail = -1e9;
+    const set = (x: number, y: number, touch: boolean, at: number) => {
       pointer.x = (x / window.innerWidth) * 2 - 1;
       pointer.y = -(y / window.innerHeight) * 2 + 1;
       pointer.active = true;
+      pointer.kind = touch ? 'touch' : 'mouse';
+      pointer.at = at;
+      if (touch && at - lastTrail >= TRAIL_EVERY) {
+        lastTrail = at;
+        pointer.trailHead = (pointer.trailHead + 1) % TRAIL;
+        const point = pointer.trail[pointer.trailHead];
+        point.x = pointer.x;
+        point.y = pointer.y;
+        point.at = at;
+      }
     };
-    const onPointer = (e: PointerEvent) => set(e.clientX, e.clientY);
+    const onPointer = (e: PointerEvent) => set(e.clientX, e.clientY, e.pointerType !== 'mouse', performance.now());
     const onTouch = (e: TouchEvent) => {
       const t = e.touches[0];
-      if (t) set(t.clientX, t.clientY);
+      if (t) set(t.clientX, t.clientY, true, performance.now());
     };
     const opts = { passive: true } as const;
     window.addEventListener('pointermove', onPointer, opts);
@@ -207,12 +229,19 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
 
   // Beat 4 (owner, 2026-12-01): a click or a tap on the built page opens the real site. Only a
   // real tap counts (short, still, no scroll), so the scroll stays continuous; a mouse over the
-  // page brightens its outline and shows the pointer cursor.
+  // page brightens its outline, disarms it into its layers (spec §8e item 4) and shows the pointer
+  // cursor. A finger resting on the page (HOLD_MS) disarms it too; lifting it re-arms the page and
+  // opens nothing.
   useEffect(() => {
     const slug = ALIVE.project;
     if (!slug) return;
     const html = document.documentElement;
     let press: { id: number; x: number; y: number; t: number; scroll: number } | null = null;
+    let holdTimer = 0;
+    const setHold = (on: boolean) => {
+      window.clearTimeout(holdTimer);
+      filmState.hold = on;
+    };
     const explorable = (x: number, y: number, target: EventTarget | null) =>
       html.dataset.stage === 'ready' &&
       filmState.live === null &&
@@ -226,32 +255,54 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     };
     const onDown = (e: PointerEvent) => {
       press = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, scroll: window.scrollY } : null;
+      setHold(false);
+      // A finger resting on the explorable page disarms it.
+      if (press && e.pointerType !== 'mouse' && explorable(e.clientX, e.clientY, e.target)) {
+        holdTimer = window.setTimeout(() => {
+          if (press && window.scrollY === press.scroll) filmState.hold = true;
+        }, HOLD_MS);
+      }
     };
     const onUp = (e: PointerEvent) => {
       const p = press;
+      const held = filmState.hold;
       press = null;
+      setHold(false);
       if (!p || p.id !== e.pointerId) return;
-      const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll });
+      const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll, held });
       if (!tap || !explorable(e.clientX, e.clientY, e.target)) return;
       setHover(false);
-      openLive(slug, null);
+      openLive(slug, null, { x: e.clientX, y: e.clientY });
     };
     const onCancel = () => {
       press = null;
+      setHold(false);
     };
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse') {
+        // A finger that moves is scrolling, not resting.
+        if (press && press.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= EXPLORE_TAP.distance) setHold(false);
+        return;
+      }
       setHover(explorable(e.clientX, e.clientY, e.target));
+    };
+    // A held finger must not also bring up the long-press menu.
+    const onContextMenu = (e: Event) => {
+      if (filmState.hold) e.preventDefault();
     };
     const onScroll = () => {
       if (filmState.hover && filmState.frame.explore < 0.5) setHover(false);
+      if (press && window.scrollY !== press.scroll) setHold(false);
     };
     window.addEventListener('pointerdown', onDown, { passive: true });
     window.addEventListener('pointerup', onUp, { passive: true });
     window.addEventListener('pointercancel', onCancel, { passive: true });
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('contextmenu', onContextMenu);
     return () => {
+      window.removeEventListener('contextmenu', onContextMenu);
+      setHold(false);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
@@ -282,16 +333,21 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
   const liveSite = useSyncExternalStore(subscribeLive, liveSnapshot, closedLiveSnapshot);
   const liveOpen = liveSite.phase === 'open';
   const [resizedOpen, setResizedOpen] = useState(false);
+  // The film keeps drawing under the warm dissolve that opens the site, then rests.
+  const [dissolved, setDissolved] = useState(false);
   useEffect(() => {
     if (!liveOpen) return;
     const onResize = () => setResizedOpen(() => true);
     window.addEventListener('resize', onResize);
+    const timer = window.setTimeout(() => setDissolved(() => true), DISSOLVE_MS);
     return () => {
       window.removeEventListener('resize', onResize);
+      window.clearTimeout(timer);
       setResizedOpen(() => false);
+      setDissolved(() => false);
     };
   }, [liveOpen]);
-  const covered = liveOpen && !resizedOpen;
+  const covered = liveOpen && dissolved && !resizedOpen;
 
   const { status } = stage;
   const running = status === 'loading' || status === 'ready';
@@ -306,10 +362,11 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
       >
         {children}
       </div>
-      {/* The night's first screen while the 3D loads: the localized sign, its letters striking one by one. */}
+      {/* The night's first screen while the 3D loads: the shopfront draws itself where the shop will light up. */}
       <div className="film-loader" aria-hidden="true">
-        <SignLoader text={signText} />
+        <ShopWire signText={signText} />
       </div>
+      <BuildHud strings={hud} />
       <div ref={cue} className="film-cue" aria-hidden="true">
         <span />
       </div>

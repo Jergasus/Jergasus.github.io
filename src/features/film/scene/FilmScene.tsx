@@ -2,13 +2,27 @@
 
 import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot, useFrame, useThree, type ReconcilerRoot, type RootState } from '@react-three/fiber';
-import { Color, NeutralToneMapping, SRGBColorSpace, TextureLoader, type PerspectiveCamera, type Texture } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Mesh,
+  NeutralToneMapping,
+  SRGBColorSpace,
+  Scene,
+  TextureLoader,
+  type Material,
+  type PerspectiveCamera,
+  type Texture,
+} from 'three';
 import { FIRST_CASE } from '@/content/story';
 import type { Locale } from '@/i18n/routing';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { forgetFailedLoads, loadShop, type ShopKit } from '@/features/stage/scene/kit';
 import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
 import { applyChrome } from '../chrome';
+import { dampDisarm, disarmTarget } from '../explore';
+import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
 import { damp } from '../progress';
 import { filmMedia, type CaseMedia } from '../media';
@@ -18,7 +32,7 @@ import { createExplore } from './Explore';
 import { createBuild, type Shot } from './Build';
 import { applyCamera } from './Camera';
 import { createDive } from './Dive';
-import { createNight } from './Night';
+import { createNight, nightPrograms } from './Night';
 
 /*
  * The film's one 3D scene (spec §6), fixed behind the page and lazy-loaded by
@@ -59,6 +73,11 @@ function loadShot(layout: Layout): Promise<LoadedShot> {
   return promise;
 }
 
+// This chunk loads as the film starts: ask for the shop and the shot right away, not once React
+// has mounted the scene (both are cached promises, and a failure is retried on the next mount).
+loadShop().catch(() => undefined);
+loadShot(filmState.layout).catch(() => undefined);
+
 function forgetFailedShots() {
   for (const layout of failedShots) shotPromises.delete(layout);
   failedShots.clear();
@@ -82,18 +101,34 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   const explore = createExplore(layout);
   scene.add(night.group, build.group, explore.mesh, camera);
 
-  // Compile every program now (one long task at load), not mid-dive when the blueprint first shows.
-  build.showAll(true);
-  const overlay = camera.getObjectByName('passage');
-  if (overlay) overlay.visible = true;
+  // The night's programs now; the dive's and the build's right after the first frame (warm), so
+  // the lit shop shows as soon as it can and the blueprint still never compiles mid-dive.
   gl.compile(scene, camera);
-  // Upload the shot now too, not on the frame the first piece appears (right after the flash).
-  gl.initTexture(shot.texture);
-  build.showAll(false);
+  const overlay = camera.getObjectByName('passage');
+  let warmed = false;
+  const warm = () => {
+    warmed = true;
+    const nightShown = night.group.visible;
+    night.group.visible = true;
+    build.showAll(true);
+    night.warm(true);
+    if (overlay) overlay.visible = true;
+    // Parallel where the GPU can (KHR_parallel_shader_compile); it collects what to compile right away.
+    gl.compileAsync(scene, camera).catch(() => undefined);
+    build.showAll(false);
+    night.warm(false);
+    night.group.visible = nightShown;
+    if (overlay) overlay.visible = false;
+    // Upload the shot now too, not on the frame the first piece appears (right after the flash).
+    gl.initTexture(shot.texture);
+  };
 
   const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
   let resumes = filmState.resumes;
   const size = { width: 1, height: 1 };
+  const view = { width: 1, height: 1, dpr: 1 };
+  /** The pointer over the built page, -1..1 each way from its centre (beat 4's disarm leans toward it). */
+  const tilt = { x: 0, y: 0 };
   let fpsTimer = 0;
   let loadingLayout: Layout | null = null;
   const fpsBox = new URLSearchParams(location.search).has('fps') ? document.querySelector<HTMLElement>('[data-film-fps]') : null;
@@ -114,6 +149,9 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
         filmState.lite = true;
         root.setDpr(1);
       }
+
+      // Once the lit shop is on screen (ready): the programs the dive and the build will need.
+      if (!warmed && filmState.ready) warm();
 
       // A rotated phone: build the other layout's page once its shot is in.
       const wanted = filmState.layout;
@@ -144,10 +182,33 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       (scene.background as Color).copy(frame.crossed ? BLUE_BG : NIGHT_BG);
       night.group.visible = !frame.crossed;
       applyCamera(camera, frame, build.layout, size.width / size.height, time);
-      night.update(frame, time, dt, camera, filmState.pointer);
+      camera.updateMatrixWorld();
+      view.width = size.width;
+      view.height = size.height;
+      view.dpr = root.viewport.dpr;
+      night.update(frame, time, dt, camera, filmState.pointer, view, filmState.lens);
       dive.update(frame, time, camera, filmState.lite);
-      build.update(frame, time, camera, filmState.lite);
-      explore.update(frame, time, filmState.hover, camera, size, filmState.pageRect);
+
+      // Beat 4's disarm: interaction state, damped on the scene's clock (never story state).
+      const target = disarmTarget({ hover: filmState.hover, held: filmState.hold, explore: frame.explore });
+      filmState.disarm = filmState.live ? 0 : dampDisarm(filmState.disarm, target, dt);
+      const rect = filmState.pageRect;
+      const pointer = filmState.pointer;
+      if (rect.width > 0 && pointer.active) {
+        const px = ((pointer.x + 1) / 2) * size.width;
+        const py = ((1 - pointer.y) / 2) * size.height;
+        tilt.x = Math.max(-1, Math.min(1, (px - rect.x - rect.width / 2) / (rect.width / 2)));
+        tilt.y = Math.max(-1, Math.min(1, (py - rect.y - rect.height / 2) / (rect.height / 2)));
+      }
+      build.update(frame, time, camera, filmState.lite, filmState.disarm, tilt);
+      explore.update(frame, time, filmState.hover, filmState.disarm, camera, size, filmState.pageRect);
+
+      // Beat 3's blueprint HUD: where its labels point, then the labels themselves (a DOM overlay).
+      let hud = filmState.disarm > 0.001;
+      for (let i = 0; i < frame.hud.length; i++) hud ||= frame.hud[i] > 0;
+      if (hud) build.anchors(camera, size, filmState.hudAnchors);
+      else filmState.hudAnchors.fill(Number.NaN);
+      applyHud(frame, filmState.disarm, build.layout, size, filmState.hudAnchors);
 
       // The chrome follows the frame (written only when it changes).
       applyChrome(frame);
@@ -177,11 +238,55 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   };
 }
 
+/**
+ * The night's programs, compiled while the shop and the shot still download
+ * (the Suspense fallback): the GPU links them in parallel with the network, so
+ * the first frame does not wait for it. Its throwaway materials are kept until
+ * the world exists (a program is freed with its last material).
+ */
+let warmMaterials: Material[] = [];
+function releaseWarmMaterials() {
+  for (const m of warmMaterials) m.dispose();
+  warmMaterials = [];
+}
+
+function Prewarm() {
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  useLayoutEffect(() => {
+    if (warmMaterials.length) return;
+    const scene = new Scene();
+    const triangle = (colors: boolean) => {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
+      g.setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
+      if (colors) g.setAttribute('color', new BufferAttribute(new Float32Array(12), 4));
+      return g;
+    };
+    const plain = triangle(false);
+    const colored = triangle(true);
+    for (const { material, colors } of nightPrograms()) {
+      warmMaterials.push(material);
+      scene.add(new Mesh(colors ? colored : plain, material));
+    }
+    try {
+      gl.compile(scene, camera);
+    } catch {
+      // Only a head start: the real compile reports any error.
+    }
+    plain.dispose();
+    colored.dispose();
+  }, [gl, camera]);
+  return null;
+}
+
 /** Inside the Suspense boundary: its first frame is the first frame with the shop in it. */
 function FilmWorld({ locale, onReady }: { locale: Locale; onReady: () => void }) {
   const [layout] = useState(() => filmState.layout);
+  // Both at once: the shot must not wait for the shop to arrive before it starts loading.
+  const shotLoad = loadShot(layout);
   const kit = use(loadShop());
-  const shot = use(loadShot(layout));
+  const shot = use(shotLoad);
   const get = useThree((s) => s.get);
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
@@ -192,6 +297,7 @@ function FilmWorld({ locale, onReady }: { locale: Locale; onReady: () => void })
   useLayoutEffect(() => {
     const w = createWorld(kit, shot, layout, locale, get());
     world.current = w;
+    releaseWarmMaterials();
     return () => {
       world.current = null;
       w.dispose();
@@ -239,7 +345,7 @@ function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: Fil
   try {
     root.render(
       <ErrorBoundary onError={onError}>
-        <Suspense fallback={null}>
+        <Suspense fallback={<Prewarm />}>
           <FilmWorld locale={locale} onReady={onReady} />
         </Suspense>
       </ErrorBoundary>,
@@ -295,6 +401,7 @@ export default function FilmScene(props: FilmSceneProps) {
       rootRef.current = null;
       filmState.canvas = false;
       root.unmount();
+      releaseWarmMaterials();
       canvas.remove();
       forgetFailedLoads();
       forgetFailedShots();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPLORE_TAP, exploreHit, isExploreTap } from './explore';
+import { DISARM, EXPLORE_TAP, HOLD_MS, dampDisarm, disarmTarget, exploreHit, isExploreTap } from './explore';
 
 const PAGE = { x: 100, y: 80, width: 300, height: 600 };
 
@@ -27,5 +27,39 @@ describe('exploreHit (where the page is explorable)', () => {
     expect(exploreHit({ x: 250, y: 700 }, PAGE, 1)).toBe(false);
     expect(exploreHit({ x: 250, y: 300 }, PAGE, 0.4)).toBe(false);
     expect(exploreHit({ x: 250, y: 300 }, { x: 0, y: 0, width: 0, height: 0 }, 1)).toBe(false);
+  });
+});
+
+describe('the disarm (beat 4: hover or press and hold separates the page into its layers)', () => {
+  it('is 0 at rest and 1 on hover or hold, only while the page is explorable', () => {
+    expect(disarmTarget({ hover: false, held: false, explore: 1 })).toBe(0);
+    expect(disarmTarget({ hover: true, held: false, explore: 1 })).toBe(1);
+    expect(disarmTarget({ hover: false, held: true, explore: 1 })).toBe(1);
+    expect(disarmTarget({ hover: true, held: true, explore: 0.3 })).toBe(0);
+  });
+
+  it('a hold is about a quarter second', () => {
+    expect(HOLD_MS).toBeGreaterThanOrEqual(200);
+    expect(HOLD_MS).toBeLessThanOrEqual(300);
+  });
+
+  it('a long press that disarmed the page is not a tap: it never also opens the site', () => {
+    expect(isExploreTap({ dx: 0, dy: 0, ms: 120, scrolled: 0, held: false })).toBe(true);
+    expect(isExploreTap({ dx: 0, dy: 0, ms: 120, scrolled: 0, held: true })).toBe(false);
+  });
+
+  it('eases toward its target, frame-rate independent, and lands on it', () => {
+    let v = 0;
+    for (let i = 0; i < 6; i++) v = dampDisarm(v, 1, 1 / 60);
+    expect(v).toBeGreaterThan(0.2);
+    expect(v).toBeLessThan(1);
+    let a = 0;
+    let b = 0;
+    for (let i = 0; i < 60; i++) a = dampDisarm(a, 1, 1 / 60);
+    for (let i = 0; i < 30; i++) b = dampDisarm(b, 1, 1 / 30);
+    expect(a).toBeCloseTo(b, 6);
+    for (let i = 0; i < 600; i++) v = dampDisarm(v, 0, 1 / 60);
+    expect(v).toBe(0);
+    expect(DISARM.rate).toBeGreaterThan(0);
   });
 });

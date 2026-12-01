@@ -9,10 +9,11 @@ import {
   ShaderMaterial,
   Vector3,
   Vector4,
+  type Camera,
   type Texture,
 } from 'three';
 import { BEATS } from '@/content/story';
-import { LAYOUTS, PIECE_COUNT, fitFov, PIECE_NAMES, landing, pageCentre, type FilmFrame, type Layout, type PieceName } from '../timeline';
+import { HUD_COUNT, LAYOUTS, PIECE_COUNT, fitFov, PIECE_NAMES, landing, pageCentre, type FilmFrame, type Layout, type PieceName } from '../timeline';
 import { COLORSPACE, own, seeded, type Owned } from './common';
 
 /*
@@ -23,6 +24,13 @@ import { COLORSPACE, own, seeded, type Owned } from './common';
  * page turns to face you and settles. On a portrait phone the page is the
  * site's phone layout (the 390 px shot), filling most of the screen; on a
  * desktop, its desktop layout (spec §8d). All of it is driven by the frame.
+ *
+ * Spec §8e: it also finds where the blueprint HUD's labels point (each
+ * piece's anchor on screen, `anchors`), and in beat 4 it disarms: a mouse
+ * over the page (or a finger held on it) separates it into its layers, the
+ * pieces lifting to different depths over the blueprint frame, its outlines
+ * back, the page turning a little toward the pointer. The disarm is
+ * interaction state (damped by the scene), layered over the frame's pose.
  */
 
 const BLUE = [0.247, 0.525, 1.0] as const;
@@ -176,6 +184,7 @@ const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
       uHoles: { value: Array.from({ length: PIECE_COUNT }, (_, i) => new Vector4(...(holes[i] ?? [2, 2, 2, 2]))) },
       uFlood: { value: 0 },
       uFlash: { value: 0 },
+      uEdge: { value: 0 },
       uOpacity: { value: 0 },
       uScan: { value: 1 },
     },
@@ -184,7 +193,7 @@ const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
       void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap; uniform vec4 uRect; uniform vec4 uHoles[${PIECE_COUNT}];
-      uniform float uFlood, uFlash, uOpacity, uScan;
+      uniform float uFlood, uFlash, uEdge, uOpacity, uScan;
       varying vec2 vUv;
       void main(){
         vec2 img = vec2(mix(uRect.x, uRect.z, vUv.x), mix(uRect.w, uRect.y, vUv.y));
@@ -206,7 +215,7 @@ const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
         // edge glow on the click
         vec2 e = min(vUv, 1.0 - vUv);
         float edge = exp(-min(e.x * 1.6, e.y) * 40.0);
-        col += vec3(0.75, 0.88, 1.0) * edge * uFlash * 1.4 + vec3(0.12, 0.2, 0.4) * uFlash;
+        col += vec3(0.75, 0.88, 1.0) * edge * (uFlash * 1.4 + uEdge) + vec3(0.12, 0.2, 0.4) * uFlash;
         // scan reveal (the frame): top to bottom with a bright line
         float y = 1.0 - vUv.y;
         if (y > uScan) discard;
@@ -284,6 +293,15 @@ function outlineGeometry(rects: Box[], over: number): BufferGeometry {
 }
 
 const DUST = 420;
+/** Where each HUD label points, on its piece (x, y as a share of its half size; the buttons' label on the first button). */
+const HUD_ANCHORS: readonly { piece: number; x: number; y: number }[] = [
+  { piece: 0, x: 1, y: 0 },
+  { piece: 1, x: -1, y: 0.35 },
+  { piece: 2, x: 1, y: 0 },
+  { piece: 3, x: -1, y: 1 },
+];
+/** How far each piece lifts off the page when disarmed (world units at a 5-unit page). */
+const LIFT = [0.55, 0.3, 0.8, 1.05, 1.15];
 const BUILD_FROM = BEATS.find((b) => b.id === 'build')!.from;
 
 interface Page {
@@ -301,7 +319,10 @@ export interface Build {
   setLayout(layout: Layout, shot: Shot): void;
   /** The view's height (CSS px), device pixel ratio and aspect, for the outline's and the dust's sizes. */
   resize(heightPx: number, dpr: number, aspect: number): void;
-  update(frame: FilmFrame, time: number, camera: { position: Vector3 }, lite: boolean): void;
+  /** `disarm` 0..1 (beat 4) and `tilt` (the pointer over the page, -1..1 each way) are interaction state. */
+  update(frame: FilmFrame, time: number, camera: { position: Vector3 }, lite: boolean, disarm: number, tilt: { x: number; y: number }): void;
+  /** Writes the HUD's anchors on screen (CSS px) into `out` (filmState.hudAnchors): after update, with a current camera. */
+  anchors(camera: Camera, view: { width: number; height: number }, out: Float32Array): void;
   /** Shows everything once, so the renderer can compile it before the dive. */
   showAll(on: boolean): void;
   dispose(): void;
@@ -344,6 +365,11 @@ export function createBuild(initial: Layout, shot: Shot): Build {
   const centre = new Vector3();
   const origin = new Vector3();
   const tmp: [number, number, number] = [0, 0, 0];
+  const point = new Vector3();
+  /** The pointer's tilt, eased (ambient). */
+  const lean = { x: 0, y: 0 };
+  let lastTime = 0;
+  const pieceSize = new Float32Array(PIECE_COUNT * 2);
 
   const makePage = (layout: Layout, s: Shot): Page => {
     const L = LAYOUTS[layout];
@@ -365,6 +391,8 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       const b = boxOf(s.slices[name], w, h);
       const mesh = new Mesh(own(pageOwned, new PlaneGeometry(b.x1 - b.x0, b.y1 - b.y0)), own(pageOwned, pieceMaterial(s.texture, s.slices[name])));
       mesh.renderOrder = 6 + i;
+      pieceSize[i * 2] = (b.x1 - b.x0) / 2;
+      pieceSize[i * 2 + 1] = (b.y1 - b.y0) / 2;
       g.add(mesh);
       return { mesh, flight: FLIGHTS[layout][name], centre: new Vector3((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0) };
     });
@@ -420,9 +448,15 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       view.aspect = aspect;
       sizeOutline();
     },
-    update(f, time, camera, lite) {
+    update(f, time, camera, lite, disarm, tilt) {
       group.visible = f.crossed;
       if (!f.crossed || !page) return;
+      const step = Math.min(Math.max(time - lastTime, 0), 0.1);
+      lastTime = time;
+      const ease = 1 - Math.exp(-step * 6);
+      lean.x += (tilt.x * disarm - lean.x) * ease;
+      lean.y += (tilt.y * disarm - lean.y) * ease;
+      const unit = LAYOUTS[api.layout].page.h / 5;
       for (const m of grids) {
         m.uniforms.uCam.value.copy(camera.position);
         m.uniforms.uReveal.value = f.grid;
@@ -438,34 +472,61 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       const dim = 1 - 0.65 * f.placeholder;
       const g = page.group;
       g.position.set(centre.x, centre.y, centre.z - 0.18 * f.kick);
-      g.rotation.set(f.pageRot[0], f.pageRot[1], 0);
+      // Disarmed, the page turns a little toward the pointer, so its layers part in depth.
+      g.rotation.set(f.pageRot[0] + 0.16 * lean.y - 0.04 * disarm, f.pageRot[1] + 0.3 * lean.x - 0.1 * disarm, 0);
 
       const om = page.outline.material.uniforms;
       page.outline.visible = f.p >= BUILD_FROM - 0.02;
       for (let i = 0; i < OUTLINES; i++) {
         om.uDraw.value[i] = f.draw[i];
         om.uGlow.value[i] = f.glow[i];
-        om.uZ.value[i] = i === 0 ? 0.035 : page.pieces[i - 1].flight.z * f.depth + 0.035;
+        om.uZ.value[i] = i === 0 ? 0.035 : page.pieces[i - 1].flight.z * f.depth + 0.035 + disarm * LIFT[i - 1] * unit;
       }
-      om.uFade.value = f.outline * dim;
+      // The wireframe comes back as the page disarms.
+      om.uFade.value = Math.max(f.outline * dim, 0.85 * disarm);
 
       const fu = page.frame.material.uniforms;
       page.frame.visible = f.scan > 0;
       fu.uScan.value = f.scan;
       fu.uOpacity.value = dim;
-      fu.uFlood.value = 2;
+      // Disarmed, the frame drains back to the blueprint (a bright front sweeping in), its empty slots showing.
+      fu.uFlood.value = 2 * (1 - disarm);
 
       for (let i = 0; i < PIECE_COUNT; i++) {
         const { mesh, flight, centre: c } = page.pieces[i];
         const e = f.snap[i];
         const u = mesh.material.uniforms;
         mesh.visible = f.appear[i] > 0;
-        mesh.position.set(c.x + flight.from[0] * (1 - e), c.y + flight.from[1] * (1 - e), flight.z * f.depth + 0.02 + flight.from[2] * (1 - e));
+        mesh.position.set(c.x + flight.from[0] * (1 - e), c.y + flight.from[1] * (1 - e), flight.z * f.depth + 0.02 + flight.from[2] * (1 - e) + disarm * LIFT[i] * unit);
         mesh.rotation.set(flight.rot[0] * (1 - e), flight.rot[1] * (1 - e), flight.rot[2] * (1 - e));
         u.uOpacity.value = f.appear[i] * dim;
         u.uFlood.value = f.flood[i];
         u.uFlash.value = f.pieceFlash[i];
+        u.uEdge.value = 0.9 * disarm;
       }
+    },
+    anchors(camera, view, out) {
+      out.fill(Number.NaN);
+      if (!page || !group.visible) return;
+      page.group.updateMatrixWorld(true);
+      const project = (k: number) => {
+        point.project(camera);
+        if (point.z > 1) return;
+        out[k] = ((point.x + 1) / 2) * view.width;
+        out[k + 1] = ((1 - point.y) / 2) * view.height;
+      };
+      for (let i = 0; i < HUD_ANCHORS.length; i++) {
+        const a = HUD_ANCHORS[i];
+        const mesh = page.pieces[a.piece].mesh;
+        point.set(a.x * pieceSize[a.piece * 2], a.y * pieceSize[a.piece * 2 + 1], 0).applyMatrix4(mesh.matrixWorld);
+        project(i * 2);
+      }
+      // The size label: the frame's top edge, end to end.
+      const { w, h } = LAYOUTS[api.layout].page;
+      point.set(-w / 2, h / 2, 0.035).applyMatrix4(page.group.matrixWorld);
+      project((HUD_COUNT - 1) * 2);
+      point.set(w / 2, h / 2, 0.035).applyMatrix4(page.group.matrixWorld);
+      project(HUD_COUNT * 2);
     },
     showAll(on) {
       group.visible = on;

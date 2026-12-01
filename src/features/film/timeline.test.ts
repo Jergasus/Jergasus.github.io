@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BEATS, beatMid } from '@/content/story';
-import { createFrame, fitFov, frameAt, layoutFor, LAYOUTS, pageCentre, PIECE_COUNT, type FilmFrame, type Layout } from './timeline';
+import { createFrame, fitFov, frameAt, HUD_COUNT, HUD_LABELS, layoutFor, LAYOUTS, pageCentre, PIECE_COUNT, type FilmFrame, type Layout } from './timeline';
 
 const LAYOUT_NAMES: Layout[] = ['mobile', 'desktop'];
 const STEP = 1e-4;
@@ -143,6 +143,44 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     const alive = beat('alive');
     for (const p of samples(1e-3)) if (p <= alive.to) expect(frameAt(p, layout).placeholder, `p ${p}`).toBe(0);
     expect(frameAt(beatMid(beat('next')), layout).placeholder).toBeGreaterThan(0);
+  });
+
+  it('beat 1: the blueprint lens is there through the night and gone once the dive is underway', () => {
+    const night = beat('night');
+    const dive = beat('dive');
+    for (const p of samples(1e-3)) {
+      const { lens } = frameAt(p, layout);
+      if (p <= night.to) expect(lens, `p ${p}`).toBe(1);
+      if (p >= dive.from + 0.3 * (dive.to - dive.from)) expect(lens, `p ${p}`).toBe(0);
+    }
+    let prev = 1;
+    for (let p = 0; p <= dive.to; p += 1e-4) {
+      const { lens } = frameAt(p, layout);
+      expect(lens).toBeLessThanOrEqual(prev + 1e-12);
+      prev = lens;
+    }
+  });
+
+  it('beat 3: the blueprint HUD labels show only during the build, follow their pieces and decode by the snap', () => {
+    expect(HUD_LABELS).toEqual(['header', 'hero', 'text', 'buttons', 'size']);
+    const build = beat('build');
+    let seen = 0;
+    for (const p of samples(1e-3)) {
+      const f = frameAt(p, layout);
+      expect(f.hud).toHaveLength(HUD_COUNT);
+      expect(f.decode).toHaveLength(HUD_COUNT);
+      if (p < build.from || p >= build.to) for (const h of f.hud) expect(h, `p ${p}`).toBe(0);
+      // A piece's label shows only once the piece is flying in.
+      for (let i = 0; i < 3; i++) if (f.appear[i] === 0) expect(f.hud[i], `p ${p} label ${i}`).toBe(0);
+      // A label is fully decoded once its piece has clicked in (both buttons for theirs).
+      for (let i = 0; i < 3; i++) if (f.flood[i] >= 1) expect(f.decode[i], `p ${p} label ${i}`).toBe(1);
+      if (f.flood[3] < 0.5 || f.flood[4] < 0.5) expect(f.decode[3], `p ${p}`).toBeLessThan(1);
+      if (f.hud.every((h) => h === 1)) seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+    // Gone once the build has settled (and in beat 4).
+    expect(frameAt(build.to, layout).hud.every((h) => h === 0)).toBe(true);
+    expect(frameAt(beatMid(beat('alive')), layout).hud.every((h) => h === 0)).toBe(true);
   });
 
   it('fills a given frame in place: no new objects or arrays', () => {

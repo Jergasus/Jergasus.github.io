@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHONE_MAX_WIDTH, VOLVER_ROOM, livePlacement } from './livePlacement';
+import { BAR_MARGIN, PHONE_MAX_WIDTH, VOLVER_ROOM, livePlacement } from './livePlacement';
 
 const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -56,5 +56,23 @@ describe('livePlacement (where the real site opens)', () => {
       expect(at.scale).toBeCloseTo(at.width / 1440, 9);
       expect(at.layout).toEqual(DESK);
     }
+  });
+
+  it('keeps the close bar of an aligned page on the view, horizontally too', () => {
+    const view = { width: 1440, height: 900 };
+    const inside = livePlacement(view, { x: 120, y: 90, width: 1200, height: 750 }, DESK);
+    expect(inside.bar).toEqual({ x: 0, width: 1200 });
+    for (const page of [
+      { x: -300, y: 120, width: 1200, height: 700 },
+      { x: 600, y: 120, width: 1200, height: 700 },
+    ]) {
+      const at = livePlacement(view, page, DESK);
+      expect(at.mode).toBe('aligned');
+      expect(at.x + at.bar.x).toBeGreaterThanOrEqual(BAR_MARGIN);
+      expect(at.x + at.bar.x + at.bar.width).toBeLessThanOrEqual(view.width - BAR_MARGIN);
+      expect(at.bar.width).toBeGreaterThan(300);
+    }
+    const full = livePlacement(PHONE, null, PHONE);
+    expect(full.bar).toEqual({ x: 0, width: 390 });
   });
 });

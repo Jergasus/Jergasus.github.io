@@ -52,7 +52,16 @@ const glowMaterial = () =>
 export interface Explore {
   mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   setLayout(layout: Layout): void;
-  update(frame: FilmFrame, time: number, hover: boolean, camera: PerspectiveCamera, view: { width: number; height: number }, out: { x: number; y: number; width: number; height: number }): void;
+  /** `disarm` (0..1, beat 4's layers parting) brightens the outline with the hover. */
+  update(
+    frame: FilmFrame,
+    time: number,
+    hover: boolean,
+    disarm: number,
+    camera: PerspectiveCamera,
+    view: { width: number; height: number },
+    out: { x: number; y: number; width: number; height: number },
+  ): void;
   dispose(): void;
 }
 
@@ -114,7 +123,7 @@ export function createExplore(initial: Layout): Explore {
   return {
     mesh,
     setLayout: place,
-    update(f, time, hover, camera, view, out) {
+    update(f, time, hover, disarm, camera, view, out) {
       camera.updateMatrixWorld();
       project(camera, view, out);
       // The hover brightens over ~150 ms (ambient, not story state).
@@ -122,7 +131,7 @@ export function createExplore(initial: Layout): Explore {
       last = time;
       hoverMix += ((hover ? 1 : 0) - hoverMix) * Math.min(1, dt * 12);
       const breathe = 0.55 + 0.3 * (0.5 + 0.5 * Math.sin(time * 2.1));
-      const strength = f.explore * (breathe + 0.6 * hoverMix);
+      const strength = f.explore * (breathe + 0.6 * hoverMix + 0.15 * disarm);
       material.uniforms.uStrength.value = strength;
       mesh.visible = strength > 0.002;
     },

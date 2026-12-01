@@ -332,6 +332,12 @@
       "newTab": "opens in a new tab",
       "frameTitle": "{name}: the real website",
       "loading": "Opening the site…"
+    },
+    "hud": {
+      "header": "HEADER",
+      "image": "IMAGE",
+      "text": "TEXT",
+      "buttons": "BUTTONS"
     }
   }
 }

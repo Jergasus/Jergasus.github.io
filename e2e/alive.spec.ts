@@ -26,11 +26,14 @@ const SIZES = [
 ] as const;
 
 /** Every request to the client's domain is answered by a stub site (and recorded). */
-async function stubClient(page: Page) {
+async function stubClient(page: Page, { slowReturn = 0 } = {}) {
   const hits: string[] = [];
-  await page.route(`${LIVE}/**`, (route) => {
+  let homes = 0;
+  await page.route(`${LIVE}/**`, async (route) => {
     hits.push(route.request().url());
     const path = new URL(route.request().url()).pathname;
+    // A slow network: going back to the site's first page takes a while to load again.
+    if (path === '/' && homes++ > 0 && slowReturn > 0) await new Promise((done) => setTimeout(done, slowReturn));
     const title = path === '/carta/' ? 'La carta' : 'Le Tigre';
     // Two links: a full document (/carta/) and a client-side navigation, as Next's <Link> does
     // (a pushState inside the iframe, no new document).
@@ -76,6 +79,10 @@ async function clickPage(page: Page) {
   const c = await pageCentre(page);
   await page.mouse.click(c.x, c.y);
   await expect(frame(page)).toBeVisible();
+  // The warm dissolve reveals the site from the tap point: until it has, the clipped part takes no clicks.
+  await dialog(page)
+    .locator('.live__frame')
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 }
 
 /** Closed, on the portfolio's home (no query), at the same scroll and the same film frame, and it stays there. */
@@ -311,6 +318,43 @@ test('@history without the Navigation API the close still lands on the home afte
   await expectHome(page, y, before);
 });
 
+test('@history without the Navigation API, Back pressed mid-close still lands on the home, never past it', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
+  });
+  // Each Back through the site's own pages takes longer than the old fixed step: the loop must wait for it.
+  await stubClient(page, { slowReturn: 1300 });
+  await atAlive(page);
+  const y = await scrollY(page);
+  const before = await film(page);
+  await clickPage(page);
+  const site = page.frameLocator('dialog[data-live-site] iframe');
+  await expect(site.locator('h1')).toHaveText('Le Tigre');
+  await site.locator('#go').click();
+  await expect(site.locator('h1')).toHaveText('La carta');
+  for (let i = 1; i <= 2; i++) {
+    await site.locator('#push').click();
+    await expect(site.locator('h1')).toHaveText(`Menú ${i}`);
+  }
+  // The close starts its Back loop; the visitor's own Back lands in the middle of it.
+  await close(page).click();
+  await page.waitForTimeout(80);
+  await page.evaluate(() => history.back());
+  await expectHome(page, y, before);
+});
+
+test('@history a fresh load with ?live= cleans the URL and never opens the site', async ({ page }) => {
+  const hits = await stubClient(page);
+  await page.goto('/?live=le-tigre-cakes#vida');
+  await waitReady(page);
+  await expect.poll(() => new URL(page.url()).search).toBe('');
+  expect(new URL(page.url()).hash).toBe('#vida');
+  await page.waitForTimeout(800);
+  await expect(dialog(page)).toBeHidden();
+  await expect(frame(page)).toHaveCount(0);
+  expect(hits).toEqual([]);
+});
+
 test('@history Forward onto an old live entry opens nothing and cleans the URL', async ({ page }) => {
   await stubClient(page);
   await atAlive(page);
@@ -363,7 +407,8 @@ test('on a desktop the 3D scene rests while the real site is open', async ({ pag
     );
   expect(await frames()).toBeGreaterThan(0);
   await clickPage(page);
-  await page.waitForTimeout(200);
+  // It keeps drawing under the warm dissolve, then rests.
+  await page.waitForTimeout(1000);
   expect(await frames()).toBe(0);
   await close(page).click();
   await expect(dialog(page)).toBeHidden();

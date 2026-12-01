@@ -90,7 +90,17 @@ export interface FilmFrame {
   placeholder: number;
   /** The floating WhatsApp pill: hidden through the film, it fades in from the contacto beat on, 0..1. */
   pill: number;
+  /** Beat 1's blueprint lens: there through the night, gone as the dive gets underway, 0..1 (scene/Night.ts). */
+  lens: number;
+  /** Beat 3's blueprint HUD (HUD_LABELS): each label's strength and its decode progress, 0..1 (hud.ts). */
+  hud: number[];
+  decode: number[];
 }
+
+/** Beat 3's HUD labels: three pieces, both buttons as one, and the page's size. */
+export const HUD_LABELS = ['header', 'hero', 'text', 'buttons', 'size'] as const;
+export type HudLabel = (typeof HUD_LABELS)[number];
+export const HUD_COUNT = HUD_LABELS.length;
 
 /* ---------------------------------------------------------------- shop numbers */
 
@@ -139,6 +149,23 @@ const PIECE_TIMING: readonly Timing[] = [
 ];
 /** When a piece clicks into place. */
 const snapAt = (t: Timing) => t.win[0] + 0.72 * (t.win[1] - t.win[0]);
+
+/**
+ * The HUD (spec §8e, item 3), on the spike clock: each label shows as its
+ * piece starts flying in and decodes until it clicks into place (the buttons'
+ * one spans both, its tick settling as the second floods with colour); the
+ * size label decodes with the frame's outline. They all fade as the page
+ * turns to face you.
+ */
+const HUD_TIMING: readonly [number, number][] = [
+  [PIECE_TIMING[0].win[0], snapAt(PIECE_TIMING[0])],
+  [PIECE_TIMING[1].win[0], snapAt(PIECE_TIMING[1])],
+  [PIECE_TIMING[2].win[0], snapAt(PIECE_TIMING[2])],
+  [PIECE_TIMING[3].win[0], snapAt(PIECE_TIMING[4]) + 0.022],
+  [FRAME_TIMING.draw[0], FRAME_TIMING.draw[1]],
+];
+const HUD_IN = 0.015;
+const HUD_OUT: [number, number] = [T.settleA + 0.015, T.settleA + 0.055];
 
 /* ---------------------------------------------------------------- per layout */
 
@@ -279,6 +306,9 @@ export function createFrame(): FilmFrame {
     explore: 0,
     placeholder: 0,
     pill: 0,
+    lens: 1,
+    hud: new Array(HUD_COUNT).fill(0),
+    decode: new Array(HUD_COUNT).fill(0),
   };
 }
 
@@ -349,6 +379,7 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
 
   /* beat 1: night */
   out.idle = 1 - smooth(0, 0.08, u);
+  out.lens = 1 - smooth(0, 0.12, u);
   out.name = 1 - smooth(0.06, 0.22, s);
   out.cue = 1 - smooth(0.012, 0.07, s);
   out.sheen = lerp(-0.5, 1.7, smooth(0.25, 0.92, u));
@@ -391,6 +422,13 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
     kick += gauss(s - sa - 0.004, 0.008);
   }
   out.kick = Math.min(kick, 1);
+
+  const hudOn = 1 - smooth(HUD_OUT[0], HUD_OUT[1], s);
+  for (let i = 0; i < HUD_COUNT; i++) {
+    const [a, b] = HUD_TIMING[i];
+    out.hud[i] = smooth(a, a + HUD_IN, s) * hudOn;
+    out.decode[i] = clamp01((s - a) / (b - a));
+  }
 
   /* beat 4: the built site becomes explorable soon after the beat starts, and stops before it ends. */
   out.explore = smooth(ALIVE.from + 0.12 * ALIVE_LEN, ALIVE.from + 0.32 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));

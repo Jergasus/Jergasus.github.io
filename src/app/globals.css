@@ -1687,7 +1687,12 @@
     border-radius: 14px;
   }
 
-  /* The night's first screen while the scene loads: the localized sign over a faint line drawing. */
+  /*
+   * The night's first screen while the scene loads (spec §8e item 2, ShopWire.tsx): the shopfront
+   * draws itself stroke by stroke in chalk, exactly where the 3D shop will stand (the box is the
+   * canvas's, 100lvh). Its window breathes warm while it waits; when the scene is ready the lines
+   * flare warm and fade as the lit shop takes over.
+   */
   .film-loader {
     position: fixed;
     inset: 0 0 auto;
@@ -1696,9 +1701,239 @@
     pointer-events: none;
   }
 
-  .film-loader .sign-loader {
-    place-items: center;
-    padding: 0 var(--gutter);
+  .film-wire {
+    --chalk: #b9cff5;
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 650ms var(--ease-out) 160ms,
+      visibility 0s linear 820ms;
+  }
+
+  html[data-stage="pending"] .film-wire[data-placed] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 250ms var(--ease-out),
+      visibility 0s;
+  }
+
+  .film-wire__svg {
+    position: absolute;
+    overflow: visible;
+  }
+
+  .film-wire__stroke {
+    fill: none;
+    stroke: var(--chalk);
+    stroke-opacity: 0.75;
+    stroke-width: var(--wire-stroke, 0.02);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+    transition: stroke 180ms var(--ease-out);
+  }
+
+  .film-wire__stroke--faint {
+    stroke-opacity: 0.38;
+  }
+
+  .film-wire__stroke--glass {
+    fill: rgb(255 184 119 / 0);
+    stroke: #ffd6aa;
+    stroke-opacity: 0.9;
+  }
+
+  .film-wire__sign {
+    fill: none;
+    stroke: #ffd6aa;
+    stroke-width: calc(var(--wire-stroke, 0.02) * 0.7);
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    opacity: 0;
+  }
+
+  .film-wire[data-placed] .film-wire__stroke {
+    animation: wire-draw 760ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--i) * 80ms) forwards;
+  }
+
+  .film-wire[data-placed] .film-wire__stroke--glass {
+    animation:
+      wire-draw 760ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--i) * 80ms) forwards,
+      wire-glass 2.4s ease-in-out 1.3s infinite;
+  }
+
+  .film-wire[data-placed] .film-wire__sign {
+    animation: wire-sign 500ms var(--ease-out) 1s forwards;
+  }
+
+  /* The hand-over: the lines flare warm as the shop lights up, then fade. */
+  html[data-stage="ready"] .film-wire__stroke {
+    stroke: var(--glow);
+    stroke-opacity: 1;
+  }
+
+  html[data-stage="ready"] .film-wire__svg {
+    filter: drop-shadow(0 0 4px rgb(255 178 94 / 0.7));
+  }
+
+  @keyframes wire-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes wire-glass {
+    50% {
+      fill: rgb(255 184 119 / 0.16);
+    }
+  }
+
+  @keyframes wire-sign {
+    to {
+      opacity: 0.9;
+    }
+  }
+
+  /* Holding a finger on the film is an interaction (beat 4's disarm), never a text selection or a callout. */
+  html[data-stage="ready"] .film {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /*
+   * Beat 3's blueprint HUD (spec §8e item 3, BuildHud.tsx, hud.ts): chalk-blue labels with a dot on
+   * the piece and a thin leader out to the label, and the page's size along its top edge. The scene
+   * places each one every frame (transform) and sets its strength (opacity) and --draw (the leader
+   * drawing in); a label flips to the side with room (data-side). Shown only while the film draws.
+   */
+  .film-hud {
+    --chalk: #a9c6ff;
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: 3;
+    display: none;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+  }
+
+  html[data-stage="ready"] .film-hud {
+    display: block;
+  }
+
+  .film-hud__label,
+  .film-hud__size {
+    position: absolute;
+    top: 0;
+    left: 0;
+    color: var(--chalk);
+    font: 500 11px/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    will-change: transform, opacity;
+  }
+
+  .film-hud__dot {
+    position: absolute;
+    left: -3.5px;
+    top: -3.5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid var(--chalk);
+    background: rgb(2 7 20 / 0.8);
+    box-shadow: 0 0 8px rgb(140 180 255 / 0.65);
+  }
+
+  .film-hud__leader {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 58px;
+    height: 16px;
+    overflow: visible;
+  }
+
+  .film-hud__leader path {
+    fill: none;
+    stroke: var(--chalk);
+    stroke-width: 1;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: calc(1 - var(--draw, 0));
+  }
+
+  .film-hud__text {
+    position: absolute;
+    left: 62px;
+    top: -14px;
+    translate: 0 -50%;
+    padding: 4px 6px 3px;
+    background: rgb(2 7 20 / 0.72);
+    box-shadow: inset 0 0 0 1px rgb(169 198 255 / 0.28);
+    text-shadow: 0 0 6px rgb(120 165 255 / 0.55);
+  }
+
+  .film-hud__text:empty {
+    display: none;
+  }
+
+  .film-hud__label[data-side="left"] .film-hud__leader {
+    left: auto;
+    right: 0;
+    scale: -1 1;
+  }
+
+  .film-hud__label[data-side="left"] .film-hud__text {
+    left: auto;
+    right: 62px;
+  }
+
+  /* The size: a dimension line along the page's top edge, ticked at both ends, its number above. */
+  .film-hud__size {
+    transform-origin: 0 0;
+  }
+
+  .film-hud__rule {
+    position: absolute;
+    left: 0;
+    top: -12px;
+    width: var(--len, 0);
+    height: 1px;
+    background: var(--chalk);
+    transform-origin: 0 50%;
+    scale: var(--draw, 0) 1;
+    opacity: 0.8;
+  }
+
+  .film-hud__rule::before,
+  .film-hud__rule::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 1px;
+    height: 9px;
+    background: var(--chalk);
+  }
+
+  .film-hud__rule::before {
+    left: 0;
+  }
+
+  .film-hud__rule::after {
+    right: 0;
+  }
+
+  .film-hud__size .film-hud__text {
+    left: calc(var(--len, 0) / 2);
+    top: -12px;
+    translate: -50% -115%;
   }
 
   /* The scroll cue: a thin warm line with a drop of light running down it. */
@@ -1914,12 +2149,13 @@
     overscroll-behavior: contain;
   }
 
+  /* The rest of the film dims around an aligned site (the frame itself is clipped by the dissolve). */
   .live::backdrop {
-    background: transparent;
+    background: rgb(3 5 11 / 0.55);
   }
 
   .live[data-mode="full"]::backdrop {
-    background: #0e0a15;
+    background: transparent;
   }
 
   .live__frame {
@@ -1928,41 +2164,61 @@
     top: var(--live-y);
     width: var(--live-w);
     height: var(--live-h);
-    box-shadow: 0 0 0 100vmax rgb(3 5 11 / 0.55);
   }
 
+  /* Above an aligned site, its full width, but never past the view's sides (livePlacement `bar`). */
   .live__bar {
     position: absolute;
     bottom: calc(100% + 0.625rem);
-    left: 0;
-    right: 0;
+    left: var(--bar-x, 0px);
+    width: var(--bar-w, 100%);
     display: flex;
     align-items: center;
     gap: 0.875rem;
   }
 
+  /* Close, in thin warm corner brackets (spec §8e item 5). */
   .live__close {
+    --bracket: 9px;
+    --bracket-color: rgb(255 196 140 / 0.9);
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
     min-height: 2.75rem;
-    padding: 0 1.1rem 0 0.95rem;
-    border-radius: 999px;
-    background: var(--chrome);
-    box-shadow: inset 0 0 0 1px var(--chrome-line);
-    color: var(--paper);
-    font: 600 0.9375rem/1 var(--ff-text), system-ui, sans-serif;
+    padding: 0 1rem 0 0.9rem;
+    border-radius: 2px;
+    background:
+      linear-gradient(var(--bracket-color) 0 0) left top / var(--bracket) 1px no-repeat,
+      linear-gradient(var(--bracket-color) 0 0) left top / 1px var(--bracket) no-repeat,
+      linear-gradient(var(--bracket-color) 0 0) right top / var(--bracket) 1px no-repeat,
+      linear-gradient(var(--bracket-color) 0 0) right top / 1px var(--bracket) no-repeat,
+      linear-gradient(var(--bracket-color) 0 0) left bottom / var(--bracket) 1px no-repeat,
+      linear-gradient(var(--bracket-color) 0 0) left bottom / 1px var(--bracket) no-repeat,
+      linear-gradient(var(--bracket-color) 0 0) right bottom / var(--bracket) 1px no-repeat,
+      linear-gradient(var(--bracket-color) 0 0) right bottom / 1px var(--bracket) no-repeat,
+      rgb(10 8 14 / 0.78);
+    color: #ffe3c4;
+    font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    transition: transform 120ms var(--ease-out);
+    transition:
+      transform 120ms var(--ease-out),
+      --bracket 180ms var(--ease-out);
   }
 
   .live__close:active {
     transform: scale(0.96);
+  }
+
+  .live__close:focus-visible {
+    outline-offset: 3px;
+    border-radius: 2px;
   }
 
   .live__links {
@@ -1988,7 +2244,8 @@
 
   @media (hover: hover) and (pointer: fine) {
     .live__close:hover {
-      background: color-mix(in oklab, var(--chrome) 70%, var(--paper) 12%);
+      --bracket: 14px;
+      --bracket-color: var(--glow);
     }
     .live__link:hover {
       background: rgb(255 255 255 / 0.08);
@@ -2032,9 +2289,71 @@
     opacity: 1;
   }
 
+  /* The site warms in under the dissolve: a wash of the window's light that fades. */
+  .live__screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 90% at 50% 50%, rgb(255 196 130 / 0.55), rgb(255 140 70 / 0.22) 65%, rgb(255 120 60 / 0.1));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /*
+   * The dissolve's edge (LiveSite.tsx scales it from the tap point with the circle): a ring of warm
+   * light, broken by a static noise mask so it reads as burning paper, not a perfect circle.
+   */
+  .live__burn {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    background:
+      radial-gradient(
+        closest-side,
+        rgb(255 190 110 / 0) calc(100% - 16px),
+        rgb(255 236 205 / 1) calc(100% - 8px),
+        rgb(255 150 70 / 0.85) calc(100% - 3px),
+        rgb(255 120 50 / 0) 100%
+      ),
+      radial-gradient(closest-side, rgb(255 160 80 / 0) calc(100% - 60px), rgb(255 160 80 / 0.3) calc(100% - 10px), rgb(255 140 60 / 0) 100%);
+    filter: drop-shadow(0 0 6px rgb(255 170 90 / 0.8));
+    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.09' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.6 0 0 0 -0.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    -webkit-mask-image: var(--noise);
+    mask-image: var(--noise);
+    -webkit-mask-size: 180px 180px;
+    mask-size: 180px 180px;
+  }
+
+  /* The close: a short warm burst back into the film (LiveSite.tsx plays it). */
+  .live-burst {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 30;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    background:
+      radial-gradient(closest-side, rgb(255 220 180 / 0.25) 20%, rgb(255 190 120 / 0.55) 58%, rgb(255 140 60 / 0.22) 78%, rgb(255 120 50 / 0) 100%),
+      repeating-conic-gradient(from 7deg, rgb(255 205 150 / 0.4) 0deg 1.4deg, rgb(255 205 150 / 0) 1.4deg 11deg);
+    -webkit-mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.35) 25%, #000 55%, rgb(0 0 0 / 0) 100%);
+    mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.35) 25%, #000 55%, rgb(0 0 0 / 0) 100%);
+  }
+
   @media (prefers-reduced-motion: no-preference) {
-    .live__frame {
-      animation: live-dim 320ms var(--ease-out);
+    .live[open]::backdrop {
+      animation: live-dim 420ms var(--ease-out);
+    }
+    .live__screen::after {
+      animation: live-warm 1100ms var(--ease-out);
     }
     .live__site {
       transition: opacity 280ms var(--ease-out);
@@ -2043,7 +2362,13 @@
 
   @keyframes live-dim {
     from {
-      box-shadow: 0 0 0 100vmax rgb(3 5 11 / 0);
+      background: rgb(3 5 11 / 0);
+    }
+  }
+
+  @keyframes live-warm {
+    from {
+      opacity: 1;
     }
   }
 
@@ -2054,12 +2379,11 @@
     display: grid;
     grid-template-rows: auto 1fr;
     background: #0e0a15;
-    box-shadow: none;
-    animation: none;
   }
 
   .live[data-mode="full"] .live__bar {
     position: static;
+    width: auto;
     padding: max(0.5rem, env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px)) 0.5rem
       max(0.75rem, env(safe-area-inset-left, 0px));
     border-bottom: 1px solid var(--chrome-line);
@@ -2154,7 +2478,8 @@
     }
 
     & .film-cue,
-    & .film-loader {
+    & .film-loader,
+    & .film-hud {
       display: none;
     }
 
@@ -2186,4 +2511,11 @@
       box-shadow: none;
     }
   }
+}
+
+/* The close button's corner brackets grow on hover (a registered length, so it transitions). */
+@property --bracket {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 9px;
 }

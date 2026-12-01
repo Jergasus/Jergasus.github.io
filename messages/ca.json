@@ -332,6 +332,12 @@
       "newTab": "s’obre en una pestanya nova",
       "frameTitle": "{name}: el web real",
       "loading": "Obrint el web…"
+    },
+    "hud": {
+      "header": "CAPÇALERA",
+      "image": "IMATGE",
+      "text": "TEXT",
+      "buttons": "BOTONS"
     }
   }
 }

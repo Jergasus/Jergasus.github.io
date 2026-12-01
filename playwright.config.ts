@@ -14,9 +14,11 @@ export default defineConfig({
     timeout: 180_000,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, grepInvert: /@perf/ },
     // Every iOS browser is WebKit, and its session history differs: the live site's
     // history tests (tagged @history) run there too.
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /alive\.spec\.ts$/, grep: /@history/ },
+    // Timing budgets (tagged @perf) run alone, after the rest, so parallel tests cannot skew them.
+    { name: 'perf', use: { ...devices['Desktop Chrome'] }, grep: /@perf/, dependencies: ['chromium', 'webkit'], fullyParallel: false },
   ],
 });

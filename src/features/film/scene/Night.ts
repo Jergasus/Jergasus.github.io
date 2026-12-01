@@ -12,14 +12,18 @@ import {
   SRGBColorSpace,
   ShaderMaterial,
   Vector3,
+  type Material,
   type PerspectiveCamera,
 } from 'three';
 import { DRESSINGS } from '@/content/dressings';
 import type { Locale } from '@/i18n/routing';
-import { bakedMaterial, cursorLight, type BakedMaterial } from '@/features/stage/scene/bakedMaterial';
+import { LENS_GLSL, bakedMaterial, blueprintLens, cursorLight, type BakedMaterial } from '@/features/stage/scene/bakedMaterial';
 import { additive } from '@/features/stage/scene/glowMaterial';
 import type { ShopKit } from '@/features/stage/scene/kit';
 import { HALO_PLANE, LIT_CORE, SIGN_GLOW, signArt } from '@/features/stage/scene/signArt';
+import { LENS, lensGoal, lensRadius, stepLens, trailStrength, type LensGoal, type LensInput } from '../lens';
+import { ignite } from '../loader';
+import type { FilmState } from '../state';
 import { FACADE_Z, WINDOW, type FilmFrame } from '../timeline';
 import { COLORSPACE, WARM_LINEAR, own, type Owned } from './common';
 
@@ -30,11 +34,21 @@ import { COLORSPACE, WARM_LINEAR, own, type Owned } from './common';
  * the camera dives (from the spike's world.ts). The glass itself reflects a
  * band that sweeps across as you approach, and turns into rippling light as
  * the camera touches it.
+ *
+ * Spec §8e: the shop lights up like a neon striking as the wireframe loader
+ * hands over (loader.ts `ignite`, on its own clock), and a blueprint lens
+ * around the cursor or the finger shows the chalk-blue plan under the night:
+ * on the shop (bakedMaterial.ts), and on the ground and the dark behind it
+ * (two additive planes that draw only inside the lens). Its strength is
+ * `frame.lens` (a function of p); where it is and its finger trail are
+ * ambient (lens.ts).
  */
 
 const NIGHT_AMBIENT = new Color(0.016, 0.022, 0.05);
 const ROOM_ON = new Color(1.25, 1.04, 0.82);
 const WARM = new Color('#ffb877');
+/** The lens's size at rest, as a share of its size under a pointer. */
+const LENS_REST = 0.62;
 /** How lit the night sign is: its letters read, softly (spec §8 "the sign in the night beat"). */
 const SIGN_LEVEL = 0.62;
 
@@ -116,6 +130,42 @@ const poolMaterial = () =>
       }`,
   });
 
+/** The ground and the dark behind the shop: invisible, except inside the lens, where the plan's grid shows. */
+const lensBackdropMaterial = () =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    uniforms: {
+      uLensPoint: blueprintLens.point,
+      uLensRadius: blueprintLens.radius,
+      uLensOn: blueprintLens.on,
+      uTrailHead: blueprintLens.trailHead,
+      uTrailTail: blueprintLens.trailTail,
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld; varying vec3 vNormal;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vWorld = w.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${LENS_GLSL}
+      varying vec3 vWorld; varying vec3 vNormal;
+      void main(){
+        float lens = lensMask();
+        float ring = lensRing();
+        if (lens <= 0.0 && ring <= 0.001) discard;
+        float fog = exp(-pow(distance(vWorld, cameraPosition) * 0.045, 1.6));
+        vec3 col = (LENS_PAPER * 3.0 + LENS_CHALK * blueprintGrid(vWorld, vNormal) * 0.5) * lens * fog + LENS_CHALK * ring * 0.3;
+        gl_FragColor = vec4(col, 1.0);
+        ${COLORSPACE}
+      }`,
+  });
+
 /** The awning's 11 stripes, as a 1-px-high strip (SHOP_CONTRACT: stripe i is floor(u × 11)). */
 function stripes(a: string, b: string): DataTexture {
   const N = 11;
@@ -136,9 +186,56 @@ function stripes(a: string, b: string): DataTexture {
   return t;
 }
 
+/** The drawn view: CSS px and the device pixel ratio (the lens is drawn in buffer pixels). */
+export interface NightView {
+  width: number;
+  height: number;
+  dpr: number;
+}
+
+/**
+ * Throwaway copies of the night's materials, for compiling its programs
+ * while the shop still downloads (FilmScene's Prewarm): the same shaders and
+ * the same parameters (a light map on channel 1, a map, vertex colours with
+ * alpha, the additive sign), so the real materials reuse those programs. The
+ * caller keeps them alive until the real ones exist, then disposes them.
+ */
+export function nightPrograms(): { material: Material; colors: boolean }[] {
+  const pixel = () => {
+    const t = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, RGBAFormat);
+    t.colorSpace = SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const lightMap = pixel();
+  lightMap.channel = 1;
+  lightMap.flipY = false;
+  const plain = bakedMaterial('#ffffff', lightMap, 1);
+  const mapped = bakedMaterial('#ffffff', lightMap, 1);
+  mapped.map = pixel();
+  const painted = bakedMaterial('#ffffff', lightMap, 1);
+  painted.map = mapped.map;
+  painted.transparent = true;
+  const room = bakedMaterial('#ffffff', lightMap, 1);
+  room.vertexColors = true;
+  const sign = additive(new MeshBasicMaterial({ map: mapped.map }));
+  return [
+    { material: plain, colors: false },
+    { material: mapped, colors: false },
+    { material: painted, colors: false },
+    { material: room, colors: true },
+    { material: sign, colors: false },
+    { material: glassMaterial(), colors: false },
+    { material: haloMaterial([1, 1]), colors: false },
+    { material: poolMaterial(), colors: false },
+  ];
+}
+
 export interface Night {
   group: Group;
-  update(frame: FilmFrame, time: number, dt: number, camera: PerspectiveCamera, pointer: { x: number; y: number; active: boolean }): void;
+  /** Shows the lens's backdrop for a compile (FilmScene's warm-up); it stays off until then, off the first frame's path. */
+  warm(on: boolean): void;
+  update(frame: FilmFrame, time: number, dt: number, camera: PerspectiveCamera, pointer: FilmState['pointer'], view: NightView, lensOut: FilmState['lens']): void;
   dispose(): void;
 }
 
@@ -181,7 +278,7 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
   awning.userData.ambient.value.copy(NIGHT_AMBIENT);
   const interior = make('interior', '#ffffff');
   interior.vertexColors = true;
-  interior.userData.ambient.value.copy(ROOM_ON);
+  interior.userData.ambient.value.copy(ROOM_ON).multiplyScalar(0.06);
   // Closed for the night, but the window is lit: its shutter is rolled up (hidden in its box), the door's is down.
 
   /* The sign, in the visitor's language: the painted board, its softly lit letters and their halo. */
@@ -193,7 +290,8 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
   paint.userData.ambient.value.copy(NIGHT_AMBIENT).multiplyScalar(2.5);
   const paintMesh = new Mesh(face.geometry, paint);
   paintMesh.renderOrder = 1;
-  const core = own(owned, additive(new MeshBasicMaterial({ map: art.core, color: new Color(LIT_CORE).multiplyScalar(SIGN_LEVEL) })));
+  const coreColor = new Color(LIT_CORE).multiplyScalar(SIGN_LEVEL);
+  const core = own(owned, additive(new MeshBasicMaterial({ map: art.core, color: new Color(0, 0, 0) })));
   const coreMesh = new Mesh(face.geometry, core);
   coreMesh.renderOrder = 2;
   face.geometry.computeBoundingBox();
@@ -202,10 +300,8 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
   // PlaneGeometry's v runs up; the canvas texture is not flipped, so flip the plane's v.
   const uv = haloGeo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  const signHalo = own(
-    owned,
-    additive(new MeshBasicMaterial({ map: art.halo, color: new Color(neutral.sign.glow).multiplyScalar(SIGN_GLOW.lit.halo * 6 * SIGN_LEVEL) })),
-  );
+  const signHaloColor = new Color(neutral.sign.glow).multiplyScalar(SIGN_GLOW.lit.halo * 6 * SIGN_LEVEL);
+  const signHalo = own(owned, additive(new MeshBasicMaterial({ map: art.halo, color: new Color(0, 0, 0) })));
   const signHaloMesh = new Mesh(haloGeo, signHalo);
   signHaloMesh.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.004);
   signHaloMesh.renderOrder = 3;
@@ -230,24 +326,101 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
   const plinthBox = plinth.boundingBox!;
   const spillDepth = Math.max(plinthBox.max.z - FACADE_Z, 0.4);
   const spillGeo = own(owned, new PlaneGeometry(WINDOW.w * 1.9, spillDepth * 2));
-  const spill = new Mesh(spillGeo, own(owned, poolMaterial()));
+  const pool = own(owned, poolMaterial());
+  const spill = new Mesh(spillGeo, pool);
   spill.rotation.x = -Math.PI / 2;
   spill.position.set(WINDOW.x, plinthBox.max.y + 0.004, FACADE_Z + spillDepth);
   group.add(spill);
+
+  /* The lens's backdrop: the ground under the shop and a wall far behind it, drawn only inside the lens. */
+  const backdrop = own(owned, lensBackdropMaterial());
+  const groundGeo = own(owned, new PlaneGeometry(60, 40));
+  const ground = new Mesh(groundGeo, backdrop);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, 0, 0);
+  ground.renderOrder = -1;
+  const wallGeo = own(owned, new PlaneGeometry(60, 30));
+  const wall = new Mesh(wallGeo, backdrop);
+  wall.position.set(0, 10, -7);
+  wall.renderOrder = -1;
+  ground.visible = wall.visible = false;
+  let backdropReady = false;
+  group.add(ground, wall);
 
   /* The warm light (ambient interaction, not story state: it eases on its own clock). */
   const light = { point: new Vector3(WINDOW.x, WINDOW.y + 0.6, FACADE_Z), strength: 0 };
   const target = new Vector3();
   const ray = new Vector3();
 
+  /* The lens's focus (NDC) and its goal, stepped on the lens's own clock. */
+  const focus = { x: 0, y: 0 };
+  const goal: LensGoal = { x: 0, y: 0, rate: LENS.homeRate };
+  const input: LensInput = { x: 0, y: 0, kind: 'mouse', at: 0 };
+  /** When the shop first drew (performance.now): it lights up from there. */
+  let litFrom = -1;
+  /** The lens is smaller at rest (no pointer, or a finger gone idle): the lit shop reads first. */
+  let lensSize = LENS_REST;
+
   return {
     group,
-    update(frame, time, dt, camera, pointer) {
-      if (frame.crossed) return;
+    warm(on) {
+      ground.visible = wall.visible = on;
+      if (on) backdropReady = true;
+    },
+    update(frame, time, dt, camera, pointer, view, lensOut) {
+      const now = performance.now();
+      if (frame.crossed) {
+        blueprintLens.on.value = 0;
+        lensOut.on = 0;
+        return;
+      }
+      if (litFrom < 0) litFrom = now;
+      // The shop lights up like a neon striking as the wireframe loader hands over (ambient, its own clock).
+      const lit = ignite((now - litFrom) / 1000);
+      interior.userData.ambient.value.copy(ROOM_ON).multiplyScalar(0.06 + 0.94 * lit);
+      core.color.copy(coreColor).multiplyScalar(lit);
+      signHalo.color.copy(signHaloColor).multiplyScalar(lit);
+      pool.uniforms.uStrength.value = 0.35 * lit;
+
       glass.uniforms.uTime.value = time;
       glass.uniforms.uSheen.value = frame.sheen;
       glass.uniforms.uGlow.value = frame.glass;
-      halo.uniforms.uStrength.value = frame.halo;
+      halo.uniforms.uStrength.value = frame.halo * lit;
+
+      // The blueprint lens: the focus heads for the cursor, or drifts toward the last touch and home when idle.
+      if (pointer.active) {
+        input.x = pointer.x;
+        input.y = pointer.y;
+        input.kind = pointer.kind;
+        input.at = pointer.at;
+      }
+      lensGoal(pointer.active ? input : null, now, goal);
+      stepLens(focus, goal, dt);
+      const on = frame.lens * lit;
+      const resting = goal.rate === LENS.homeRate;
+      lensSize += ((resting ? LENS_REST : 1) - lensSize) * (1 - Math.exp(-dt * 4));
+      const radius = lensRadius(view) * lensSize;
+      const sx = view.width * view.dpr;
+      const sy = view.height * view.dpr;
+      blueprintLens.on.value = on;
+      blueprintLens.radius.value = radius * view.dpr;
+      blueprintLens.point.value.set(((focus.x + 1) / 2) * sx, ((focus.y + 1) / 2) * sy);
+      // The finger's trail: a stroke from its newest point back to its oldest still alive, thinning with age.
+      const head = pointer.trail[pointer.trailHead];
+      let tail = head;
+      for (let k = 1; k < pointer.trail.length; k++) {
+        const t = pointer.trail[(pointer.trailHead - k + pointer.trail.length) % pointer.trail.length];
+        if (trailStrength(now - t.at) > 0) tail = t;
+      }
+      const touch = pointer.kind === 'touch';
+      const trailR = radius * view.dpr * 0.5;
+      blueprintLens.trailHead.value.set(((head.x + 1) / 2) * sx, ((head.y + 1) / 2) * sy, touch ? trailR * trailStrength(now - head.at) : 0);
+      blueprintLens.trailTail.value.set(((tail.x + 1) / 2) * sx, ((tail.y + 1) / 2) * sy, touch ? trailR * trailStrength(now - tail.at) : 0);
+      ground.visible = wall.visible = backdropReady && on > 0.001;
+      lensOut.x = focus.x;
+      lensOut.y = focus.y;
+      lensOut.radius = radius;
+      lensOut.on = on;
 
       if (pointer.active) {
         // A ray from the camera through the finger or cursor, onto the facade plane.
@@ -270,6 +443,7 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
     },
     dispose() {
       cursorLight.color.value.setRGB(0, 0, 0);
+      blueprintLens.on.value = 0;
       for (const d of owned) d.dispose();
     },
   };

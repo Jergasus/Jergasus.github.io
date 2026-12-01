@@ -11,8 +11,13 @@ import type { Box } from './livePlacement';
 /** A press shorter than `ms` that moved less than `distance` CSS px. */
 export const EXPLORE_TAP = { distance: 10, ms: 500 } as const;
 
-export function isExploreTap({ dx, dy, ms, scrolled }: { dx: number; dy: number; ms: number; scrolled: number }): boolean {
-  return Math.hypot(dx, dy) < EXPLORE_TAP.distance && ms < EXPLORE_TAP.ms && Math.abs(scrolled) < 1;
+/**
+ * A short press that barely moved and scrolled nothing. A press that was held
+ * long enough to disarm the page (`held`) is never a tap: lifting it re-arms
+ * the page and opens nothing.
+ */
+export function isExploreTap({ dx, dy, ms, scrolled, held = false }: { dx: number; dy: number; ms: number; scrolled: number; held?: boolean }): boolean {
+  return !held && Math.hypot(dx, dy) < EXPLORE_TAP.distance && ms < EXPLORE_TAP.ms && Math.abs(scrolled) < 1;
 }
 
 /** The page is explorable from half its fade-in on. */
@@ -31,4 +36,26 @@ const UI = 'a,button,input,label,select,textarea,form,dialog,nav,header,footer,[
 export function isPageTarget(el: Element | null): boolean {
   if (!el || typeof el.closest !== 'function') return false;
   return el.closest(UI) === null;
+}
+
+/*
+ * The disarm (spec §8e, item 4): while the page is explorable, a mouse over it
+ * (or a finger pressed and held on it, HOLD_MS) separates it into its layers:
+ * the wireframe frame, the pieces at slightly different depths, a faint HUD.
+ * It re-arms on leave or release. Interaction state, never story state: the
+ * scene damps it toward its target with its own clock.
+ */
+
+/** How long a finger must rest on the page (ms) to disarm it. */
+export const HOLD_MS = 250;
+export const DISARM = { rate: 7 } as const;
+
+export function disarmTarget({ hover, held, explore }: { hover: boolean; held: boolean; explore: number }): number {
+  return explore >= ON && (hover || held) ? 1 : 0;
+}
+
+/** One frame-rate independent step toward the target; it lands exactly on it. */
+export function dampDisarm(value: number, target: number, dt: number): number {
+  const next = value + (target - value) * (1 - Math.exp(-DISARM.rate * Math.max(dt, 0)));
+  return Math.abs(next - target) < 1e-4 ? target : next;
 }

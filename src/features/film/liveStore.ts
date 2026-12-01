@@ -23,7 +23,9 @@ import { filmState } from './state';
  * a double close, or the visitor's own Back racing it, cannot leave the site.
  * Whether an entry is ours is read from the URL (`?live=`), never from
  * `history.state`. Without the Navigation API, a Back loop that checks the URL
- * stands in for it.
+ * stands in for it: one Back at a time, the next only once the last one has
+ * landed (a popstate, the iframe's load) or after a cap, so a slow traversal
+ * still pending is never doubled.
  */
 
 export type LivePhase = 'closed' | 'open';
@@ -33,8 +35,10 @@ export interface LiveSnapshot {
 }
 
 const CLOSED: LiveSnapshot = { slug: null, phase: 'closed' };
-/** Without the Navigation API: how long one Back may take to show as a URL change before the next one. */
-const BACK_STEP = 500;
+/** Without the Navigation API: the longest wait for one Back to land before the next one. */
+const BACK_CAP = 1500;
+/** Without the Navigation API: once a Back has landed inside the site (its load), the next follows after this. */
+const BACK_SETTLE = 120;
 /** Without the Navigation API: the most Back steps a close takes before it closes regardless. */
 const MAX_STEPS = 24;
 /** How long the traversal home may take before the close finishes without its popstate. */
@@ -45,8 +49,12 @@ const RESTORATION_HOLD = 1000;
 let snapshot: LiveSnapshot = CLOSED;
 const listeners = new Set<() => void>();
 let opener: HTMLElement | null = null;
+/** Where the visitor tapped to open it (CSS px): the warm dissolve grows from there (LiveSite.tsx). */
+let origin: { x: number; y: number } | null = null;
 let backTimer = 0;
 let steps = 0;
+/** Without the Navigation API: a Back has been sent and has not landed yet. */
+let awaiting = false;
 /** The Navigation API key of the home's entry, just under ours (null without the API). */
 let homeKey: string | null = null;
 /** Set once a close is under way (Back sent, popstate pending): a second Esc, click or tap must not go Back again. */
@@ -128,10 +136,11 @@ function cleanUrl(): string {
   return url.pathname + url.search + url.hash;
 }
 
-/** Opens a case's real site. `from` gets the focus back on close. */
-export function openLive(slug: ProjectSlug, from: HTMLElement | null = null): void {
+/** Opens a case's real site. `from` gets the focus back on close; `at` is where it was tapped (CSS px). */
+export function openLive(slug: ProjectSlug, from: HTMLElement | null = null, at: { x: number; y: number } | null = null): void {
   if (snapshot.slug) return;
   opener = from;
+  origin = at;
   // Back would otherwise restore a stale scroll position for the entry under ours; the lock restores it exactly.
   window.clearTimeout(restorationTimer);
   restoration ??= window.history.scrollRestoration;
@@ -142,17 +151,37 @@ export function openLive(slug: ProjectSlug, from: HTMLElement | null = null): vo
   set({ slug, phase: 'open' });
 }
 
-/** Without the Navigation API: one Back, and another while the URL is still ours (an iframe entry was undone). */
+/**
+ * Without the Navigation API: one Back, and another while the URL is still
+ * ours (an iframe entry was undone). Never while one is pending: the next
+ * waits for the last to land (popstate, the iframe's load) or BACK_CAP.
+ */
 function stepBack(): void {
   window.clearTimeout(backTimer);
+  awaiting = false;
   if (!snapshot.slug) return;
   if (!ours(snapshot.slug) || steps >= MAX_STEPS) {
     finishClose();
     return;
   }
   steps++;
-  backTimer = window.setTimeout(stepBack, BACK_STEP);
+  awaiting = true;
+  backTimer = window.setTimeout(stepBack, BACK_CAP);
   window.history.back();
+}
+
+/** The site's iframe loaded a page: a pending Back has landed inside it (LiveSite.tsx). */
+export function liveFrameLoaded(): void {
+  if (!awaiting) return;
+  window.clearTimeout(backTimer);
+  backTimer = window.setTimeout(stepBack, BACK_SETTLE);
+}
+
+/** Takes where the site was tapped open, once. */
+export function takeOrigin(): { x: number; y: number } | null {
+  const at = origin;
+  origin = null;
+  return at;
 }
 
 /**
@@ -193,6 +222,7 @@ export function takeOpener(): HTMLElement | null {
 
 function finishClose(): void {
   window.clearTimeout(backTimer);
+  awaiting = false;
   closing = false;
   steps = 0;
   homeKey = null;
@@ -237,6 +267,7 @@ export function leaveLive(): void {
 function onPageShow(event: PageTransitionEvent): void {
   if (!event.persisted || !snapshot.slug) return;
   window.clearTimeout(backTimer);
+  awaiting = false;
   closing = false;
   homeKey = null;
   opener = null;
@@ -247,6 +278,8 @@ function onPageShow(event: PageTransitionEvent): void {
 function onPopState(): void {
   if (snapshot.slug) {
     if (!ours(snapshot.slug)) finishClose();
+    // Our own Back landed on an entry that is still ours: the next one.
+    else if (awaiting) stepBack();
     return;
   }
   // Forward onto an old live entry: nothing opens, the parameter goes.
@@ -271,6 +304,8 @@ export function connectLive(): () => void {
     window.removeEventListener('pageshow', onPageShow);
     window.clearTimeout(backTimer);
     opener = null;
+    origin = null;
+    awaiting = false;
     closing = false;
     homeKey = null;
     if (snapshot.slug) {

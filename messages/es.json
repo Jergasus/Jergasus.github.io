@@ -332,6 +332,12 @@
       "newTab": "se abre en una pestaña nueva",
       "frameTitle": "{name}: la web real",
       "loading": "Abriendo la web…"
+    },
+    "hud": {
+      "header": "CABECERA",
+      "image": "IMAGEN",
+      "text": "TEXTO",
+      "buttons": "BOTONES"
     }
   }
 }

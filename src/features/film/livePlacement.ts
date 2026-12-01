@@ -23,6 +23,19 @@ export interface Placement extends Box {
   layout: { width: number; height: number };
   /** `layout` times this is the box on screen. */
   scale: number;
+  /** The bar's span, relative to the box: kept on the view (BAR_MARGIN from its edges). */
+  bar: { x: number; width: number };
+}
+
+/** The close bar never comes closer than this to the view's sides (CSS px). */
+export const BAR_MARGIN = 8;
+
+/** The bar over a box: its full width, clamped to the view. */
+function barFor(view: { width: number }, box: Box): { x: number; width: number } {
+  const left = Math.max(box.x, BAR_MARGIN);
+  const right = Math.min(box.x + box.width, view.width - BAR_MARGIN);
+  if (box.x >= 0 && box.x + box.width <= view.width) return { x: 0, width: box.width };
+  return { x: left - box.x, width: Math.max(right - left, 0) };
 }
 
 /** Narrower than this (CSS px) is a phone: the site opens full screen. */
@@ -45,16 +58,18 @@ export function livePlacement(
   page: Box | null,
   native: { width: number; height: number },
 ): Placement {
-  const full: Placement = { mode: 'full', x: 0, y: 0, width: view.width, height: view.height, layout: { ...view }, scale: 1 };
+  const full: Placement = { mode: 'full', x: 0, y: 0, width: view.width, height: view.height, layout: { ...view }, scale: 1, bar: { x: 0, width: view.width } };
   if (view.width < PHONE_MAX_WIDTH) return full;
   if (page && onView(view, page)) {
     if (page.y < VOLVER_ROOM) return full;
     // Laid out at its captured width, scaled to the page's width; its height is whatever covers the page as drawn.
     const scale = page.width / native.width;
-    return { mode: 'aligned', ...page, layout: { width: native.width, height: page.height / scale }, scale };
+    return { mode: 'aligned', ...page, layout: { width: native.width, height: page.height / scale }, scale, bar: barFor(view, page) };
   }
   const scale = Math.min((0.9 * view.width) / native.width, (0.9 * view.height - BAR) / native.height);
   const width = native.width * scale;
   const height = native.height * scale;
-  return { mode: 'centred', x: (view.width - width) / 2, y: (view.height - height + BAR) / 2, width, height, layout: { ...native }, scale };
+  const x = (view.width - width) / 2;
+  const y = (view.height - height + BAR) / 2;
+  return { mode: 'centred', x, y, width, height, layout: { ...native }, scale, bar: { x: 0, width } };
 }

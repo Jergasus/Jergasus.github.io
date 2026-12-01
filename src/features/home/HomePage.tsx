@@ -107,10 +107,11 @@ async function ExploreCue({ slug, title, locale }: { slug: ProjectSlug; title: s
  */
 export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
-  const [tMeta, tFilm, tLive] = await Promise.all([
+  const [tMeta, tFilm, tLive, tHud] = await Promise.all([
     getTranslations({ locale, namespace: 'meta' }),
     getTranslations({ locale, namespace: 'film' }),
     getTranslations({ locale, namespace: 'film.live' }),
+    getTranslations({ locale, namespace: 'film.hud' }),
   ]);
   // The featured cases whose real site can open over the film (spec §8d).
   const liveItems: LiveItem[] = BEATS.flatMap((beat) => {
@@ -132,10 +133,14 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
       <noscript>
-        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}'}</style>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}'}</style>
       </noscript>
       <main aria-label={tFilm('label')}>
-        <Film locale={locale} signText={DRESSINGS.neutral.sign.text[locale]}>
+        <Film
+          locale={locale}
+          signText={DRESSINGS.neutral.sign.text[locale]}
+          hud={{ header: tHud('header'), image: tHud('image'), text: tHud('text'), buttons: tHud('buttons') }}
+        >
           {BEATS.map((beat) => (
             <BeatSection key={beat.id} beat={beat} locale={locale} />
           ))}

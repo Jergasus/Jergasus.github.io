@@ -1,4 +1,4 @@
-import { Color, MeshBasicMaterial, Vector3, type Texture } from 'three';
+import { Color, MeshBasicMaterial, Vector2, Vector3, type Texture } from 'three';
 
 /*
  * The clay look (spec §7): an unlit material whose light is the Blender bake
@@ -28,6 +28,60 @@ export const cursorLight = {
 };
 
 /**
+ * The film's blueprint lens (spec §8e, item 1): a soft circle on screen around
+ * the cursor or the finger where every baked surface shows the chalk-blue
+ * blueprint under the clay. Screen space, in drawing-buffer pixels
+ * (gl_FragCoord, y up); `on` 0 switches it off (the stage never turns it on).
+ * One set of uniforms for the whole scene, driven by the film's night.
+ */
+export const blueprintLens = {
+  point: { value: new Vector2(-1e4, -1e4) },
+  radius: { value: 0 },
+  on: { value: 0 },
+  /**
+   * A finger's short trail, one tapered stroke: from its newest point (x, y,
+   * radius) back to its oldest still alive (x, y, radius), in buffer px. Radius
+   * 0 draws nothing.
+   */
+  trailHead: { value: new Vector3() },
+  trailTail: { value: new Vector3() },
+};
+
+/** The lens's GLSL: its uniforms, its mask, its chalk ring and the world-space blueprint grid (25 cm, 1 m). */
+export const LENS_GLSL = /* glsl */ `
+uniform vec2 uLensPoint;
+uniform float uLensRadius;
+uniform float uLensOn;
+uniform vec3 uTrailHead;
+uniform vec3 uTrailTail;
+float lensMask() {
+  vec2 p = gl_FragCoord.xy;
+  float m = 1.0 - smoothstep(uLensRadius * 0.6, uLensRadius, distance(p, uLensPoint));
+  // The finger's trail: the distance to a stroke whose radius tapers from its head to its tail.
+  vec2 ab = uTrailTail.xy - uTrailHead.xy;
+  float h = clamp(dot(p - uTrailHead.xy, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
+  float r = mix(uTrailHead.z, uTrailTail.z, h);
+  m = max(m, (1.0 - smoothstep(r * 0.3, r + 1.0, distance(p, uTrailHead.xy + ab * h))) * step(0.5, r));
+  return m * uLensOn;
+}
+float lensRing() {
+  float w = max(uLensRadius * 0.01, 1.0);
+  float d = distance(gl_FragCoord.xy, uLensPoint) - uLensRadius * 0.985;
+  return exp(-d * d / (w * w)) * uLensOn;
+}
+float blueprintGrid(vec3 w, vec3 n) {
+  vec3 tang = 1.0 - smoothstep(0.55, 0.9, abs(n));
+  vec3 q = w * 4.0;
+  vec3 fq = max(fwidth(q), vec3(1e-4));
+  vec3 g = 1.0 - min(abs(fract(q - 0.5) - 0.5) / fq, 1.0);
+  vec3 G = 1.0 - min(abs(fract(w - 0.5) - 0.5) / (fq * 0.4), 1.0);
+  return max(max(g.x * tang.x, g.y * tang.y), g.z * tang.z) * 0.35 + max(max(G.x * tang.x, G.y * tang.y), G.z * tang.z) * 0.9;
+}
+const vec3 LENS_PAPER = vec3(0.003, 0.008, 0.026);
+const vec3 LENS_CHALK = vec3(0.42, 0.62, 1.0);
+`;
+
+/**
  * The material's own uniforms, written per frame by the shop: `ambient`
  * multiplies the bake; `lift` (0..1) eases it toward an even light, for
  * surfaces the bake saw covered (the plinth under the body, when it floats
@@ -55,6 +109,7 @@ vCursorNormal = normalize( mat3( modelMatrix ) * normal );
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
+${LENS_GLSL}
 uniform vec3 uAmbient;
 uniform float uLift;
 uniform vec3 uCursorPoint;
@@ -79,6 +134,14 @@ vec3 outgoingLight = mix( reflectedLight.indirectDiffuse, diffuseColor.rgb * 2.2
   #endif
   outgoingLight += diffuseColor.rgb * uCursorColor * ( pool * pool * facing * occlusion );
 }
+{
+  // The blueprint lens: inside it the clay gives way to the plan (grid lines, chalk silhouettes), ringed in chalk.
+  float lens = lensMask();
+  vec3 n = normalize( vCursorNormal );
+  float rim = 1.0 - abs( dot( n, normalize( cameraPosition - vCursorWorld ) ) );
+  vec3 plan = LENS_PAPER + LENS_CHALK * ( blueprintGrid( vCursorWorld, n ) * 0.55 + rim * rim * rim * 0.45 ) + outgoingLight * 0.05;
+  outgoingLight = mix( outgoingLight, plan, lens ) + LENS_CHALK * lensRing() * 0.4;
+}
 `;
 
 /**
@@ -99,10 +162,15 @@ export function bakedMaterial(color: Color | string, lightMap: Texture, k: numbe
     shader.uniforms.uCursorSource = cursorLight.source;
     shader.uniforms.uCursorColor = cursorLight.color;
     shader.uniforms.uCursorRadius = cursorLight.radius;
+    shader.uniforms.uLensPoint = blueprintLens.point;
+    shader.uniforms.uLensRadius = blueprintLens.radius;
+    shader.uniforms.uLensOn = blueprintLens.on;
+    shader.uniforms.uTrailHead = blueprintLens.trailHead;
+    shader.uniforms.uTrailTail = blueprintLens.trailTail;
     shader.vertexShader = VERTEX_PARS + shader.vertexShader.replace(SHADER_ANCHORS.vertex, VERTEX_MAIN);
     shader.fragmentShader =
       FRAGMENT_PARS + shader.fragmentShader.replace(SHADER_ANCHORS.fragment, FRAGMENT_MAIN);
   };
-  material.customProgramCacheKey = () => 'baked-clay-v1';
+  material.customProgramCacheKey = () => 'baked-clay-v2';
   return material;
 }

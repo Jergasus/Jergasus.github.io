@@ -1,5 +1,9 @@
 import type { Tier } from '@/features/stage/tier';
-import { createFrame, frameAt, type FilmFrame, type Layout } from './timeline';
+import type { PointerKind } from './lens';
+import { HUD_COUNT, createFrame, frameAt, type FilmFrame, type Layout } from './timeline';
+
+/** How many recent finger positions the blueprint lens trails (lens.ts). */
+export const TRAIL = 4;
 
 /**
  * Transient values shared between the page (Film.tsx) and the 3D scene. A
@@ -41,14 +45,32 @@ export const filmState = {
   hover: false,
   /** The case whose real site is open over the film (liveStore.ts), or null. */
   live: null as string | null,
-  /** The finger or cursor, in NDC (-1..1, y up), once there has been one. */
-  pointer: { x: 0, y: 0, active: false },
+  /** The finger or cursor, in NDC (-1..1, y up), once there has been one: its kind, when (performance.now), and a finger's recent trail (ring buffer). */
+  pointer: {
+    x: 0,
+    y: 0,
+    active: false,
+    kind: 'mouse' as PointerKind,
+    at: 0,
+    trail: Array.from({ length: TRAIL }, () => ({ x: 0, y: 0, at: -1e9 })),
+    trailHead: 0,
+  },
+  /** Beat 1's blueprint lens as drawn: its focus (NDC), radius (CSS px) and strength. Ambient, written by the scene. */
+  lens: { x: 0, y: 0, radius: 0, on: 0 },
+  /** Beat 4: a finger has rested on the explorable page (explore.ts HOLD_MS). Interaction state. */
+  hold: false,
+  /** Beat 4's disarm as drawn, 0..1: damped toward disarmTarget by the scene. Interaction state, never story state. */
+  disarm: 0,
+  /** Beat 3's HUD anchors on screen (CSS px), written by the scene: x, y per label, and the size label's two ends. NaN when off. */
+  hudAnchors: new Float32Array(2 * (HUD_COUNT + 1)),
   /** The chrome that follows the frame (chrome.ts): the tiny name, the scroll cue, the WhatsApp pill's dock, beat 4's explore cue. */
   chrome: {
     name: null as HTMLElement | null,
     cue: null as HTMLElement | null,
     pill: null as HTMLElement | null,
     explore: null as HTMLElement | null,
+    /** Beat 3's blueprint HUD (BuildHud.tsx). */
+    hud: null as HTMLElement | null,
   },
 };
 
@@ -68,6 +90,11 @@ export function resetFilmState(): void {
   filmState.ready = false;
   filmState.active = true;
   filmState.pointer.active = false;
+  filmState.lens.on = 0;
+  filmState.hold = false;
+  filmState.disarm = 0;
+  filmState.hudAnchors.fill(Number.NaN);
+  filmState.chrome.hud = null;
   filmState.chrome.name = null;
   filmState.chrome.cue = null;
   filmState.chrome.pill = null;
