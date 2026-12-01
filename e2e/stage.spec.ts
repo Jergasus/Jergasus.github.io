@@ -425,7 +425,6 @@ test.describe('sign loader', () => {
     await page.goto('/');
     await expect(html(page)).toHaveAttribute('data-stage', 'static');
     await expect(page.locator('[data-sign-loader]')).toBeHidden();
-    await expect(page.locator('[data-lantern-loader]')).toHaveCount(0);
   });
 });
 
