@@ -1,43 +1,114 @@
-import type { Vec3 } from './director';
+import type { CaseSlug } from '@/content/showcase';
+import { lensFov, POSES, SHOP_CENTRE_Z, type Layout, type StageFrame, type Vec3 } from './director';
 
 /*
- * Inspect (spec §8.2): the pure half. The hit-test and gesture helpers shared
- * by the shop window (Task 7 re-targets inspect onto it): the ray test, the
- * tests that keep a click on page UI or a scroll gesture from ever opening
- * it, and the camera lean and ease.
+ * Inspect (spec §8.2): the pure half. Where the shop window is and the ray
+ * test against it, which case a click on it opens, where the camera stands
+ * to look into it, the tests that keep a click on page UI or a scroll
+ * gesture from ever opening it, and the camera ease.
  */
 
-export interface Box {
-  min: Vec3;
-  max: Vec3;
+/**
+ * The kit's `window_screen` (public/shop/README.md, guarded by
+ * assets.test.ts): a 2.02 x 1.212 m (5:3) plane in kit space facing +Z.
+ */
+export const WINDOW = { centre: [-0.65, 1.634, -1.445] as Vec3, width: 2.02, height: 1.212 } as const;
+
+/** A ray in world space; `dir` need not be unit length (distances are then in its units). */
+export interface Ray {
+  origin: Vec3;
+  dir: Vec3;
 }
 
 /**
- * Slab test: the distance along a unit ray to where it enters `box`, or null
- * when it misses (or the box is behind). A ray starting inside hits at 0.
- * Allocation-free: it runs on every hover frame.
+ * The distance along `ray` to where it crosses the window rectangle from the
+ * front, or null. `m` is the window mesh's world matrix (column-major, three.js
+ * `Matrix4.elements`): rotation, uniform scale and translation. Pure and
+ * allocation-free: it runs on every hover frame.
  */
-export function rayBox(origin: Vec3, dir: Vec3, box: Box): number | null {
-  let near = 0;
-  let far = Infinity;
-  for (let k = 0; k < 3; k++) {
-    if (Math.abs(dir[k]) < 1e-12) {
-      if (origin[k] < box.min[k] || origin[k] > box.max[k]) return null;
-      continue;
-    }
-    const inv = 1 / dir[k];
-    let t0 = (box.min[k] - origin[k]) * inv;
-    let t1 = (box.max[k] - origin[k]) * inv;
-    if (t0 > t1) {
-      const swap = t0;
-      t0 = t1;
-      t1 = swap;
-    }
-    if (t0 > near) near = t0;
-    if (t1 < far) far = t1;
-    if (near > far) return null;
-  }
-  return near;
+export function rayRect(ray: Ray, m: ArrayLike<number>, rect: typeof WINDOW = WINDOW): number | null {
+  const [lx, ly, lz] = rect.centre;
+  // The rectangle's centre and its two edge axes in world space.
+  const cx = m[0] * lx + m[4] * ly + m[8] * lz + m[12];
+  const cy = m[1] * lx + m[5] * ly + m[9] * lz + m[13];
+  const cz = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+  const ux = m[0];
+  const uy = m[1];
+  const uz = m[2];
+  const vx = m[4];
+  const vy = m[5];
+  const vz = m[6];
+  // Its front normal, U x V (+Z in kit space).
+  const nx = uy * vz - uz * vy;
+  const ny = uz * vx - ux * vz;
+  const nz = ux * vy - uy * vx;
+  const { origin: o, dir: d } = ray;
+  const facing = d[0] * nx + d[1] * ny + d[2] * nz;
+  // Parallel to the glass, or coming at it from behind.
+  if (facing > -1e-12) return null;
+  const t = ((cx - o[0]) * nx + (cy - o[1]) * ny + (cz - o[2]) * nz) / facing;
+  if (t < 0) return null;
+  const px = o[0] + d[0] * t - cx;
+  const py = o[1] + d[1] * t - cy;
+  const pz = o[2] + d[2] * t - cz;
+  const u = (px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz);
+  const v = (px * vx + py * vy + pz * vz) / (vx * vx + vy * vy + vz * vz);
+  return Math.abs(u) <= rect.width / 2 && Math.abs(v) <= rect.height / 2 ? t : null;
+}
+
+/** How far into a dressing cross-fade the window still counts as showing one case (Review Focus 5). */
+export const PICK_SETTLED = 0.05;
+
+/**
+ * The case a ray on the window opens: the site playing there (`frame.screen`),
+ * when the ray hits the glass. Never mid dressing transition: while
+ * `dressingMix` is between 0.05 and 0.95 two looks are blended and the
+ * window belongs to neither, so it opens nothing.
+ */
+export function pickWindow(
+  ray: Ray,
+  matrix: ArrayLike<number>,
+  frame: Pick<StageFrame, 'screen' | 'dressingMix'>,
+): CaseSlug | null {
+  if (!frame.screen) return null;
+  if (frame.dressingMix > PICK_SETTLED && frame.dressingMix < 1 - PICK_SETTLED) return null;
+  return rayRect(ray, matrix) === null ? null : frame.screen;
+}
+
+/** The lens the pose is framed for: view aspect (width / height) and vertical fov in degrees. */
+export interface InspectView {
+  aspect: number;
+  fov: number;
+}
+
+/** Share of the view height the window fills, and of the width it may take at most (tall phones back off). */
+const FILL = { height: 0.75, width: 0.9 } as const;
+
+/** The lenses of the reference views, 1440x900 and 390x844 (the camera's own lens, `lensFov`). */
+const REFERENCE_VIEW: Record<Layout, InspectView> = {
+  desktop: { aspect: 1440 / 900, fov: lensFov(1440, 900, 'desktop') },
+  mobile: { aspect: 390 / 844, fov: lensFov(390, 844, 'mobile') },
+};
+
+/**
+ * Where the camera stands to look into a case's window: on the window's
+ * normal, looking at its centre, with the shop at the case's own pose (the
+ * director holds it there while inspecting). Far enough that the window fills
+ * ~75% of the view height, and further on a tall phone so its whole width fits.
+ */
+export function inspectPose(slug: CaseSlug, layout: Layout, view: InspectView = REFERENCE_VIEW[layout]): { position: Vec3; target: Vec3 } {
+  const { position: p, rotationY: r, scale: s } = POSES[layout][slug];
+  const c = Math.cos(r);
+  const sn = Math.sin(r);
+  const x = WINDOW.centre[0];
+  const y = WINDOW.centre[1];
+  const z = WINDOW.centre[2] + SHOP_CENTRE_Z;
+  const target: Vec3 = [p[0] + s * (x * c + z * sn), p[1] + s * y, p[2] + s * (-x * sn + z * c)];
+  const tan = Math.tan(((view.fov / 2) * Math.PI) / 180);
+  const byHeight = (s * WINDOW.height) / FILL.height / (2 * tan);
+  const byWidth = (s * WINDOW.width) / FILL.width / (2 * tan * view.aspect);
+  const d = Math.max(byHeight, byWidth);
+  return { position: [target[0] + sn * d, target[1], target[2] + c * d], target };
 }
 
 /** Page UI a pointer over it is meant for, never the stage behind. */
@@ -54,38 +125,6 @@ export const TAP = { distance: 8, ms: 300 } as const;
 
 export function isTap({ dx, dy, ms }: { dx: number; dy: number; ms: number }): boolean {
   return Math.hypot(dx, dy) < TAP.distance && ms < TAP.ms;
-}
-
-/** Heading (about +y, 0 down -z) and elevation of a direction, radians. */
-const heading = (x: number, z: number) => Math.atan2(x, -z);
-const elevation = (x: number, y: number, z: number) => Math.atan2(y, Math.hypot(x, z));
-
-/**
- * The yaw and pitch (radians) that turn the view aimed from `from` at `aim`
- * toward `point`, each capped at ±`max`. Same sign convention as the
- * look-around: positive yaw turns toward +x, positive pitch up.
- * Written into `out`, which it returns: the per-frame form.
- */
-export function leanToward(
-  out: { yaw: number; pitch: number },
-  from: Vec3,
-  aim: Vec3,
-  point: Vec3,
-  max: number,
-): { yaw: number; pitch: number } {
-  const ax = aim[0] - from[0];
-  const ay = aim[1] - from[1];
-  const az = aim[2] - from[2];
-  const px = point[0] - from[0];
-  const py = point[1] - from[1];
-  const pz = point[2] - from[2];
-  let yaw = heading(px, pz) - heading(ax, az);
-  if (yaw > Math.PI) yaw -= 2 * Math.PI;
-  if (yaw < -Math.PI) yaw += 2 * Math.PI;
-  const pitch = elevation(px, py, pz) - elevation(ax, ay, az);
-  out.yaw = Math.min(Math.max(yaw, -max), max) + 0;
-  out.pitch = Math.min(Math.max(pitch, -max), max) + 0;
-  return out;
 }
 
 /** Ease in and out (cubic), 0..1 to 0..1. */

@@ -2,8 +2,10 @@ import type { CSSProperties } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { WhatsappLogoIcon } from '@phosphor-icons/react/ssr';
 import { whatsappHref } from '@/content/contact';
+import { DRESSINGS } from '@/content/dressings';
 import type { Backdrop } from '@/content/showcase';
 import type { Locale } from '@/i18n/routing';
+import { SignLoader } from '@/features/stage/SignLoader';
 import { hi } from './rich';
 import { StageStill } from './StageStill';
 
@@ -29,6 +31,8 @@ export async function Hero({ locale, backdrop }: { locale: Locale; backdrop: Bac
       className="stop stop--hero"
     >
       <StageStill id="hero" priority />
+      {/* Where the shop will stand: its sign flickers on while the 3D loads (CSS shows it only then). */}
+      <SignLoader text={DRESSINGS.neutral.sign.text[locale]} />
       <div data-ui className="hero__copy">
         <h1 id="hero-heading" tabIndex={-1}>
           <span className="kicker hero-rise" style={rise(0)}>

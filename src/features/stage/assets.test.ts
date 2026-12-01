@@ -4,21 +4,24 @@ import { NodeIO, type Document, type Mesh, type Node } from '@gltf-transform/cor
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CASES } from '@/content/showcase';
+import { WINDOW } from './inspect';
 
-/** The sites that play in the shop window: a clip and a poster each, plus one still. */
+/** The client sites that play in the shop window (CASES): a clip and a poster each, nothing else. */
 const SCREENS = resolve(process.cwd(), 'public/stage/screens');
 const MAX_CLIP_BYTES = 1_258_291;
 
 describe('shop window screens', () => {
-  it.each(['le-tigre-cakes', 'los-3-toboganes', 'questday', 'sakurai'])('%s has a clip within 1.2 MB and a poster', (id) => {
+  it.each(CASES)('%s has a clip within 1.2 MB and a poster', (id) => {
     const clip = resolve(SCREENS, `${id}.mp4`);
     expect(existsSync(clip), `${id}.mp4`).toBe(true);
     expect(statSync(clip).size).toBeLessThanOrEqual(MAX_CLIP_BYTES);
     expect(existsSync(resolve(SCREENS, `${id}.webp`)), `${id}.webp`).toBe(true);
   });
 
-  it('shows Rally Voley as a still', () => {
-    expect(existsSync(resolve(SCREENS, 'rally-voley.webp'))).toBe(true);
+  it('ships no media for sites the window never shows (the products use public/previews)', () => {
+    const expected = CASES.flatMap((id) => [`${id}.mp4`, `${id}.webp`]).sort();
+    expect(readdirSync(SCREENS).sort()).toEqual(expected);
   });
 });
 
@@ -276,6 +279,15 @@ describe('shop.glb', () => {
     const uv = uvRange('window_screen', 'TEXCOORD_0');
     expect(uv.min).toEqual([0, 0].map((v) => expect.closeTo(v, 3)));
     expect(uv.max).toEqual([1, 1].map((v) => expect.closeTo(v, 3)));
+  });
+
+  it('matches the window rectangle inspect picks (inspect.ts WINDOW)', () => {
+    const { min, max } = bounds(meshOf('window_screen'));
+    expect((min[0] + max[0]) / 2).toBeCloseTo(WINDOW.centre[0], 3);
+    expect((min[1] + max[1]) / 2).toBeCloseTo(WINDOW.centre[1], 3);
+    expect(min[2]).toBeCloseTo(WINDOW.centre[2], 3);
+    expect(max[0] - min[0]).toBeCloseTo(WINDOW.width, 3);
+    expect(max[1] - min[1]).toBeCloseTo(WINDOW.height, 3);
   });
 
   it('gives sign_face 0-1 UVs for its canvas texture and the awning stripe UVs', () => {

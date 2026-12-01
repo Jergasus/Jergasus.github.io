@@ -13,7 +13,7 @@ import {
   type Material,
 } from 'three';
 import { SECTION_ORDER, type Backdrop, type Dressing, type SectionId } from '@/content/showcase';
-import { handoff, type StageFrame } from '../director';
+import { handoff, SHOP_CENTRE_Z, type StageFrame } from '../director';
 import { bakedMaterial, type BakedMaterial } from './bakedMaterial';
 import { radialMaterial, type RadialMaterial } from './glowMaterial';
 import type { ShopKit } from './kit';
@@ -31,8 +31,6 @@ import { emptyPalette, lerpPalette, palettes, type Palette } from './palette';
  *                └ shadow a soft contact shadow under the plinth
  */
 
-/** The shop is 3.41 m deep with its front at z = 0: its footprint centre. */
-const CENTRE_Z = 3.41 / 2;
 /** README "Explode": build_shop.py's offsets, Blender (x, y, z) → three (x, z, −y). */
 export const PLAN_OFFSET = new Vector3(-2.3, -0.2, -3.2);
 export const FRONT_OFFSET = new Vector3(2.4, 0.45, 3.0);
@@ -109,7 +107,7 @@ const MOOD: Partial<Record<SectionId, Color>> = {
 };
 const ROOM_OFF = new Color(0.05, 0.05, 0.08);
 const ROOM_ON = new Color(1.2, 1.02, 0.82);
-/** The window glass: nearly clear over the lit room; dark and opaque where a site plays (Task 7 puts the clip there). */
+/** The window glass: nearly clear over the lit room; dark and opaque where a site plays (Screens.tsx puts the site on it). */
 const GLASS = { clear: 0.14, screen: 1 } as const;
 const BLUEPRINT = '#7f9fe8';
 /** The lit floor, additive over the section colour: a cool moonlit band at night, a soft warm one lit. */
@@ -127,7 +125,7 @@ export interface ShopRig {
   front: Group;
   /** The baked parts' meshes, by kit node name. */
   parts: Record<BakedPart, Mesh<BufferGeometry, BakedMaterial>>;
-  /** The window glass (Task 7 plays the clip on it). */
+  /** The window glass (Screens.tsx plays the site over it). */
   window: Mesh<BufferGeometry, MeshBasicMaterial>;
   blueprint: Mesh<BufferGeometry, MeshBasicMaterial>;
   shadow: Mesh<PlaneGeometry, RadialMaterial>;
@@ -184,7 +182,7 @@ export function createShopRig(kit: ShopKit, backdrops: Record<Backdrop, string>)
   const root = new Group();
   root.name = 'shop';
   const inner = new Group();
-  inner.position.z = CENTRE_Z;
+  inner.position.z = SHOP_CENTRE_Z;
   const body = new Group();
   const plan = new Group();
   const front = new Group();

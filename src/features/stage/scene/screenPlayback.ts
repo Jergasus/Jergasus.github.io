@@ -1,3 +1,5 @@
+import type { StageFrame } from '../director';
+
 /** What the Screens component does with a rejected `video.play()`. Pure, so it is unit tested. */
 export type PlayVerdict = 'retry' | 'poster';
 
@@ -14,3 +16,15 @@ export function classifyPlayError(error: unknown): PlayVerdict {
 
 /** The clips are H.264 (baseline-compatible, yuv420p): a browser that cannot play it goes straight to posters. */
 export const CLIP_TYPE = 'video/mp4; codecs="avc1.42E01E"';
+
+/**
+ * How bright the site in the window is, 0..1: it scales with the shop's
+ * lights, and across a dressing hand-over it fades to dark glass and back
+ * (the old site out by the half-way point, where `screen` flips, the new one
+ * in after it). 0 when nothing plays.
+ */
+export function screenLevel(f: Pick<StageFrame, 'lights' | 'dressingMix' | 'screen'>): number {
+  if (!f.screen) return 0;
+  const fade = f.dressingMix > 0 ? Math.abs(1 - 2 * f.dressingMix) : 1;
+  return f.lights * fade;
+}

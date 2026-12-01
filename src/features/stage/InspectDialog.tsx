@@ -16,12 +16,11 @@ import {
 export interface InspectItem {
   id: CaseSlug;
   name: string;
-  media: 'clip' | 'still';
   /** The live site, or null when the project is not online. */
   liveUrl: string | null;
   /** The localized case study path, or null when there is none. */
   caseHref: string | null;
-  /** Describes the clip or still for assistive tech. */
+  /** Describes the clip for assistive tech. */
   alt: string;
 }
 
@@ -75,7 +74,7 @@ function Clip({ item, still }: { item: InspectItem; still: boolean }) {
 
 /**
  * The inspect overlay (spec §8.2): the case's site large, framed like the
- * shop window, with Visitar la web (live projects), Leer el caso and
+ * shop window (5:3, the clip's own shape), with Visitar la web (live projects), Leer el caso and
  * Volver. A native modal `<dialog>`: focus stays inside, the page behind is
  * inert, Esc cancels. It opens once the camera has flown in (inspectStore).
  */
@@ -122,14 +121,9 @@ export function InspectDialog({ items, strings }: { items: readonly InspectItem[
       }}
     >
       {item && (
-        <div className="inspect__panel" data-media={item.media}>
+        <div className="inspect__panel">
           <div className="inspect__screen">
-            {item.media === 'clip' ? (
-              <Clip key={item.id} item={item} still={still} />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer
-              <img className="inspect__media" src={media(item.id, 'webp')} alt={item.alt} decoding="async" />
-            )}
+            <Clip key={item.id} item={item} still={still} />
           </div>
           <div className="inspect__meta">
             <h2 id="inspect-title" className="inspect__title">

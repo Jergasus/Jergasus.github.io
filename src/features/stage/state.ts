@@ -40,6 +40,10 @@ export const stageState = {
   camera: { x: 0, y: 0, z: 0 },
   /** The case being inspected (its dialog is open or the camera is flying to it), or null. */
   inspect: null as CaseSlug | null,
+  /** The case whose window is under a fine pointer (the cursor turns into a pointer), or null. */
+  hovered: null as CaseSlug | null,
+  /** E2E build only: where the window's centre is on screen, in CSS px, projected every frame. */
+  windowSpot: { x: 0, y: 0, visible: false },
 };
 
 /** Back to the state before any stage mounted, so a remount snaps again. */
@@ -57,6 +61,8 @@ export function resetStageState(): void {
   stageState.pointer.active = false;
   frameAt(0, 0, 'desktop', stageState.frame);
   stageState.inspect = null;
+  stageState.hovered = null;
+  stageState.windowSpot.visible = false;
 }
 
 export type StageState = typeof stageState;

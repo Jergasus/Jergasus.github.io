@@ -12,6 +12,8 @@ import { keepRendering } from './frames';
 const LAMBDA = 4.5;
 /** Closer than this (rail units) the rail is settled. */
 const SETTLED = 1e-4;
+/** Where in its section an inspected case holds the rail: settled, before any hand-over (director.ts). */
+const HOLD = 0.5;
 
 /** The element a section's beat plays over: the section, or its `[data-stage-span]` part. */
 function anchorOf(id: string): Element | null {
@@ -27,7 +29,8 @@ function anchorOf(id: string): Element | null {
  * the shop toward it, writing the frame for the scene into
  * `stageState.frame`. Until the stage is ready it snaps, so a deep link or a
  * reload mid-page is dressed from the first frame. While the rail is still
- * moving it asks for another frame (the loop renders on demand).
+ * moving it asks for another frame (the loop renders on demand). While a case
+ * is inspected it holds the shop on that case's beat instead.
  */
 export function Director() {
   const live = useRef({
@@ -49,7 +52,10 @@ export function Director() {
       s.rects[i].height = rect?.height ?? 0;
     }
     const { index, progress } = sectionProgress(s.rects, window.innerHeight, s.at);
-    const target = index + progress;
+    // While a case is inspected the shop settles on that case, wherever the scroll left it (a
+    // "Ver de cerca" mid hand-over): the camera flies to its window at the case's own pose.
+    const held = stageState.inspect;
+    const target = held ? SECTION_ORDER.indexOf(held) + HOLD : index + progress;
 
     if (!stageState.ready) s.rail = target;
     else {

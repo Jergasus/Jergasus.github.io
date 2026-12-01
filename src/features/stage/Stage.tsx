@@ -117,7 +117,8 @@ export function Stage({ locale }: { locale: Locale }) {
       pointer.y = (event.clientY / window.innerHeight) * 2 - 1;
       pointer.active = true;
     };
-    // Leaving the window lets the light drift again and the view settle back to centre.
+    // Leaving the window lets the light drift again and the view settle back to centre (the scene
+    // listens for the same event and draws the frames that ease it back).
     const onLeave = () => {
       pointer.active = false;
     };

@@ -9,6 +9,12 @@ export interface ShopPose {
   scale: number;
 }
 
+/**
+ * The kit's footprint centre along z (it is 3.41 m deep, its front at z = 0):
+ * the shop turns about it (shopRig.ts `inner`).
+ */
+export const SHOP_CENTRE_Z = 3.41 / 2;
+
 /** 'desktop' is `(min-width: 64rem)` (1024px), where the case card leaves the bottom and sits left. */
 export type Layout = 'mobile' | 'desktop';
 

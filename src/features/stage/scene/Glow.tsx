@@ -148,7 +148,7 @@ export function Glow({ rig, tier }: { rig: RefObject<ShopRig | null>; tier: Live
     light(g.parts.card, p.glow, f.lights * signGlow('card', from, to, mix));
     light(g.parts.spill, WARM, 2.4 * f.door);
 
-    // The window: the warm room behind clear glass (a site in the window carries its own light, Task 7).
+    // The window: the warm room behind clear glass (a site in the window is its own light: Screens.tsx).
     tint(g.window, WARM, f.screen ? 0 : 0.3 * f.lights * f.shutter * Math.max(0, 1 - f.explode / 0.3));
     tint(g.door, WARM, 0.8 * f.door);
     if (g.bloom) {

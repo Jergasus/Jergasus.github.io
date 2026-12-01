@@ -1,7 +1,9 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getProject } from '@/content/projects';
-import { BEATS, type Beat } from '@/content/showcase';
+import { BEATS, CASES, type Beat } from '@/content/showcase';
+import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
+import { InspectDialog, type InspectItem } from '@/features/stage/InspectDialog';
 import { Stage } from '@/features/stage/Stage';
 import { CaseSection } from './CaseSection';
 import { ContactSection } from './ContactSection';
@@ -37,12 +39,31 @@ function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
 /**
  * The home, HTML first (spec §8.1): seven sections on their colour blocks, one
  * per beat of the shopfront's story, and the footer. Every section is a
- * `[data-stage-stop]` carrying its backdrop; the 3D stage (later tasks) reads
- * them to pose the shop, and the page is complete without it.
+ * `[data-stage-stop]` carrying its backdrop; the 3D stage reads them to pose
+ * the shop, and the page is complete without it. The inspect dialog opens a
+ * case's site up close, from its card or from the shop window.
  */
 export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
-  const t = await getTranslations({ locale, namespace: 'showcase.index' });
+  const [t, tHome, tCase] = await Promise.all([
+    getTranslations({ locale, namespace: 'showcase.index' }),
+    getTranslations({ locale, namespace: 'home' }),
+    getTranslations({ locale, namespace: 'casePage' }),
+  ]);
+  // What "Ver de cerca" and a click on the shop window show (spec §8.2): the cases, each with its clip.
+  const inspectItems: InspectItem[] = CASES.flatMap((slug) => {
+    const project = getProject(slug);
+    if (!project) return [];
+    return [
+      {
+        id: slug,
+        name: project.name,
+        liveUrl: project.liveUrl,
+        caseHref: project.hasCaseStudy ? localizedPath(`/work/${slug}/`, locale) : null,
+        alt: tCase('imageAlt', { project: project.name }),
+      },
+    ];
+  });
   const index: IndexItem[] = BEATS.map(({ id }) => ({
     id,
     label: id === 'le-tigre-cakes' || id === 'los-3-toboganes' ? (getProject(id)?.name ?? id) : t(id),
@@ -52,6 +73,15 @@ export async function HomePage({ locale }: { locale: Locale }) {
     <>
       {/* The live 3D stage, fixed behind everything (client only). */}
       <Stage locale={locale} />
+      <InspectDialog
+        items={inspectItems}
+        strings={{
+          close: tHome('inspect.close'),
+          visit: tHome('inspect.visit'),
+          readCase: tHome('inspect.readCase'),
+          newTab: tCase('newTab'),
+        }}
+      />
       <div
         data-dock
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-between gap-2 px-3 pb-[var(--dock-pad)] md:px-6"

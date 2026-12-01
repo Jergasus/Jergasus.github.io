@@ -940,7 +940,7 @@
    * Inspect a case (InspectDialog.tsx, spec §8.2). The dialog box is the
    * whole view, so a click outside the panel lands on the dialog itself (the
    * backdrop). The panel is the case's site pulled up close, in a thin dark
-   * frame, its name and actions under it. Task 7 re-targets it at the window.
+   * frame, its name and actions under it.
    */
   .inspect {
     position: fixed;
@@ -989,10 +989,6 @@
     width: min(100%, 60rem, calc((100dvh - 10rem) * 5 / 3));
   }
 
-  .inspect__panel[data-media="still"] {
-    width: min(100%, 60rem, calc((100dvh - 10rem) * 16 / 10));
-  }
-
   .inspect__screen {
     position: relative;
     padding: var(--frame);
@@ -1010,10 +1006,6 @@
     object-fit: cover;
     border-radius: 9px;
     background: var(--ink);
-  }
-
-  .inspect__panel[data-media="still"] .inspect__media {
-    aspect-ratio: 16 / 10;
   }
 
   .inspect__meta {
@@ -1046,7 +1038,7 @@
     .inspect::backdrop {
       background: color-mix(in oklab, var(--bd-ember) 95%, transparent);
     }
-    .inspect__panel[data-media] {
+    .inspect__panel {
       width: 100%;
     }
     .inspect__actions {
@@ -1056,8 +1048,7 @@
   }
 
   @media (max-height: 30rem) and (orientation: landscape) {
-    .inspect__panel,
-    .inspect__panel[data-media] {
+    .inspect__panel {
       grid-template-columns: auto minmax(12rem, 1fr);
       align-items: center;
       width: 100%;
@@ -1093,17 +1084,19 @@
   }
 
   /*
-   * The stage loader (LanternLoader.tsx, unmounted until Task 6 turns it into
-   * the sign loader): shown only while the stage is pending, centred behind
-   * the hero copy. It fades out over 400 ms when the attribute leaves `pending`.
+   * The stage loader (SignLoader.tsx, spec §8.3): the shop's sign, its
+   * letters flickering on as the 3D loads. Shown only while the stage is
+   * pending, in the hero behind its copy (like the stills) where the shop
+   * will stand: below the copy on a phone, right of it on a wide screen. It
+   * fades out over 400 ms when the attribute leaves `pending`.
    */
-  .lantern-loader {
-    position: fixed;
+  .sign-loader {
+    position: absolute;
     inset: 0;
-    z-index: -5;
+    z-index: -1;
     display: grid;
-    place-items: center;
-    padding-bottom: 6svh;
+    place-items: end center;
+    padding: 0 var(--gutter) calc(var(--dock-h) + 7rem);
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
@@ -1112,7 +1105,7 @@
       visibility 0s linear 400ms;
   }
 
-  html[data-stage="pending"] .lantern-loader {
+  html[data-stage="pending"] .sign-loader {
     opacity: 1;
     visibility: visible;
     transition:
@@ -1120,32 +1113,49 @@
       visibility 0s;
   }
 
-  .lantern-loader__svg {
-    width: clamp(6.5rem, 22vmin, 11rem);
+  .sign-loader__svg {
+    width: min(100%, 22rem);
     height: auto;
     overflow: visible;
   }
 
-  .lantern-loader__stroke {
-    stroke: var(--paper-soft);
-    stroke-width: 2.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .sign-loader__board {
+    fill: color-mix(in oklab, var(--paper) 4%, transparent);
+    stroke: color-mix(in oklab, var(--paper-soft) 40%, transparent);
+    stroke-width: 1.5;
   }
 
-  .lantern-loader__paper,
-  .lantern-loader__kanji {
-    opacity: 0;
-    transition: opacity 650ms var(--ease-out);
+  .sign-loader text {
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.04em;
   }
 
-  .lantern-loader__kanji {
+  /* The neon tubes before they strike. */
+  .sign-loader__tubes {
+    fill: none;
+    stroke: color-mix(in oklab, var(--paper-soft) 32%, transparent);
+    stroke-width: 1;
+  }
+
+  .sign-loader__lit {
     fill: var(--glow);
+    filter: drop-shadow(0 0 6px color-mix(in oklab, var(--glow) 70%, transparent));
   }
 
-  .lantern-loader[data-lit="true"] .lantern-loader__paper,
-  .lantern-loader[data-lit="true"] .lantern-loader__kanji {
-    opacity: 1;
+  @media (min-width: 64rem) {
+    .sign-loader {
+      place-items: center end;
+      padding: 0 max(var(--gutter), 9vw) 0 0;
+    }
+    .sign-loader__svg {
+      width: clamp(20rem, 30vw, 28rem);
+    }
+  }
+
+  /* A fine pointer over a shop window with a site in it (scene/WindowPick.tsx): it opens the case. */
+  html.stage-hover {
+    cursor: pointer;
   }
 
   /*

@@ -11,8 +11,10 @@ import { keepRendering } from './frames';
 import { Glow } from './Glow';
 import { loadShop } from './kit';
 import { readBackdrops } from './palette';
+import { Screens } from './Screens';
 import { applyFrame, createShopRig, glassTarget, type ShopRig } from './shopRig';
 import { Sign } from './Sign';
+import { WindowPick } from './WindowPick';
 
 /** Damping (1/s) of the window glass between clear and screen. */
 const GLASS_RATE = 6;
@@ -62,6 +64,8 @@ export function Shop({ tier, locale, children }: { tier: LiveTier; locale: Local
       <Sign rig={rig} locale={locale} />
       <Glow rig={rig} tier={tier} />
       <CursorLight rig={rig} />
+      <Screens rig={rig} tier={tier} />
+      <WindowPick rig={rig} />
       {children}
     </group>
   );

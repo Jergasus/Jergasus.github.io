@@ -231,10 +231,11 @@ test('a shop.glb that fails to load leaves the page whole', async ({ page }) => 
 });
 
 // On demand: a settled shop draws nothing; scrolling wakes it and it draws until it settles again.
+// (At a case the window's clip asks for its frames: see the next test.)
 test('a settled shop stops drawing and a scroll wakes it', async ({ page }) => {
   await page.goto('/');
   await waitReady(page);
-  await centre(page, 'le-tigre-cakes');
+  await centre(page, 'process');
   // Once everything has eased in (rail, glass), the clock stops: no frames are drawn.
   const still = async () => {
     const before = (await stage(page))!.time;
@@ -247,6 +248,25 @@ test('a settled shop stops drawing and a scroll wakes it', async ({ page }) => {
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => (await stage(page))!.time, READY).toBeGreaterThan(settled);
   await expect.poll(async () => offTarget(page), READY).toBeLessThan(NEAR);
+});
+
+// A playing clip draws only its own frames; scrolled off the glass it pauses and the loop rests.
+test('the window clip keeps the loop drawing only while it plays', async ({ page }) => {
+  await page.goto('/');
+  await waitReady(page);
+  await centre(page, 'le-tigre-cakes');
+  await expect.poll(async () => (await frame(page))?.screen, READY).toBe('le-tigre-cakes');
+  const playable = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"') !== '');
+  await expect.poll(async () => (await stage(page))!.screensLoaded, READY).toContain('le-tigre-cakes');
+  if (playable) {
+    // Settled, yet the clock runs: each new video frame asks for a frame.
+    await expect.poll(async () => offTarget(page), READY).toBeLessThan(NEAR);
+    const before = (await stage(page))!.time;
+    await page.waitForTimeout(800);
+    expect((await stage(page))!.time).toBeGreaterThan(before);
+  }
+  await centre(page, 'process');
+  await settled(page);
 });
 
 // A background tab stops rendering (frameloop "never").
@@ -264,4 +284,86 @@ test('a hidden tab stops the frames', async ({ page }) => {
   const before = (await stage(page))!.time;
   await page.waitForTimeout(600);
   expect((await stage(page))!.time).toBe(before);
+});
+
+/** Stops drawing once settled: the clock holds still over 600 ms. */
+async function settled(page: Page) {
+  const still = async () => {
+    const before = (await stage(page))!.time;
+    await page.waitForTimeout(600);
+    return (await stage(page))!.time === before;
+  };
+  await expect.poll(still, READY).toBe(true);
+}
+
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+// The loop comes back from "never" on its own: no scroll or pointer is needed for the first frame.
+test('a tab shown again draws its first frame at once', async ({ page }) => {
+  await page.goto('/');
+  await waitReady(page);
+  await settled(page);
+  await setHidden(page, true);
+  await expect.poll(async () => (await stage(page))?.active).toBe(false);
+  await page.waitForTimeout(300);
+  const before = (await stage(page))!.time;
+  await setHidden(page, false);
+  await expect.poll(async () => (await stage(page))!.time, READY).toBeGreaterThan(before);
+});
+
+test.describe('sign loader', () => {
+  /** Holds shop.glb until `release()`, so the stage stays pending. */
+  async function holdShop(page: Page) {
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route('**/shop/shop.glb', async (route) => {
+      await held;
+      await route.continue();
+    });
+    return () => release();
+  }
+
+  test('reads the localized sign while the shop loads, lights its letters with the progress, then fades', async ({ page }) => {
+    const release = await holdShop(page);
+    await page.goto('/en/');
+    await expect(html(page)).toHaveAttribute('data-stage', 'pending', READY);
+    const loader = page.locator('[data-sign-loader]');
+    await expect(loader).toBeVisible();
+    await expect(loader).toHaveAttribute('aria-hidden', 'true');
+    await expect(loader).toContainText('YOUR BUSINESS');
+    const letters = loader.locator('[data-letter]');
+    await expect(letters).toHaveCount('YOURBUSINESS'.length);
+    // Half the shop in: half the letters are lit, in order.
+    await page.evaluate(() => {
+      window.__stage!.loadProgress = 0.5;
+    });
+    await expect.poll(() => loader.locator('[data-letter][data-on="true"]').count()).toBe(6);
+    await expect(letters.first()).toHaveAttribute('data-on', 'true');
+    await expect(letters.last()).toHaveAttribute('data-on', 'false');
+    release();
+    await waitReady(page);
+    await expect(loader).toBeHidden();
+  });
+
+  test('reads TU NEGOCIO in Spanish', async ({ page }) => {
+    const release = await holdShop(page);
+    await page.goto('/');
+    await expect(html(page)).toHaveAttribute('data-stage', 'pending', READY);
+    await expect(page.locator('[data-sign-loader]')).toContainText('TU NEGOCIO');
+    await expect(page.locator('[data-sign-loader]')).toBeVisible();
+    release();
+  });
+
+  test('never shows on the static tier', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(html(page)).toHaveAttribute('data-stage', 'static');
+    await expect(page.locator('[data-sign-loader]')).toBeHidden();
+    await expect(page.locator('[data-lantern-loader]')).toHaveCount(0);
+  });
 });

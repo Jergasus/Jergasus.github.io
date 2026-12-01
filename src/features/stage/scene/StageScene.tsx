@@ -100,9 +100,12 @@ function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: Sta
       },
       camera: CAMERA,
     })
+    // A loop that comes back from "never" (tab shown again, dialog closed) draws at once. After the
+    // configure has applied: while the frameloop still reads "never", invalidate() does nothing.
+    .then(() => {
+      if (active) invalidate();
+    })
     .catch(onError);
-  // A loop that comes back from "never" (tab shown again, dialog closed) draws at once.
-  if (active) invalidate();
   try {
     root.render(<Stage3D tier={tier} locale={locale} onReady={onReady} onError={onError} />);
   } catch {
@@ -145,8 +148,12 @@ export default function StageScene(props: StageSceneProps) {
     const wake = () => invalidate();
     const events = ['scroll', 'pointermove', 'resize'] as const;
     for (const type of events) window.addEventListener(type, wake, { passive: true });
+    // The pointer leaving the page (Stage.tsx clears it) eases the cursor light and the parallax back to rest.
+    const html = document.documentElement;
+    html.addEventListener('pointerleave', wake);
     return () => {
       for (const type of events) window.removeEventListener(type, wake);
+      html.removeEventListener('pointerleave', wake);
       observer.disconnect();
       rootRef.current = null;
       root.unmount();

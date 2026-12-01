@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { ArrowUpRightIcon } from '@phosphor-icons/react/ssr';
 import { getProject } from '@/content/projects';
 import type { Backdrop, CaseSlug } from '@/content/showcase';
+import { InspectButton } from '@/features/stage/InspectButton';
 import { localizedPath } from '@/i18n/localized-path';
 import { projectMessageKey } from '@/i18n/project-message-key';
 import type { Locale } from '@/i18n/routing';
@@ -13,8 +14,9 @@ const rise = (i: number) => ({ '--i': i }) as CSSProperties;
 
 /**
  * A client's beat: the shop dressed as their business, their site in the
- * window, and a card with the facts. `data-card` and `data-ui` are the hooks
- * inspect relies on (Task 7 mounts "Ver de cerca" here, for cases with a clip).
+ * window, and a card with the facts. "Ver de cerca" opens the same inspect as
+ * a click on the window; `data-card` and `data-ui` keep clicks on the card
+ * from ever reaching the stage.
  */
 export async function CaseSection({ locale, slug, backdrop }: { locale: Locale; slug: CaseSlug; backdrop: Backdrop }) {
   const project = getProject(slug);
@@ -64,6 +66,7 @@ export async function CaseSection({ locale, slug, backdrop }: { locale: Locale; 
                   <span className="sr-only">, {tCase('newTab')}</span>
                 </a>
               )}
+              <InspectButton id={slug} label={tHome('inspect.open')} name={project.name} />
               {project.hasCaseStudy && (
                 <a className="link-quiet" href={localizedPath(`/work/${slug}/`, locale)}>
                   {tHome('readCase')}

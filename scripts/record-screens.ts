@@ -1,5 +1,5 @@
 /**
- * Records the live sites that play in the shop window.
+ * Records the client sites that play in the shop window (the cases).
  *
  * Run locally with:  npx tsx scripts/record-screens.ts   (needs ffmpeg on PATH)
  *
@@ -7,15 +7,14 @@
  * scrolls ~2 screens down and back. ffmpeg trims the preloader and encodes a
  * 480 px wide H.264 clip (30 fps, crf 28, keyframe every 6 frames so a loop
  * seeks cheaply, no audio, faststart, yuv420p for Safari). sharp makes a poster
- * from a representative frame. Output: public/stage/screens/{id}.mp4 + .webp,
- * plus rally-voley.webp, copied from the existing preview (that one is a still).
+ * from a representative frame. Output: public/stage/screens/{id}.mp4 + .webp.
  * Each clip has to stay under 1,258,291 bytes (assets.test.ts): raise CRF.
  *
  * This script is NEVER imported by src/ and must NOT run in CI or npm test.
  */
 import { chromium, type Page } from '@playwright/test';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
@@ -59,8 +58,6 @@ const SITES: Site[] = [
     settleMs: 3_000,
     openAt: new Date('2026-12-01T20:00:00+01:00'),
   },
-  { id: 'questday', url: 'https://playquestday.com', settleMs: 2_500 },
-  { id: 'sakurai', url: 'https://www.getsakurai.com', settleMs: 3_000 },
 ];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -137,8 +134,5 @@ try {
   }
 } finally {
   await browser.close();
-}
-if (!process.env.ONLY) {
-  await copyFile(path.resolve(process.cwd(), 'public/previews/rally-voley.webp'), path.join(OUT, 'rally-voley.webp'));
 }
 console.log('Done. Screens are in public/stage/screens.');

@@ -1,62 +1,42 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import {
-  Group,
-  type Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  SRGBColorSpace,
-  Texture,
-  TextureLoader,
-  VideoTexture,
-  type BufferGeometry,
-} from 'three';
-import type { ProjectSlug } from '@/content/projects';
-import { subscribeInspect, inspectSnapshot } from '../inspectStore';
+import { useEffect, useRef, type RefObject } from 'react';
+import { invalidate, useFrame } from '@react-three/fiber';
+import { Mesh, MeshBasicMaterial, SRGBColorSpace, TextureLoader, VideoTexture, type BufferGeometry, type Texture } from 'three';
+import { CASES, SECTION_ORDER, type CaseSlug } from '@/content/showcase';
+import { inspectSnapshot, subscribeInspect } from '../inspectStore';
 import { stageState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
-import { classifyPlayError, CLIP_TYPE } from './screenPlayback';
+import { keepRendering } from './frames';
+import { classifyPlayError, CLIP_TYPE, screenLevel } from './screenPlayback';
+import type { ShopRig } from './shopRig';
 
-/** A screen's clip gets its `src` and plays only while the rail is this close to its section (index space). */
+/** A case's clip gets its `src` once the rail is this close to its section (index space), so it is ready when shown. */
 export const SCREEN_RANGE = 0.75;
 
-/** The clips are recorded at 1280x768 (scripts/record-screens.ts); the still is a 1440x900 desktop shot. */
-/** Media aspect per kind: the scene scales each slot's matrix to this so the media is never stretched. */
-export const SCREEN_ASPECT = { video: 1280 / 768, still: 1440 / 900 } as const;
-
-/** Where one site plays: a screen mesh of the model (its geometry and world matrix) and the rail index it is shown at. */
-export interface ScreenSlot {
-  id: ProjectSlug;
-  kind: 'video' | 'still';
-  /** The model's screen geometry; shared, never disposed here. */
-  geometry: BufferGeometry;
-  /** Screen-local to world, scaled so the media sits in its slot at its own aspect (ASPECT), never stretched. */
-  matrix: Matrix4;
-  /** Rail index (SECTION_ORDER) of the section this screen belongs to. */
+/** One case's media: its poster, and on the full tier its clip. */
+interface Clip {
+  id: CaseSlug;
+  /** Rail index (SECTION_ORDER) of the case's section. */
   index: number;
-}
-
-interface Screen {
-  slot: ScreenSlot;
-  index: number;
-  material: MeshBasicMaterial;
   poster: Texture;
-  /** Full tier and a clip screen only. */
   video: HTMLVideoElement | null;
   videoTexture: VideoTexture | null;
   /** play() was refused (autoplay policy) or the clip errored: the poster stays. */
   failed: boolean;
+  /** The pending requestVideoFrameCallback, if the browser has it. */
+  frameCallback: number;
 }
 
 interface ScreenSet {
-  group: Group;
-  screens: Screen[];
+  mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
+  clips: Clip[];
+  /** Whether the browser tells us about each new video frame (requestVideoFrameCallback). */
+  frameCallbacks: boolean;
   dispose: () => void;
 }
 
-const src = (id: ProjectSlug, ext: 'mp4' | 'webp') => `/stage/screens/${id}.${ext}`;
+const src = (id: CaseSlug, ext: 'mp4' | 'webp') => `/stage/screens/${id}.${ext}`;
 
 function createVideo(): HTMLVideoElement {
   const video = document.createElement('video');
@@ -68,134 +48,168 @@ function createVideo(): HTMLVideoElement {
   return video;
 }
 
-function createScreens(slots: readonly ScreenSlot[], tier: LiveTier): ScreenSet {
-  const group = new Group();
-  group.name = 'screens';
+function createScreens(rig: ShopRig, tier: LiveTier): ScreenSet {
   const loader = new TextureLoader();
   // Lite shows posters; so does a browser that cannot play the H.264 clips.
-  const clips = TIER_SETTINGS[tier].screens === 'video' && document.createElement('video').canPlayType(CLIP_TYPE) !== '';
-  const screens: Screen[] = [];
+  const playable = TIER_SETTINGS[tier].screens === 'video' && document.createElement('video').canPlayType(CLIP_TYPE) !== '';
+  const frameCallbacks = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  let disposed = false;
 
-  for (const slot of slots) {
-    const poster = loader.load(src(slot.id, 'webp'));
+  const clips: Clip[] = CASES.map((id) => {
+    const poster = loader.load(src(id, 'webp'), () => invalidate());
     poster.colorSpace = SRGBColorSpace;
-    // The model has glTF UVs (v runs down the image): an image texture must not be flipped again.
+    // window_screen has glTF UVs (v runs down the image): an image texture must not be flipped again.
     poster.flipY = false;
-    // No tone mapping: the site has to read clearly.
-    const material = new MeshBasicMaterial({ map: poster, toneMapped: false, fog: true });
-    const mesh = new Mesh(slot.geometry, material);
-    mesh.name = `screen-${slot.id}`;
-    mesh.matrixAutoUpdate = false;
-    mesh.matrix.copy(slot.matrix);
-    group.add(mesh);
-
-    let video: HTMLVideoElement | null = null;
-    let videoTexture: VideoTexture | null = null;
-    if (clips && slot.kind === 'video') {
-      video = createVideo();
-      videoTexture = new VideoTexture(video);
-      videoTexture.colorSpace = SRGBColorSpace;
-      videoTexture.flipY = false;
+    const clip: Clip = { id, index: SECTION_ORDER.indexOf(id), poster, video: null, videoTexture: null, failed: false, frameCallback: 0 };
+    if (playable) {
+      const video = createVideo();
+      const texture = new VideoTexture(video);
+      texture.colorSpace = SRGBColorSpace;
+      texture.flipY = false;
+      clip.video = video;
+      clip.videoTexture = texture;
+      if (frameCallbacks) {
+        // The loop renders on demand: every new frame of a playing clip asks for one. A paused
+        // clip presents no frames, so it stops asking by itself.
+        const onFrame = () => {
+          if (disposed) return;
+          clip.frameCallback = video.requestVideoFrameCallback(onFrame);
+          invalidate();
+        };
+        clip.frameCallback = video.requestVideoFrameCallback(onFrame);
+      }
     }
-    screens.push({ slot, index: slot.index, material, poster, video, videoTexture, failed: false });
-  }
+    return clip;
+  });
+
+  // The site sits on the glass, unlit and not tone mapped so it reads crisply; pulled a hair
+  // toward the camera so the dark glass behind it never shows through.
+  const material = new MeshBasicMaterial({
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const mesh = new Mesh(rig.window.geometry, material);
+  mesh.name = 'window-site';
+  mesh.visible = false;
+  rig.front.add(mesh);
 
   const pauseAll = () => {
-    if (document.hidden) for (const s of screens) s.video?.pause();
+    if (document.hidden) for (const c of clips) c.video?.pause();
   };
   document.addEventListener('visibilitychange', pauseAll);
 
   return {
-    group,
-    screens,
+    mesh,
+    clips,
+    frameCallbacks,
     dispose: () => {
+      disposed = true;
       document.removeEventListener('visibilitychange', pauseAll);
-      for (const s of screens) {
-        if (s.video) {
-          s.video.pause();
-          s.video.removeAttribute('src');
-          s.video.load();
+      mesh.removeFromParent();
+      material.dispose();
+      for (const c of clips) {
+        if (c.video) {
+          if (frameCallbacks) c.video.cancelVideoFrameCallback(c.frameCallback);
+          c.video.pause();
+          c.video.removeAttribute('src');
+          c.video.load();
         }
-        s.videoTexture?.dispose();
-        s.poster.dispose();
-        s.material.dispose();
+        c.videoTexture?.dispose();
+        c.poster.dispose();
       }
-      // The slots' geometry is the model's, shared: never disposed here.
+      // The geometry is the kit's, shared: never disposed here.
     },
   };
 }
 
-function fail(screen: Screen): void {
-  screen.failed = true;
-  if (!stageState.screensFailed.includes(screen.slot.id)) stageState.screensFailed.push(screen.slot.id);
+function fail(clip: Clip): void {
+  clip.failed = true;
+  if (!stageState.screensFailed.includes(clip.id)) stageState.screensFailed.push(clip.id);
 }
 
-/** Moves one screen's clip to where the rail is. Cheap: nothing allocates on the hot path. */
-function update(screen: Screen, t: number): void {
-  const { video, videoTexture, material } = screen;
-  if (!video || !videoTexture) return;
-  const near = Math.abs(t - screen.index) <= SCREEN_RANGE;
-  if (!near) {
+/** Moves one clip to where the rail is: loads it near its section, plays it only while it is on the glass. */
+function update(clip: Clip, t: number, shown: boolean): boolean {
+  const { video } = clip;
+  if (!video) return false;
+  if (!video.getAttribute('src') && !clip.failed && Math.abs(t - clip.index) <= SCREEN_RANGE) {
+    video.src = src(clip.id, 'mp4');
+    video.addEventListener('error', () => fail(clip), { once: true });
+    if (!stageState.screensLoaded.includes(clip.id)) stageState.screensLoaded.push(clip.id);
+  }
+  const play = shown && !clip.failed && !document.hidden && Boolean(video.getAttribute('src'));
+  if (!play) {
     if (!video.paused) video.pause();
-    return;
+    return false;
   }
-  if (!video.getAttribute('src') && !screen.failed) {
-    video.src = src(screen.slot.id, 'mp4');
-    video.addEventListener('error', () => fail(screen), { once: true });
-    if (!stageState.screensLoaded.includes(screen.slot.id)) stageState.screensLoaded.push(screen.slot.id);
-  }
-  if (video.paused && !screen.failed && !document.hidden) {
+  if (video.paused) {
     // Refused autoplay keeps the poster for good; an AbortError (pause() raced
-    // the play) is no failure, the next in-range frame plays again.
+    // the play) is no failure, the next frame on the glass plays again.
     video.play().catch((error: unknown) => {
-      if (classifyPlayError(error) === 'poster') fail(screen);
+      if (classifyPlayError(error) === 'poster') fail(clip);
     });
   }
-  // The poster until the first frame has decoded, then the live site.
-  const live = !screen.failed && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
-  const map = live ? videoTexture : screen.poster;
-  if (material.map !== map) {
-    material.map = map;
-  }
+  return true;
 }
 
 /**
- * The real sites on the shop window (spec §8.1): a clip on the full tier,
- * the poster on lite, a still where there is no clip. A clip is requested
- * and plays only while the rail is within SCREEN_RANGE of its section.
+ * The real sites in the shop window (spec §7, §8.1): `frame.screen` plays on
+ * `window_screen`, a clip on the full tier, its poster on lite or where the
+ * clip cannot play. A clip loads near its section and plays only while it is
+ * on the glass, lit, and nothing is inspected (the dialog plays the crisp DOM
+ * copy); otherwise it is paused and asks for no frames.
  */
-export function Screens({ slots, tier }: { slots: readonly ScreenSlot[]; tier: LiveTier }) {
-  const host = useRef<Group>(null);
+export function Screens({ rig, tier }: { rig: RefObject<ShopRig | null>; tier: LiveTier }) {
   const live = useRef<ScreenSet | null>(null);
 
   useEffect(() => {
-    const created = createScreens(slots, tier);
+    const shop = rig.current;
+    if (!shop) return;
+    const created = createScreens(shop, tier);
     live.current = created;
-    const parent = host.current;
-    parent?.add(created.group);
     return () => {
       live.current = null;
-      parent?.remove(created.group);
       created.dispose();
     };
-  }, [slots, tier]);
+  }, [rig, tier]);
 
-  // The inspect dialog plays the same clip in the DOM: pause the 3D copies meanwhile (the frame
-  // loop stops too, so nothing would pause them). The rail loop plays them again on close.
+  // The open dialog stops the frame loop, so nothing per frame would pause the clip: do it here.
   useEffect(
     () =>
       subscribeInspect(() => {
-        if (inspectSnapshot().phase !== 'open') return;
-        for (const screen of live.current?.screens ?? []) screen.video?.pause();
+        if (inspectSnapshot().phase === 'closed') return;
+        for (const clip of live.current?.clips ?? []) clip.video?.pause();
       }),
     [],
   );
 
   useFrame(() => {
-    const current = live.current;
-    if (!current) return;
-    for (const screen of current.screens) update(screen, stageState.t);
+    const set = live.current;
+    const shop = rig.current;
+    if (!set || !shop) return;
+    const f = stageState.frame;
+    const level = shop.root.visible ? screenLevel(f) : 0;
+    const on = level > 0.002;
+    let playing = false;
+    for (const clip of set.clips) {
+      const shown = on && f.screen === clip.id && !stageState.inspect;
+      if (update(clip, stageState.t, shown)) playing = true;
+      if (f.screen !== clip.id) continue;
+      // The poster until the first frame has decoded, then the live site.
+      const { video, videoTexture } = clip;
+      const decoded = video && videoTexture && !clip.failed && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+      const map = decoded ? videoTexture : clip.poster;
+      if (set.mesh.material.map !== map) {
+        set.mesh.material.map = map;
+        set.mesh.material.needsUpdate = true;
+      }
+    }
+    set.mesh.visible = on;
+    set.mesh.material.color.setScalar(level);
+    // Without requestVideoFrameCallback, a playing clip keeps the loop drawing.
+    if (playing && !set.frameCallbacks) keepRendering();
   });
 
-  return <group ref={host} />;
+  return null;
 }
