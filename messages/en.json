@@ -11,43 +11,29 @@
     "availability": {
       "available": "Taking new projects",
       "unavailable": "Not taking projects right now"
-    },
-    "lastCommit": "Last commit",
-    "totalCommits": "<value>{total, number}</value> commits across {projects, plural, one {# project} other {# projects}}"
+    }
   },
   "work": {
-    "heading": "Work",
     "status": {
       "live": "Live",
       "building": "Building",
       "wip": "In design"
     }
   },
-  "now": {
-    "heading": "Now",
-    "buildingLabel": "Currently building",
-    "gridLabel": "{count, number} commits in the {weeks, number} weeks up to {date}"
-  },
   "business": {
-    "heading": "A website that looks like this one",
-    "intro": "If your bar, salon or shop needs a website that actually works, tell me about it.",
     "step1Label": "Talk",
     "step1Desc": "Tell me about your business, what you need and what you want to say.",
     "step2Label": "Design & build",
     "step2Desc": "I create a custom site: original design, clean code and optimised for mobile.",
     "step3Label": "Launch",
-    "step3Desc": "Your website live, ready to bring in customers from day one.",
-    "ctaLabel": "Get in touch"
+    "step3Desc": "Your website live, ready to bring in customers from day one."
   },
   "about": {
-    "heading": "About",
     "photoAlt": "Portrait of Jesús García",
-    "bio": "I’m a full-stack developer based in Barcelona. I finish my Computer Engineering degree at FIB-UPC in January 2027. I build websites and digital products from start to finish, and I’m setting up a small web studio for local businesses.",
-    "stackLabel": "Stack"
+    "bio": "I’m a full-stack developer based in Barcelona. I finish my Computer Engineering degree at FIB-UPC in January 2027. I build websites and digital products from start to finish, and I’m setting up a small web studio for local businesses."
   },
   "contact": {
     "whatsappMessage": "Hi Jesús, I’ve seen your portfolio and I’d like to talk about a website.",
-    "whatsappAriaLabel": "WhatsApp: {number}",
     "form": {
       "step1": "What kind of business do you have?",
       "step2": "What do you need?",
@@ -98,9 +84,6 @@
     },
     "rallyVoley": {
       "oneLiner": "Volleyball team manager: matches, lineups and stats"
-    },
-    "yokaido": {
-      "oneLiner": "An indie game in early development"
     }
   },
   "casePage": {
@@ -112,14 +95,12 @@
     "visit": "Visit {site}",
     "newTab": "opens in a new tab",
     "imageAlt": "Screenshot of {project}",
-    "moreWork": "More work",
     "previous": "Previous",
     "next": "Next",
     "homeKicker": "Home",
     "allWork": "All projects",
     "backHome": "Back to home",
     "kindProduct": "Own product",
-    "kindBusiness": "Website for a local business",
     "projectNav": "Other projects"
   },
   "caseStudies": {

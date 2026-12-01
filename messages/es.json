@@ -11,43 +11,29 @@
     "availability": {
       "available": "Aceptando nuevos proyectos",
       "unavailable": "Ahora mismo no acepto proyectos"
-    },
-    "lastCommit": "Último commit",
-    "totalCommits": "<value>{total, number}</value> commits en {projects, plural, one {# proyecto} other {# proyectos}}"
+    }
   },
   "work": {
-    "heading": "Trabajo",
     "status": {
       "live": "Publicado",
       "building": "En desarrollo",
       "wip": "En diseño"
     }
   },
-  "now": {
-    "heading": "Ahora",
-    "buildingLabel": "Construyendo",
-    "gridLabel": "{count, number} commits en las {weeks, number} semanas hasta el {date}"
-  },
   "business": {
-    "heading": "Una web como esta",
-    "intro": "Si tu bar, salón o tienda necesita una web que realmente funcione, cuéntamelo.",
     "step1Label": "Hablamos",
     "step1Desc": "Me cuentas qué es tu negocio, qué necesitas y qué quieres transmitir.",
     "step2Label": "Diseño y desarrollo",
     "step2Desc": "Creo una web a medida: diseño propio, código limpio y optimizada para móvil.",
     "step3Label": "Publicamos",
-    "step3Desc": "Tu web online, lista para recibir clientes desde el primer día.",
-    "ctaLabel": "Escríbeme"
+    "step3Desc": "Tu web online, lista para recibir clientes desde el primer día."
   },
   "about": {
-    "heading": "Sobre mí",
     "photoAlt": "Retrato de Jesús García",
-    "bio": "Soy desarrollador full-stack en Barcelona. En enero de 2027 acabo Ingeniería Informática en la FIB-UPC. Construyo webs y productos digitales de principio a fin, y estoy montando un pequeño estudio web para negocios locales.",
-    "stackLabel": "Tecnologías"
+    "bio": "Soy desarrollador full-stack en Barcelona. En enero de 2027 acabo Ingeniería Informática en la FIB-UPC. Construyo webs y productos digitales de principio a fin, y estoy montando un pequeño estudio web para negocios locales."
   },
   "contact": {
     "whatsappMessage": "Hola Jesús, he visto tu portfolio y me gustaría hablar de una web.",
-    "whatsappAriaLabel": "WhatsApp: {number}",
     "form": {
       "step1": "¿Qué negocio tienes?",
       "step2": "¿Qué necesitas?",
@@ -98,9 +84,6 @@
     },
     "rallyVoley": {
       "oneLiner": "Gestor de equipos de voleibol: partidos, alineaciones y estadísticas"
-    },
-    "yokaido": {
-      "oneLiner": "Un videojuego indie en desarrollo temprano"
     }
   },
   "casePage": {
@@ -112,14 +95,12 @@
     "visit": "Visitar {site}",
     "newTab": "se abre en otra pestaña",
     "imageAlt": "Captura de pantalla de {project}",
-    "moreWork": "Más proyectos",
     "previous": "Anterior",
     "next": "Siguiente",
     "homeKicker": "Inicio",
     "allWork": "Todos los proyectos",
     "backHome": "Volver al inicio",
     "kindProduct": "Producto propio",
-    "kindBusiness": "Web para un negocio local",
     "projectNav": "Otros proyectos"
   },
   "caseStudies": {

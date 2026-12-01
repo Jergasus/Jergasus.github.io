@@ -11,43 +11,29 @@
     "availability": {
       "available": "Acceptant nous projectes",
       "unavailable": "Ara mateix no accepto projectes"
-    },
-    "lastCommit": "Últim commit",
-    "totalCommits": "<value>{total, number}</value> commits en {projects, plural, one {# projecte} other {# projectes}}"
+    }
   },
   "work": {
-    "heading": "Feina",
     "status": {
       "live": "Publicat",
       "building": "En desenvolupament",
       "wip": "En disseny"
     }
   },
-  "now": {
-    "heading": "Ara",
-    "buildingLabel": "Construint",
-    "gridLabel": "{count, number} commits en les {weeks, number} setmanes fins al {date}"
-  },
   "business": {
-    "heading": "Una web com aquesta",
-    "intro": "Si el teu bar, saló o botiga necessita una web que funcioni de debò, explica-m’ho.",
     "step1Label": "Parlem",
     "step1Desc": "Em comentes què és el teu negoci, què necessites i què vols transmetre.",
     "step2Label": "Disseny i desenvolupament",
     "step2Desc": "Creo una web a mida: disseny propi, codi net i optimitzada per a mòbil.",
     "step3Label": "Publiquem",
-    "step3Desc": "La teva web online, llesta per rebre clients des del primer dia.",
-    "ctaLabel": "Escriu-me"
+    "step3Desc": "La teva web online, llesta per rebre clients des del primer dia."
   },
   "about": {
-    "heading": "Sobre mi",
     "photoAlt": "Retrat de Jesús García",
-    "bio": "Sóc desenvolupador full-stack a Barcelona. El gener de 2027 acabo Enginyeria Informàtica a la FIB-UPC. Construeixo webs i productes digitals de principi a fi, i estic muntant un petit estudi web per a negocis locals.",
-    "stackLabel": "Tecnologies"
+    "bio": "Sóc desenvolupador full-stack a Barcelona. El gener de 2027 acabo Enginyeria Informàtica a la FIB-UPC. Construeixo webs i productes digitals de principi a fi, i estic muntant un petit estudi web per a negocis locals."
   },
   "contact": {
     "whatsappMessage": "Hola Jesús, he vist el teu portfolio i m’agradaria parlar d’una web.",
-    "whatsappAriaLabel": "WhatsApp: {number}",
     "form": {
       "step1": "Quin negoci tens?",
       "step2": "Què necessites?",
@@ -98,9 +84,6 @@
     },
     "rallyVoley": {
       "oneLiner": "Gestor d’equips de voleibol: partits, alineacions i estadístiques"
-    },
-    "yokaido": {
-      "oneLiner": "Un videojoc indie en una fase inicial de desenvolupament"
     }
   },
   "casePage": {
@@ -112,14 +95,12 @@
     "visit": "Visitar {site}",
     "newTab": "s’obre en una pestanya nova",
     "imageAlt": "Captura de pantalla de {project}",
-    "moreWork": "Més projectes",
     "previous": "Anterior",
     "next": "Següent",
     "homeKicker": "Inici",
     "allWork": "Tots els projectes",
     "backHome": "Tornar a l’inici",
     "kindProduct": "Producte propi",
-    "kindBusiness": "Web per a un negoci local",
     "projectNav": "Altres projectes"
   },
   "caseStudies": {
