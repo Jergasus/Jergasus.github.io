@@ -32,6 +32,7 @@ three.js the shop faces +Z. Parts have identity transforms except the pivots:
 to -Y). The contract lives in public/shop/README.md.
 """
 
+import inspect
 import json
 import math
 import os
@@ -58,7 +59,7 @@ LIGHTMAP_PNG = os.path.join(OUT, "lightmap-0.png")
 LIGHTMAP_FILE = "lightmap-0.webp"  # what public/shop ships (scripts/optimize-shop.mjs)
 META_JSON = os.path.join(OUT, "shop.meta.json")
 SCREEN_IMG = os.path.join(REPO, "public/stage/screens/le-tigre-cakes.webp")
-CONTENT = os.path.join(REPO, ".superpowers/brainstorm/66425-1796079229/content/")
+REF = os.path.join(HERE, "ref")  # tracked inputs the render mode needs (mockup screen stills)
 FONT_ROUND = "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf"
 FONT_SERIF = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
 
@@ -89,6 +90,18 @@ UNLIT = {"layer_blueprint"}  # no lightmap
 UV_WEIGHT = {"layer_lights": 0.12, "window_screen": 0.5, "interior": 0.75}
 
 
+def warn(ex):
+    """Log an optional-API failure (enum or property missing in this Blender) and go on."""
+    print(f"WARN line {inspect.stack()[1].lineno}: {type(ex).__name__}: {ex}")
+
+
+def need(path, what):
+    """Fail with a clear message when a tracked input is missing."""
+    if not os.path.exists(path):
+        raise SystemExit(f"build_shop.py: missing {what}: {path}")
+    return path
+
+
 def srgb(h, a=1.0):
     h = h.lstrip("#")
     c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -97,6 +110,8 @@ def srgb(h, a=1.0):
 
 # ---------------------------------------------------------------- scene
 def fresh_scene(name):
+    # read_homefile wipes the open file: never let this run inside a live session.
+    assert bpy.app.background, "build_shop.py must run headless (blender -b)"
     bpy.ops.wm.read_homefile(use_empty=True)
     old = bpy.context.scene
     sc = bpy.data.scenes.new(name)
@@ -158,8 +173,8 @@ def finish(ob, bevel, seg, smooth=True):
         bv.angle_limit = radians(35)
         try:
             bv.harden_normals = True
-        except Exception:
-            pass
+        except Exception as ex:
+            warn(ex)
     if smooth:
         ob.data.shade_smooth()
 
@@ -187,8 +202,8 @@ def rbox(name, b, bevel=0.03, seg=3, cuts=(), mat=None):
         mod.solver = "EXACT"
         try:
             mod.material_mode = "TRANSFER"
-        except Exception:
-            pass
+        except Exception as ex:
+            warn(ex)
     finish(ob, bevel, seg, smooth=not cuts)
     return ob
 
@@ -620,8 +635,8 @@ def neutral_world(strength):
     scene.world = w
     try:
         w.use_nodes = True
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
     bg.inputs["Color"].default_value = (1, 1, 1, 1)
     bg.inputs["Strength"].default_value = strength
@@ -679,8 +694,8 @@ def bake(parts):
     clay = bpy.data.materials.new("bake_clay")
     try:
         clay.use_nodes = True
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     nt = clay.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     a = float(A.get("clay", 0.6))
@@ -699,8 +714,8 @@ def bake(parts):
     fm = bpy.data.materials.new("floor")
     try:
         fm.use_nodes = True
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     next(n for n in fm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (
         0.35, 0.35, 0.35, 1)
     floor.data.materials.append(fm)
@@ -798,8 +813,8 @@ def export(parts, K):
         mat = bpy.data.materials.get(name)
         try:
             mat.use_nodes = True
-        except Exception:
-            pass
+        except Exception as ex:
+            warn(ex)
         o.data.materials.clear()
         o.data.materials.append(mat)
         if o.data.uv_layers.get("Lightmap"):
@@ -883,7 +898,7 @@ BEATS = {
                                    interior="#f0e3cc", wood="#c99a6a", stripe_a="#5c121c", stripe_b="#f1e8d6",
                                    board="#f6efe2", pave="#e09574"),
             shutter=(0, 0), interior=0, sign="LOS TRES TOBOGANES", sign_style="serif",
-            screen=CONTENT + "toboganes.png", door=0, look="terracotta"),
+            screen=os.path.join(REF, "toboganes.webp"), door=0, look="terracotta"),
     5: dict(bg="#e7e5e1", pal=dict(NEUTRAL, facade="#f2f0ec", trim="#e8e5e0", detail="#d9d5ce", door="#e3dfd8",
                                    stripe_a="#f2f0ec", stripe_b="#e07a55", board="#efece7", pave="#c9d6f2"),
             shutter=(0, 0), interior=0, sign="TU NEGOCIO", sign_lit=1, screen=SCREEN_IMG, door=0,
@@ -899,16 +914,16 @@ LIGHT_OFFSET = Vector((2.4, -3.0, 0.45))
 def _principled(m):
     try:
         m.use_nodes = True
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     return next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 
 
 def set_in(b, name, val):
     try:
         b.inputs[name].default_value = val
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
 
 
 def clay(hexc, rough=0.58, spec=0.32, key=None):
@@ -935,7 +950,7 @@ def image_mat(path, strength):
     b = _principled(m)
     nt = m.node_tree
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(path)
+    tex.image = bpy.data.images.load(need(path, "screen image"))
     tex.interpolation = "Cubic"
     nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
     nt.links.new(tex.outputs["Color"], b.inputs["Emission Color"])
@@ -955,8 +970,8 @@ def glass_mat(tint="#dfe8f2", alpha=0.10):
     for attr, val in (("surface_render_method", "BLENDED"), ("use_transparent_shadow", True)):
         try:
             setattr(m, attr, val)
-        except Exception:
-            pass
+        except Exception as ex:
+            warn(ex)
     return m
 
 
@@ -1022,7 +1037,7 @@ def keep_lamps_only(ob):
 def sign_text(s, font, width, center, mat, extrude=0.02, bevel=0.006, fill="BOTH", max_h=None):
     cu = bpy.data.curves.new("signtext", "FONT")
     cu.body = s
-    cu.font = bpy.data.fonts.load(font)
+    cu.font = bpy.data.fonts.load(need(font, "sign font"))
     cu.size = 1.0
     cu.extrude = extrude
     cu.bevel_depth = bevel
@@ -1031,8 +1046,8 @@ def sign_text(s, font, width, center, mat, extrude=0.02, bevel=0.006, fill="BOTH
     cu.align_y = "CENTER"
     try:
         cu.fill_mode = fill
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     ob = new_obj("signtext", cu)
     ob.data.materials.append(mat)
     ob.rotation_euler = (radians(90), 0, 0)
@@ -1153,8 +1168,8 @@ def render_mode():
     scene.world = world
     try:
         world.use_nodes = True
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
     bg.inputs["Color"].default_value = srgb(C["bg"])
 
@@ -1267,8 +1282,8 @@ def baked_mat(name, albedo_node_fn, K, lm_img, uv1):
     m = bpy.data.materials.new("chk_" + name)
     try:
         m.use_nodes = True
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     nt = m.node_tree
     for n in list(nt.nodes):
         nt.nodes.remove(n)
@@ -1296,8 +1311,8 @@ def flat_emit(name, hexc_or_img, strength=1.0):
     m = bpy.data.materials.new("chk_" + name)
     try:
         m.use_nodes = True
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     nt = m.node_tree
     for n in list(nt.nodes):
         nt.nodes.remove(n)
@@ -1309,7 +1324,7 @@ def flat_emit(name, hexc_or_img, strength=1.0):
         uvn = nt.nodes.new("ShaderNodeUVMap")
         uvn.uv_map = "UVMap"
         tex = nt.nodes.new("ShaderNodeTexImage")
-        tex.image = bpy.data.images.load(hexc_or_img)
+        tex.image = bpy.data.images.load(need(hexc_or_img, "screen image"))
         nt.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
         nt.links.new(tex.outputs["Color"], em.inputs["Color"])
     em.inputs["Strength"].default_value = strength
@@ -1322,6 +1337,8 @@ def check_mode():
     D = CHECKS[beat]
     W, H = int(A.get("w", 1600)), int(A.get("h", 1000))
     out = A.get("out", os.path.join(REPO, ".playwright-mcp/esc-task5", f"check-{D['name']}.png"))
+    for path in (RAW_GLB, LIGHTMAP_PNG, META_JSON):
+        need(path, "build output (run the build mode first)")
     with open(META_JSON) as fh:
         K = float(A.get("k", json.load(fh)["lightmapIntensity"]))
     bpy.ops.import_scene.gltf(filepath=RAW_GLB)
@@ -1419,8 +1436,8 @@ def check_mode():
     scene.view_settings.view_transform = "AgX"
     try:
         scene.view_settings.look = A.get("look", "None")
-    except Exception:
-        pass
+    except Exception as ex:
+        warn(ex)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     bpy.ops.render.render(write_still=True)
     # the page's CSS colour block behind the transparent canvas (display space, like the browser)
@@ -1443,7 +1460,11 @@ if MODE == "build":
     parts = assemble()
     report_tris(parts)
     lightmap_uvs([o for n, o in parts.items() if n not in UNLIT])
-    K = bake(parts) if A.get("bake", "1") != "0" else float(A.get("k", 1.0))
+    if A.get("bake", "1") != "0":
+        K = bake(parts)
+    else:  # geometry iteration: keep the last bake's scale (the lightmap PNG is left as is)
+        prev = json.load(open(META_JSON)) if os.path.exists(META_JSON) else {}
+        K = float(A.get("k", prev.get("lightmapIntensity", 1.0)))
     export(parts, K)
     print(f"BUILD done in {time.time() - t0:.0f}s")
 elif MODE == "render":

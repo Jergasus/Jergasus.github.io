@@ -55,6 +55,11 @@ const NODES = [
 const PIVOTS = ['door', 'shutter_window', 'shutter_door'];
 /** Line geometry: unlit, so it carries no lightmap UVs. */
 const LINES = ['layer_blueprint'];
+const UNSIGNED_SHORT = 5123;
+/** Width of the window frame band around the glass (build_shop.py: GLASS = WIN inset 0.06). */
+const FRAME_BAND = 0.06;
+/** Gap between the shut door leaf's top and the door head (build_shop.py: dz1 = DOOR top - 0.05). */
+const DOOR_HEAD_GAP = 0.05;
 
 let doc: Document;
 const nodeByName = (name: string): Node => {
@@ -146,12 +151,24 @@ describe('shop.glb', () => {
     expect(used).toContain('EXT_meshopt_compression');
   });
 
-  it('gives every mesh except the lines a 16-bit lightmap UV set inside 0-1 and names its lightmap', () => {
+  it('stores every UV set as normalised 16-bit integers', () => {
+    // 8-bit UVs step every 1/255 of the atlas: far too coarse for a 2048 lightmap.
+    for (const name of NODES) {
+      const prim = meshOf(name).listPrimitives()[0];
+      const sets = LINES.includes(name) ? ['TEXCOORD_0'] : ['TEXCOORD_0', 'TEXCOORD_1'];
+      for (const semantic of sets) {
+        const uv = prim.getAttribute(semantic);
+        expect(uv, `${name} ${semantic}`).not.toBeNull();
+        expect(uv!.getComponentType(), `${name} ${semantic}`).toBe(UNSIGNED_SHORT);
+        expect(uv!.getNormalized(), `${name} ${semantic}`).toBe(true);
+      }
+    }
+  });
+
+  it('gives every mesh except the lines a lightmap UV set inside 0-1 and names its lightmap', () => {
     for (const name of NODES.filter((n) => !LINES.includes(n))) {
       const uv2 = meshOf(name).listPrimitives()[0].getAttribute('TEXCOORD_1');
       expect(uv2, name).not.toBeNull();
-      // 8-bit UVs step every 1/255 of the atlas: far too coarse for a 2048 lightmap.
-      expect([5121, 5120], name).not.toContain(uv2!.getComponentType());
       const { min, max } = uvRange(name, 'TEXCOORD_1');
       expect(min[0], name).toBeGreaterThanOrEqual(0);
       expect(min[1], name).toBeGreaterThanOrEqual(0);
@@ -190,11 +207,63 @@ describe('shop.glb', () => {
     expect(nodeByName('door').getTranslation()[1]).toBeCloseTo(0, 2);
   });
 
+  it('puts the door hinge on the right edge of the door opening, inside the wall', () => {
+    const [x, , z] = nodeByName('door').getTranslation();
+    const leaf = bounds(meshOf('door'));
+    const frame = bounds(meshOf('door_frame'));
+    const wall = bounds(meshOf('facade'));
+    // The opening is centred in door_frame; the shut leaf fills it, so the hinge
+    // sits half a leaf to the right of that centre.
+    const openingCentre = (frame.min[0] + frame.max[0]) / 2;
+    expect(x).toBeCloseTo(openingCentre + (leaf.max[0] - leaf.min[0]) / 2, 2);
+    expect(x + leaf.min[0]).toBeCloseTo(openingCentre - (leaf.max[0] - leaf.min[0]) / 2, 2);
+    // Hinge axis 8 cm behind the wall face, inside the leaf's thickness (the
+    // 6 cm slab reaches 3 cm behind it; the handle sticks out in front).
+    expect(z).toBeCloseTo(wall.max[2] - 0.08, 2);
+    expect(leaf.min[2]).toBeCloseTo(-0.03, 2);
+    expect(leaf.max[2]).toBeGreaterThan(0);
+    expect(x).toBeCloseTo(1.57, 2);
+    expect(z).toBeCloseTo(-1.44, 2);
+  });
+
   it.each(['shutter_window', 'shutter_door'])('rolls %s down from its origin at the roll top', (name) => {
     const { min, max } = bounds(meshOf(name));
     expect(max[1]).toBeLessThan(0.05);
     expect(min[1]).toBeLessThan(-1);
     expect(nodeByName(name).getTranslation()[1]).toBeGreaterThan(2);
+  });
+
+  it('centres each shutter on its opening, its roll top on the opening head, 5 cm proud of the wall', () => {
+    const wall = bounds(meshOf('facade'));
+    const glass = bounds(meshOf('window_screen'));
+    const door = nodeByName('door').getTranslation();
+    const leaf = bounds(meshOf('door'));
+    const frame = bounds(meshOf('door_frame'));
+    /** Opening = the glass (or the shut leaf) plus the frame band around it. */
+    const openings = {
+      shutter_window: {
+        x: (glass.min[0] + glass.max[0]) / 2,
+        head: glass.max[1] + FRAME_BAND,
+        span: [glass.min[0], glass.max[0]],
+      },
+      shutter_door: {
+        x: (frame.min[0] + frame.max[0]) / 2,
+        head: door[1] + leaf.max[1] + DOOR_HEAD_GAP,
+        span: [door[0] + leaf.min[0], door[0] + leaf.max[0]],
+      },
+    };
+    for (const [name, opening] of Object.entries(openings)) {
+      const [x, y, z] = nodeByName(name).getTranslation();
+      expect(x, name).toBeCloseTo(opening.x, 2);
+      expect(y, name).toBeCloseTo(opening.head, 2);
+      expect(z, name).toBeCloseTo(wall.max[2] + 0.05, 2);
+      // the curtain covers its whole opening
+      const { min, max } = bounds(meshOf(name));
+      expect(x + min[0], name).toBeLessThan(opening.span[0]);
+      expect(x + max[0], name).toBeGreaterThan(opening.span[1]);
+    }
+    expect(nodeByName('shutter_window').getTranslation()).toEqual([-0.65, 2.3, -1.31].map((v) => expect.closeTo(v, 2)));
+    expect(nodeByName('shutter_door').getTranslation()).toEqual([1.17, 2.3, -1.31].map((v) => expect.closeTo(v, 2)));
   });
 
   it('gives window_screen a 5:3 plane facing +Z with 0-1 UVs', () => {
