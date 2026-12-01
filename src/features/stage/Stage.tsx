@@ -32,6 +32,8 @@ function detectTier(): Tier {
 }
 
 const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as const;
+/** Milliseconds after `load` before the scene loads on idle when the visitor has not scrolled, touched or typed yet. */
+const IDLE_DELAY = 3000;
 
 /** Visible unless the page is known to be hidden (the server never is). */
 const pageVisible = () => typeof document === 'undefined' || !document.hidden;
@@ -42,7 +44,7 @@ const pageVisible = () => typeof document === 'undefined' || !document.hidden;
  * it picks the tier: `static` (reduced motion, no WebGL) marks
  * `<html data-stage="static">` and stops there, so the sections keep their
  * colours and their stills. Otherwise `pending`, and the scene chunk loads on
- * the first intent or on idle after `load`. The scene's first frame sets
+ * the first intent or on idle a few seconds after `load`. The scene's first frame sets
  * `ready`: each section moves its colour under the transparent canvas
  * (globals.css), so the shop sits between a section's colour and its copy. An error sets `failed`
  * (back to the stills). A hidden tab stops the frame loop. Unmounting (leaving
@@ -79,11 +81,17 @@ export function Stage({ locale }: { locale: Locale }) {
       if (live.current) setStage((s) => (s.status === 'off' ? { status: 'loading', tier } : s));
     };
     INTENT.forEach((type) => window.addEventListener(type, start, { passive: true }));
-    const idle = () => {
+    // With no intent, the scene waits IDLE_DELAY after `load` and then an idle moment: the first
+    // seconds belong to the HTML hero (its text is the LCP), and the main thread stays free while a
+    // slow phone becomes interactive (the scene's chunk and shader compile are long tasks).
+    const onIdle = () => {
       pendingStart =
         typeof window.requestIdleCallback === 'function'
           ? { kind: 'idle', handle: window.requestIdleCallback(start, { timeout: 2000 }) }
           : { kind: 'timeout', handle: window.setTimeout(start, 1000) };
+    };
+    const idle = () => {
+      pendingStart = { kind: 'timeout', handle: window.setTimeout(onIdle, IDLE_DELAY) };
     };
     if (document.readyState === 'complete') idle();
     else window.addEventListener('load', idle, { once: true });

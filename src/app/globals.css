@@ -1351,9 +1351,13 @@
   }
 }
 
+/*
+ * The hero copy rises from an already visible state (never from opacity 0):
+ * the first paint is a real one, so the statement is the LCP at first paint.
+ */
 @keyframes hero-rise {
   from {
-    opacity: 0;
+    opacity: 0.25;
     transform: translateY(14px);
   }
   to {
