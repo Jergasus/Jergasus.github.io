@@ -51,7 +51,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
   return (
     <>
       {/* The live 3D stage, fixed behind everything (client only). */}
-      <Stage />
+      <Stage locale={locale} />
       <div
         data-dock
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-between gap-2 px-3 pb-[var(--dock-pad)] md:px-6"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BEATS, SECTION_ORDER } from '@/content/showcase';
-import { POSES, frameAt, sectionProgress, type Layout } from './director';
+import { POSES, STAGE_VIEW, frameAt, handoff, lensFov, railFrame, sectionProgress, shownDressing, type Layout } from './director';
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const VH = 1000;
@@ -109,15 +109,17 @@ describe('frameAt', () => {
         const b = frameAt(i + 1, 0, l);
         const tag = `${l} ${i}`;
         for (const k of ['shutter', 'door', 'explode', 'lights'] as const) expect(a[k], `${tag} ${k}`).toBeCloseTo(b[k], 6);
-        // The look on screen: `dressingTo` once the cross-fade is complete.
-        const look = (f: typeof a) => (f.dressingMix >= 1 ? f.dressingTo : f.dressing);
-        expect(look(a), tag).toBe(look(b));
+        // The look on screen (the same helper the renderer uses).
+        expect(shownDressing(a), tag).toBe(shownDressing(b));
         expect(b.dressingMix, tag).toBe(0);
         expect(a.screen, tag).toBe(b.screen);
         expect(a.visible, tag).toBe(b.visible);
         expect(a.pose.scale, tag).toBeCloseTo(b.pose.scale, 6);
-        expect(a.pose.rotationY, tag).toBeCloseTo(b.pose.rotationY, 6);
-        if (a.pose.scale > 0) for (let k = 0; k < 3; k++) expect(a.pose.position[k], tag).toBeCloseTo(b.pose.position[k], 6);
+        // Where the shop stands and how it turns only matter while it shows (it is at scale 0 around products).
+        if (a.pose.scale > 0) {
+          expect(a.pose.rotationY, tag).toBeCloseTo(b.pose.rotationY, 6);
+          for (let k = 0; k < 3; k++) expect(a.pose.position[k], tag).toBeCloseTo(b.pose.position[k], 6);
+        }
       }
     }
   });
@@ -146,5 +148,83 @@ describe('frameAt', () => {
     const out = frameAt(0, 0, 'desktop');
     frameAt(3, 0.5, 'desktop', out);
     expect(POSES.desktop.hero.position).toEqual(before);
+  });
+});
+
+describe('shownDressing', () => {
+  it('is the dressing that dominates the cross-fade', () => {
+    expect(shownDressing(frameAt(2, 0.5, 'desktop'))).toBe('le-tigre-cakes');
+    expect(shownDressing(frameAt(2, 0.86, 'desktop'))).toBe('le-tigre-cakes');
+    expect(shownDressing(frameAt(2, 0.9, 'desktop'))).toBe('los-3-toboganes');
+    expect(shownDressing(frameAt(2, 1, 'desktop'))).toBe('los-3-toboganes');
+    expect(shownDressing(frameAt(3, 0, 'desktop'))).toBe('los-3-toboganes');
+    expect(shownDressing(frameAt(0, 0.5, 'mobile'))).toBe('neutral');
+  });
+});
+
+describe('handoff', () => {
+  it('is 0 until 75% of a section, then eases to 1 at its end', () => {
+    expect(handoff(0)).toBe(0);
+    expect(handoff(0.75)).toBe(0);
+    expect(handoff(0.875)).toBeCloseTo(0.5, 6);
+    expect(handoff(1)).toBe(1);
+  });
+});
+
+describe('railFrame', () => {
+  it('reads a continuous rail position as section index plus progress', () => {
+    const l: Layout = 'desktop';
+    expect(railFrame(1.5, l)).toEqual(frameAt(1, 0.5, l));
+    expect(railFrame(3, l)).toEqual(frameAt(3, 0, l));
+    expect(railFrame(0, l)).toEqual(frameAt(0, 0, l));
+  });
+  it('holds the last section at its end and clamps outside the rail', () => {
+    const l: Layout = 'mobile';
+    const last = SECTION_ORDER.length - 1;
+    expect(railFrame(SECTION_ORDER.length, l)).toEqual(frameAt(last, 1, l));
+    expect(railFrame(99, l)).toEqual(frameAt(last, 1, l));
+    expect(railFrame(-2, l)).toEqual(frameAt(0, 0, l));
+  });
+  it('writes into out', () => {
+    const out = frameAt(0, 0, 'desktop');
+    expect(railFrame(2.25, 'desktop', out)).toBe(out);
+    expect(out.section).toBe('le-tigre-cakes');
+  });
+});
+
+describe('POSES', () => {
+  it('turns the shop to show its left side wall, as in the approved renders', () => {
+    for (const l of ['mobile', 'desktop'] as const)
+      for (const id of SECTION_ORDER) expect(POSES[l][id].rotationY, `${l} ${id}`).toBeGreaterThan(0.2);
+  });
+  it('keeps every visible desktop pose inside the right-hand stage on the case beats', () => {
+    for (const id of ['hero', 'le-tigre-cakes', 'los-3-toboganes'] as const) expect(POSES.desktop[id].position[0]).toBeGreaterThan(1);
+  });
+});
+
+describe('lensFov', () => {
+  const hfov = (vfov: number, aspect: number) => (2 * Math.atan(Math.tan(((vfov / 2) * Math.PI) / 180) * aspect) * 180) / Math.PI;
+  it('shows the desktop stage width on a landscape screen (the renders\' 80 mm lens at 16:10)', () => {
+    const v = lensFov(1600, 1000, 'desktop');
+    expect(hfov(v, 1.6)).toBeCloseTo(25.4, 0);
+    expect(lensFov(1440, 900, 'desktop')).toBeCloseTo(v, 6);
+  });
+  it('widens the desktop stage on a narrow desktop, so the shop clears the case card', () => {
+    const at1024 = lensFov(1024, 768, 'desktop');
+    const visibleW = 2 * STAGE_VIEW.distance * Math.tan(((hfov(at1024, 1024 / 768) / 2) * Math.PI) / 180);
+    expect(visibleW).toBeCloseTo(STAGE_VIEW.desktop.width * 1.25, 3);
+  });
+  it('never shows less than the stage height on a very wide screen', () => {
+    const v = lensFov(2560, 1080, 'desktop');
+    const visibleH = 2 * STAGE_VIEW.distance * Math.tan(((v / 2) * Math.PI) / 180);
+    expect(visibleH).toBeCloseTo(STAGE_VIEW.desktop.height, 3);
+  });
+  it('fits the phone stage width on a portrait phone and its height on a landscape one', () => {
+    const portrait = lensFov(390, 844, 'mobile');
+    const visibleW = 2 * STAGE_VIEW.distance * Math.tan(((hfov(portrait, 390 / 844) / 2) * Math.PI) / 180);
+    expect(visibleW).toBeCloseTo(STAGE_VIEW.mobile.width, 3);
+    const landscape = lensFov(844, 390, 'mobile');
+    const visibleH = 2 * STAGE_VIEW.distance * Math.tan(((landscape / 2) * Math.PI) / 180);
+    expect(visibleH).toBeCloseTo(STAGE_VIEW.mobile.height, 3);
   });
 });

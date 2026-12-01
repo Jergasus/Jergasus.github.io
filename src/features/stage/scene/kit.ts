@@ -1,5 +1,6 @@
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { SRGBColorSpace, TextureLoader, type Mesh, type Texture } from 'three';
 import { stageState } from '../state';
 
 /** Share of the bar the download fills; parsing and building fill the rest (the last step is `ready`). */
@@ -38,4 +39,40 @@ async function load(url: string): Promise<GLTF> {
   loaded.add(url);
   stageState.loadProgress = 1;
   return gltf;
+}
+
+/** The shop kit (public/shop/README.md): its nodes by name, the lightmap and K. */
+export interface ShopKit {
+  nodes: ReadonlyMap<string, Mesh>;
+  lightMap: Texture;
+  /** `scene.userData.lightmapIntensity`: lit colour = albedo × texel × K. */
+  k: number;
+}
+
+const SHOP_URL = '/shop/shop.glb';
+const LIGHTMAP_URL = '/shop/lightmap-0.webp';
+let shop: Promise<ShopKit> | null = null;
+
+/**
+ * The GLB, its lightmap (sRGB, UV2, not flipped) and the page fonts (the sign
+ * is drawn with them), once per session. Like loadGlb, a failure stays cached
+ * so the error boundary sees it.
+ */
+export function loadShop(): Promise<ShopKit> {
+  shop ??= Promise.all([
+    loadGlb(SHOP_URL),
+    new TextureLoader().loadAsync(LIGHTMAP_URL),
+    document.fonts.ready,
+  ]).then(([gltf, lightMap]) => {
+    lightMap.flipY = false;
+    lightMap.channel = 1;
+    lightMap.colorSpace = SRGBColorSpace;
+    const nodes = new Map<string, Mesh>();
+    gltf.scene.traverse((object) => {
+      if ((object as Mesh).isMesh) nodes.set(object.name, object as Mesh);
+    });
+    const k = Number(gltf.scene.userData.lightmapIntensity ?? gltf.userData.lightmapIntensity ?? 1);
+    return { nodes, lightMap, k };
+  });
+  return shop;
 }

@@ -17,6 +17,16 @@ describe('TIER_SETTINGS', () => {
     expect(TIER_SETTINGS.lite.dpr).toEqual([1, 1]);
   });
 
+  it('fakes a bloom on full only, and never posts', () => {
+    expect(TIER_SETTINGS.full.bloom).toBe(true);
+    expect(TIER_SETTINGS.lite.bloom).toBe(false);
+  });
+
+  it('antialiases on full only', () => {
+    expect(TIER_SETTINGS.full.antialias).toBe(true);
+    expect(TIER_SETTINGS.lite.antialias).toBe(false);
+  });
+
   it('plays clips on full and posters on lite', () => {
     expect(TIER_SETTINGS.full.screens).toBe('video');
     expect(TIER_SETTINGS.lite.screens).toBe('poster');

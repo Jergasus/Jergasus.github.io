@@ -28,32 +28,42 @@ export interface StageFrame extends Omit<ShopState, 'dressing'> {
 /** State settles over the first 75% of a section; the last 25% blends into the next. */
 const SETTLE = 0.75;
 
-const TURN = -0.35;
-const pose = (x: number, y: number, z: number, scale = 1): ShopPose => ({ position: [x, y, z], rotationY: TURN, scale });
+/**
+ * The 3/4 turn of the approved renders: the camera stood 30° to the left, so
+ * the shop shows its front and its LEFT side wall (esc-1, esc-3). Here the
+ * camera is fixed and the shop turns instead, a little less than 30° because
+ * sitting right of centre already shows some of that wall.
+ */
+const TURN = 0.42;
+const pose = (x: number, y: number, z: number, scale = 1, rotationY = TURN): ShopPose => ({ position: [x, y, z], rotationY, scale });
 
 /*
- * The shop is ~4 m wide. Desktop: both case cards sit on the left, so the
- * shop goes right in both. `products` keeps the
- * process position and shrinks to 0 in place. Task 6 tunes these by eye.
+ * Tuned by eye against the approved renders (esc-1…6 at 1440×900, esc-m1/m3/m6
+ * at 390×844) with the lens of `lensFov`. Desktop: the copy and the case cards
+ * sit on the left, so the shop stands right (esc-1, esc-3); the exploded
+ * process shop sits centre-left under the heading (esc-5). Phones: the shop
+ * fills most of the width, below the copy in the hero, opening and contact,
+ * above the case card in the cases, inside the stage box in the process.
+ * `products` keeps the process place and shrinks to 0 there.
  */
 export const POSES: Record<Layout, Record<SectionId, ShopPose>> = {
   desktop: {
-    hero: pose(1.6, 0, 0),
-    opening: pose(0, 0, 0),
-    'le-tigre-cakes': pose(1.8, 0, 0),
-    'los-3-toboganes': pose(1.8, 0, 0),
-    process: pose(0, 0, 0),
-    products: pose(0, 0, 0, 0),
-    contact: pose(0, 0, 0.8),
+    hero: pose(1.95, 0.27, 0),
+    opening: pose(1.95, 0.27, 0),
+    'le-tigre-cakes': pose(2.0, 0.3, 0),
+    'los-3-toboganes': pose(2.0, 0.3, 0),
+    process: pose(-0.5, -0.15, 0, 0.74, 0.55),
+    products: pose(-0.5, -0.15, 0, 0, 0.55),
+    contact: pose(1.95, 0.2, 0),
   },
   mobile: {
-    hero: pose(0, 0.9, -1.2, 0.7),
-    opening: pose(0, 0.9, -1.2, 0.7),
-    'le-tigre-cakes': pose(0, 0.9, -1.2, 0.7),
-    'los-3-toboganes': pose(0, 0.9, -1.2, 0.7),
-    process: pose(0, 0.9, -1.2, 0.7),
-    products: pose(0, 0.9, -1.2, 0),
-    contact: pose(0, 0.9, -0.8, 0.7),
+    hero: pose(0, -2.55, 0),
+    opening: pose(0, -2.65, 0),
+    'le-tigre-cakes': pose(0, 0.3, 0),
+    'los-3-toboganes': pose(0, 0.3, 0),
+    process: pose(-0.1, 0.55, 0, 0.6, 0.55),
+    products: pose(-0.1, 0.55, 0, 0, 0.55),
+    contact: pose(0, -2.3, 0),
   },
 };
 
@@ -86,6 +96,19 @@ export function sectionProgress(
   return last < 0 ? { index: 0, progress: 0 } : { index: last, progress: 1 };
 }
 
+/**
+ * How far a section has handed over to the next one, 0..1: nothing over its
+ * first 75%, then eased to 1 at its end. The page backdrop cross-fades by it.
+ */
+export function handoff(progress: number): number {
+  return smoothstep((clamp01(progress) - SETTLE) / (1 - SETTLE));
+}
+
+/** The dressing that dominates the look: the one being left until the cross-fade is half done. */
+export function shownDressing(frame: Pick<StageFrame, 'dressing' | 'dressingTo' | 'dressingMix'>): Dressing {
+  return frame.dressingMix >= 0.5 ? frame.dressingTo : frame.dressing;
+}
+
 /** Fresh frame; only for the first call, then reuse it as `out`. */
 const makeFrame = (): StageFrame => ({
   shutter: 0,
@@ -113,7 +136,7 @@ export function frameAt(index: number, progress: number, layout: Layout, out: St
   const hasNext = i < BEATS.length - 1;
   const next = hasNext ? BEATS[i + 1] : beat;
   const s = smoothstep(p / SETTLE);
-  const w = hasNext ? smoothstep((p - SETTLE) / (1 - SETTLE)) : 0;
+  const w = hasNext ? handoff(p) : 0;
   const { from, to } = beat;
   const nf = next.from;
 
@@ -153,4 +176,47 @@ export function frameAt(index: number, progress: number, layout: Layout, out: St
   }
   o.scale = scale;
   return out;
+}
+
+/**
+ * The frame at a continuous rail position `t` = section index + progress
+ * (0 at the top of the first section, BEATS.length at the end of the last),
+ * the form the damped scroll uses.
+ */
+export function railFrame(t: number, layout: Layout, out?: StageFrame): StageFrame {
+  const last = BEATS.length - 1;
+  const rail = Math.min(Math.max(t, 0), BEATS.length);
+  const index = Math.min(Math.floor(rail), last);
+  return frameAt(index, rail - index, layout, out);
+}
+
+/**
+ * The fixed camera (the shop moves, not the camera): it looks at `target`
+ * from `distance` m, `elevation` radians above the horizon, like the renders
+ * (build_shop.py `mockup_camera`: 6° up, far away on a long lens).
+ */
+export const CAMERA_RIG = { distance: 25, elevation: (6 * Math.PI) / 180, target: [0, 1.6, 0] as Vec3 } as const;
+
+/**
+ * What the lens must show at the target distance (m). Desktop: the renders'
+ * 80 mm lens on a 36 mm sensor (25 × 36 / 80 = 11.25 m across), so the shop
+ * fills about half the width; never less than `height` tall on a very wide
+ * screen. Phones: a narrower stage, so the shop fills most of the width.
+ */
+export const STAGE_VIEW = {
+  distance: CAMERA_RIG.distance,
+  desktop: { width: 11.25, height: 6.6 },
+  mobile: { width: 7, height: 7 },
+} as const;
+
+/** Below this width a desktop shows up to 25% more stage, so the shop keeps clear of the left-hand card. */
+const DESKTOP_FULL_WIDTH = 1440;
+
+/** Vertical field of view (degrees) that shows at least the layout's stage width and height. */
+export function lensFov(width: number, height: number, layout: Layout): number {
+  const aspect = width > 0 && height > 0 ? width / height : 1;
+  const view = STAGE_VIEW[layout];
+  const roomy = layout === 'desktop' && width > 0 ? Math.min(Math.max(DESKTOP_FULL_WIDTH / width, 1), 1.25) : 1;
+  const visibleH = Math.max((view.width * roomy) / aspect, view.height);
+  return (2 * Math.atan(visibleH / 2 / STAGE_VIEW.distance) * 180) / Math.PI;
 }

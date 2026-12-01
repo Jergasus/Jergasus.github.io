@@ -30,8 +30,12 @@ export async function ProcessSection({ locale, backdrop }: { locale: Locale; bac
           {t.rich('statement', { hi })}
         </h2>
       </div>
-      {/* Where the exploded shop floats: the still now, the 3D later. */}
-      <div className="process__stage">
+      {/*
+       * Where the exploded shop floats: the still, or the live shop. The beat plays over this box
+       * (Director.tsx): the whole section on a wide screen, the box above the steps on a phone,
+       * so the shop has left before the steps scroll over it.
+       */}
+      <div className="process__stage" data-stage-span>
         <StageStill id="process" />
       </div>
       <ol className="process__steps">

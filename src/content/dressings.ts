@@ -18,10 +18,11 @@ const same = (name: string): Record<Locale, string> => ({ es: name, ca: name, en
 
 export const DRESSINGS: Record<Dressing, DressingSpec> = {
   neutral: {
-    // All neutral values: matched to esc-1.png (lit facade, awning and sign sampled).
-    facade: '#cd9e73', // matched to esc-1.png (lit facade)
-    trim: '#e6c4aa', // matched to esc-1.png (cornice / awning cream)
-    awning: ['#e6c4aa', '#b9763f'], // matched to esc-1.png (warm cream and terracotta stripes)
+    // The renders' own clay (art/blender/build_shop.py NEUTRAL): a warm white. The tan the
+    // closed shop shows in esc-1 is the cursor light on it, not the clay (the scene adds that light).
+    facade: '#e9e5de', // build_shop.py NEUTRAL facade
+    trim: '#ddd8cf', // build_shop.py NEUTRAL trim
+    awning: ['#e9e5de', '#d6d0c6'], // build_shop.py NEUTRAL stripe_a / stripe_b
     sign: {
       text: { es: 'TU NEGOCIO', ca: 'EL TEU NEGOCI', en: 'YOUR BUSINESS' },
       color: '#8b5d3b', // matched to esc-1.png (sign lettering)

@@ -1,5 +1,6 @@
 import type { CaseSlug } from '@/content/showcase';
 import type { ProjectSlug } from '@/content/projects';
+import { frameAt, type StageFrame } from './director';
 import type { Tier } from './tier';
 
 /**
@@ -13,10 +14,15 @@ export const stageState = {
   ready: false,
   /** False while the tab is hidden: the canvas stops rendering. */
   active: true,
-  /** Rail position over SECTION_ORDER (rail.ts), from the scroll. */
+  /** Damped rail position over SECTION_ORDER (section index + progress), from the scroll. */
   t: 0,
-  /** Normalised pointer, -1..1 on both axes (fine pointers only). */
-  pointer: { x: 0, y: 0 },
+  /** The shop's pose and state on screen (the director's frame at `t`), written in place every frame. */
+  frame: frameAt(0, 0, 'desktop') as StageFrame,
+  /**
+   * Normalised pointer, -1..1 on both axes, fed on fine pointers only. `active`
+   * is true while that pointer is over the page; otherwise the cursor light drifts.
+   */
+  pointer: { x: 0, y: 0, active: false },
   /**
    * Every screen whose clip was loaded (got a `src`) this session. Kept on purpose
    * after you scroll away: a paused clip is cheap and coming back is instant.
@@ -39,6 +45,7 @@ export const stageState = {
 /** Back to the state before any stage mounted, so a remount snaps again. */
 export function resetStageState(): void {
   stageState.ready = false;
+  stageState.active = true;
   stageState.t = 0;
   stageState.screensLoaded.length = 0;
   stageState.screensFailed.length = 0;
@@ -47,6 +54,8 @@ export function resetStageState(): void {
   stageState.loadProgress = 0;
   stageState.pointer.x = 0;
   stageState.pointer.y = 0;
+  stageState.pointer.active = false;
+  frameAt(0, 0, 'desktop', stageState.frame);
   stageState.inspect = null;
 }
 

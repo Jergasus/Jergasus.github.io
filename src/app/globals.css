@@ -1148,6 +1148,55 @@
     opacity: 1;
   }
 
+  /*
+   * The live stage (Stage.tsx). Once the shop is on screen the sections go
+   * clear: a fixed backdrop layer (-20) carries the active section's colour
+   * (--stage-bd, cross-faded by the Director), the transparent canvas (-10)
+   * sits on it, and the copy floats above both. A soft light falls from a
+   * horizon band, like the renders' studio floor; the shades stay light enough
+   * for the small text on the pale blocks to keep AA. Static and failed
+   * stages never get here: the sections keep their colour and their stills.
+   */
+  .stage-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: -20;
+    pointer-events: none;
+    background-color: var(--stage-bd, var(--bd-navy));
+    background-image: linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 0.18) 0%,
+      rgb(0 0 0 / 0) 38%,
+      rgb(255 255 255 / 0.06) 56%,
+      rgb(255 255 255 / 0) 70%,
+      rgb(0 0 0 / 0.1) 100%
+    );
+  }
+
+  html[data-stage="ready"] .stage-backdrop {
+    display: block;
+  }
+
+  html[data-stage="ready"] [data-backdrop] {
+    background-color: transparent;
+  }
+
+  /* The form slides over the open shop like a curtain: its own colour, with a soft leading edge (no layout change). */
+  html[data-stage="ready"] .contact__body {
+    position: relative;
+    background-color: var(--bd);
+  }
+
+  html[data-stage="ready"] .contact__body::before {
+    content: "";
+    position: absolute;
+    inset: -5rem 0 100%;
+    background: linear-gradient(to bottom, transparent, var(--bd));
+    pointer-events: none;
+  }
+
   /* Outline buttons have no fill of their own: over the stage they get one. */
   html[data-stage="ready"] .btn-outline {
     background: color-mix(in oklab, var(--bd-ember) 78%, transparent);

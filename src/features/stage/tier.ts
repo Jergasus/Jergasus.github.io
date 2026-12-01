@@ -9,13 +9,20 @@ export function pickTier(env: { reducedMotion: boolean; webgl: boolean; deviceMe
   return 'full';
 }
 
+/**
+ * Full: DPR up to 1.5, antialiasing, clips in the window and a fake bloom
+ * (soft extra glow sprites, desktop pointers only; never post-processing).
+ * Lite (`deviceMemory < 4`): the same baked scene at DPR 1 with the simpler glow.
+ */
 export const TIER_SETTINGS: Record<
   LiveTier,
   {
     dpr: [number, number];
+    antialias: boolean;
+    bloom: boolean;
     screens: 'video' | 'poster';
   }
 > = {
-  full: { dpr: [1, 1.5], screens: 'video' },
-  lite: { dpr: [1, 1], screens: 'poster' },
+  full: { dpr: [1, 1.5], antialias: true, bloom: true, screens: 'video' },
+  lite: { dpr: [1, 1], antialias: false, bloom: false, screens: 'poster' },
 };
