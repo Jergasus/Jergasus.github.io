@@ -10,7 +10,7 @@
  *      Grotesk, from src/design/fonts) as a .ttf, both into art/blender/out/;
  *   2. renders with `art/blender/build_shop.py render` at 1600x1000 (landscape)
  *      or 900x1600 (the phone crop), the neutral sign in the locale's text where
- *      the sign shows (hero, opening);
+ *      the neutral sign shows (hero, opening, process, contact);
  *   3. encodes AVIF q50 and WebP q72 with sharp at two widths for `srcset`,
  *      lowering the quality in steps until a file fits the budget.
  *
@@ -53,8 +53,8 @@ const STILLS_LIST: Still[] = [
   { id: 'opening', beat: 2, perLocale: true, portrait: false },
   { id: 'le-tigre-cakes', beat: 3, perLocale: false, portrait: true },
   { id: 'los-3-toboganes', beat: 4, perLocale: false, portrait: false },
-  { id: 'process', beat: 5, perLocale: false, portrait: false },
-  { id: 'contact', beat: 6, perLocale: false, portrait: true },
+  { id: 'process', beat: 5, perLocale: true, portrait: false },
+  { id: 'contact', beat: 6, perLocale: true, portrait: true },
 ];
 
 async function encode(png: string, name: string, width: number): Promise<string[]> {

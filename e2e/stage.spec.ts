@@ -239,27 +239,9 @@ async function expectWholePage(page: Page) {
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 }
 
-// Review Focus 3: a missing kit or lightmap leaves the whole page, the renders in the shop's place.
-test('a shop.glb that fails to load leaves the page whole', async ({ page }) => {
-  await page.route('**/shop/shop.glb', (route) => route.abort());
-  await page.goto('/');
-  await expectWholePage(page);
-});
-
-test('a shop.glb that is a 404 leaves the page whole', async ({ page }) => {
-  await page.route('**/shop/shop.glb', (route) => route.fulfill({ status: 404, body: 'not found' }));
-  await page.goto('/');
-  await expectWholePage(page);
-});
-
-test('a lightmap that is a 404 leaves the page whole', async ({ page }) => {
-  await page.route('**/shop/lightmap-0.webp', (route) => route.fulfill({ status: 404, body: 'not found' }));
-  await page.goto('/');
-  await expectWholePage(page);
-});
-
-test('a lost WebGL context after ready falls back to the stills', async ({ page }) => {
-  await page.goto('/');
+// Review Focus 3: whatever goes wrong with the 3D (a missing kit or lightmap at load, a lost GL context
+// after ready), the page stays whole: the renders take the shop's place.
+const loseContext = async (page: Page) => {
   await waitReady(page);
   await expect(page.locator('[data-stage-canvas] canvas')).toHaveCount(1);
   await page.evaluate(() => {
@@ -267,8 +249,21 @@ test('a lost WebGL context after ready falls back to the stills', async ({ page 
     const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGL2RenderingContext;
     gl.getExtension('WEBGL_lose_context')!.loseContext();
   });
-  await expectWholePage(page);
-});
+};
+const FAILURES: { name: string; before?: (page: Page) => Promise<unknown>; after?: (page: Page) => Promise<unknown> }[] = [
+  { name: 'a shop.glb that fails to load', before: (page) => page.route('**/shop/shop.glb', (route) => route.abort()) },
+  { name: 'a shop.glb that is a 404', before: (page) => page.route('**/shop/shop.glb', (route) => route.fulfill({ status: 404, body: 'x' })) },
+  { name: 'a lightmap that is a 404', before: (page) => page.route('**/shop/lightmap-0.webp', (route) => route.fulfill({ status: 404, body: 'x' })) },
+  { name: 'a lost WebGL context after ready', after: loseContext },
+];
+for (const { name, before, after } of FAILURES) {
+  test(`${name} leaves the page whole`, async ({ page }) => {
+    await before?.(page);
+    await page.goto('/');
+    await after?.(page);
+    await expectWholePage(page);
+  });
+}
 
 // On demand: a settled shop draws nothing; scrolling wakes it and it draws until it settles again.
 // (At a case the window's clip asks for its frames: see the next test.)

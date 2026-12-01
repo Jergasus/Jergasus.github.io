@@ -17,7 +17,7 @@ const LOCALES = [
   { locale: 'en', prefix: '/en/', messages: readJson('messages/en.json') as Messages },
 ] as const;
 const SHOP_SECTIONS = ['hero', 'opening', 'le-tigre-cakes', 'los-3-toboganes', 'process', 'contact'] as const;
-const WITH_SIGN = new Set(['hero', 'opening']);
+const WITH_SIGN = new Set(['hero', 'opening', 'process', 'contact']);
 const READY = { timeout: 60_000 };
 
 const stills = (page: Page) => page.locator('[data-stage-still]');

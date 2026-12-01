@@ -5,7 +5,7 @@ import type { SectionId } from '@/content/showcase';
 import type { Locale } from '@/i18n/routing';
 
 /** Beats whose neutral sign reads in the visitor's language, so the render exists per locale. */
-const BY_LOCALE: ReadonlySet<SectionId> = new Set(['hero', 'opening']);
+const BY_LOCALE: ReadonlySet<SectionId> = new Set(['hero', 'opening', 'process', 'contact']);
 /** The stills that also come in a portrait crop for phones. */
 const PORTRAIT: ReadonlySet<SectionId> = new Set(['hero', 'le-tigre-cakes', 'contact']);
 /** The files (scripts/render-stills.ts): the bare name is the large one, `-600` the small one. */

@@ -338,18 +338,11 @@
   }
 
   /*
-   * The stills (StageStill.tsx): the approved renders standing in for the
-   * shop while the 3D is not running (static or failed tier). They fill the
+   * The stills (StageStill.tsx): the Blender renders standing in for the
+   * shop while the 3D is not running (static or failed tier; the picture is
+   * mounted only then, StagePicture.tsx). They fill the
    * section's stage area and melt into its colour at the edges.
    */
-  [data-stage-still] {
-    display: none;
-  }
-  html[data-stage="static"] [data-stage-still],
-  html[data-stage="failed"] [data-stage-still] {
-    display: block;
-  }
-
   .stage-still {
     position: absolute;
     inset: 0;

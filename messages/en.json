@@ -229,8 +229,8 @@
       "opening": "The same shopfront at dusk with its shutter half raised and warm light on inside; its sign is lit and reads “{sign}”.",
       "le-tigre-cakes": "The shopfront dressed for Le Tigre Cakes: a near-black facade, a pink neon sign reading “LE TIGRE”, a pink and black awning and the café’s website playing in the window.",
       "los-3-toboganes": "The shopfront dressed for Los 3 Toboganes: a cream facade, a burgundy door and striped awning, a sign reading “LOS TRES TOBOGANES” and the tapas bar’s website in the window.",
-      "process": "The shopfront taken apart into three layers floating apart on a light grey background: a blue blueprint outline, the clay facade with its awning, and the lights, the sign and a screen.",
-      "contact": "The shopfront at night with its door open, its window lit and warm light spilling out onto the pavement."
+      "process": "The shopfront taken apart into three layers floating apart on a light grey background: a blue blueprint outline, the clay facade with its awning, and the lights, the sign reading “{sign}” and a screen.",
+      "contact": "The shopfront at night with its door open, its sign reading “{sign}”, its window lit and warm light spilling out onto the pavement."
     },
     "inspect": {
       "open": "Take a closer look",

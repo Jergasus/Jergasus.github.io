@@ -311,8 +311,8 @@ const SHAPES: Record<string, { locale: boolean; portrait: boolean }> = {
   opening: { locale: true, portrait: false },
   'le-tigre-cakes': { locale: false, portrait: true },
   'los-3-toboganes': { locale: false, portrait: false },
-  process: { locale: false, portrait: false },
-  contact: { locale: false, portrait: true },
+  process: { locale: true, portrait: false },
+  contact: { locale: true, portrait: true },
 };
 
 const expectedStills = () =>

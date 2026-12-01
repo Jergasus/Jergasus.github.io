@@ -229,8 +229,8 @@
       "opening": "La misma tienda al anochecer, con la persiana a medio subir y luz cálida dentro; el rótulo está encendido y dice “{sign}”.",
       "le-tigre-cakes": "La tienda vestida para Le Tigre Cakes: fachada casi negra, rótulo de neón rosa con el texto “LE TIGRE”, toldo rosa y negro y la web de la cafetería reproduciéndose en el escaparate.",
       "los-3-toboganes": "La tienda vestida para Los 3 Toboganes: fachada crema, puerta y toldo a rayas burdeos, rótulo con el texto “LOS TRES TOBOGANES” y la web del bar de tapas en el escaparate.",
-      "process": "La tienda desmontada en tres capas que flotan separadas sobre un fondo gris claro: un plano azul, la fachada de arcilla con su toldo, y las luces, el rótulo y una pantalla.",
-      "contact": "La tienda de noche con la puerta abierta, el escaparate iluminado y una luz cálida que se derrama sobre la acera."
+      "process": "La tienda desmontada en tres capas que flotan separadas sobre un fondo gris claro: un plano azul, la fachada de arcilla con su toldo, y las luces, el rótulo “{sign}” y una pantalla.",
+      "contact": "La tienda de noche con la puerta abierta, el rótulo “{sign}”, el escaparate iluminado y una luz cálida que se derrama sobre la acera."
     },
     "inspect": {
       "open": "Ver de cerca",
