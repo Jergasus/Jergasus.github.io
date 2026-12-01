@@ -86,7 +86,7 @@ const PICKABLE = pickable(HUB);
  * The arrival's pan hint (review fix 8): once per visit, a moment after the plaza comes up and only if the
  * visitor has not panned, the camera drifts toward the nearest wing and back, wordless and decorative.
  */
-const PEEK = { after: 0.9, length: 2.4, reach: { mobile: 1.9, desktop: 1.2 } } as const;
+const PEEK = { after: 0.9, length: 2.4, reach: { mobile: 1.9, desktop: 1.2 }, release: 10 } as const;
 const firstWing = PICKABLE.find((s) => s.rotY !== 0);
 const PEEK_SIDE = firstWing ? Math.sign(firstWing.x - darkSlot(HUB).x) || -1 : -1;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -188,8 +188,8 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   /** When the current idle flicker cycle started (s, scene clock), -1 while not idle; when the plaza came up (ms). */
   let idleFrom = -1;
   let hubSince = -1;
-  /** When the arrival's peek started (s, scene clock), -1 when none is playing. */
-  let peekFrom = -1;
+  /** How far into the arrival's peek (s of frame time, so a janky frame never skips it), -1 when none is playing. */
+  let peekAge = -1;
   const fpsBox = new URLSearchParams(location.search).has('fps') ? document.querySelector<HTMLElement>('[data-film-fps]') : null;
 
   return {
@@ -265,16 +265,17 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       // The arrival's peek: once, if the visitor has not panned yet; any pan ends it.
       if (!hubState.hinted && !hubState.playing && !hubState.panned && hubSince >= 0 && frame.hub >= 0.5 && filmState.live === null && performance.now() - hubSince > PEEK.after * 1000) {
         hubState.playing = true;
-        peekFrom = reducedMotion() ? -1 : time;
-      }
-      if (hubState.panned) peekFrom = -1;
-      const peekT = peekFrom < 0 ? 1 : (time - peekFrom) / PEEK.length;
-      if (peekT >= 1) peekFrom = -1;
-      if (hubState.playing && peekFrom < 0) {
+        peekAge = reducedMotion() ? -1 : 0;
+      } else if (peekAge >= 0) peekAge += dt;
+      // A pan during the peek never snaps it away: it eases out (~300 ms) under the finger, the pan on top.
+      if (hubState.panned && peekAge >= 0) peekAge = -1;
+      const peekT = peekAge < 0 ? 1 : peekAge / PEEK.length;
+      if (peekT >= 1) peekAge = -1;
+      hubState.peek = peekAge >= 0 ? PEEK_SIDE * PEEK.reach[build.layout] * Math.sin(Math.PI * peekT) ** 2 : damp(hubState.peek, 0, PEEK.release, dt);
+      if (hubState.playing && peekAge < 0 && hubState.peek === 0) {
         hubState.playing = false;
         hubState.hinted = true;
       }
-      hubState.peek = peekT < 1 ? PEEK_SIDE * PEEK.reach[build.layout] * Math.sin(Math.PI * peekT) ** 2 : 0;
       applyCamera(camera, frame, build.layout, size.width / size.height, time, (hubState.pan.x + hubState.peek) * frame.hub, hubState.pan.z * frame.hub);
       camera.updateMatrixWorld();
       if (nightOn) night.update(frame, time, dt, camera, filmState.pointer);

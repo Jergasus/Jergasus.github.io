@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { EnvelopeSimpleIcon, GithubLogoIcon, InstagramLogoIcon, LinkedinLogoIcon } from '@phosphor-icons/react/ssr';
+import { ArrowUpIcon, EnvelopeSimpleIcon, GithubLogoIcon, InstagramLogoIcon, LinkedinLogoIcon } from '@phosphor-icons/react/ssr';
 import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import { getProject } from '@/content/projects';
 import { HUB, pickable, type HubSlot } from '@/features/film/hub';
@@ -86,6 +86,10 @@ export async function HubBar({ locale }: { locale: Locale }) {
   const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
   return (
     <nav data-hub-bar aria-label={t('bar')} className="hub-bar">
+      {/* The way back into the film on a phone (a drag on the plaza is always a pan): to its start. */}
+      <a className="hub-bar__link hub-bar__link--top" href="#noche" data-hub-top aria-label={t('top')}>
+        <ArrowUpIcon aria-hidden="true" size={20} weight="bold" />
+      </a>
       {/* A phone keeps the icons; the handle and the address show from a tablet up (sr-only below it). */}
       <a className="hub-bar__link" href={contact.instagram} {...external}>
         <InstagramLogoIcon aria-hidden="true" size={20} />

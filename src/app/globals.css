@@ -2625,13 +2625,14 @@
     text-decoration: none;
   }
 
-  /* A phone's bar is tight: icons at 40 px targets, no gaps between them. */
+  /* A phone's bar is tight: icons at 36 px targets (WCAG 2.5.8 asks 24), no gaps between them. */
   @media (max-width: 47.99rem) {
     .hub-bar {
-      gap: 0 0.125rem;
+      gap: 0;
+      padding-inline: max(0.5rem, env(safe-area-inset-left, 0px)) max(0.5rem, env(safe-area-inset-right, 0px));
     }
     .hub-bar__link {
-      min-width: 2.5rem;
+      min-width: 2.25rem;
     }
   }
 

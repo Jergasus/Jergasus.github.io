@@ -126,7 +126,8 @@ describe('hubPanBounds: the 2D pan reaches every stall', () => {
       expect(b.x[0]).toBeLessThan(0);
       expect(b.x[1]).toBeGreaterThan(0);
       expect(b.z[0]).toBeLessThan(0);
-      expect(b.z[1]).toBe(0);
+      // The arrival frame (0) is inside, with a little room to pull back past it.
+      expect(b.z[1]).toBeGreaterThan(0);
     }
   });
 
@@ -157,31 +158,52 @@ describe('hubPanBounds: the 2D pan reaches every stall', () => {
   });
 });
 
-describe('panDrag: the ground follows the finger, and the page takes what the pan cannot', () => {
+// Owner (round 2): "moverte de arriba a abajo está al revés … debería ser movimiento libre". A drag grabs the
+// world on both axes (the ground under the finger follows it), is always a free 2D pan (never the page's
+// scroll), and past the bounds it gives a little (a rubber band, ~15 %) and springs back on release.
+describe('panDrag: grab the world, free in 2D, a rubber band at the edges', () => {
   const b = hubPanBounds(HUB, VIEWS.phone);
   const k = metresPerPx('mobile', VIEWS.phone);
+  const ground: [number, number, number] = [darkSlot(HUB).x, 0, 2];
+  /** Where a ground point moves on screen for a drag of (dx, dy) from the arrival frame. */
+  const moved = (dx: number, dy: number) => {
+    const before = project(hubPose(HUB, 'mobile', { x: 0, z: 0 }), VIEWS.phone, ground);
+    const r = panDrag({ x: 0, z: 0 }, dx, dy, k, b);
+    const after = project(hubPose(HUB, 'mobile', r.pan), VIEWS.phone, ground);
+    return { x: after.x - before.x, y: after.y - before.y };
+  };
 
-  it('a drag right moves the view left; up moves it toward the head', () => {
-    const r = panDrag({ x: 0, z: 0 }, 100, 0, k, b);
-    expect(r.pan.x).toBeLessThan(0);
-    const u = panDrag({ x: 0, z: 0 }, 0, -100, k, b);
-    expect(u.pan.z).toBeLessThan(0);
-    expect(u.scroll).toBe(0);
+  it('the ground follows the finger on both axes (a drag down moves the plaza down, right moves it right)', () => {
+    expect(moved(0, 60).y).toBeGreaterThan(10);
+    expect(moved(0, -60).y).toBeLessThan(-10);
+    expect(moved(60, 0).x).toBeGreaterThan(10);
+    expect(moved(-60, 0).x).toBeLessThan(-10);
   });
 
-  it('a drag down at the arrival frame scrolls the page back up into the film (never trapped)', () => {
-    const r = panDrag({ x: 0, z: 0 }, 0, 120, k, b);
-    expect(r.pan.z).toBe(0);
-    expect(r.scroll).toBeCloseTo(-120, 6);
-    // Part way: the pan takes what it can, the page the rest.
-    const part = panDrag({ x: 0, z: -10 * k }, 0, 30, k, b);
-    expect(part.pan.z).toBe(0);
-    expect(part.scroll).toBeCloseTo(-20, 6);
+  it('never hands anything to the page: a drag only ever moves the pan', () => {
+    const r = panDrag({ x: 0, z: 0 }, 0, 5000, k, b);
+    expect(Object.keys(r).sort()).toEqual(['pan', 'raw']);
   });
 
-  it('a drag up at the head scrolls the page down (to its end), a sideways drag never scrolls it', () => {
-    expect(panDrag({ x: 0, z: b.z[0] }, 0, -50, k, b).scroll).toBeCloseTo(50, 6);
-    expect(panDrag({ x: b.x[0], z: -1 }, 500, 0, k, b).scroll).toBe(0);
+  it('past an edge it gives about 15 % of the range at most, then springs back to the edge (clampPan)', () => {
+    const range = b.z[1] - b.z[0];
+    const far = panDrag({ x: 0, z: 0 }, 0, -100000, k, b);
+    expect(far.pan.z).toBeGreaterThan(b.z[1]);
+    expect(far.pan.z).toBeLessThanOrEqual(b.z[1] + 0.15 * range + 1e-9);
+    // A little past the edge gives almost all of it; much further gives ever less (resistance).
+    const near = panDrag({ x: 0, z: b.z[1] }, 0, -10, k, b);
+    expect(near.pan.z - b.z[1]).toBeGreaterThan(0.8 * 10 * k);
+    expect(clampPan(far.pan, b).z).toBe(b.z[1]);
+    // The drag keeps its own unbounded position, so coming back is immediate (no dead zone).
+    const back = panDrag(far.raw, 0, 100000, k, b);
+    expect(back.pan.z).toBeCloseTo(0, 6);
+  });
+
+  it('within the bounds it is exactly the drag (no resistance)', () => {
+    const r = panDrag({ x: 0, z: 0 }, 40, 30, k, b);
+    expect(r.pan.x).toBeCloseTo(-40 * k, 9);
+    expect(r.pan.z).toBeCloseTo(-30 * k, 9);
+    expect(r.raw).toEqual(r.pan);
   });
 });
 

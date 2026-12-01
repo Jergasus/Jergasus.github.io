@@ -17,7 +17,8 @@ import {
 import { DRESSINGS } from '@/content/dressings';
 import { getProject } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
-import { FACE_Z, slotPoint, type HubSlot } from '../hub';
+import { BLADE_SIGN, FACE_Z, slotPoint, type HubSlot } from '../hub';
+import { ATLAS_W, atlasLayout, type AtlasCell } from '../signAtlas';
 import { TILE } from '../street';
 import { COLORSPACE, own, type Owned } from './common';
 import { ANONYMOUS, slotPalette, streetMaterial, type ShopColours, type StreetKit } from './Street';
@@ -42,10 +43,7 @@ import { ANONYMOUS, slotPalette, streetMaterial, type ShopColours, type StreetKi
 const MAX_SIGNS = 30;
 /** Lite keeps only the fronts this near the camera (m). */
 const LITE_REACH = 22;
-/** The atlas: 1024 px wide; a facade sign is a full-width row, a blade a half-width cell at its own aspect. */
-const ATLAS_W = 1024;
-const FACE_ROW = 88;
-const BLADE_CELL = { w: 512, h: 136 } as const;
+
 
 /** Product kiosks: a clay design palette (no client colours to borrow), their window a cool screen glow. */
 const KIOSK: ShopColours = { facade: '#3a4250', trim: '#d9d3c8', awning: ['#4f7fa0', '#ece8e0'], door: '#2c3340', window: '#0f1822' };
@@ -79,16 +77,9 @@ interface SignRow {
   ink: string;
   font: 'display' | 'serif';
   glow?: boolean;
-  /** A facade sign (a wide row) or a blade (a cell at the blade's own aspect, so its text is never squeezed). */
+  /** A facade sign or a blade, and its mesh's aspect: its cell keeps it, so its text is never squeezed (signAtlas.ts). */
   shape?: 'face' | 'blade';
-}
-
-/** A cell of the atlas, in UV (v runs down the image). */
-interface Cell {
-  u0: number;
-  u1: number;
-  v0: number;
-  v1: number;
+  aspect?: number;
 }
 
 function family(font: 'display' | 'serif'): string {
@@ -97,37 +88,9 @@ function family(font: 'display' | 'serif'): string {
   return display || '"Helvetica Neue", Arial, sans-serif';
 }
 
-/**
- * Every sign of the plaza in one canvas: facade signs as full-width rows, then blades two to a row, each
- * cell at its sign's own aspect (v runs down the image: flipY off, as the glTF UVs).
- */
-function signAtlas(rows: readonly SignRow[]): { texture: CanvasTexture; cells: Cell[] } {
-  const rects: { x: number; y: number; w: number; h: number }[] = [];
-  let y = 0;
-  rows.forEach((r) => {
-    if (r.shape === 'blade') return;
-    rects.push({ x: 0, y, w: ATLAS_W, h: FACE_ROW });
-    y += FACE_ROW;
-  });
-  let col = 0;
-  const order: number[] = [];
-  rows.forEach((r, i) => {
-    if (r.shape !== 'blade') order.push(i);
-  });
-  const blades = rows.map((r, i) => (r.shape === 'blade' ? i : -1)).filter((i) => i >= 0);
-  const bladeRects = blades.map(() => {
-    const rect = { x: col * BLADE_CELL.w, y, w: BLADE_CELL.w, h: BLADE_CELL.h };
-    col = (col + 1) % 2;
-    if (col === 0) y += BLADE_CELL.h;
-    return rect;
-  });
-  if (col !== 0) y += BLADE_CELL.h;
-  // Every row's rect in the rows' own order.
-  const all: { x: number; y: number; w: number; h: number }[] = new Array(rows.length);
-  order.forEach((i, k) => (all[i] = rects[k]));
-  blades.forEach((i, k) => (all[i] = bladeRects[k]));
-
-  const height = 2 ** Math.ceil(Math.log2(Math.max(y, 64)));
+/** Every sign of the plaza in one canvas, each in its cell (signAtlas.ts: its own aspect, inset against bleed). */
+function signAtlas(rows: readonly SignRow[]): { texture: CanvasTexture; cells: AtlasCell[] } {
+  const { height, rects, cells } = atlasLayout(rows.map((r) => ({ aspect: r.aspect ?? 10, shape: r.shape ?? 'face' })));
   const el = document.createElement('canvas');
   el.width = ATLAS_W;
   el.height = height;
@@ -135,13 +98,13 @@ function signAtlas(rows: readonly SignRow[]): { texture: CanvasTexture; cells: C
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   rows.forEach((r, i) => {
-    const c = all[i];
+    const c = rects[i];
     ctx.fillStyle = r.glow ? '#000000' : r.board;
     ctx.fillRect(c.x, c.y, c.w, c.h);
     let size = c.h * (r.shape === 'blade' ? 0.5 : 0.62);
     for (let k = 0; k < 18; k++) {
       ctx.font = `${r.font === 'serif' ? 700 : 800} ${size.toFixed(1)}px ${family(r.font)}`;
-      if (ctx.measureText(r.text).width <= c.w * 0.88) break;
+      if (ctx.measureText(r.text).width <= c.w * 0.86) break;
       size *= 0.93;
     }
     if (r.glow) {
@@ -156,12 +119,7 @@ function signAtlas(rows: readonly SignRow[]): { texture: CanvasTexture; cells: C
   texture.colorSpace = SRGBColorSpace;
   texture.flipY = false;
   texture.anisotropy = 4;
-  // Each cell's UVs inset a few px, so filtering (and the mips) never bleeds a neighbour's edge into it.
-  const INSET = 4;
-  return {
-    texture,
-    cells: all.map((c) => ({ u0: (c.x + INSET) / ATLAS_W, u1: (c.x + c.w - INSET) / ATLAS_W, v0: (c.y + INSET) / height, v1: (c.y + c.h - INSET) / height })),
-  };
+  return { texture, cells };
 }
 
 /** The signs: the atlas, each face's level by slot (hover brightens one), the fog. */
@@ -273,6 +231,14 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
     return m;
   };
 
+  /** A facade sign's aspect, from its own mesh (the street kit's blank sign face). */
+  const faceAspect = (variant: string) => {
+    const g = node(`street_${variant}_sign`).geometry;
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    return (b.max.x - b.min.x) / Math.max(b.max.y - b.min.y, 1e-3);
+  };
+
   /* the fronts */
   const fronts: { slot: HubSlot; mesh: Mesh; material: ShaderMaterial }[] = [];
   const rows: SignRow[] = [];
@@ -297,10 +263,12 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
     if (d.sign && rows.length < MAX_SIGNS - 1) {
       // A wing stall is seen edge-on from the arrival axis: its name goes on a blade only (no skewed facade sign).
       signed.push({ slot, row: rows.length });
-      rows.push({ ...d.sign, shape: slot.rotY !== 0 ? 'blade' : 'face' });
+      const blade = slot.rotY !== 0;
+      const aspect = blade ? BLADE_SIGN.out / BLADE_SIGN.h : faceAspect(slot.variant);
+      rows.push({ ...d.sign, shape: blade ? 'blade' : 'face', aspect });
       if (slot.kind === 'dark') {
         darkRow = rows.length;
-        rows.push({ ...d.sign, ink: LIVE_TUBE, glow: true });
+        rows.push({ ...d.sign, ink: LIVE_TUBE, glow: true, shape: 'face', aspect });
       }
     }
     if (d.lit > 0.5) {
@@ -363,7 +331,7 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
    * A blade sign for a wing stall: a board out from its facade, square to it, so it faces the
    * camera arriving along the plaza's axis (the facade itself is seen edge-on from there).
    */
-  const BLADE = { out: 1.75, h: 0.46, y: 3.05 } as const;
+  const BLADE = BLADE_SIGN;
   const bladeGeometry = (slot: HubSlot, row: number, idx: number) => {
     // The end of the frontage nearer the entrance (+z), just inside it.
     const lx = (slot.rotY > 0 ? -1 : 1) * (slot.width / 2 - 0.25);

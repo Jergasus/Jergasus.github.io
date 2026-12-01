@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BEATS, FILM_HEIGHT_VH, beatMid } from '@/content/story';
-import { HUB, hubPose } from './hub';
+import { HUB, hubPose, project } from './hub';
 import { NEXT_SHOP_X } from './street';
 import { createFrame, fitFov, frameAt, HUD_COUNT, HUD_LABELS, layoutFor, LAYOUTS, LINEAR_NEXT, linearNext, nextPageCentre, pageCentre, PAPER, PIECE_COUNT, WINDOW, type FilmFrame, type Layout } from './timeline';
 
@@ -128,18 +128,28 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
 
   // Review fix 4: no dead scroll on the way back. The camera settles through the whole plaza beat (so the
   // first scroll up from the end visibly moves it), and the plaza's chrome only lives over its last stretch.
-  it('settles over the plaza through the whole hub beat: every scroll step there moves the camera, arriving still at 1', () => {
+  it('settles over the plaza through the whole hub beat: every scroll step there moves the camera', () => {
     const hub = beat('hub');
     const len = hub.to - hub.from;
     for (let k = 0; k < 20; k++) {
       const p = hub.from + (k + 0.5) * (len / 20);
       expect(cameraGap(frameAt(p, layout), frameAt(p + len / 40, layout)), `p ${p}`).toBeGreaterThan(1e-4);
     }
-    // The first ~10 px of scroll up from the very end (at 390 × 844) already moves it.
-    const run = (FILM_HEIGHT_VH - 1) * 844;
-    expect(cameraGap(frameAt(1, layout), frameAt(1 - 10 / run, layout))).toBeGreaterThan(1e-4);
-    // Arriving still: the last step is tiny.
-    expect(cameraGap(frameAt(1 - 1e-5, layout), frameAt(1, layout))).toBeLessThan(1e-4);
+  });
+
+  // Review round 2, fix 4: the way back starts at once. Within the first 30 px of scroll up from the plaza
+  // the dark stall moves visibly on screen (≥ 2 px), at both layouts' views.
+  it('the first 30 px of scroll up from the plaza visibly move the view (≥ 2 px on screen)', () => {
+    const view = layout === 'mobile' ? { w: 390, h: 844 } : { w: 1440, h: 900 };
+    const run = (FILM_HEIGHT_VH - 1) * view.h;
+    const dark = HUB.find((x) => x.kind === 'dark')!;
+    const point: [number, number, number] = [dark.x, 2, dark.z - 1.36];
+    for (const px of [10, 20, 30]) {
+      const a = project(frameAt(1, layout).camera, view, point);
+      const b = project(frameAt(1 - px / run, layout).camera, view, point);
+      if (px === 30) expect(Math.hypot(a.x - b.x, a.y - b.y), `${px} px`).toBeGreaterThanOrEqual(2);
+      expect(Math.hypot(a.x - b.x, a.y - b.y), `${px} px`).toBeGreaterThan(0);
+    }
   });
 
   it('the plaza\'s chrome (hub ≥ 0.5) turns on only within ~40 px of scroll from the end (at 390 × 844)', () => {

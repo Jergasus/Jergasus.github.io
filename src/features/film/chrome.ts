@@ -31,7 +31,9 @@ export function applyChrome(frame: FilmFrame): void {
     shown.explore.set(key, a);
   }
   const c = round(frame.cue);
-  const w = round(frame.pill);
+  // While keyboard focus is in the contact block or the footer, the floating pill steps aside too (that block
+  // has its own WhatsApp link), so it never sits over the field being filled in.
+  const w = filmState.away ? 0 : round(frame.pill);
   if (name && n !== shown.name) name.style.opacity = String(n);
   if (cue && c !== shown.cue) cue.style.opacity = String(c);
   if (pill && w !== shown.pill) {

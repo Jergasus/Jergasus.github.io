@@ -611,7 +611,7 @@ const ARRIVAL = { x: 0, z: 0 } as const;
  * frame (m), and the hub beat eases it down onto it, so every scroll step on the way back visibly moves
  * (review fix 4: no dead band). The plaza goes live over the beat's last stretch (HUB_LIVE, shares of it).
  */
-const SETTLE = { position: [0, 0.9, 1.6], target: [0, 0, 0.6] } as const;
+const SETTLE = { position: [0, 1.2, 1.6], target: [0, 1.2, 0] } as const;
 const HUB_LIVE = [0.9, 0.97] as const;
 
 /**
@@ -651,7 +651,9 @@ function exitBeat(p: number, layout: Layout, out: FilmFrame): void {
   /* then up over the plaza: position and look ease over together to the settle pose, landing still;
      the hub beat then eases it down onto the arrival frame */
   const view = hubPose(HUB, layout, ARRIVAL, hubScratch);
-  const rest = 1 - smooth(HUB_BEAT.from, HUB_BEAT.to, p);
+  // Eased out from the plaza's side (not flat at its end): the first px of scroll back up already move it.
+  const settled = clamp01((p - HUB_BEAT.from) / (HUB_BEAT.to - HUB_BEAT.from));
+  const rest = 1 - settled * settled;
   for (let i = 0; i < 3; i++) {
     view.position[i] += SETTLE.position[i] * rest;
     view.target[i] += SETTLE.target[i] * rest;

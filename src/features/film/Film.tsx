@@ -343,13 +343,21 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     const hub = filmState.hub;
     const onPlaza = () => html.dataset.stage === 'ready' && html.dataset.hub !== undefined && filmState.live === null;
     const view = () => ({ w: window.innerWidth, h: window.innerHeight });
-    const pan = (dx: number, dy: number) => {
+    const bounds = () => hubPanBounds(HUB, view());
+    const k = () => metresPerPx(filmState.layout, view());
+    /** A drag step: grab the world, free in 2D, a rubber band past the edges (`raw` carries the drag's own position). */
+    const drag = (raw: { x: number; z: number }, dx: number, dy: number) => {
       hub.panned = true;
-      const r = panDrag(hub.target, dx, dy, metresPerPx(filmState.layout, view()), hubPanBounds(HUB, view()));
-      const moved = r.pan.x !== hub.target.x || r.pan.z !== hub.target.z;
+      const r = panDrag(raw, dx, dy, k(), bounds());
       hub.target.x = r.pan.x;
       hub.target.z = r.pan.z;
-      return { moved, scroll: r.scroll };
+      return r.raw;
+    };
+    /** Back inside the bounds (the scene's damping springs the plaza back). */
+    const settle = () => {
+      const c = clampPan(hub.target, bounds());
+      hub.target.x = c.x;
+      hub.target.z = c.z;
     };
     const setHover = (i: number) => {
       if (hub.hover === i) return;
@@ -361,12 +369,12 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       hub.idleAt = performance.now();
     };
     awake();
-    let press: { id: number; x: number; y: number; lastX: number; lastY: number; t: number; scroll: number; dragging: boolean } | null = null;
+    let press: { id: number; x: number; y: number; lastX: number; lastY: number; t: number; scroll: number; dragging: boolean; raw: { x: number; z: number } } | null = null;
     const onDown = (e: PointerEvent) => {
       awake();
       press =
         onPlaza() && e.isPrimary && e.button === 0 && isPageTarget(e.target instanceof Element ? e.target : null)
-          ? { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp, scroll: window.scrollY, dragging: false }
+          ? { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp, scroll: window.scrollY, dragging: false, raw: { ...hub.target } }
           : null;
     };
     const onMove = (e: PointerEvent) => {
@@ -377,10 +385,8 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
           html.dataset.hubDrag = '';
           setHover(-1);
         }
-        if (press.dragging) {
-          const { scroll } = pan(e.clientX - press.lastX, e.clientY - press.lastY);
-          if (scroll) window.scrollBy(0, scroll);
-        }
+        // Always a free 2D pan (owner, round 2): it never scrolls the page.
+        if (press.dragging) press.raw = drag(press.raw, e.clientX - press.lastX, e.clientY - press.lastY);
         press.lastX = e.clientX;
         press.lastY = e.clientY;
         return;
@@ -392,6 +398,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       const p = press;
       press = null;
       delete html.dataset.hubDrag;
+      if (p?.dragging) settle();
       if (!p || p.id !== e.pointerId || p.dragging || !onPlaza()) return;
       const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll });
       if (!tap) return;
@@ -399,6 +406,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       if (i >= 0) chooseSlot(i);
     };
     const onCancel = () => {
+      if (press?.dragging) settle();
       press = null;
       delete html.dataset.hubDrag;
     };
@@ -408,23 +416,15 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza.
       if (!onPlaza() || e.ctrlKey) return;
       const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? window.innerHeight : 1;
-      let dx = -e.deltaX * unit;
-      let dy = -e.deltaY * unit;
-      if (e.shiftKey && e.deltaX === 0) {
-        dx = dy;
-        dy = 0;
-      }
-      const { moved, scroll } = pan(dx, dy);
-      // Sideways is always the plaza's, even at its edge: a trackpad swipe there must never turn into the
-      // browser's back or forward gesture (with html[data-hub] { overscroll-behavior-x: none }).
-      if (Math.abs(dx) > Math.abs(dy)) {
-        e.preventDefault();
-        return;
-      }
-      // Nothing left to pan that way: the wheel scrolls the page as ever (back up into the film).
-      if (!moved) return;
+      const sideways = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
+      // Up and down the wheel (or two fingers on a trackpad) is the page's: it scrolls back into the film.
+      if (!e.shiftKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return;
+      // Sideways (or shift+wheel) pans across, the content moving with the fingers as a drag does; it is
+      // always the plaza's, even at its edge, so a trackpad swipe never becomes the browser's back or forward
+      // (with html[data-hub] { overscroll-behavior-x: none }).
       e.preventDefault();
-      if (scroll) window.scrollBy(0, scroll);
+      drag(hub.target, -sideways * unit, 0);
+      settle();
     };
     const onScroll = () => {
       awake();
@@ -434,8 +434,19 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     const filmPlays = () => html.dataset.stage === 'pending' || html.dataset.stage === 'ready';
     const slotOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('[data-hub-slot][role="button"]') : null);
     const onClick = (e: MouseEvent) => {
+      // The plaza's "↑": back to the start of the film, smoothly (at once with reduced motion).
+      const top = e.target instanceof Element ? e.target.closest('[data-hub-top]') : null;
+      if (top && filmPlays() && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+        e.preventDefault();
+        const film = document.querySelector<HTMLElement>('[data-film]');
+        const y = film ? film.getBoundingClientRect().top + window.scrollY : 0;
+        const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: y, behavior: calm ? 'instant' : 'smooth' });
+        return;
+      }
       const button = slotOf(e.target);
-      if (!button || !filmPlays()) return;
+      // Only a plain primary click is the plaza's: ctrl, cmd, shift or alt keep the link's own (a new tab).
+      if (!button || !filmPlays() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       chooseSlot(Number(button.dataset.hubSlot));
     };
@@ -456,7 +467,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     // Keyboard focus in the contact block or the footer (shown when focused) takes the page off the plaza:
     // its overlay and bar step aside, so nothing covers the field being filled in.
     const away = () => {
-      const off = document.activeElement instanceof Element && document.activeElement.closest('.film-after, [data-site-footer]') !== null;
+      const off = filmPlays() && document.activeElement instanceof Element && document.activeElement.closest('.film-after, [data-site-footer]') !== null;
       if (filmState.away === off) return;
       filmState.away = off;
       applyChrome(filmState.frame);

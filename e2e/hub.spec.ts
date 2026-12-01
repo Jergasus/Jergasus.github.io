@@ -25,7 +25,7 @@ const BUILD = BEATS.find((b) => b.id === 'build')!;
 const DARK = darkSlot(HUB).index;
 const TOBOGANES = HUB.find((s) => s.slug === 'los-3-toboganes')!.index;
 const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
-type Hub = { tap: string; click: string; enter: string; lightUp: string; yours: string; allWork: string; work: string; linkedin: string; github: string };
+type Hub = { tap: string; click: string; enter: string; lightUp: string; yours: string; allWork: string; work: string; linkedin: string; github: string; top: string };
 const COPY: Record<'es' | 'ca' | 'en', Hub> = {
   es: readJson('messages/es.json').film.hub,
   ca: readJson('messages/ca.json').film.hub,
@@ -98,7 +98,8 @@ for (const viewport of [
       expect(cameraGap(at.frame, frameAt(at.p, at.layout))).toBeLessThan(1e-9);
       // The arrival frame is the hub pose at pan 0.
       const pose = hubPose(HUB, at.layout, { x: 0, z: 0 });
-      for (let i = 0; i < 3; i++) expect(at.frame.camera.position[i]).toBeCloseTo(pose.position[i], 3);
+      // (p lands within 1e-5 of 1, and the plaza's settle moves right up to it: within a cm.)
+      for (let i = 0; i < 3; i++) expect(at.frame.camera.position[i]).toBeCloseTo(pose.position[i], 2);
       // Every stall you can choose has its front in front of the camera; the dark one on screen.
       expect(at.hub.quads).toHaveLength(projects.length + 1);
       for (const q of at.hub.quads) expect(q.depth).toBeGreaterThan(0);
@@ -144,19 +145,27 @@ for (const viewport of [
       expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(barBox.y + 1);
     });
 
-    test('a mouse drag pans the plaza (damped, clamped) and never chooses a stall', async ({ page }) => {
+    test('a mouse drag grabs the plaza (damped), gives a little past the edge and springs back; never a tap', async ({ page }) => {
       await atPlaza(page);
       const c = { x: viewport.width / 2, y: viewport.height * 0.55 };
       await page.mouse.move(c.x, c.y);
       await page.mouse.down();
-      await page.mouse.move(c.x + 60, c.y, { steps: 6 });
+      await page.mouse.move(c.x + 60, c.y + 40, { steps: 6 });
       const mid = await film(page);
+      // Grab the world: right and down move the camera left and forward (toward the head).
       expect(mid.hub.target.x).toBeLessThan(0);
+      expect(mid.hub.target.z).toBeLessThan(0);
       // Damped: the drawn pan follows the asked one, a step behind.
       expect(Math.abs(mid.hub.pan.x)).toBeLessThan(Math.abs(mid.hub.target.x) + 1e-9);
-      await page.mouse.move(c.x + 5000, c.y, { steps: 10 });
-      await page.mouse.up();
+      await page.mouse.move(c.x + 5000, c.y + 40, { steps: 10 });
       const bounds = hubPanBounds(HUB, { w: viewport.width, h: viewport.height });
+      const range = bounds.x[1] - bounds.x[0];
+      // The rubber band: past the edge, never more than ~15 % of the range.
+      const over = (await film(page)).hub.target.x;
+      expect(over).toBeLessThan(bounds.x[0]);
+      expect(over).toBeGreaterThanOrEqual(bounds.x[0] - 0.15 * range - 1e-6);
+      await page.mouse.up();
+      // Released: back to the edge, the drawn pan springing back to it.
       const end = await film(page);
       expect(end.hub.target.x).toBeCloseTo(bounds.x[0], 6);
       await expect.poll(async () => (await film(page)).hub.pan.x, READY).toBeCloseTo(bounds.x[0], 2);
@@ -209,7 +218,7 @@ test('on a desktop, a mouse over a stall lights it and shows its name; the curso
   await expect(page.locator('[data-hub-name]')).toBeHidden();
 });
 
-test('a trackpad (or shift+wheel) pans across; a scroll up at the arrival frame returns into the film', async ({ page }) => {
+test('a sideways trackpad swipe or shift+wheel pans across; a wheel up goes back into the film at once', async ({ page }) => {
   await atPlaza(page);
   await page.mouse.move(720, 500);
   await page.keyboard.down('Shift');
@@ -219,12 +228,12 @@ test('a trackpad (or shift+wheel) pans across; a scroll up at the arrival frame 
   await expect.poll(async () => (await film(page)).hub.target.x).toBeGreaterThan(0);
   await page.mouse.wheel(-200, 0);
   await expect.poll(async () => (await film(page)).hub.target.x).toBeLessThan(0);
-  // Two fingers down the pad (a scroll down) go toward the head; the page does not move.
+  // Up and down the wheel is the page's: it never pans, and a wheel up scrolls back into the film.
+  const z = (await film(page)).hub.target.z;
   const y = await page.evaluate(() => window.scrollY);
-  await page.mouse.wheel(0, 120);
-  await expect.poll(async () => (await film(page)).hub.target.z).toBeLessThan(0);
-  expect(await page.evaluate(() => window.scrollY)).toBe(y);
-  // Back up: first to the arrival frame, then the page scrolls back into the film.
+  await page.mouse.wheel(0, -200);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(y);
+  expect((await film(page)).hub.target.z).toBe(z);
   for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -200);
   await expect.poll(async () => (await film(page)).target, READY).toBeLessThan(HUB_BEAT.from);
   await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/, READY);
@@ -255,17 +264,42 @@ test.describe('on a phone (touch)', () => {
     expect(await page.locator('[data-film-canvas]').evaluate((el) => getComputedStyle(el).touchAction)).toBe('pinch-zoom');
   });
 
-  test('a sideways swipe pans the plaza; a swipe down at the arrival frame scrolls back into the film', async ({ page }) => {
+  // Owner, round 2: a finger on the plaza is always a free 2D pan that grabs the world; it never scrolls.
+  test('a finger grabs the plaza on both axes and never scrolls the page, even past the edges', async ({ page }) => {
     await atPlaza(page);
+    const y = await page.evaluate(() => window.scrollY);
+    // Left: the view moves right. Down: the plaza comes down, the camera goes toward the head.
     await swipe(page, { x: 300, y: 500 }, { x: 120, y: 505 });
     await expect.poll(async () => (await film(page)).hub.target.x).toBeGreaterThan(0);
+    await swipe(page, { x: 200, y: 300 }, { x: 200, y: 600 }, 16);
+    await expect.poll(async () => (await film(page)).hub.target.z).toBeLessThan(0);
     expect((await film(page)).hub.entered).toBeNull();
-    const y = await page.evaluate(() => window.scrollY);
-    await swipe(page, { x: 200, y: 300 }, { x: 200, y: 700 }, 16);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(y - 100);
-    // A swipe down from the first screen of the plaza always gets out: keep going and the film plays back.
-    for (let i = 0; i < 4; i++) await swipe(page, { x: 200, y: 250 }, { x: 200, y: 750 }, 16);
-    await expect.poll(async () => (await film(page)).target, READY).toBeLessThan(HUB_BEAT.from);
+    // Far past every edge, both ways: the page never moves, and the plaza springs back inside its bounds.
+    const bounds = hubPanBounds(HUB, { w: 390, h: 844 });
+    for (const [a, b] of [
+      [{ x: 200, y: 150 }, { x: 200, y: 800 }],
+      [{ x: 200, y: 150 }, { x: 200, y: 800 }],
+      [{ x: 200, y: 720 }, { x: 200, y: 100 }],
+      [{ x: 200, y: 720 }, { x: 200, y: 100 }],
+      [{ x: 200, y: 720 }, { x: 200, y: 100 }],
+    ] as const) {
+      await swipe(page, a, b, 16);
+      expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    }
+    const end = (await film(page)).hub.target;
+    expect(end.z).toBeCloseTo(bounds.z[1], 6);
+    expect((await film(page)).frame.hub).toBe(1);
+    await expect(page.locator('html')).toHaveAttribute('data-hub', '');
+  });
+
+  test('the bar\'s "↑" takes a finger back to the start of the film', async ({ page }) => {
+    await atPlaza(page);
+    const top = page.locator('[data-hub-bar] [data-hub-top]');
+    await expect(top).toHaveAttribute('aria-label', COPY.es.top);
+    await top.tap();
+    await expect.poll(async () => (await film(page)).target, READY).toBe(0);
+    await expect.poll(async () => (await film(page)).p, READY).toBe(0);
+    expect(new URL(page.url()).hash).toBe('#plaza');
     // Out of the plaza the page scrolls natively again.
     await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
     expect(await page.locator('body').evaluate((el) => getComputedStyle(el).touchAction)).toBe('auto');
@@ -482,12 +516,14 @@ for (const viewport of [
     await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
     await expect(page.locator('[data-hub-overlay]')).not.toHaveAttribute('data-shown', /.*/);
     await expect(page.locator('[data-hub-bar]')).toBeHidden();
+    // The floating pill steps aside too (the contact block has its own WhatsApp link).
+    await expect(page.locator('[data-whatsapp-pill]')).toBeHidden();
     const box = (await field.boundingBox())!;
     expect(box.width * box.height).toBeGreaterThan(100);
     // Nothing of the plaza's chrome drawn over it.
     const covering = await page.evaluate((b) => {
       const hits: string[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>('[data-hub-overlay] *, [data-hub-bar]')) {
+      for (const el of document.querySelectorAll<HTMLElement>('[data-hub-overlay] *, [data-hub-bar], [data-dock], [data-whatsapp-pill]')) {
         const s = getComputedStyle(el);
         const r = el.getBoundingClientRect();
         let shown = s.visibility !== 'hidden' && s.display !== 'none' && r.width * r.height > 0;
@@ -639,4 +675,77 @@ test('the WhatsApp pill reads on a light backdrop: a dark ring round it, its ico
   });
   expect(r.ring).toBeGreaterThanOrEqual(3);
   expect(r.icon).toBeGreaterThanOrEqual(3);
+});
+
+// Review round 2, fix 1: a pan during the peek never snaps it away: it eases out under the finger.
+test('a pan during the arrival peek eases it out (no frame jumps), the pan on top', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __peeks: { peek: number; panned: boolean; t: number }[]; __film?: { hub: { peek: number; panned: boolean } } };
+    w.__peeks = [];
+    const tick = (t: number) => {
+      if (w.__film) w.__peeks.push({ peek: w.__film.hub.peek, panned: w.__film.hub.panned, t });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goto('/#plaza');
+  await waitReady(page);
+  // Well into the peek, grab the plaza: the drag is fired from the page itself, on the very frame the peek is
+  // large (a drag from here can arrive after the peek has ended on a busy machine).
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const fire = (type: string, x: number, y: number) => {
+          const target = document.elementFromPoint(x, y) ?? document.body;
+          target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 7, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
+        };
+        const wait = () => {
+          if (Math.abs(window.__film!.hub.peek) > 0.6) {
+            fire('pointerdown', 640, 420);
+            fire('pointermove', 670, 425);
+            fire('pointermove', 700, 430);
+            fire('pointerup', 700, 430);
+            done();
+          } else requestAnimationFrame(wait);
+        };
+        requestAnimationFrame(wait);
+      }),
+  );
+  await expect.poll(async () => (await film(page)).hub.peek, READY).toBe(0);
+  const samples = await page.evaluate(() => (window as unknown as { __peeks: { peek: number; panned: boolean; t: number }[] }).__peeks);
+  const from = samples.findIndex((s) => s.panned);
+  test.info().annotations.push({ type: 'peek samples', description: `${samples.length} samples, panned from ${from}: ${JSON.stringify(samples.slice(Math.max(from - 3, 0), from + 6))}` });
+  expect(from).toBeGreaterThan(0);
+  // From the frame the pan arrived on (that frame still drew the peek's own curve), on.
+  const after = samples.slice(from).map((s) => ({ ...s, peek: Math.abs(s.peek) }));
+  const start = after[0].peek;
+  expect(start).toBeGreaterThan(0.3);
+  // It only ever comes down, and never faster than a ~300 ms ease (whatever the frame rate: a snap would drop
+  // it all in one frame), so it takes more than ~150 ms.
+  for (let i = 1; i < after.length; i++) {
+    expect(after[i].peek, `frame ${i}`).toBeLessThanOrEqual(after[i - 1].peek + 1e-9);
+    const dt = Math.min(after[i].t - after[i - 1].t, 100) / 1000;
+    if (after[i - 1].peek > 0.02) expect(after[i].peek, `frame ${i}`).toBeGreaterThanOrEqual(after[i - 1].peek * Math.exp(-14 * dt) - 1e-3);
+  }
+  const zeroAt = after.find((s) => s.peek === 0)!;
+  expect(zeroAt.t - after[0].t).toBeGreaterThan(150);
+  expect((await film(page)).hub.hinted).toBe(true);
+});
+
+// Review round 2, fix 3: a modified click on a stall's link keeps the browser's own (a new tab).
+test('ctrl, cmd, shift or alt on a stall\'s link keep the browser default; a plain click calls the hook', async ({ page }) => {
+  await page.goto('/#construccion');
+  await waitReady(page);
+  const results = await page.evaluate(() => {
+    const link = document.querySelector<HTMLElement>('[data-hub-list] [data-hub-slot]')!;
+    const fire = (init: MouseEventInit) => {
+      const e = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+      link.dispatchEvent(e);
+      return { prevented: e.defaultPrevented, entered: window.__film!.hub.entered };
+    };
+    const out = [fire({ ctrlKey: true }), fire({ metaKey: true }), fire({ shiftKey: true }), fire({ altKey: true }), fire({ button: 1 })];
+    return [...out, fire({})];
+  });
+  for (const r of results.slice(0, 5)) expect(r).toEqual({ prevented: false, entered: null });
+  expect(results[5]).toEqual({ prevented: true, entered: projects[0].slug });
 });

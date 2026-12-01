@@ -13,10 +13,11 @@
  * The tap lands on the middle of the view, where the film settles each page.
  *
  * --hub true: the scroll ends on the plaza (spec §8f/§8g) instead of a tap on a
- * page. There it pans across and along (a drag, or a finger), lights the
- * stalls under a moving mouse, taps the dark stall (a stub until Task 5b),
- * waits idle for its sign to flicker, then scrolls (or swipes) back into the
- * film and down again.
+ * page. There it pans across and along (a drag, or a finger: it grabs the
+ * world, a free 2D pan), lights the stalls under a moving mouse, taps the dark
+ * stall (a stub until Task 5b), waits idle for its sign to flicker, then goes
+ * back into the film (the bar's "↑" on a phone, the wheel on a desktop) and
+ * down again.
  */
 import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -126,10 +127,10 @@ async function plaza() {
   await sleep(900);
   await drag(c, { x: c.x + reach, y: c.y });
   await sleep(700);
-  // Along: toward the head, then back to the arrival frame.
-  await drag(c, { x: c.x, y: c.y - Math.round(height * 0.25) });
-  await sleep(900);
-  await drag({ x: c.x, y: c.y - Math.round(height * 0.2) }, { x: c.x, y: c.y + Math.round(height * 0.05) });
+  // Along: pull the plaza down (toward the head), then push it back up (to the arrival frame).
+  await drag({ x: c.x, y: Math.round(height * 0.3) }, { x: c.x, y: Math.round(height * 0.62) });
+  await sleep(1000);
+  await drag({ x: c.x, y: Math.round(height * 0.62) }, { x: c.x, y: Math.round(height * 0.3) });
   await sleep(1200);
   // A mouse lights the stalls it passes over (their name shows); a phone has no hover.
   if (!touch) {
@@ -150,9 +151,10 @@ async function plaza() {
   // Idle: the dark sign tries to start after ~4 s.
   if (!touch) await page.mouse.move(width - 4, 4);
   await sleep(7000);
-  // Back up into the film (a swipe down, or the wheel), then down to the plaza again.
+  // Back into the film (the bar's "↑" on a phone, the wheel on a desktop), then down to the plaza again.
   if (touch) {
-    for (let i = 0; i < 3; i++) await swipe({ x: c.x, y: Math.round(height * 0.3) }, { x: c.x, y: Math.round(height * 0.85) });
+    await page.locator('[data-hub-bar] [data-hub-top]').tap();
+    await sleep(3500);
   } else {
     for (let i = 0; i < 14; i++) {
       await page.mouse.wheel(0, -160);

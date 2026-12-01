@@ -218,19 +218,31 @@ export interface PanBounds {
 
 /**
  * How far the plaza pans: across, to each wing (a phone, whose view is
- * narrow, needs the most); and along, from the arrival frame (z 0, the
- * entrance end: past it, a drag scrolls the page back into the film) toward
- * the head.
+ * narrow, needs the most); and along, from a little behind the arrival frame
+ * (z 0, the entrance end) to over the head.
  */
 export function hubPanBounds(slots: readonly HubSlot[], view: { w: number; h: number }): PanBounds {
   const portrait = view.w / Math.max(view.h, 1) < 1;
   const across = portrait ? HALF_WIDTH + 0.8 : 0.6 * HALF_WIDTH;
   const toHead = plazaDepth(slots) + 1;
-  return { x: [-across, across], z: [-toHead, 0] };
+  return { x: [-across, across], z: [-toHead, PULL_BACK] };
 }
+
+/** How far the camera may pull back behind the arrival frame (m). */
+const PULL_BACK = 3;
+/** A drag past an edge gives at most this share of the axis' range (then springs back). */
+export const RUBBER = 0.15;
 
 const clamp = (v: number, [min, max]: readonly [number, number]) => (v < min ? min : v > max ? max : v);
 export const clampPan = (pan: Pan, b: PanBounds): Pan => ({ x: clamp(pan.x, b.x), z: clamp(pan.z, b.z) });
+
+/** A value past [min, max] gives ever less, never more than RUBBER of the range (a rubber band). */
+function rubber(v: number, [min, max]: readonly [number, number]): number {
+  const limit = RUBBER * (max - min);
+  if (v > max) return max + limit * (1 - Math.exp(-(v - max) / limit));
+  if (v < min) return min - limit * (1 - Math.exp(-(min - v) / limit));
+  return v;
+}
 
 /** Metres on the ground per CSS px of drag at the plaza's centre, for a layout and a view. */
 export function metresPerPx(layout: Layout, view: { w: number; h: number }): number {
@@ -240,18 +252,16 @@ export function metresPerPx(layout: Layout, view: { w: number; h: number }): num
 }
 
 /**
- * A drag (or a wheel, as a drag) of dx, dy CSS px over the plaza: the ground
- * follows the finger, clamped. What the pan could not take along z comes back
- * as `scroll`, CSS px for the page to scroll (negative: up, back into the
- * film), so a swipe down at the arrival frame always returns to the film.
+ * A drag of dx, dy CSS px over the plaza (owner, round 2): it grabs the
+ * world on both axes (the ground under the finger follows it) and is always a
+ * free 2D pan, never the page's scroll. `raw` is the drag's own unbounded
+ * position (carry it through the drag); `pan` is where the plaza goes, which
+ * past an edge gives a little (a rubber band). On release, `clampPan` it: the
+ * scene's damping springs it back.
  */
-export function panDrag(pan: Pan, dx: number, dy: number, k: number, b: PanBounds): { pan: Pan; scroll: number } {
-  const x = clamp(pan.x - dx * k, b.x);
-  const wantZ = pan.z + dy * k;
-  const z = clamp(wantZ, b.z);
-  // The part of dy the pan could not take, back in px (a finger moving down scrolls the page up).
-  const scroll = -(wantZ - z) / k;
-  return { pan: { x, z }, scroll: Math.abs(scroll) < 1e-9 ? 0 : scroll };
+export function panDrag(raw: Pan, dx: number, dy: number, k: number, b: PanBounds): { raw: Pan; pan: Pan } {
+  const next = { x: raw.x - dx * k, z: raw.z - dy * k };
+  return { raw: next, pan: { x: rubber(next.x, b.x), z: rubber(next.z, b.z) } };
 }
 
 /* ---------------------------------------------------------------- picking */
@@ -289,6 +299,9 @@ export function pickSlot(point: { x: number; y: number }, quads: readonly Screen
 }
 
 /* ---------------------------------------------------------------- signs */
+
+/** A wing stall's blade sign (m): how far it stands out of the facade, its height and its centre's height. */
+export const BLADE_SIGN = { out: 1.75, h: 0.46, y: 3.05 } as const;
 
 /** Each front's sign band (m, in its own frame): centre height and height (build_street.py `sign`, SHOP_CONTRACT sign_face). */
 export const SIGN_BAND: Record<StreetVariant | 'lead', { y: number; h: number }> = {
