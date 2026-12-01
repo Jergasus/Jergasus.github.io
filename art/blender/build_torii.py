@@ -57,7 +57,7 @@ API = "https://api.polyhaven.com"
 UA = "jergasus-portfolio-lookdev"
 TEXTURES = {
     "rock_surface": "2k",           # stair and lantern stone
-    "rock_tile_floor": "2k",        # plaza paving
+    "grey_stone_path": "2k",        # plaza paving (irregular old stones)
     "japanese_stone_wall": "2k",    # plaza retaining wall
     "forest_leaves_04": "2k",       # forest floor
     "mossy_rock": "2k",             # moss layer
@@ -68,6 +68,10 @@ TEXTURES = {
 }
 MODELS = {"fir_tree_01": "1k", "tree_small_02": "1k", "island_tree_02": "1k", "fern_02": "1k",
           "rock_moss_set_01": "1k"}
+FONTS = {  # SIL OFL 1.1
+    "NotoSerifJP-Bold.otf": "https://github.com/notofonts/noto-cjk/raw/main/Serif/SubsetOTF/JP/NotoSerifJP-Bold.otf",
+    "SchibstedGrotesk.ttf": "https://github.com/google/fonts/raw/main/ofl/schibstedgrotesk/SchibstedGrotesk%5Bwght%5D.ttf",
+}
 MAPS = {"diff": ["Diffuse"], "nor": ["nor_gl"], "rough": ["Rough", "rough"], "disp": ["Displacement"]}
 
 
@@ -115,6 +119,12 @@ def fetch():
         print("fetched", aid)
     for aid, e in manifest.items():
         e.update(source=f"https://polyhaven.com/a/{aid}", license="CC0 1.0 (Poly Haven)")
+    for fname, url in FONTS.items():
+        path = os.path.join(ASSETS, "fonts", fname)
+        curl_file(url, path)
+        manifest[fname] = dict(type="font", source=url, license="SIL Open Font License 1.1",
+                               file=os.path.relpath(path, ASSETS))
+        print("fetched", fname)
     os.makedirs(ASSETS, exist_ok=True)
     with open(os.path.join(ASSETS, "MANIFEST.json"), "w") as fh:
         json.dump(manifest, fh, indent=1)
@@ -123,7 +133,8 @@ def fetch():
 
 def manifest():
     path = os.path.join(ASSETS, "MANIFEST.json")
-    if not os.path.exists(path):
+    if not os.path.exists(path) or any(f not in json.load(open(path)) for f in FONTS) or \
+            any(t not in json.load(open(path)) for t in TEXTURES):
         return fetch()
     with open(path) as fh:
         return json.load(fh)
@@ -175,7 +186,7 @@ WALK = 0.9        # half-width of the stair stones
 PILLAR = 1.08     # half-spacing of the tunnel torii pillars
 FORE = 14.0       # forecourt length before the first flight
 GATE_S = 8.5      # the big first torii
-PW, PD = 23.0, 19.0
+PW, PD = 17.0, 15.0
 NOREN_DROP = 0.95  # plaza width (across) and depth (along the arrival axis)
 
 
@@ -268,7 +279,7 @@ def ground(X, Y, far=False):
         prof = t * t / (t + 2.5)
         prof = 45.0 * np.tanh(prof / 45.0)
         up = 0.50 * (1 - smooth(s, P.L - 40, P.L - 6))
-        side = np.where(d < 0, up, -0.30)
+        side = np.where(d > 0, up, -0.30)  # uphill east: the low WSW sun reaches the walk
         zp = zr - 0.04 + side * prof
         # the plaza: a level square at the summit with a retaining wall, the ground falling away
         ox, oy = x - P.C.x, y - P.C.y
@@ -662,7 +673,7 @@ def haze(g, shader, far=1800.0, color=(0.62, 0.70, 0.80), strength=1.0):
 
 
 # ---------------------------------------------------------------- materials
-HAZE = dict(far=2600.0, color=(0.56, 0.66, 0.80), strength=float(A.get("haze", "2.4")))
+HAZE = dict(far=2600.0, color=(0.62, 0.62, 0.66), strength=float(A.get("haze", "0.9")))
 
 
 def moss_layer(g, base_col, base_rough, normal, mask, scale=1.0):
@@ -722,7 +733,7 @@ def mat_ground(name):
     return m
 
 
-VERMILION = srgb("#e2481b")
+VERMILION = srgb("#e8462b")  # lacquer vermilion (#E6402A-#F0502E)
 
 
 def mat_torii_red(name):
@@ -736,8 +747,8 @@ def mat_torii_red(name):
     o = g.vmath("ADD", g.coords()["Object"], g.comb(g.math("MULTIPLY", rnd, 97.0), g.math("MULTIPLY", rnd, 41.0), 0.0))
     z = g.xyz(g.coords()["Object"])[2]
     hs = g.n("ShaderNodeHueSaturation", {"Hue": g.mapr(rnd, 0, 1, 0.485, 0.52),
-                                         "Saturation": g.mapr(age, 0, 1, 1.1, 0.72),
-                                         "Value": g.mapr(age, 0, 1, 1.15, 0.62), "Color": VERMILION})
+                                         "Saturation": g.mapr(age, 0, 1, 1.05, 0.82),
+                                         "Value": g.mapr(age, 0, 1, 1.08, 0.8), "Color": VERMILION})
     col = hs.outputs[0]
     # broad blotches of fade
     blot = g.noise(o, 0.9, 3, 0.55)
@@ -759,9 +770,36 @@ def mat_torii_red(name):
     peel = g.noise(o, 380.0, 2, 0.5)
     height = g.math("ADD", g.math("MULTIPLY", peel, 0.25), g.math("MULTIPLY", chip, -1.0))
     nor = g.bump(height, 0.12, 0.004)
-    sh = g.bsdf(color=col, rough=rough, normal=nor, coat=g.mapr(age, 0, 1, 0.35, 0.05), coat_rough=0.25)
+    # 奉納 ("dedicated") painted in sumi on the downhill face of each tunnel pillar, its height
+    # and wear varying per gate; the big gate (other pillar spacing) falls outside the mask
+    if INSCRIPTION:
+        oc = g.xyz(g.coords()["Object"])
+        px = g.math("SUBTRACT", oc[0], g.math("MULTIPLY", g.math("SIGN", oc[0]), PILLAR))
+        theta = g.math("ARCTAN2", px, g.math("MULTIPLY", oc[1], -1.0))
+        r2 = g.math("FRACT", g.math("MULTIPLY", rnd, 13.7))
+        r3 = g.math("FRACT", g.math("MULTIPLY", rnd, 29.3))
+        U = g.math("ADD", g.math("DIVIDE", g.math("MULTIPLY", theta, 0.112), INS_W), 0.5)
+        z0 = g.mapr(r2, 0, 1, 0.85, 1.2)
+        V = g.math("DIVIDE", g.math("SUBTRACT", oc[2], z0), INS_H)
+        node = g.n("ShaderNodeTexImage", image=bpy.data.images.load(INSCRIPTION, check_existing=True),
+                   extension="CLIP")
+        node.image.colorspace_settings.name = "Non-Color"
+        g.link(g.comb(U, V, 0.0), node.inputs["Vector"])
+        ink = g.xyz(node.outputs["Color"])[0]
+        near = g.math("LESS_THAN", g.math("ABSOLUTE", px), 0.2)
+        on = g.math("LESS_THAN", r3, 0.88)
+        wear = g.mapr(g.noise(o, 38.0, 4, 0.6), 0.22, 0.45)
+        ink = g.math("MULTIPLY", g.math("MULTIPLY", ink, wear), g.math("MULTIPLY", near, on))
+        ink = g.math("MULTIPLY", ink, g.math("SUBTRACT", 1.0, chip))
+        col = g.mix(g.math("MULTIPLY", ink, 0.93), col, (0.012, 0.010, 0.009))
+        rough = g.mixf(ink, rough, 0.6)
+    sh = g.bsdf(color=col, rough=rough, normal=nor, coat=g.mapr(age, 0, 1, 0.55, 0.12), coat_rough=0.16)
     g.out(sh)
     return m
+
+
+INSCRIPTION = None   # set by build() to the 奉納 mask
+INS_W, INS_H = 0.16, 0.40
 
 
 def mat_torii_black(name):
@@ -975,18 +1013,23 @@ def mat_clouds(name, base, top):
     big = g.noise(pw, 1.0 / 520.0, 4, 0.55)
     mid = g.noise(pw, 1.0 / 120.0, 6, 0.6)
     d = g.math("ADD", g.math("MULTIPLY", big, 0.85), g.math("MULTIPLY", mid, 0.42))
-    thr = g.math("ADD", 0.6, g.math("MULTIPLY", g.math("POWER", h, 1.6), 0.36))
+    tower = g.mapr(g.noise(pw, 1.0 / 340.0, 3, 0.5), 0.6, 0.78, 0.0, 0.22)
+    thr = g.math("SUBTRACT", g.math("ADD", 0.6, g.math("MULTIPLY", g.math("POWER", h, 1.6), 0.36)), tower)
     base_fade = g.mapr(h, 0.0, 0.12)
-    dens = g.math("MULTIPLY", g.mapr(g.math("SUBTRACT", d, thr), 0.0, 0.10), base_fade)
-    dens = g.math("MULTIPLY", dens, float(A.get("cloud_density", "0.16")))
-    vol = g.n("ShaderNodeVolumePrincipled", {"Color": (1.0, 1.0, 1.0), "Anisotropy": 0.55})
+    inside = g.mapr(h, 1.0, 0.98)
+    dens = g.math("MULTIPLY", g.mapr(g.math("SUBTRACT", d, thr), 0.0, 0.10), g.math("MULTIPLY", base_fade, inside))
+    dens = g.math("MULTIPLY", dens, float(A.get("cloud_density", "0.34")))
+    # a thin haze over the sea: catches the god rays from the towers, softens the horizon
+    dens = g.math("ADD", dens, g.math("MULTIPLY", g.mapr(p[2], top + 220.0, base), float(A.get("cloud_haze", "0.00004"))))
+    vol = g.n("ShaderNodeVolumePrincipled", {"Color": (1.0, 1.0, 1.0), "Anisotropy": 0.6})
     g.link(dens, vol.inputs["Density"])
     g.out(volume=vol.outputs[0])
     return m
 
 
 # ---------------------------------------------------------------- text masks (noren, sign)
-FONT = "/System/Library/Fonts/Supplemental/Futura.ttc"
+FONT_NOREN = os.path.join(ASSETS, "fonts", "SchibstedGrotesk.ttf")  # the site's display face (OFL)
+FONT_JP = os.path.join(ASSETS, "fonts", "NotoSerifJP-Bold.otf")       # 奉納 (OFL)
 
 
 def render_masks(items):
@@ -1009,10 +1052,6 @@ def render_masks(items):
     cam.data.type = "ORTHO"
     cam.data.sensor_fit = "HORIZONTAL"
     cu = bpy.data.curves.new("txt", "FONT")
-    try:
-        cu.font = bpy.data.fonts.load(FONT)
-    except Exception as ex:
-        print("font fallback:", ex)
     cu.align_x = "CENTER"
     cu.align_y = "CENTER"
     cu.space_character = 1.12
@@ -1024,13 +1063,21 @@ def render_masks(items):
     cu.materials.append(em)
     os.makedirs(MASKS, exist_ok=True)
     paths = {}
-    for key, text, wm, hm, cap, vc in items:
+    for key, text, wm, hm, cap, vc, font, bold in items:
+        cu.font = bpy.data.fonts.load(font, check_existing=True)
         cu.body = text
         cu.size = cap / 0.72
+        cu.space_line = 0.62 if "\n" in text else 1.0
+        cu.offset = bold * cu.size
         bpy.context.view_layer.update()
         dim = txt.dimensions.x
         if dim > wm * 0.84:
             cu.size *= wm * 0.84 / dim
+            cu.offset = bold * cu.size
+            bpy.context.view_layer.update()
+        if txt.dimensions.y > hm * 0.9:
+            cu.size *= hm * 0.9 / txt.dimensions.y
+            cu.offset = bold * cu.size
         txt.location = (0.0, (vc - 0.5) * hm, 0.0)
         cam.location = (0.0, 0.0, 5.0)
         cam.data.ortho_scale = wm
@@ -1138,6 +1185,7 @@ def build_far(coll, mat, local_box):
     inside = (X > x0 + 2) & (X < x1 - 2) & (Y > y0 + 2) & (Y < y1 - 2)
     Z = np.where(inside, Z - 6.0, Z)
     hills = grid_mesh("outer_hills", X, Y, Z, n, n, mat, coll)
+    hills.visible_shadow = False  # the low golden-hour sun must clear the far terrain
     # the ring
     nr, na = 90, 420
     rr, aa = np.meshgrid(np.geomspace(1300, 9000, nr), np.linspace(0, 2 * pi, na))
@@ -1148,7 +1196,7 @@ def build_far(coll, mat, local_box):
                       for a, b in zip(X, Y)])
     env = smooth(R, 1300, 2600) * (0.55 + 0.45 * smooth(R, 2600, 6000))
     Z = -40 + env * (ridge * 260.0)
-    grid_mesh("ranges", X, Y, Z, nr, na, mat, coll)
+    grid_mesh("ranges", X, Y, Z, nr, na, mat, coll).visible_shadow = False
     return hills
 
 
@@ -1293,8 +1341,65 @@ def inst(coll, me, loc, rz=0.0, s=1.0, name="inst"):
     return ob
 
 
+def sun_dir_h():
+    return Vector((sin(radians(SUN_AZ)), cos(radians(SUN_AZ)), 0.0))
+
+
+CAM04 = Vector((P.plaza(1.4, -PD / 2 - 5.6).x, P.plaza(1.4, -PD / 2 - 5.6).y, 0.0))
+
+
+def corridors():
+    """Gaps in the tall canopy toward the low sun, so it reaches the first gate, a stretch of
+    the tunnel and the plaza (anchor, half-width, length). Low understorey stays: dapple."""
+    s0, n, z0 = P.flights[5]
+    return [(P.point(GATE_S, 0), 7.0, 150.0), (P.point(s0 + 2.0, 0), 4.5, 110.0),
+            (P.point(s0 + 9.0, 0), 3.0, 110.0), (P.C.copy(), PW * 0.75, 170.0)]
+
+
+def in_corridor(x, y, cors):
+    d = sun_dir_h()
+    for a, hw, ln in cors:
+        v = Vector((x - a.x, y - a.y, 0.0))
+        u = v.dot(d)
+        if 0 < u < ln and abs(v.x * d.y - v.y * d.x) < hw + u * 0.04:
+            return True
+    return False
+
+
+def ground_cover(coll, meshes):
+    """Ferns over every visible patch of floor: the slopes along the walk and the ring of woods
+    around the plaza, so no bare ground shows."""
+    rng = random.Random(53)
+    ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
+    pts = []
+    xs = np.concatenate([P.x, [P.C.x - 45, P.C.x + 45]])
+    ys = np.concatenate([P.y, [P.C.y - 45, P.C.y + 45]])
+    step = 0.85
+    for y in np.arange(ys.min() - 25, ys.max() + 1, step):
+        for x in np.arange(xs.min() - 30, xs.max() + 30, step):
+            pts.append((x + rng.uniform(-0.4, 0.4), y + rng.uniform(-0.4, 0.4)))
+    X = np.array([q[0] for q in pts])
+    Y = np.array([q[1] for q in pts])
+    PX, PY = P.x[::10], P.y[::10]
+    dpath = np.empty_like(X)
+    for c0 in range(0, len(X), 4000):
+        dpath[c0:c0 + 4000] = np.sqrt(((X[c0:c0 + 4000, None] - PX[None]) ** 2 +
+                                       (Y[c0:c0 + 4000, None] - PY[None]) ** 2).min(1))
+    ox, oy = X - P.C.x, Y - P.C.y
+    la = ox * P.right.x + oy * P.right.y
+    lb = ox * P.fwd.x + oy * P.fwd.y
+    dr = np.hypot(np.maximum(np.abs(la) - PW / 2, 0), np.maximum(np.abs(lb) - PD / 2, 0))
+    keep = (((dpath > 1.7) & (dpath < 26)) | ((dr > 1.0) & (dr < 34))) & (dr > 0.9) & (dpath > 1.7)
+    X, Y = X[keep], Y[keep]
+    Z = ground_height(X, Y)
+    for x, y, z in zip(X, Y, Z):
+        inst(coll, rng.choice(ferns), (x, y, z - 0.04), rng.uniform(0, 6.3), rng.uniform(1.7, 3.4), "cover")
+    print("ground cover:", len(X))
+
+
 def scatter_forest(coll, meshes, box):
     rng = random.Random(31)
+    cors = corridors()
     x0, x1, y0, y1 = box
     firs_far = [meshes[f"fir_tree_01_{v}_LOD1"] for v in "abc"]
     firs_near = [meshes[f"fir_tree_01_{v}_LOD0"] for v in "abc"]
@@ -1319,8 +1424,15 @@ def scatter_forest(coll, meshes, box):
             continue
         if m < 0.05:
             continue
+        if (Vector((x, y, 0)) - CAM04).length < 11.0:   # keep the plaza camera's sight-line clear
+            continue
+        if in_corridor(x, y, cors):
+            if rng.random() < 0.35:   # only low understorey in the sun's way: dapple, not shade
+                inst(coll, meshes["tree_small_02_LOD1"], (x, y, z - 0.2), rng.uniform(0, 2 * pi),
+                     rng.uniform(1.0, 1.5), "dapple")
+            continue
         near = dp < 16
-        if (dp < 22 or m < 0.9) and rng.random() < 0.5:
+        if (dp < 22 or m < 0.9) and rng.random() < 0.55:
             # evergreen broadleaf canopy close to the walk and around the plaza: low, full crowns
             inst(coll, meshes["tree_small_02_LOD1"], (x, y, z - 0.2), rng.uniform(0, 2 * pi),
                  rng.uniform(2.3, 3.3), "broadleaf")
@@ -1339,6 +1451,9 @@ def scatter_forest(coll, meshes, box):
             if rng.random() < 0.8:
                 lat = side * rng.uniform(2.8, 9.0)
                 p = P.point(s, 0, lat)
+                if in_corridor(p.x, p.y, cors[:1]) or (side < 0 and rng.random() < 0.5) or \
+                        (Vector((p.x, p.y, 0)) - CAM04).length < 11.0:
+                    continue
                 z = float(ground_height([p.x], [p.y])[0])
                 inst(coll, small, (p.x, p.y, z - 0.1), rng.uniform(0, 6.3), rng.uniform(1.3, 2.0), "understorey")
         s += rng.uniform(2.6, 4.6)
@@ -1374,15 +1489,19 @@ def scatter_outer(coll, meshes, local_box, outer):
     me_o.vertices.foreach_get("co", co)
     co = co.reshape(-1, 3)
     n = 0
+    cors = corridors()
     for v in co:
         x, y, z = map(float, v)
         if x0 + 4 < x < x1 - 4 and y0 + 4 < y < y1 - 4:
+            continue
+        if in_corridor(x, y, cors):
             continue
         if math.hypot(x - cx, y - cy) > 520:
             continue
         for _ in range(3):
             jx, jy = x + rng.uniform(-7, 7), y + rng.uniform(-7, 7)
-            inst(coll, rng.choice(firs), (jx, jy, z - 1.0), rng.uniform(0, 6.3), rng.uniform(1.1, 1.6), "fir_o")
+            inst(coll, rng.choice(firs), (jx, jy, z - 1.0), rng.uniform(0, 6.3), rng.uniform(1.1, 1.6),
+                 "fir_o").visible_shadow = False
             n += 1
     print("outer trees:", n)
 
@@ -1631,9 +1750,12 @@ def build():
     projects = read_projects()
     print("projects:", [p["name"] for p in projects])
     NW, ND = 3.6 - 0.16, NOREN_DROP
-    items = [(f"noren_{i}", p["name"], NW, ND, 0.22, 0.45) for i, p in enumerate(projects)]
-    items.append(("sign_tu_negocio", "TU NEGOCIO", 2.4, 0.46, 0.24, 0.5))
+    items = [(f"noren_{i}", p["name"], NW, ND, 0.2, 0.45, FONT_NOREN, 0.0) for i, p in enumerate(projects)]
+    items.append(("sign_tu_negocio", "TU NEGOCIO", 2.4, 0.46, 0.22, 0.5, FONT_NOREN, 0.0))
+    items.append(("hono", "奉\n納", INS_W, INS_H, 0.15, 0.5, FONT_JP, 0.0))
     masks = render_masks(items)
+    global INSCRIPTION
+    INSCRIPTION = masks["hono"]
 
     sc = fresh_scene("torii")
     use_gpu(sc)
@@ -1651,7 +1773,7 @@ def build():
     m_red = mat_torii_red("torii_vermilion")
     m_black = mat_torii_black("torii_black")
     m_far = mat_far("far_forest")
-    m_pave = mat_stone("plaza_paving", "rock_tile_floor", (1.0, 0.93, 0.84), moss=0.7, value=0.42)
+    m_pave = mat_stone("plaza_paving", "grey_stone_path", (1.0, 0.94, 0.86), moss=1.0, value=0.72, scale=0.9)
     m_wall = mat_stone("retaining_wall", "japanese_stone_wall", (1, 1, 1), moss=0.7, value=0.95)
     m_granite = mat_stone("granite", "rock_surface", (0.95, 0.94, 0.92), moss=0.5, value=1.5, scale=0.6)
     m_sando = mat_stone("sando_slab", "rock_surface", (0.98, 0.97, 0.95), moss=0.3, value=1.25, scale=1.2)
@@ -1690,13 +1812,13 @@ def build():
     lrng = random.Random(9)
     for side in (-1, 1):
         lantern(mb, m_granite, P.frame(3.2, -0.04, side * 2.35), 2.2, lrng)
-        lantern(mb, m_granite, P.plaza_frame(side * 2.6, -PD / 2 + 1.6, 0, P.TOP - 0.02), 2.3, lrng)
     mb.build("lanterns", [m_granite], c_plaza)
 
     # vegetation
     meshes = load_models()
     scatter_forest(c_forest, meshes, box)
     scatter_outer(c_forest, meshes, box, outer)
+    ground_cover(c_forest, meshes)
 
     # the plaza
     build_plaza(c_plaza, meshes, projects, masks, dict(
@@ -1709,13 +1831,24 @@ def build():
     bpy.ops.mesh.primitive_cube_add(size=2.0, location=(float(P.x.mean()), float(P.y.mean()), (cb + ct) / 2))
     cl = bpy.context.active_object
     cl.name = "cloud_sea"
-    cl.scale = (6000.0, 6000.0, (ct - cb) / 2)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=False)
+    cl.location.z = (cb + ct + 240.0) / 2
+    cl.scale = (6000.0, 6000.0, (ct + 240.0 - cb) / 2)
     for c in cl.users_collection:
         c.objects.unlink(cl)
     c_sky.objects.link(cl)
     cl.data.materials.append(mat_clouds("cloud_sea", cb, ct))
     cl["cloud_base"], cl["cloud_top"] = cb, ct
 
+    # air: shafts along the lower path and over the plaza (each visible only in its shots)
+    s5 = P.flights[5][0] + 12.0
+    xs = [P.at(t)[0] for t in np.linspace(-2, s5, 30)]
+    ys = [P.at(t)[1] for t in np.linspace(-2, s5, 30)]
+    air_box(c_sky, "air_path", Vector((min(xs) - 22, min(ys) - 14, -3.0)),
+            Vector((max(xs) + 22, max(ys) + 6, float(P.zr(s5)) + 22.0)), float(A.get("air", "0.0022")))
+    air_box(c_sky, "air_plaza", P.C + Vector((-24, -24, -4.0)), P.C + Vector((24, 24, 16.0)),
+            float(A.get("air_plaza", "0.0014")))
+    motes(c_plaza, P.C - P.fwd * 2.0, 9.0, 6.0, 420, random.Random(3))
     setup_world(sc)
     sc["path_L"], sc["path_top"] = P.L, P.TOP
     os.makedirs(OUT, exist_ok=True)
@@ -1724,9 +1857,11 @@ def build():
 
 
 def build_plaza(coll, meshes, projects, masks, M):
+    """A tight, enclosed square (17 x 15 m): the dark stall at the head on the arrival axis with
+    the sacred camphor beside it, the stalls close around, old irregular paving with mossy
+    joints, raked gravel, lanterns, a water basin, pots, benches and unlit paper lanterns."""
     rng = random.Random(77)
     T = P.TOP
-    # paving slab (one plane with real-scale UVs), the retaining wall, the sando
     mb = MB()
     bm = box_bm(PW, PD, 0.3, 0.02, 2, rng)
     uvl = bm.loops.layers.uv.active
@@ -1734,109 +1869,328 @@ def build_plaza(coll, meshes, projects, masks, M):
         for l in f.loops:
             l[uvl].uv = (l.vert.co.x, l.vert.co.y)
     mb.add_bm(bm, P.plaza_frame(0, 0, 0, T - 0.15), 0)
-    pav = mb.build("plaza_paving", [M["pave"]], coll)
+    mb.build("plaza_paving", [M["pave"]], coll)
     mb = MB()
     for (a, b, w, d) in ((0, -PD / 2 - 0.3, PW + 1.2, 0.6), (0, PD / 2 + 0.3, PW + 1.2, 0.6),
                          (-PW / 2 - 0.3, 0, 0.6, PD), (PW / 2 + 0.3, 0, 0.6, PD)):
-        bm = box_bm(w, d, 2.4, 0.03, 2, rng)
-        mb.add_bm(bm, P.plaza_frame(a, b, 0, T - 1.15), 0, rng.random())
+        mb.add_bm(box_bm(w, d, 2.4, 0.03, 2, rng), P.plaza_frame(a, b, 0, T - 1.15), 0, rng.random())
     walls = mb.build("plaza_wall", [M["wall"]], coll)
-    # the entrance gap in the south wall: cut by leaving the path's width open (boolean)
     cut = bpy.data.objects.new("wall_cut", bpy.data.meshes.new("wall_cut"))
     bmc = box_bm(3.4, 3.0, 4.0)
     bmc.to_mesh(cut.data)
     bmc.free()
     coll.objects.link(cut)
     cut.matrix_world = P.plaza_frame(0, -PD / 2 - 0.3, 0, T)
-    cut.hide_render = True
-    cut.hide_viewport = True
+    cut.hide_render = cut.hide_viewport = True
     mod = walls.modifiers.new("gap", "BOOLEAN")
     mod.object = cut
     mod.operation = "DIFFERENCE"
     mod.solver = "EXACT"
-    # sando: ishidatami slabs on the arrival axis, to the dark stall's steps
+    # sando to the dark stall's platform
     mb = MB()
     b = -PD / 2 + 0.05
     row = 0
-    while b < PD / 2 - 5.2:
+    while b < 2.3:
         dep = 0.62
         if row % 2 == 0:
-            parts = [(-0.85, 0.85)]
+            parts = [(-0.8, 0.8)]
         else:
             c = rng.uniform(-0.3, 0.3)
-            parts = [(-0.85, c - 0.006), (c + 0.006, 0.85)]
+            parts = [(-0.8, c - 0.006), (c + 0.006, 0.8)]
         for a0, a1 in parts:
             bm = box_bm(a1 - a0 - 0.012, dep - 0.012, 0.12, 0.012, 2, rng)
-            mb.add_bm(bm, P.plaza_frame((a0 + a1) / 2, b + dep / 2, rng.uniform(-0.5, 0.5), T - 0.04), 0, rng.random())
+            mb.add_bm(bm, P.plaza_frame((a0 + a1) / 2, b + dep / 2, rng.uniform(-0.5, 0.5), T - 0.04), 0,
+                      rng.random())
         b += dep
         row += 1
     mb.build("sando", [M["sando"]], coll)
+    # raked gravel beds flanking the sando, in granite kerbs
+    mb = MB()
+    kb = MB()
+    for sx in (-1, 1):
+        cx, cy, gw, gd = sx * 2.55, -2.4, 2.3, 4.2
+        bm = box_bm(gw, gd, 0.1, 0.0, 1, rng)
+        uvl = bm.loops.layers.uv.active
+        for f in bm.faces:
+            for l in f.loops:
+                l[uvl].uv = (l.vert.co.x, l.vert.co.y)
+        mb.add_bm(bm, P.plaza_frame(cx, cy, 0, T - 0.03), 0)
+        for (ka, kb_, kw, kd) in ((cx, cy - gd / 2 - 0.08, gw + 0.32, 0.16), (cx, cy + gd / 2 + 0.08, gw + 0.32, 0.16),
+                                  (cx - gw / 2 - 0.08, cy, 0.16, gd), (cx + gw / 2 + 0.08, cy, 0.16, gd)):
+            kb.add_bm(box_bm(kw, kd, 0.16, 0.02, 2, rng), P.plaza_frame(ka, kb_, 0, T + 0.02), 0, rng.random())
+    mb.build("raked_gravel", [mat_gravel("raked_gravel")], coll)
+    kb.build("gravel_kerb", [M["granite"]], coll)
 
     mats = dict(struct=M["cedar"], boards=M["boards"], lacquer=M["lacq"], roof=M["kawara"], stone=M["granite"],
                 rod=M["rod"], ceramic=M["cer1"], ceramic2=M["cer2"])
     mats_bark = dict(mats, roof=M["bark"])
     dmats = dict(struct=M["cedar_dark"], boards=M["boards_dark"], lacquer=M["lacq"], roof=M["kawara_dark"],
                  stone=M["granite"], rod=M["rod"], ceramic=M["cer1"], ceramic2=M["cer2"])
-    # the dark stall at the head, on the arrival axis, on a two-step stone platform
+    # the dark stall at the head, on the arrival axis, on a two-step platform
     mb = MB()
-    for k, (w, d, h) in enumerate(((7.2, 5.0, 0.18), (6.6, 4.4, 0.36))):
-        bm = box_bm(w, d, h, 0.03, 2, rng)
-        mb.add_bm(bm, P.plaza_frame(0, PD / 2 - 3.0, 0, T - 0.02 + h / 2 - 0.0), 0, rng.random())
+    for (w, d, h) in ((6.2, 4.9, 0.18), (5.6, 4.3, 0.36)):
+        mb.add_bm(box_bm(w, d, h, 0.03, 2, rng), P.plaza_frame(0, PD / 2 - 2.9, 0, T - 0.02 + h / 2), 0, rng.random())
     mb.build("dark_platform", [M["granite"]], coll)
     sign = mat_sign("tu_negocio_sign", masks["sign_tu_negocio"])
     ob, extra = build_stall(coll, "stall_tu_negocio", 4.4, 2.8, dmats, "kawara", dark=True,
                             rng=random.Random(5), sign=sign)
     for o in [ob] + extra:
-        o.matrix_world = P.plaza_frame(0, PD / 2 - 2.8, 0, T + 0.34)
-    # client stalls: the two shops flank the head, the products line the sides
-    slots = [(-7.6, PD / 2 - 2.4, 9.0, "kawara"), (7.6, PD / 2 - 2.4, -9.0, "kawara"),
-             (-PW / 2 + 2.3, 1.0, 90.0, "bark"), (PW / 2 - 2.3, 3.2, -90.0, "kawara"),
-             (PW / 2 - 2.3, -4.6, -90.0, "bark")]
-    for i, (p, slot) in enumerate(zip(projects, slots)):
+        o.matrix_world = P.plaza_frame(0, PD / 2 - 2.75, 0, T + 0.34)
+    # stalls close around the square; the two shops nearest the head
+    slots = [(5.45, PD / 2 - 1.85, -14.0, "kawara"), (-6.55, 0.9, 90.0, "kawara"),
+             (6.55, 0.4, -90.0, "bark"), (-6.55, -4.3, 90.0, "bark"), (6.55, -4.4, -90.0, "kawara")]
+    paper = mat_paper("chochin_paper")
+    lmb = MB()
+    for i, (pj, slot) in enumerate(zip(projects, slots)):
         a, b, yaw, roof = slot
-        fab = mat_fabric(f"noren_{i}", p["dye"], p["ink"], masks[f"noren_{i}"], 3.6 - 0.16, NOREN_DROP)
+        fab = mat_fabric(f"noren_{i}", pj["dye"], pj["ink"], masks[f"noren_{i}"], 3.6 - 0.16, NOREN_DROP)
         ob, extra = build_stall(coll, f"stall_{i}", 3.6, 2.4, mats_bark if roof == "bark" else mats, roof,
                                 rng=random.Random(100 + i), noren=fab)
-        for o in [ob] + extra:
-            o.matrix_world = P.plaza_frame(a, b, yaw, T)
-        ob["project"] = p["name"]
-    # greenery: a gnarled tree in a moss bed, pruned moss-balls, small trees at the corners
-    island = meshes["island_tree_02_LOD0"]
-    shrub = tamamono_mesh(mat_shrub("pruned_shrub"))
-    small = meshes["tree_small_02_LOD1"]
-    ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
-    tp = P.plaza(-PW / 2 + 3.2, -6.5)
-    inst(coll, island, (tp.x, tp.y, T - 0.02), 1.2, 1.9, "plaza_tree")
-    bed = MB()
-    bm = cyl_bm(2.3, 2.3, 0.14, 40, rng)
-    bed.add_bm(bm, Matrix.Translation((tp.x, tp.y, T + 0.02)), 0)
-    bed.build("moss_bed", [mat_moss("moss_bed")], coll)
-    ring = MB()
-    for k in range(26):
-        ang = 2 * pi * k / 26
-        bm = box_bm(0.5, 0.22, 0.2, 0.04, 2, rng)
-        ring.add_bm(bm, Matrix.Translation((tp.x + 2.4 * cos(ang), tp.y + 2.4 * sin(ang), T + 0.06)) @
-                    Matrix.Rotation(ang + pi / 2, 4, "Z"), 0, rng.random())
-    ring.build("bed_kerb", [M["granite"]], coll)
-    for (a, b) in ((-3.6, PD / 2 - 1.4), (3.6, PD / 2 - 1.4), (-10.8, PD / 2 - 1.2), (10.8, PD / 2 - 1.2),
-                   (-PW / 2 + 1.0, 5.2), (PW / 2 - 1.0, -0.7), (PW / 2 - 1.0, -9.0), (-PW / 2 + 1.0, -2.6),
-                   (-1.9, -PD / 2 + 1.1), (1.9, -PD / 2 + 1.1)):
-        p = P.plaza(a, b)
-        inst(coll, shrub, (p.x, p.y, T - 0.05), rng.uniform(0, 6.3), rng.uniform(1.0, 1.4), "tamamono")
-        for _ in range(3):
-            q = P.plaza(a + rng.uniform(-0.8, 0.8), b + rng.uniform(-0.5, 0.5))
-            inst(coll, rng.choice(ferns), (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), rng.uniform(1.0, 1.6), "fern")
-    for (a, b) in ((-PW / 2 + 1.2, PD / 2 - 0.8), (PW / 2 - 1.2, PD / 2 - 0.8), (PW / 2 - 1.2, -PD / 2 + 1.0)):
-        p = P.plaza(a, b)
-        inst(coll, small, (p.x, p.y, T - 0.02), rng.uniform(0, 6.3), rng.uniform(1.4, 1.8), "plaza_small_tree")
-    # two benches
-    mb = MB()
-    for (a, b, yaw) in ((-4.8, -3.5, 90.0), (4.8, -1.5, -90.0)):
         fr = P.plaza_frame(a, b, yaw, T)
-        mb.add_bm(box_bm(1.8, 0.42, 0.07, 0.012, 2, rng), fr @ tm(0, 0, 0.44), 0, rng.random())
+        for o in [ob] + extra:
+            o.matrix_world = fr
+        ob["project"] = pj["name"]
+        # one unlit paper lantern under the eave, a pot by the counter
+        side = -1 if i % 2 else 1
+        chochin(lmb, fr @ tm(side * 1.98, -1.32, 2.02), rng)
+        pot(coll, meshes, fr @ tm(-side * 2.2, -1.0, 0.0), M, rng)
+    lmb.build("chochin", [paper, M["cer1"]], coll)
+    # the sacred camphor beside the head, with its shimenawa
+    island = meshes["island_tree_02_LOD0"]
+    tp = P.plaza(-6.4, PD / 2 - 1.6)
+    ts = 2.7
+    inst(coll, island, (tp.x, tp.y, T - 0.02), 0.6, ts, "camphor")
+    rr = trunk_radius(island, 0.45) * ts
+    shimenawa(coll, Vector((tp.x, tp.y, T + 0.45 * ts)), rr, rng)
+    ring = MB()
+    for k in range(22):
+        ang = 2 * pi * k / 22
+        ring.add_bm(box_bm(0.42, 0.2, 0.22, 0.04, 2, rng),
+                    Matrix.Translation((tp.x + 1.55 * cos(ang), tp.y + 1.55 * sin(ang), T + 0.07)) @
+                    Matrix.Rotation(ang + pi / 2, 4, "Z"), 0, rng.random())
+    ring.build("camphor_kerb", [M["granite"]], coll)
+    bed = MB()
+    bed.add_bm(cyl_bm(1.5, 1.5, 0.16, 40, rng), Matrix.Translation((tp.x, tp.y, T + 0.03)), 0)
+    bed.build("camphor_moss", [mat_moss("moss_bed")], coll)
+    # stone lanterns: the entrance pair and a pair before the dark stall
+    mb = MB()
+    for sx in (-1, 1):
+        lantern(mb, M["granite"], P.plaza_frame(sx * 1.75, -PD / 2 + 1.05, 0, T - 0.02), 2.2, rng)
+        lantern(mb, M["granite"], P.plaza_frame(sx * 3.35, 1.35, 0, T - 0.02), 1.9, rng)
+    mb.build("plaza_lanterns", [M["granite"]], coll)
+    # chozubachi: a stone water basin by the entrance, bamboo spout and ladles
+    chozuya(coll, P.plaza_frame(-3.6, -PD / 2 + 1.6, 25.0, T), M, rng)
+    # benches facing the gravel
+    mb = MB()
+    for (a, b, yaw) in ((4.35, 3.2, -90.0), (-4.35, 3.6, 90.0)):
+        fr = P.plaza_frame(a, b, yaw, T)
+        mb.add_bm(box_bm(1.6, 0.4, 0.07, 0.012, 2, rng), fr @ tm(0, 0, 0.44), 0, rng.random())
         for sx in (-1, 1):
-            mb.add_bm(box_bm(0.09, 0.36, 0.40, 0.008, 1, rng), fr @ tm(sx * 0.7, 0, 0.2), 0, rng.random())
+            mb.add_bm(box_bm(0.09, 0.34, 0.40, 0.008, 1, rng), fr @ tm(sx * 0.62, 0, 0.2), 0, rng.random())
     mb.build("benches", [M["cedar"]], coll)
+    # pruned shrubs and ferns at the edges, small trees in the corners
+    shrub = tamamono_mesh(mat_shrub("pruned_shrub"))
+    ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
+    small = meshes["tree_small_02_LOD1"]
+    for (a, b) in ((2.95, PD / 2 - 0.7), (-PW / 2 + 0.8, -PD / 2 + 0.8), (PW / 2 - 0.8, -PD / 2 + 0.8),
+                   (PW / 2 - 0.7, -1.95), (-PW / 2 + 0.7, -1.7), (1.4, -PD / 2 + 0.7)):
+        q = P.plaza(a, b)
+        inst(coll, shrub, (q.x, q.y, T - 0.05), rng.uniform(0, 6.3), rng.uniform(0.85, 1.2), "tamamono")
+        for _ in range(3):
+            q = P.plaza(a + rng.uniform(-0.6, 0.6), b + rng.uniform(-0.4, 0.4))
+            inst(coll, rng.choice(ferns), (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), rng.uniform(1.0, 1.6), "fern")
+    for (a, b) in ((PW / 2 - 0.9, PD / 2 - 0.6),):
+        q = P.plaza(a, b)
+        inst(coll, small, (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), 1.9, "plaza_small_tree")
+
+
+def trunk_radius(me, z):
+    """Median distance from the axis of the mesh's vertices near height z (the trunk)."""
+    co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    band = co[(np.abs(co[:, 2] - z) < 0.04) & (np.hypot(co[:, 0], co[:, 1]) < 0.6)]
+    if len(band) < 8:
+        return 0.16
+    cx, cy = np.median(band[:, 0]), np.median(band[:, 1])
+    return float(np.percentile(np.hypot(band[:, 0] - cx, band[:, 1] - cy), 80))
+
+
+def shimenawa(coll, c, r, rng):
+    """A twisted rice-straw rope around the trunk with four zigzag shide hanging from it."""
+    R = r + 0.07
+    nu, nv = 96, 10
+    verts, faces, uvs = [], [], []
+    for i in range(nu):
+        a = 2 * pi * i / nu
+        for j in range(nv):
+            b = 2 * pi * j / nv
+            rr = 0.075 * (1 + 0.18 * sin(3 * b + 14 * a))      # twisted strands
+            verts.append((c.x + (R + rr * cos(b)) * cos(a), c.y + (R + rr * cos(b)) * sin(a),
+                          c.z + rr * sin(b) - 0.04 * cos(a * 2)))
+    for i in range(nu):
+        for j in range(nv):
+            a0 = i * nv + j
+            a1 = i * nv + (j + 1) % nv
+            b0 = ((i + 1) % nu) * nv + j
+            b1 = ((i + 1) % nu) * nv + (j + 1) % nv
+            faces.append((a0, b0, b1, a1))
+            uvs.append([(i / nu * 2 * pi * R, j / nv), ((i + 1) / nu * 2 * pi * R, j / nv),
+                        ((i + 1) / nu * 2 * pi * R, (j + 1) / nv), (i / nu * 2 * pi * R, (j + 1) / nv)])
+    mb = MB()
+    mb.add_raw(verts, faces, uvs, 0, 0.5, True)
+    # shide: zigzag paper, four around the front
+    for k in range(4):
+        a = -pi / 2 + (k - 1.5) * 0.55
+        x, y = c.x + (R + 0.07) * cos(a), c.y + (R + 0.07) * sin(a)
+        t = Vector((-sin(a), cos(a), 0.0))
+        w, step = 0.07, 0.085
+        pts = [(0.0, 0.0), (w, -step), (0.0, -2 * step), (w, -3 * step), (0.0, -4 * step)]
+        v, f, u = [], [], []
+        for (dx, dz) in pts:
+            for side in (0, 1):
+                off = dx + side * 0.06
+                v.append((x + t.x * off, y + t.y * off, c.z - 0.06 + dz))
+        for q in range(len(pts) - 1):
+            f.append((2 * q, 2 * q + 1, 2 * q + 3, 2 * q + 2))
+            u.append([(0, 0), (1, 0), (1, 1), (0, 1)])
+        mb.add_raw(v, f, u, 1, 0.5, False)
+    mb.build("shimenawa", [mat_straw("straw"), mat_paper("shide_paper")], coll)
+
+
+def chochin(mb, fr, rng):
+    """A paper lantern (unlit by day): ribbed paper body, black lacquer caps, hanging cord."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=0.17)
+    for v in bm.verts:
+        ring = 1 + 0.025 * cos(v.co.z * 140)          # the bamboo ribs
+        v.co = Vector((v.co.x * ring, v.co.y * ring, v.co.z * 1.45))
+    for f in bm.faces:
+        f.smooth = True
+    uv_box(bm, (0.34, 0.34, 0.5))
+    mb.add_bm(bm, fr, 0, rng.random())
+    for dz in (0.235, -0.235):
+        mb.add_bm(cyl_bm(0.1, 0.1, 0.035, 20, rng), fr @ tm(0, 0, dz), 1)
+    mb.add_bm(cyl_bm(0.006, 0.006, 0.22, 6, rng), fr @ tm(0, 0, 0.36), 1)
+
+
+def pot(coll, meshes, fr, M, rng):
+    mb = MB()
+    mb.add_bm(cyl_bm(0.2, 0.15, 0.36, 24, rng), fr @ tm(0, 0, 0.18), 0, rng.random())
+    mb.add_bm(cyl_bm(0.215, 0.215, 0.04, 24, rng), fr @ tm(0, 0, 0.35), 0, rng.random())
+    mb.build("pot", [M["cer1"] if rng.random() < 0.5 else M["cer2"]], coll)
+    p = fr.translation
+    inst(coll, meshes[f"fern_02_{rng.choice('abc')}"], (p.x, p.y, p.z + 0.34), rng.uniform(0, 6.3), 1.6, "pot_fern")
+
+
+def chozuya(coll, fr, M, rng):
+    mb = MB()
+    mb.add_bm(box_bm(1.25, 0.7, 0.58, 0.05, 3, rng), fr @ tm(0, 0, 0.29), 0, rng.random())   # basin block
+    mb.add_bm(box_bm(1.5, 0.95, 0.12, 0.03, 2, rng), fr @ tm(0, 0, 0.06), 0, rng.random())   # plinth
+    mb.build("chozubachi", [M["granite"]], coll)
+    wb = MB()
+    wb.add_bm(box_bm(1.05, 0.5, 0.02, 0.0, 1, rng), fr @ tm(0, 0, 0.53), 0)
+    wb.build("chozu_water", [mat_water("chozu_water")], coll)
+    bb = MB()
+    bb.add_bm(cyl_bm(0.03, 0.03, 0.9, 12, rng), fr @ tm(0.45, 0.48, 0.45), 0)                # spout post
+    bb.add_bm(cyl_bm(0.025, 0.025, 0.55, 12, rng), fr @ tm(0.45, 0.25, 0.86, rx=radians(80)), 0)
+    for k in range(3):                                                                          # ladles
+        x = -0.3 + k * 0.22
+        bb.add_bm(cyl_bm(0.012, 0.012, 0.5, 8, rng), fr @ tm(x, -0.05, 0.66, rx=radians(90)), 0)
+        bb.add_bm(cyl_bm(0.045, 0.045, 0.07, 14, rng), fr @ tm(x, -0.32, 0.66), 0)
+    bb.build("bamboo", [M["rod"]], coll)
+
+
+def mat_gravel(name):
+    """Raked granite gravel: pebble cells and the rake's parallel ridges."""
+    m = new_mat(name)
+    g = G(m)
+    uv = g.coords()["UV"]
+    vor = g.n("ShaderNodeTexVoronoi", {"Scale": 140.0})
+    g.link(uv, vor.inputs["Vector"])
+    peb = vor.outputs["Distance"]
+    rake = g.n("ShaderNodeTexWave", {"Scale": 11.0, "Distortion": 1.2, "Detail": 2.0}, wave_type="BANDS",
+               bands_direction="Y")
+    g.link(uv, rake.inputs["Vector"])
+    col = g.mix(vor.outputs["Color"], (0.20, 0.19, 0.17), (0.34, 0.32, 0.29))
+    col = g.mix(g.mapr(g.noise(uv, 3.0, 3, 0.5), 0.3, 0.7, 0.0, 0.3), col, (0.14, 0.13, 0.12))
+    h = g.math("ADD", g.math("MULTIPLY", rake.outputs["Fac"], 0.7), g.math("MULTIPLY", peb, -0.5))
+    g.out(g.bsdf(color=col, rough=0.85, normal=g.bump(h, 0.55, 0.02)))
+    return m
+
+
+def mat_paper(name):
+    """Washi: warm white, fibrous, light passing through."""
+    m = new_mat(name)
+    g = G(m)
+    o = g.coords()["Object"]
+    fib = g.noise(o, 90.0, 4, 0.7)
+    col = g.mix(g.mapr(fib, 0.3, 0.7, 0.0, 0.25), (0.78, 0.74, 0.64), (0.6, 0.55, 0.45))
+    sh = g.bsdf(color=col, rough=0.85, normal=g.bump(fib, 0.1, 0.002))
+    tr = g.n("ShaderNodeBsdfTranslucent", {"Color": (0.8, 0.62, 0.42)}).outputs[0]
+    mix = g.n("ShaderNodeMixShader", {0: 0.35})
+    g.link(sh, mix.inputs[1])
+    g.link(tr, mix.inputs[2])
+    g.out(mix.outputs[0])
+    return m
+
+
+def mat_straw(name):
+    m = new_mat(name)
+    g = G(m)
+    uv = g.xyz(g.coords()["UV"])
+    st = g.noise(g.comb(g.math("MULTIPLY", uv[0], 6.0), g.math("MULTIPLY", uv[1], 60.0), 0.0), 1.0, 3, 0.6)
+    col = g.mix(st, (0.42, 0.34, 0.16), (0.62, 0.52, 0.28))
+    g.out(g.bsdf(color=col, rough=0.75, normal=g.bump(st, 0.5, 0.004)))
+    return m
+
+
+def mat_water(name):
+    m = new_mat(name)
+    g = G(m)
+    rip = g.noise(g.coords()["Object"], 9.0, 3, 0.5)
+    g.out(g.bsdf(color=(0.01, 0.015, 0.012), rough=0.03, normal=g.bump(rip, 0.05, 0.004), spec=1.0))
+    return m
+
+
+def mat_air(name, density, noise_scale=0.08):
+    """Thin forest air: shafts where the sun breaks through, dust in the light."""
+    m = new_mat(name)
+    g = G(m)
+    pos = g.n("ShaderNodeNewGeometry").outputs["Position"]
+    n = g.noise(pos, noise_scale, 3, 0.55)
+    dens = g.math("MULTIPLY", g.mapr(n, 0.3, 0.75, 0.35, 1.4), density)
+    vol = g.n("ShaderNodeVolumePrincipled", {"Color": (1.0, 0.97, 0.92), "Anisotropy": 0.72})
+    g.link(dens, vol.inputs["Density"])
+    g.out(volume=vol.outputs[0])
+    return m
+
+
+def air_box(coll, name, lo, hi, density):
+    me = bpy.data.meshes.new(name)
+    bm = box_bm(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    coll.objects.link(ob)
+    ob.location = (lo + hi) / 2
+    me.materials.append(mat_air(name, density))
+    return ob
+
+
+def motes(coll, center, radius, height, n, rng):
+    """Dust motes hanging in the low sun over the plaza."""
+    mb = MB()
+    for _ in range(n):
+        p = center + Vector((rng.uniform(-radius, radius), rng.uniform(-radius, radius), rng.uniform(0.6, height)))
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rng.uniform(0.004, 0.009))
+        uv_box(bm, (0.01, 0.01, 0.01))
+        mb.add_bm(bm, Matrix.Translation(p), 0)
+    m = new_mat("mote")
+    g = G(m)
+    g.out(g.bsdf(color=(0.95, 0.9, 0.8), rough=0.4, sheen=1.0, trans=0.5))
+    return mb.build("motes", [m], coll)
 
 
 def tamamono_mesh(mat):
@@ -1890,7 +2244,9 @@ def mat_moss(name):
 
 
 # ---------------------------------------------------------------- world and light
-SUN_EL, SUN_AZ = 38.0, 240.0  # elevation; azimuth clockwise from +Y (north): WSW
+SUN_EL, SUN_AZ = 20.0, 228.0  # golden hour: low, from the SW, side-light for the north-looking shots
+                               # (azimuth clockwise from +Y, north)
+SUN_COLOR = (1.0, 0.6, 0.32)  # ~3200 K
 
 
 def setup_world(sc):
@@ -1909,16 +2265,16 @@ def setup_world(sc):
     sky.altitude = 300.0
     sky.aerosol_density = 1.6
     bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = float(A.get("sky", "0.5"))
+    bg.inputs["Strength"].default_value = float(A.get("sky", "0.32"))
     nt.links.new(sky.outputs[0], bg.inputs[0])
     nt.links.new(bg.outputs[0], out.inputs["Surface"])
     d = Vector((sin(radians(SUN_AZ)) * cos(radians(SUN_EL)), cos(radians(SUN_AZ)) * cos(radians(SUN_EL)),
                 sin(radians(SUN_EL))))
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
     sc.collection.objects.link(sun)
-    sun.data.energy = float(A.get("sun", "5.5"))
-    sun.data.angle = radians(0.6)
-    sun.data.color = (1.0, 0.93, 0.82)
+    sun.data.energy = float(A.get("sun", "9.0"))
+    sun.data.angle = radians(0.7)
+    sun.data.color = SUN_COLOR
     sun.rotation_euler = Vector((0, 0, 1)).rotation_difference(d).to_euler()
     c = sc.cycles
     c.max_bounces = 6
@@ -1933,6 +2289,14 @@ def setup_world(sc):
     c.use_adaptive_sampling = True
     c.adaptive_threshold = 0.04
     c.use_denoising = True
+    try:  # Fast GI: indirect light past the 2nd bounce becomes sky-tinted AO (cheap, keeps contact darkening)
+        c.use_fast_gi = True
+        c.fast_gi_method = "REPLACE"
+        c.ao_bounces_render = 2
+        sc.world.light_settings.distance = 6.0
+        sc.world.light_settings.ao_factor = 1.0
+    except Exception as ex:
+        print("fast gi:", ex)
     try:
         c.denoiser = "OPENIMAGEDENOISE"
         c.denoising_use_gpu = True
@@ -1958,32 +2322,36 @@ def look(cam, loc, target):
 
 def shots():
     """name -> (location, target, lens landscape (horizontal fit), lens portrait (vertical fit),
-    clouds visible, samples at 1440 (390 gets 1.5x), exposure)."""
+    visible volumes, samples at 1440 (390 gets 1.5x), exposure)."""
     L, T = P.L, P.TOP
     out = {}
-    # 01: the foot, at the first gate
-    loc = P.point(-0.6, 1.58, 0.15)
-    tgt = P.point(14.0, 3.0, 0.0)
-    out["01-foot"] = (loc, tgt, 22.0, 24.0, False, 64, 0.4)
-    # 02: mid-climb inside the tunnel, on a flight's 5th step
+    # 01: the foot, the sunlit first gate, the stairs climbing into dappled forest
+    loc = P.point(-0.9, 1.55, 0.2)
+    tgt = P.point(14.0, 3.1, 0.0)
+    out["01-foot"] = (loc, tgt, 22.0, 24.0, ["air_path"], 64, 0.0)
+    # 02: mid-climb inside the tunnel
     s0, n, z0 = P.flights[5]
     sc_ = s0 + 5 * T_TREAD + 0.2
     loc = P.point(sc_, z0 + 6 * R_RISE + 1.55, -0.1)
     s1 = sc_ + 10.0
     tgt = P.point(s1, float(P.zr(s1)) + 1.35, 0.0)
-    out["02-climb"] = (loc, tgt, 18.0, 19.0, False, 64, 1.0)
-    # 03: above the clouds, looking out over the sea toward the distant peaks
+    out["02-climb"] = (loc, tgt, 18.0, 19.0, ["air_path"], 64, 0.5)
+    # 03: above the cloud sea, looking toward the low sun
     cl = bpy.data.objects.get("cloud_sea")
     ct = cl["cloud_top"] if cl else T + 175.0
-    loc = P.point(L * 0.6, ct + 48.0, -10.0)
-    yaw = radians(300.0)
-    tgt = loc + Vector((sin(yaw), cos(yaw), -0.11)) * 100.0
-    out["03-clouds"] = (loc, tgt, 26.0, 22.0, True, 32, -0.9)
-    # 04: the plaza from above, a high 3/4 view with the dark stall prominent (the hand-off)
-    loc = P.plaza(5.0, -PD / 2 - 5.5, T + 12.5)
-    tgt = P.plaza(0.0, PD / 2 - 3.8, T + 1.0)
-    out["04-plaza"] = (loc, tgt, 27.0, 26.0, False, 64, 0.3)
+    loc = P.point(L * 0.6, ct + 38.0, -10.0)
+    yaw = radians(SUN_AZ + 40.0)   # three-quarter back-light: gilded edges and self-shadowed form
+    tgt = loc + Vector((sin(yaw), cos(yaw), -0.08)) * 100.0
+    out["03-clouds"] = (loc, tgt, 26.0, 22.0, ["cloud_sea"], 20, -1.3)
+    # 04: the plaza, high 3/4 and close, the dark stall at the head (the hand-off)
+    loc = P.plaza(1.4, -PD / 2 - 5.6, T + 11.5)
+    tgt = P.plaza(-0.4, 2.4, T + 0.6)
+    out["04-plaza"] = (loc, tgt, 26.0, 24.0, ["air_plaza", "motes"], 64, 0.0)
     return out
+
+
+VOLUMES = ("cloud_sea", "air_path", "air_plaza", "motes")
+SHOT_SKY = {"03": 0.13}
 
 
 SIZES = {"390": (390, 844), "1440": (1440, 900)}
@@ -2006,18 +2374,28 @@ def render():
     cam.data.sensor_width = 36.0
     cam.data.clip_start = 0.05
     cam.data.clip_end = 30000.0
+    if "sky" in A:   # render-time light overrides for look tests
+        bg = next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND")
+        bg.inputs["Strength"].default_value = float(A["sky"])
+    if "sun" in A:
+        bpy.data.objects["sun"].data.energy = float(A["sun"])
     want = A.get("shots", "01,02,03,04").split(",")
     sizes = A.get("sizes", "390,1440").split(",")
     pct = int(A.get("pct", "100"))
     times = {}
     SH = shots()
-    cl = bpy.data.objects.get("cloud_sea")
-    for name, (loc, tgt, lens_l, lens_p, clouds, spp, ev) in SH.items():
+    for name, (loc, tgt, lens_l, lens_p, vols, spp, ev) in SH.items():
         if name[:2] not in want:
             continue
         look(cam, loc, tgt)
-        if cl:
-            cl.hide_render = not clouds
+        for vn in VOLUMES:
+            ob = bpy.data.objects.get(vn)
+            if ob:
+                ob.hide_render = vn not in vols
+        clouds = "cloud_sea" in vols
+        if "sky" not in A:   # above the sea the sun must out-shine the sky fill, or the gold washes out
+            bg = next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND")
+            bg.inputs["Strength"].default_value = SHOT_SKY.get(name[:2], 0.32)
         sc.cycles.volume_bounces = 2 if clouds else 1
         sc.view_settings.exposure = float(A.get("exposure", ev))
         for size in sizes:
