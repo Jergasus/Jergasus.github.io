@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { MathUtils, PerspectiveCamera } from 'three';
 import { CAMERA_RIG, DESKTOP_QUERY, lensFov } from '../director';
 import { stageState } from '../state';
+import { keepRendering } from './frames';
 
 /** Pointer parallax (spec §7): at most 1.5° of yaw and 0.75° of pitch, fine pointers only. */
 const PARALLAX = { yaw: (1.5 * Math.PI) / 180, pitch: (0.75 * Math.PI) / 180, lambda: 2.5 } as const;
@@ -39,6 +40,10 @@ export function CameraRig() {
     const snap = !stageState.ready;
     s.yaw = snap ? goalYaw : MathUtils.damp(s.yaw, goalYaw, PARALLAX.lambda, dt);
     s.pitch = snap ? goalPitch : MathUtils.damp(s.pitch, goalPitch, PARALLAX.lambda, dt);
+    if (Math.abs(s.yaw - goalYaw) < 1e-5 && Math.abs(s.pitch - goalPitch) < 1e-5) {
+      s.yaw = goalYaw;
+      s.pitch = goalPitch;
+    } else keepRendering();
 
     const { distance, elevation, target } = CAMERA_RIG;
     const el = elevation + s.pitch;

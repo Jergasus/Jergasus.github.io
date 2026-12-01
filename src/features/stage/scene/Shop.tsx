@@ -7,6 +7,7 @@ import type { Locale } from '@/i18n/routing';
 import { stageState } from '../state';
 import type { LiveTier } from '../tier';
 import { CursorLight } from './CursorLight';
+import { keepRendering } from './frames';
 import { Glow } from './Glow';
 import { loadShop } from './kit';
 import { readBackdrops } from './palette';
@@ -51,6 +52,8 @@ export function Shop({ tier, locale, children }: { tier: LiveTier; locale: Local
     const g = glass.current;
     const goal = glassTarget(f);
     g.opacity = stageState.ready ? MathUtils.damp(g.opacity, goal, GLASS_RATE, Math.min(delta, 1 / 20)) : goal;
+    if (Math.abs(g.opacity - goal) < 1e-3) g.opacity = goal;
+    else keepRendering();
     applyFrame(shop, f, g);
   }, -1);
 

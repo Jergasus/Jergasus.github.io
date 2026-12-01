@@ -78,19 +78,23 @@ const TINT: Record<Exclude<BakedPart, 'awning' | 'interior'>, keyof Palette> = {
   pilasters: 'trim',
   cornice: 'trim',
   window_frame: 'trim',
-  door: 'trim',
+  door: 'door',
   door_frame: 'trim',
   shutter_window: 'trim',
   shutter_door: 'trim',
 };
 
+/** The baked parts tinted from the palette, listed once (no per-frame key list). */
+const TINTED = Object.keys(TINT) as (keyof typeof TINT)[];
+
 /*
- * The light on the clay. Night (the hero, lights 0) is a dim, cool multiplier
- * of the bake, so the cursor light carries the scene (esc-1); with the
- * lights on it is the bake as is. The room behind the window has its own
- * warm light that comes on with `lights`.
+ * The light on the clay. Night (the hero, lights 0) is a very dim, cool
+ * multiplier of the bake: the facade nearly disappears into the navy and the
+ * cursor light makes the scene (esc-1). With the lights on it is the bake as
+ * is. The room behind the window has its own warm light that comes on with
+ * `lights`.
  */
-const NIGHT = new Color(0.025, 0.04, 0.11);
+const NIGHT = new Color(0.011, 0.017, 0.045);
 const DAY = new Color(1, 1, 1);
 /**
  * The time of day by beat, on top of `lights`: the opening is dusk (esc-2),
@@ -99,6 +103,8 @@ const DAY = new Color(1, 1, 1);
  */
 const MOOD: Partial<Record<SectionId, Color>> = {
   opening: new Color(0.28, 0.31, 0.5),
+  // The terracotta block bounces a warm pink onto the cream clay (esc-4).
+  'los-3-toboganes': new Color(1, 0.9, 0.84),
   contact: new Color(0.12, 0.13, 0.24),
 };
 const ROOM_OFF = new Color(0.05, 0.05, 0.08);
@@ -106,6 +112,9 @@ const ROOM_ON = new Color(1.2, 1.02, 0.82);
 /** The window glass: nearly clear over the lit room; dark and opaque where a site plays (Task 7 puts the clip there). */
 const GLASS = { clear: 0.14, screen: 1 } as const;
 const BLUEPRINT = '#7f9fe8';
+/** The lit floor, additive over the section colour: a cool moonlit band at night, a soft warm one lit. */
+const FLOOR_NIGHT = new Color(0.05, 0.08, 0.2);
+const FLOOR_LIT = new Color(0.16, 0.14, 0.13);
 const STRIPES = 11;
 const STRIPE_PX = 8;
 
@@ -122,8 +131,10 @@ export interface ShopRig {
   window: Mesh<BufferGeometry, MeshBasicMaterial>;
   blueprint: Mesh<BufferGeometry, MeshBasicMaterial>;
   shadow: Mesh<PlaneGeometry, RadialMaterial>;
-  /** The current baked-light multipliers, shared with the sign paint. */
-  ambient: { body: Color; room: Color };
+  /** The lit floor band the shop stands in (the renders' studio floor), additive. */
+  floor: Mesh<PlaneGeometry, RadialMaterial>;
+  /** The current baked-light multipliers: body, room, and the sign board's (shared with the sign paint). */
+  ambient: { body: Color; room: Color; sign: Color };
   /** The colours on screen this frame. */
   palette: Palette;
   palettes: Record<Dressing, Palette>;
@@ -210,11 +221,20 @@ export function createShopRig(kit: ShopKit, backdrops: Record<Backdrop, string>)
   blueprint.name = 'layer_blueprint';
   plan.add(blueprint);
 
+  // The lit floor: a broad, flat pool of light on the ground around and behind the shop. Seen from 6°
+  // up it reads as the bright floor band of the renders, and it moves and scales with the shop.
+  const floor = new Mesh(new PlaneGeometry(24, 12), own(radialMaterial()));
+  floor.name = 'floor-light';
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, -0.02, -1.5);
+  floor.renderOrder = -2;
+  inner.add(floor);
+
   // A soft dark patch under the plinth so the shop sits on the colour block (esc-3, esc-4).
-  const shadow = new Mesh(new PlaneGeometry(7.6, 5.6), own(radialMaterial(true)));
+  const shadow = new Mesh(new PlaneGeometry(7.2, 5.2), own(radialMaterial(true)));
   shadow.name = 'contact-shadow';
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0.15, -0.01, -CENTRE_Z + 0.35);
+  shadow.position.set(0.2, -0.01, 0.25);
   shadow.renderOrder = -1;
   inner.add(shadow);
 
@@ -232,7 +252,8 @@ export function createShopRig(kit: ShopKit, backdrops: Record<Backdrop, string>)
     window: pane,
     blueprint,
     shadow,
-    ambient: { body: new Color(1, 1, 1), room: new Color(1, 1, 1) },
+    floor,
+    ambient: { body: new Color(1, 1, 1), room: new Color(1, 1, 1), sign: new Color(1, 1, 1) },
     palette: emptyPalette(),
     palettes: palettes(backdrops),
     facadeZ: facade.geometry.boundingBox!.max.z,
@@ -240,6 +261,7 @@ export function createShopRig(kit: ShopKit, backdrops: Record<Backdrop, string>)
       for (const m of materials) m.dispose();
       stripes.dispose();
       shadow.geometry.dispose();
+      floor.geometry.dispose();
       // The kit's geometry and lightmap are shared with later mounts: never disposed here.
     },
   };
@@ -280,7 +302,7 @@ export function applyFrame(rig: ShopRig, f: StageFrame, glass: { opacity: number
   );
   rig.ambient.body.lerpColors(NIGHT, DAY, f.lights).multiply(mood(f));
   rig.ambient.room.lerpColors(ROOM_OFF, ROOM_ON, f.lights);
-  for (const name of Object.keys(TINT) as (keyof typeof TINT)[]) {
+  for (const name of TINTED) {
     const m = parts[name].material;
     m.color.copy(p[TINT[name]]);
     m.userData.ambient.value.copy(rig.ambient.body);
@@ -294,9 +316,14 @@ export function applyFrame(rig: ShopRig, f: StageFrame, glass: { opacity: number
   rig.window.material.color.copy(p.window);
   rig.window.material.opacity = glass.opacity;
 
-  // The contact shadow: darker under light colour blocks; it thins as the plinth floats away in the explode.
-  const s = rig.shadow.material.uniforms;
-  s.uOpacity.value = 0.42 * (1 - 0.6 * f.explode);
+  // The contact shadow, clearly there (esc-3, esc-4); it thins as the plinth floats away in the explode.
+  rig.shadow.material.uniforms.uOpacity.value = 0.72 * (1 - 0.6 * f.explode);
+  // The floor light: faint and cool at night, warmer and brighter with the lights on.
+  rig.floor.material.uniforms.uColor.value.lerpColors(FLOOR_NIGHT, FLOOR_LIT, f.lights);
+
+  // The floating sign board of the explode reads as a lit sign on a greyer board.
+  rig.ambient.sign.copy(rig.ambient.body).multiplyScalar(Math.max(0.22, 1 - 1.1 * f.explode));
+  parts.sign_board.material.userData.ambient.value.copy(rig.ambient.sign);
 }
 
 /** The glass's target opacity for a frame: clear over the room, opaque where a site plays and as the floating screen of the explode. */

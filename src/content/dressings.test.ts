@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRESSINGS } from './dressings';
+import { DRESSINGS, doorColor } from './dressings';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -9,7 +9,7 @@ describe('DRESSINGS', () => {
   });
 
   it.each(Object.entries(DRESSINGS))('%s uses valid hex colours', (_id, d) => {
-    for (const c of [d.facade, d.trim, d.sign.color, d.sign.glow, d.window, ...d.awning]) {
+    for (const c of [d.facade, d.trim, doorColor(d), d.sign.color, d.sign.glow, d.window, ...d.awning]) {
       expect(c).toMatch(HEX);
     }
   });
@@ -31,5 +31,23 @@ describe('DRESSINGS', () => {
     expect(DRESSINGS['los-3-toboganes'].sign.font).toBe('serif');
     expect(DRESSINGS.neutral.sign.font).toBe('display');
     expect(DRESSINGS['le-tigre-cakes'].sign.font).toBe('display');
+  });
+
+  it('paints the Los 3 Toboganes door burgundy (esc-4) and every other door in its trim', () => {
+    expect(doorColor(DRESSINGS['los-3-toboganes'])).toBe('#5e1b1d');
+    expect(doorColor(DRESSINGS.neutral)).toBe(DRESSINGS.neutral.trim);
+    expect(doorColor(DRESSINGS['le-tigre-cakes'])).toBe(DRESSINGS['le-tigre-cakes'].trim);
+  });
+
+  it('stripes the neutral awning cream and terracotta (esc-1, esc-5)', () => {
+    expect(DRESSINGS.neutral.awning).toEqual(['#f2f0ec', '#e07a55']);
+  });
+
+  it('builds Le Tigre in near-black charcoal, not purple (esc-3)', () => {
+    for (const c of [DRESSINGS['le-tigre-cakes'].facade, DRESSINGS['le-tigre-cakes'].trim]) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+      expect(Math.max(r, g, b), c).toBeLessThan(0x40);
+      expect(Math.max(r, g, b) - Math.min(r, g, b), c).toBeLessThanOrEqual(0x0b);
+    }
   });
 });

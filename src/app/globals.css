@@ -1149,38 +1149,57 @@
   }
 
   /*
-   * The live stage (Stage.tsx). Once the shop is on screen the sections go
-   * clear: a fixed backdrop layer (-20) carries the active section's colour
-   * (--stage-bd, cross-faded by the Director), the transparent canvas (-10)
-   * sits on it, and the copy floats above both. A soft light falls from a
-   * horizon band, like the renders' studio floor; the shades stay light enough
-   * for the small text on the pale blocks to keep AA. Static and failed
-   * stages never get here: the sections keep their colour and their stills.
+   * The live stage (Stage.tsx). Once the shop is on screen each section moves
+   * its colour from its own box to a ::before at z -20 and stops being a
+   * stacking context, so the fixed transparent canvas (-10) sits between
+   * every section's own colour and its copy. The colours keep their hard
+   * edges and scroll with their sections, exactly as on the static path: the
+   * copy is never on another section's colour. A ::after adds the studio
+   * sweep (a darker top, a soft vignette, a darker foot) and fades in with
+   * the canvas, so nothing changes in a single step. The lit floor under the
+   * shop is drawn with the shop (shopRig.ts), so it follows it. The pale
+   * blocks get a lighter sweep, which keeps their small text AA.
    */
-  .stage-backdrop {
-    display: none;
-    position: fixed;
-    inset: 0 0 auto;
-    height: 100lvh;
+  html[data-stage="ready"] [data-backdrop] {
+    --sweep: 1;
+    isolation: auto;
+    background-color: transparent;
+  }
+
+  html[data-stage="ready"] :is([data-backdrop="terracotta"], [data-backdrop="mist"], [data-backdrop="cream"]) {
+    --sweep: 0.55;
+  }
+
+  html[data-stage="ready"] [data-backdrop]::before,
+  html[data-stage="ready"] [data-backdrop]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
     z-index: -20;
     pointer-events: none;
-    background-color: var(--stage-bd, var(--bd-navy));
-    background-image: linear-gradient(
-      to bottom,
-      rgb(0 0 0 / 0.18) 0%,
-      rgb(0 0 0 / 0) 38%,
-      rgb(255 255 255 / 0.06) 56%,
-      rgb(255 255 255 / 0) 70%,
-      rgb(0 0 0 / 0.1) 100%
-    );
   }
 
-  html[data-stage="ready"] .stage-backdrop {
-    display: block;
+  html[data-stage="ready"] [data-backdrop]::before {
+    background-color: var(--bd);
   }
 
-  html[data-stage="ready"] [data-backdrop] {
-    background-color: transparent;
+  html[data-stage="ready"] [data-backdrop]::after {
+    background-image:
+      linear-gradient(to bottom, rgb(0 0 0 / calc(0.26 * var(--sweep))), rgb(0 0 0 / 0) min(45%, 55svh)),
+      linear-gradient(to top, rgb(0 0 0 / calc(0.14 * var(--sweep))), rgb(0 0 0 / 0) min(30%, 35svh)),
+      radial-gradient(130% 85% at 62% 58%, rgb(0 0 0 / 0) 55%, rgb(0 0 0 / calc(0.22 * var(--sweep))) 100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-stage="ready"] [data-backdrop]::after {
+      animation: stage-sweep-in 500ms var(--ease-out) both;
+    }
+  }
+
+  @keyframes stage-sweep-in {
+    from {
+      opacity: 0;
+    }
   }
 
   /* The form slides over the open shop like a curtain: its own colour, with a soft leading edge (no layout change). */

@@ -1,17 +1,18 @@
 import { Color } from 'three';
-import { DRESSINGS } from '@/content/dressings';
+import { DRESSINGS, doorColor } from '@/content/dressings';
 import { BEATS, type Backdrop, type Dressing } from '@/content/showcase';
 
 /** One dressing's colours as linear three.js colours (DressingSpec, src/content/dressings.ts). */
 export interface Palette {
   facade: Color;
   trim: Color;
+  door: Color;
   awningA: Color;
   awningB: Color;
   window: Color;
   sign: Color;
   glow: Color;
-  /** The pavement slab: the neutral shop's trim; a client's, its own beat colour (esc-3, esc-4). */
+  /** The pavement slab: the neutral shop's trim; a client's, its beat colour toned by its trim (esc-3, esc-4). */
   plinth: Color;
 }
 
@@ -51,12 +52,13 @@ export function palettes(backdrops: Record<Backdrop, string>): Record<Dressing, 
     return {
       facade: new Color(spec.facade),
       trim: new Color(spec.trim),
+      door: new Color(doorColor(spec)),
       awningA: new Color(spec.awning[0]),
       awningB: new Color(spec.awning[1]),
       window: new Color(spec.window),
       sign: new Color(spec.sign.color),
       glow: new Color(spec.sign.glow),
-      plinth: bd ? new Color(backdrops[bd]) : new Color(spec.trim),
+      plinth: bd ? new Color(backdrops[bd]).lerp(new Color(spec.trim), 0.35) : new Color(spec.trim),
     };
   };
   return { neutral: make('neutral'), 'le-tigre-cakes': make('le-tigre-cakes'), 'los-3-toboganes': make('los-3-toboganes') };
@@ -65,6 +67,7 @@ export function palettes(backdrops: Record<Backdrop, string>): Record<Dressing, 
 export const emptyPalette = (): Palette => ({
   facade: new Color(),
   trim: new Color(),
+  door: new Color(),
   awningA: new Color(),
   awningB: new Color(),
   window: new Color(),
@@ -73,7 +76,7 @@ export const emptyPalette = (): Palette => ({
   plinth: new Color(),
 });
 
-const KEYS = ['facade', 'trim', 'awningA', 'awningB', 'window', 'sign', 'glow', 'plinth'] as const;
+const KEYS = ['facade', 'trim', 'door', 'awningA', 'awningB', 'window', 'sign', 'glow', 'plinth'] as const;
 
 /** `out` = a → b by t (linear light), in place. */
 export function lerpPalette(out: Palette, a: Palette, b: Palette, t: number): Palette {

@@ -8,6 +8,8 @@ const DOWNLOAD_SHARE = 0.85;
 
 const pending = new Map<string, Promise<GLTF>>();
 const loaded = new Set<string>();
+/** URLs whose load failed: kept cached for this mount, forgotten on the next (forgetFailedLoads). */
+const failed = new Set<string>();
 
 /**
  * Loads a GLB once per URL (cached). Meshopt decodes with the bundled
@@ -20,6 +22,7 @@ export function loadGlb(url: string): Promise<GLTF> {
   let promise = pending.get(url);
   if (!promise) {
     promise = load(url);
+    promise.catch(() => failed.add(url));
     pending.set(url, promise);
   }
   // A remount reuses the cached model: the loader has nothing left to wait for.
@@ -52,11 +55,26 @@ export interface ShopKit {
 const SHOP_URL = '/shop/shop.glb';
 const LIGHTMAP_URL = '/shop/lightmap-0.webp';
 let shop: Promise<ShopKit> | null = null;
+let shopFailed = false;
+
+/**
+ * Drops the loads that failed, so a later mount of the stage tries again
+ * (a flaky network, a deploy mid-visit). Called when the scene unmounts:
+ * within one mount a failure must stay cached (see loadGlb).
+ */
+export function forgetFailedLoads(): void {
+  for (const url of failed) pending.delete(url);
+  failed.clear();
+  if (shopFailed) {
+    shop = null;
+    shopFailed = false;
+  }
+}
 
 /**
  * The GLB, its lightmap (sRGB, UV2, not flipped) and the page fonts (the sign
  * is drawn with them), once per session. Like loadGlb, a failure stays cached
- * so the error boundary sees it.
+ * for this mount so the error boundary sees it; the next mount retries.
  */
 export function loadShop(): Promise<ShopKit> {
   shop ??= Promise.all([
@@ -73,6 +91,9 @@ export function loadShop(): Promise<ShopKit> {
     });
     const k = Number(gltf.scene.userData.lightmapIntensity ?? gltf.userData.lightmapIntensity ?? 1);
     return { nodes, lightMap, k };
+  });
+  shop.catch(() => {
+    shopFailed = true;
   });
   return shop;
 }

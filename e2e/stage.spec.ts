@@ -64,9 +64,9 @@ test('the shop loads behind the copy on a transparent canvas', async ({ page }) 
   await expect(host).toHaveAttribute('aria-hidden', 'true');
   await expect(host).toHaveCSS('pointer-events', 'none');
   expect((await stage(page))?.tier).toBe('full');
-  // The colour belongs to the page: the sections go clear and the backdrop layer carries it.
+  // The colour belongs to each section: it moves to the section's own ::before, under the canvas.
   await expect(page.locator('#hero')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(page.locator('[data-stage-backdrop]')).toBeVisible();
+  expect(await page.locator('#hero').evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe('rgb(14, 26, 61)');
   // The stills stand in only for a static or failed stage.
   await expect(page.locator('[data-stage-still="hero"]')).toBeHidden();
 });
@@ -94,24 +94,24 @@ test('Le Tigre dresses the shop and puts its site in the window', async ({ page 
   expect(f.screen).toBe('le-tigre-cakes');
 });
 
-// Review Focus 1: index jumps settle on the director's frame, the dressing included.
-test('the section index jumps hero → process → hero → contact and the shop follows', async ({ page }) => {
+// Review Focus 1: index jumps fired back to back settle on the director's frame, the dressing included.
+test('the section index jumps process → hero → contact at once and the shop follows', async ({ page }) => {
   await page.goto('/');
   await waitReady(page);
-  for (const id of ['process', 'hero', 'contact'] as const) {
-    await page.locator(`[data-section-index] a[href="#${id}"]`).click();
-    await expect.poll(async () => (await target(page)).section, READY).toBe(id);
-    await expect.poll(async () => offTarget(page), READY).toBeLessThan(NEAR);
-    const f = (await frame(page))!;
-    expect(f.section).toBe(id);
-    expect([0, 1]).toContain(Math.round(f.dressingMix * 1000) / 1000);
-  }
+  for (const id of ['process', 'hero', 'contact'] as const) await page.locator(`[data-section-index] a[href="#${id}"]`).click();
+  await expect.poll(async () => (await target(page)).section, READY).toBe('contact');
+  await expect.poll(async () => offTarget(page), READY).toBeLessThan(NEAR);
+  const f = (await frame(page))!;
+  expect(f.section).toBe('contact');
+  expect([0, 1]).toContain(Math.round(f.dressingMix * 1000) / 1000);
 });
 
 // Review Focus 2: a deep link snaps; the very first read after ready is already dressed.
 test('a deep link to Los 3 Toboganes is dressed from the first frame', async ({ page }) => {
   await page.goto('/#los-3-toboganes');
   await waitReady(page);
+  // The very first read: already on the director's frame, not damping in from the top.
+  expect(await offTarget(page)).toBeLessThan(NEAR);
   const f = (await frame(page))!;
   expect(f.section).toBe('los-3-toboganes');
   expect(shownDressing(f)).toBe('los-3-toboganes');
@@ -146,6 +146,57 @@ test('the shop hides for the products and stays under 60 draw calls everywhere',
   expect(calls.products).toBeLessThan(5);
 });
 
+// Each section paints its own colour (under the canvas) and scrolls with it: at a hand-over the copy
+// still sits on its own section's colour, never on a cross-fade of two.
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test.describe(`section colours at ${viewport.width}`, () => {
+    test.use({ viewport });
+
+    test('the copy sits on its own section colour at 90% of a section', async ({ page }) => {
+      await page.goto('/');
+      await waitReady(page);
+      await expect(page.locator('[data-stage-backdrop]')).toHaveCount(0);
+      for (const id of ['products', 'le-tigre-cakes'] as const) {
+        await page.evaluate((section) => {
+          const r = document.getElementById(section)!.getBoundingClientRect();
+          window.scrollTo({ top: r.top + window.scrollY + r.height * 0.9 - window.innerHeight / 2, behavior: 'instant' });
+        }, id);
+        const seen = await page.evaluate((section) => {
+          const el = document.getElementById(section)!;
+          const texts = [...el.querySelectorAll<HTMLElement>('[data-card] p, [data-card] h2, .product__line, .product__name')].filter((t) => {
+            const r = t.getBoundingClientRect();
+            const y = r.top + r.height / 2;
+            return r.height > 0 && y > 0 && y < window.innerHeight;
+          });
+          const owners = texts.map((t) => {
+            const r = t.getBoundingClientRect();
+            const hit = document.elementsFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2);
+            return hit.find((e) => e.matches('[data-backdrop]'))?.id ?? null;
+          });
+          return {
+            texts: texts.length,
+            owners,
+            own: getComputedStyle(el, '::before').backgroundColor,
+            bg: getComputedStyle(el).backgroundColor,
+          };
+        }, id);
+        const token = await page.evaluate((section) => {
+          const name = document.getElementById(section)!.dataset.backdrop!;
+          return getComputedStyle(document.documentElement).getPropertyValue(`--bd-${name}`).trim();
+        }, id);
+        expect(seen.texts, id).toBeGreaterThan(0);
+        expect(new Set(seen.owners), id).toEqual(new Set([id]));
+        expect(seen.own, id).toBe(rgb(token));
+        expect(seen.bg, id).toBe('rgba(0, 0, 0, 0)');
+      }
+    });
+  });
+}
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
@@ -177,6 +228,25 @@ test('a shop.glb that fails to load leaves the page whole', async ({ page }) => 
   await expect(page.locator('[data-stage-canvas]')).toHaveCount(0);
   await expect(page.locator('#hero h1')).toBeVisible();
   await expect(page.locator('[data-stage-still="hero"]')).toBeVisible();
+});
+
+// On demand: a settled shop draws nothing; scrolling wakes it and it draws until it settles again.
+test('a settled shop stops drawing and a scroll wakes it', async ({ page }) => {
+  await page.goto('/');
+  await waitReady(page);
+  await centre(page, 'le-tigre-cakes');
+  // Once everything has eased in (rail, glass), the clock stops: no frames are drawn.
+  const still = async () => {
+    const before = (await stage(page))!.time;
+    await page.waitForTimeout(600);
+    return (await stage(page))!.time === before;
+  };
+  await expect.poll(still, READY).toBe(true);
+  const settled = (await stage(page))!.time;
+  expect(await offTarget(page)).toBeLessThan(NEAR);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await stage(page))!.time, READY).toBeGreaterThan(settled);
+  await expect.poll(async () => offTarget(page), READY).toBeLessThan(NEAR);
 });
 
 // A background tab stops rendering (frameloop "never").

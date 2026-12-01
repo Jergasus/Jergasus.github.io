@@ -77,23 +77,42 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /**
  * Which section holds the viewport centre, and how far through it.
  * Progress 0 = section top at the centre, 1 = bottom at the centre.
- * Zero-height rects are skipped; indices refer to the full list.
+ * Zero-height rects are skipped; indices refer to the full list. Pass `out`
+ * to write in place (the per-frame form).
  */
 export function sectionProgress(
   rects: readonly { top: number; height: number }[],
   viewportH: number,
+  out: { index: number; progress: number } = { index: 0, progress: 0 },
 ): { index: number; progress: number } {
   const c = viewportH / 2;
+  let index = 0;
+  let progress = 0;
   let last = -1;
   for (let i = 0; i < rects.length; i++) {
     const r = rects[i];
     if (r.height <= 0) continue;
-    if (last < 0 && c < r.top) return { index: 0, progress: 0 };
-    if (c < r.top) return { index: i, progress: 0 }; // gap between sections
-    if (c <= r.top + r.height) return { index: i, progress: (c - r.top) / r.height };
+    if (c < r.top) {
+      // Above the first section, or in a gap before this one.
+      index = last < 0 ? 0 : i;
+      last = -2;
+      break;
+    }
+    if (c <= r.top + r.height) {
+      index = i;
+      progress = (c - r.top) / r.height;
+      last = -2;
+      break;
+    }
     last = i;
   }
-  return last < 0 ? { index: 0, progress: 0 } : { index: last, progress: 1 };
+  if (last >= 0) {
+    index = last;
+    progress = 1;
+  }
+  out.index = index;
+  out.progress = progress;
+  return out;
 }
 
 /**

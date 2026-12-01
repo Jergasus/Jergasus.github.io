@@ -7,7 +7,7 @@ import { stageState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { radialMaterial, glowSprite, type RadialMaterial } from './glowMaterial';
 import type { ShopRig } from './shopRig';
-import { SIGN_STYLE } from './Sign';
+import { SIGN_GLOW, SIGN_STYLE } from './Sign';
 
 /*
  * The light that is not baked (spec §7): emissive cards and additive sprites,
@@ -21,8 +21,6 @@ import { SIGN_STYLE } from './Sign';
  */
 
 const WARM = new Color('#ffb46a');
-/** Halo strength by sign style (Sign.tsx), for the sign card and its bloom. */
-const HALO = { lit: 0.1, neon: 0.8, painted: 0 } as const;
 const FINE = '(hover: hover) and (pointer: fine)';
 
 type LightPart = 'lamps' | 'card' | 'spill';
@@ -106,10 +104,20 @@ function createGlow(rig: ShopRig, bloom: boolean): GlowSet {
   };
 }
 
-const tint = (material: SpriteMaterial, color: Color, k: number, visible: Sprite) => {
-  material.color.copy(color).multiplyScalar(k);
-  visible.visible = k > 0.002;
-};
+function tint(sprite: Sprite, color: Color, k: number): void {
+  (sprite.material as SpriteMaterial).color.copy(color).multiplyScalar(k);
+  sprite.visible = k > 0.002;
+}
+
+function light(mesh: Mesh<BufferGeometry, RadialMaterial>, color: Color, k: number): void {
+  mesh.material.uniforms.uColor.value.copy(color).multiplyScalar(k);
+  mesh.visible = k > 0.002;
+}
+
+/** A sign glow role (SIGN_GLOW), blended across a dressing cross-fade. */
+function signGlow(role: 'card' | 'bloom', from: keyof typeof SIGN_GLOW, to: keyof typeof SIGN_GLOW, mix: number): number {
+  return SIGN_GLOW[from][role] * (1 - mix) + SIGN_GLOW[to][role] * mix;
+}
 
 export function Glow({ rig, tier }: { rig: RefObject<ShopRig | null>; tier: LiveTier }) {
   const glow = useRef<GlowSet | null>(null);
@@ -132,26 +140,20 @@ export function Glow({ rig, tier }: { rig: RefObject<ShopRig | null>; tier: Live
     if (!g || !shop || !shop.root.visible) return;
     const f = stageState.frame;
     const p = shop.palette;
-    const mixing = f.dressingTo !== f.dressing;
-    const halo = mixing
-      ? HALO[SIGN_STYLE[f.dressing]] * (1 - f.dressingMix) + HALO[SIGN_STYLE[f.dressingTo]] * f.dressingMix
-      : HALO[SIGN_STYLE[f.dressing]];
+    const mix = f.dressingTo !== f.dressing ? f.dressingMix : 0;
+    const from = SIGN_STYLE[f.dressing];
+    const to = SIGN_STYLE[f.dressingTo];
 
-    const set = (part: LightPart, color: Color, k: number) => {
-      const mesh = g.parts[part];
-      mesh.material.uniforms.uColor.value.copy(color).multiplyScalar(k);
-      mesh.visible = k > 0.002;
-    };
-    set('lamps', WARM, 2.2 * f.lights);
-    set('card', p.glow, 0.45 * f.lights * halo);
-    set('spill', WARM, 2.4 * f.door);
+    light(g.parts.lamps, WARM, 2.2 * f.lights);
+    light(g.parts.card, p.glow, f.lights * signGlow('card', from, to, mix));
+    light(g.parts.spill, WARM, 2.4 * f.door);
 
     // The window: the warm room behind clear glass (a site in the window carries its own light, Task 7).
-    tint(g.window.material, WARM, f.screen ? 0 : 0.3 * f.lights * f.shutter * Math.max(0, 1 - f.explode / 0.3), g.window);
-    tint(g.door.material, WARM, 0.8 * f.door, g.door);
+    tint(g.window, WARM, f.screen ? 0 : 0.3 * f.lights * f.shutter * Math.max(0, 1 - f.explode / 0.3));
+    tint(g.door, WARM, 0.8 * f.door);
     if (g.bloom) {
-      tint(g.bloom.sign.material, p.glow, 0.2 * f.lights * halo, g.bloom.sign);
-      tint(g.bloom.door.material, WARM, 0.32 * f.door, g.bloom.door);
+      tint(g.bloom.sign, p.glow, f.lights * signGlow('bloom', from, to, mix));
+      tint(g.bloom.door, WARM, 0.32 * f.door);
     }
   });
 

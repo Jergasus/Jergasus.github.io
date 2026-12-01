@@ -38,6 +38,14 @@ describe('sectionProgress', () => {
   it('handles an empty list', () => {
     expect(sectionProgress([], VH)).toEqual({ index: 0, progress: 0 });
   });
+  it('writes into out without allocating', () => {
+    const out = { index: -1, progress: -1 };
+    expect(sectionProgress(stack(0), VH, out)).toBe(out);
+    expect(out.index).toBe(0);
+    expect(out.progress).toBeCloseTo(0.5, 6);
+    expect(sectionProgress(stack(-9000), VH, out)).toBe(out);
+    expect(out).toEqual({ index: 2, progress: 1 });
+  });
 });
 
 describe('frameAt', () => {

@@ -43,8 +43,8 @@ const pageVisible = () => typeof document === 'undefined' || !document.hidden;
  * `<html data-stage="static">` and stops there, so the sections keep their
  * colours and their stills. Otherwise `pending`, and the scene chunk loads on
  * the first intent or on idle after `load`. The scene's first frame sets
- * `ready`: the sections go clear and the fixed backdrop layer carries the
- * colour behind a transparent canvas (globals.css). An error sets `failed`
+ * `ready`: each section moves its colour under the transparent canvas
+ * (globals.css), so the shop sits between a section's colour and its copy. An error sets `failed`
  * (back to the stills). A hidden tab stops the frame loop. Unmounting (leaving
  * the home) clears the attribute and the shared state, so coming back snaps
  * the shop again.
@@ -72,23 +72,26 @@ export function Stage({ locale }: { locale: Locale }) {
       return teardown;
     }
     html.dataset.stage = 'pending';
-    let idleHandle = 0;
+    // Which scheduler holds the pending start, so the cleanup cancels it with the matching API.
+    let pendingStart: { kind: 'idle' | 'timeout'; handle: number } | null = null;
     const start = () => {
       INTENT.forEach((type) => window.removeEventListener(type, start));
       if (live.current) setStage((s) => (s.status === 'off' ? { status: 'loading', tier } : s));
     };
     INTENT.forEach((type) => window.addEventListener(type, start, { passive: true }));
     const idle = () => {
-      if (typeof window.requestIdleCallback === 'function') idleHandle = window.requestIdleCallback(start, { timeout: 2000 });
-      else idleHandle = window.setTimeout(start, 1000);
+      pendingStart =
+        typeof window.requestIdleCallback === 'function'
+          ? { kind: 'idle', handle: window.requestIdleCallback(start, { timeout: 2000 }) }
+          : { kind: 'timeout', handle: window.setTimeout(start, 1000) };
     };
     if (document.readyState === 'complete') idle();
     else window.addEventListener('load', idle, { once: true });
     return () => {
       window.removeEventListener('load', idle);
       INTENT.forEach((type) => window.removeEventListener(type, start));
-      if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleHandle);
-      window.clearTimeout(idleHandle);
+      if (pendingStart?.kind === 'idle') window.cancelIdleCallback(pendingStart.handle);
+      else if (pendingStart?.kind === 'timeout') window.clearTimeout(pendingStart.handle);
       teardown();
     };
   }, []);
@@ -147,8 +150,6 @@ export function Stage({ locale }: { locale: Locale }) {
 
   return (
     <>
-      {/* The page colour behind the shop, once it is live: the active section's block (Director.tsx). */}
-      <div data-stage-backdrop aria-hidden="true" className="stage-backdrop" />
       <div
         data-stage-canvas
         aria-hidden="true"

@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef } from 'react';
-import { createRoot, extend, useFrame, type ReconcilerRoot, type RootState } from '@react-three/fiber';
+import { createRoot, extend, invalidate, useFrame, type ReconcilerRoot, type RootState } from '@react-three/fiber';
 import { NeutralToneMapping, Group } from 'three';
 import type { Locale } from '@/i18n/routing';
 import { CAMERA_RIG } from '../director';
@@ -10,6 +10,8 @@ import { stageState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { CameraRig } from './CameraRig';
 import { Director } from './Director';
+import { takeBusy } from './frames';
+import { forgetFailedLoads } from './kit';
 import { Shop } from './Shop';
 
 /*
@@ -44,20 +46,22 @@ const CAMERA = {
 /**
  * Inside the Suspense boundary with the shop, so its first frame is the first
  * frame with the shop in it: it announces ready right after that frame
- * renders. It also keeps the clock and the draw-call count.
+ * renders. It also keeps the clock and the draw-call count, and, last in the
+ * frame, asks for the next one while anything is still moving (frames.ts).
  */
 function Heartbeat({ onReady }: { onReady: () => void }) {
   const announced = useRef(false);
   const frame = useRef(0);
   // A ready queued for the next frame must not land after the stage is gone.
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  useFrame(({ gl }, delta) => {
+  useFrame(({ gl, invalidate: next }, delta) => {
     if (!announced.current) {
       announced.current = true;
       frame.current = requestAnimationFrame(onReady);
     }
     if (stageState.ready) stageState.time += Math.min(delta, 0.1);
     stageState.drawCalls = gl.info.render.calls;
+    if (takeBusy()) next();
   });
   return null;
 }
@@ -84,7 +88,8 @@ function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: Sta
     .configure({
       size,
       dpr: settings.dpr,
-      frameloop: active ? 'always' : 'never',
+      // On demand: scroll, pointer and resize ask for frames, and so does anything still moving.
+      frameloop: active ? 'demand' : 'never',
       // Transparent: the colour blocks behind belong to the page. Khronos Neutral tone mapping keeps the
       // dressings' hues (sampled from the renders) where AgX would wash the creams and pinks out.
       gl: {
@@ -96,6 +101,8 @@ function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: Sta
       camera: CAMERA,
     })
     .catch(onError);
+  // A loop that comes back from "never" (tab shown again, dialog closed) draws at once.
+  if (active) invalidate();
   try {
     root.render(<Stage3D tier={tier} locale={locale} onReady={onReady} onError={onError} />);
   } catch {
@@ -134,10 +141,17 @@ export default function StageScene(props: StageSceneProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(host);
     measure();
+    // Input that moves the shop: draw a frame (frames.ts keeps drawing while it eases).
+    const wake = () => invalidate();
+    const events = ['scroll', 'pointermove', 'resize'] as const;
+    for (const type of events) window.addEventListener(type, wake, { passive: true });
     return () => {
+      for (const type of events) window.removeEventListener(type, wake);
       observer.disconnect();
       rootRef.current = null;
       root.unmount();
+      // A failed load is retried by the next mount (coming back to the home), not by this one.
+      forgetFailedLoads();
     };
   }, []);
 
