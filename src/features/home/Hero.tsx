@@ -50,9 +50,6 @@ export async function Hero({ locale, backdrop }: { locale: Locale; backdrop: Bac
           {tHome('whatsappCta')}
         </a>
       </div>
-      <p aria-hidden="true" className="scroll-hint">
-        {tHome('scrollHint')}
-      </p>
     </section>
   );
 }

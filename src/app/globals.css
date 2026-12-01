@@ -380,13 +380,16 @@
     gap: 1rem;
   }
 
+  /* A phone: the CTA sits at the bottom, under the shop. From 48rem the shop fills the bottom, so it follows the lede. */
   .hero__cta {
     margin-top: auto;
     align-self: flex-start;
   }
 
-  .scroll-hint {
-    display: none;
+  @media (min-width: 48rem) {
+    .hero__cta {
+      margin-top: 0.75rem;
+    }
   }
 
   .stop--hero .stage-still {
@@ -403,29 +406,6 @@
     .hero__copy {
       max-width: min(44vw, 42rem);
       gap: 1.5rem;
-    }
-    .hero__cta {
-      margin-top: 0.75rem;
-    }
-    .scroll-hint {
-      position: absolute;
-      left: var(--gutter);
-      bottom: var(--dock-pad);
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      min-height: 3rem;
-      font-family: var(--ff-mono), ui-monospace, monospace;
-      font-size: 0.75rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--fg-soft);
-    }
-    .scroll-hint::before {
-      content: "";
-      width: 1px;
-      height: 2rem;
-      background: currentColor;
     }
     .stop--hero .stage-still {
       --still-x: 70%;
@@ -690,9 +670,10 @@
     overflow: hidden;
     aspect-ratio: 16 / 10;
     background: color-mix(in oklab, var(--fg) 8%, var(--bd));
+    /* Shadows tinted from the block's own ink, not a fixed brown. */
     box-shadow:
-      0 1px 2px rgb(40 30 10 / 0.08),
-      0 18px 36px -22px rgb(40 30 10 / 0.45);
+      0 1px 2px color-mix(in oklab, var(--fg) 10%, transparent),
+      0 18px 36px -22px color-mix(in oklab, var(--fg) 50%, transparent);
   }
 
   .product__shot img {
@@ -789,6 +770,12 @@
     align-self: flex-start;
   }
 
+  @media (min-width: 48rem) {
+    .contact__copy .btn {
+      margin-top: 0.75rem;
+    }
+  }
+
   .stop--contact .stage-still {
     --still-x: 50%;
     --still-y: 100%;
@@ -814,9 +801,6 @@
     }
     .contact__copy {
       max-width: min(40vw, 38rem);
-    }
-    .contact__copy .btn {
-      margin-top: 0.75rem;
     }
     .stop--contact .stage-still {
       --still-x: 70%;
