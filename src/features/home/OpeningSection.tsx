@@ -21,7 +21,7 @@ export async function OpeningSection({ locale, backdrop }: { locale: Locale; bac
       aria-labelledby="opening-heading"
       className="stop stop--opening"
     >
-      <StageStill id="opening" />
+      <StageStill id="opening" locale={locale} />
       <div data-ui className="opening__copy">
         <h2 id="opening-heading" tabIndex={-1} className="statement" data-rise style={rise(0)}>
           {t.rich('statement', { hi })}

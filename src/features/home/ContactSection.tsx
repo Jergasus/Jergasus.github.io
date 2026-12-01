@@ -40,7 +40,7 @@ export async function ContactSection({ locale, backdrop }: { locale: Locale; bac
     >
       {/* The shop's beat (the door opening) plays over this first screen, not over the form (Director.tsx). */}
       <div className="contact__frame" data-stage-span>
-        <StageStill id="contact" />
+        <StageStill id="contact" locale={locale} />
         <div data-ui className="contact__copy">
           <h2 id="contact-heading" tabIndex={-1} className="statement" data-rise style={rise(0)}>
             {t.rich('statement', { hi })}

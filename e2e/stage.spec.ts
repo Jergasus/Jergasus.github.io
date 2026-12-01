@@ -221,13 +221,53 @@ test('low memory gets the lite tier, not the static one', async ({ page }) => {
   expect((await stage(page))?.tier).toBe('lite');
 });
 
+/** Everything a visitor acts on stays on the page when the stage fails: the CTAs and the stills. */
+async function expectWholePage(page: Page) {
+  await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
+  await expect(page.locator('[data-stage-canvas]')).toHaveCount(0);
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await expect(page.locator('#hero h1')).toBeVisible();
+  await expect(page.locator('[data-stage-still="hero"]')).toBeVisible();
+  for (const id of ['le-tigre-cakes', 'los-3-toboganes', 'process', 'contact', 'opening']) {
+    await expect(page.locator(`[data-stage-still="${id}"]`), id).toBeVisible();
+  }
+  const ctas = page.locator('main a.btn, .case-card__actions :is(a, button)');
+  expect(await ctas.count()).toBeGreaterThanOrEqual(4);
+  for (const cta of await ctas.all()) await expect(cta).toBeVisible();
+  // The hero's still is in the page and decoded: the shop is there, drawn.
+  const img = page.locator('#hero [data-stage-still] img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+}
+
+// Review Focus 3: a missing kit or lightmap leaves the whole page, the renders in the shop's place.
 test('a shop.glb that fails to load leaves the page whole', async ({ page }) => {
   await page.route('**/shop/shop.glb', (route) => route.abort());
   await page.goto('/');
-  await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
-  await expect(page.locator('[data-stage-canvas]')).toHaveCount(0);
-  await expect(page.locator('#hero h1')).toBeVisible();
-  await expect(page.locator('[data-stage-still="hero"]')).toBeVisible();
+  await expectWholePage(page);
+});
+
+test('a shop.glb that is a 404 leaves the page whole', async ({ page }) => {
+  await page.route('**/shop/shop.glb', (route) => route.fulfill({ status: 404, body: 'not found' }));
+  await page.goto('/');
+  await expectWholePage(page);
+});
+
+test('a lightmap that is a 404 leaves the page whole', async ({ page }) => {
+  await page.route('**/shop/lightmap-0.webp', (route) => route.fulfill({ status: 404, body: 'not found' }));
+  await page.goto('/');
+  await expectWholePage(page);
+});
+
+test('a lost WebGL context after ready falls back to the stills', async ({ page }) => {
+  await page.goto('/');
+  await waitReady(page);
+  await expect(page.locator('[data-stage-canvas] canvas')).toHaveCount(1);
+  await page.evaluate(() => {
+    const canvas = document.querySelector('[data-stage-canvas] canvas') as HTMLCanvasElement;
+    const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGL2RenderingContext;
+    gl.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  await expectWholePage(page);
 });
 
 // On demand: a settled shop draws nothing; scrolling wakes it and it draws until it settles again.

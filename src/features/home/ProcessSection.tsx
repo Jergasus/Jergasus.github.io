@@ -36,7 +36,7 @@ export async function ProcessSection({ locale, backdrop }: { locale: Locale; bac
        * so the shop has left before the steps scroll over it.
        */}
       <div className="process__stage" data-stage-span>
-        <StageStill id="process" />
+        <StageStill id="process" locale={locale} />
       </div>
       <ol className="process__steps">
         {STEPS.map((n) => (

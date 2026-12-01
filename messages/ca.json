@@ -224,6 +224,14 @@
     "readCase": "Llegeix el cas",
     "whatsappCta": "Escriu-me per WhatsApp",
     "studioLine": "Estic muntant un petit estudi web per a negocis locals.",
+    "stillAlt": {
+      "hero": "Una petita botiga d’argila de nit, amb la persiana abaixada i el rètol “{sign}”, il·luminada per un únic focus càlid sobre un fons blau profund.",
+      "opening": "La mateixa botiga al vespre, amb la persiana a mig pujar i llum càlida a dins; el rètol està encès i diu “{sign}”.",
+      "le-tigre-cakes": "La botiga vestida per a Le Tigre Cakes: façana gairebé negra, rètol de neó rosa amb el text “LE TIGRE”, tenda rosa i negra i el web de la cafeteria reproduint-se a l’aparador.",
+      "los-3-toboganes": "La botiga vestida per a Los 3 Toboganes: façana crema, porta i tenda a ratlles burdeos, rètol amb el text “LOS TRES TOBOGANES” i el web del bar de tapes a l’aparador.",
+      "process": "La botiga desmuntada en tres capes que suren separades sobre un fons gris clar: un plànol blau, la façana d’argila amb la seva tenda, i els llums, el rètol i una pantalla.",
+      "contact": "La botiga de nit amb la porta oberta, l’aparador il·luminat i una llum càlida que s’escampa sobre la vorera."
+    },
     "inspect": {
       "open": "Mira-ho de prop",
       "close": "Torna",

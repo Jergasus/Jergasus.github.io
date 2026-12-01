@@ -297,3 +297,37 @@ describe('shop.glb', () => {
     expect(meshOf('awning').listPrimitives()[0].getAttribute('TEXCOORD_0')).not.toBeNull();
   });
 });
+
+/*
+ * The static tier's stills (scripts/render-stills.ts): the Blender renders in
+ * AVIF and WebP, a 122,880 B budget each (the static tier downloads one per
+ * section). Name: `{id}[.{locale}][-m][-600].{ext}`.
+ */
+const STILLS = resolve(process.cwd(), 'public/stage/stills');
+const MAX_STILL_BYTES = 122_880;
+const LOCALES = ['es', 'ca', 'en'] as const;
+const SHAPES: Record<string, { locale: boolean; portrait: boolean }> = {
+  hero: { locale: true, portrait: true },
+  opening: { locale: true, portrait: false },
+  'le-tigre-cakes': { locale: false, portrait: true },
+  'los-3-toboganes': { locale: false, portrait: false },
+  process: { locale: false, portrait: false },
+  contact: { locale: false, portrait: true },
+};
+
+const expectedStills = () =>
+  Object.entries(SHAPES).flatMap(([id, { locale, portrait }]) =>
+    (locale ? LOCALES.map((l) => `${id}.${l}`) : [id]).flatMap((base) =>
+      (portrait ? [base, `${base}-m`] : [base]).flatMap((name) => [name, `${name}-600`].flatMap((n) => [`${n}.avif`, `${n}.webp`])),
+    ),
+  );
+
+describe('static stills', () => {
+  it('ship exactly the renders the page asks for, nothing else', () => {
+    expect(readdirSync(STILLS).sort()).toEqual(expectedStills().sort());
+  });
+
+  it.each(expectedStills())('%s is within 120 KB', (file) => {
+    expect(statSync(resolve(STILLS, file)).size).toBeLessThanOrEqual(MAX_STILL_BYTES);
+  });
+});

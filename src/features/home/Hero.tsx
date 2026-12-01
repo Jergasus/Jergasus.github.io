@@ -30,7 +30,7 @@ export async function Hero({ locale, backdrop }: { locale: Locale; backdrop: Bac
       aria-labelledby="hero-heading"
       className="stop stop--hero"
     >
-      <StageStill id="hero" priority />
+      <StageStill id="hero" locale={locale} priority />
       {/* Where the shop will stand: its sign flickers on while the 3D loads (CSS shows it only then). */}
       <SignLoader text={DRESSINGS.neutral.sign.text[locale]} />
       <div data-ui className="hero__copy">

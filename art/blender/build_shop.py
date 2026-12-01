@@ -14,9 +14,11 @@ Modes:
             clay), packing (angle margin) and bake=0 (skip the bake, for
             geometry iteration).
             Then run `npm run shop` (scripts/optimize-shop.mjs).
-    render  beat=N w= h= out= [pct= samples= exp=]  the approved mockup look
-            (Eevee, coloured lights, bloom) re-rendered on the kit. Task 8
-            uses it for the static tier.
+    render  beat=N w= h= out= [pct= samples= exp= sign= font= dressings=]  the
+            approved mockup look (Eevee, coloured lights, bloom) re-rendered on
+            the kit: the static tier's stills. `sign=` is the neutral sign's text
+            (per locale), `font=` the display .ttf, `dressings=` the JSON of
+            src/content/dressings.ts. scripts/render-stills.ts drives it.
     check   beat=1|3 w= h= out=  the realtime-equivalent preview: dressing
             colour x baked lightmap as flat emission, no lights. It reads the
             last build's raw GLB and lightmap.
@@ -36,6 +38,7 @@ import inspect
 import json
 import math
 import os
+import struct
 import sys
 import time
 from math import radians
@@ -58,9 +61,12 @@ RAW_GLB = os.path.join(OUT, "shop.raw.glb")
 LIGHTMAP_PNG = os.path.join(OUT, "lightmap-0.png")
 LIGHTMAP_FILE = "lightmap-0.webp"  # what public/shop ships (scripts/optimize-shop.mjs)
 META_JSON = os.path.join(OUT, "shop.meta.json")
-SCREEN_IMG = os.path.join(REPO, "public/stage/screens/le-tigre-cakes.webp")
-REF = os.path.join(HERE, "ref")  # tracked inputs the render mode needs (mockup screen stills)
-FONT_ROUND = "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf"
+SCREENS = os.path.join(REPO, "public/stage/screens")  # the clip posters: the same images the live window shows
+SCREEN_IMG = os.path.join(SCREENS, "le-tigre-cakes.webp")
+SCREEN_TOBOGANES = os.path.join(SCREENS, "los-3-toboganes.webp")
+SHOP_GLB = os.path.join(REPO, "public/shop/shop.glb")  # the shipped kit: where K lives on a fresh checkout
+# The page's display face (Schibsted Grotesk 800) as a .ttf: `font=` (scripts/render-stills.ts converts the woff2).
+FONT_ROUND = A.get("font") or "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf"
 FONT_SERIF = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
 
 # ---------------------------------------------------------------- dimensions (mockup axes, metres)
@@ -833,6 +839,24 @@ def export(parts, K):
     print(f"EXPORTED {RAW_GLB}")
 
 
+def last_k():
+    """The last bake's lightmap scale: the meta file, else the shipped kit's scene extras (a fresh
+    checkout has no art/blender/out). Never a silent default: K = 1 would mis-scale the exported kit."""
+    if os.path.exists(META_JSON):
+        with open(META_JSON) as fh:
+            return float(json.load(fh)["lightmapIntensity"])
+    if os.path.exists(SHOP_GLB):
+        with open(SHOP_GLB, "rb") as fh:
+            _magic, _ver, _len = struct.unpack("<4sII", fh.read(12))
+            n, kind = struct.unpack("<I4s", fh.read(8))
+            assert kind == b"JSON", "shop.glb: first chunk is not JSON"
+            gltf = json.loads(fh.read(n))
+        for sc in gltf.get("scenes", []):
+            if "lightmapIntensity" in sc.get("extras", {}):
+                return float(sc["extras"]["lightmapIntensity"])
+    raise SystemExit("build_shop.py: no K: pass k=, bake, or keep public/shop/shop.glb (scene extras lightmapIntensity)")
+
+
 def report_tris(parts):
     dg = bpy.context.evaluated_depsgraph_get()
     total = 0
@@ -898,7 +922,7 @@ BEATS = {
                                    interior="#f0e3cc", wood="#c99a6a", stripe_a="#5c121c", stripe_b="#f1e8d6",
                                    board="#f6efe2", pave="#e09574"),
             shutter=(0, 0), interior=0, sign="LOS TRES TOBOGANES", sign_style="serif",
-            screen=os.path.join(REF, "toboganes.webp"), door=0, look="terracotta"),
+            screen=SCREEN_TOBOGANES, door=0, look="terracotta"),
     5: dict(bg="#e7e5e1", pal=dict(NEUTRAL, facade="#f2f0ec", trim="#e8e5e0", detail="#d9d5ce", door="#e3dfd8",
                                    stripe_a="#f2f0ec", stripe_b="#e07a55", board="#efece7", pave="#c9d6f2"),
             shutter=(0, 0), interior=0, sign="TU NEGOCIO", sign_lit=1, screen=SCREEN_IMG, door=0,
@@ -1099,8 +1123,19 @@ def render_mode():
     beat = int(A.get("beat", 1))
     W, H = int(A.get("w", 1600)), int(A.get("h", 1000))
     out = A.get("out", os.path.join(OUT, f"esc-{beat}.png"))
-    C = BEATS[beat]
+    C = dict(BEATS[beat])
     P = C["pal"]
+    # The page's own dressing colours (src/content/dressings.ts, exported by scripts/render-stills.ts), so the
+    # stills and the live shop agree; the renders keep their own lighting and night tints elsewhere.
+    dress = json.load(open(A["dressings"])) if A.get("dressings") else {}
+    dk = {3: "le-tigre-cakes", 4: "los-3-toboganes"}.get(beat)
+    D = dress.get(dk)
+    if D:
+        P = dict(P, facade=D["facade"], trim=D["trim"], door=D.get("door", D["trim"]),
+                 stripe_a=D["awning"][0], stripe_b=D["awning"][1])
+    elif beat == 5 and "neutral" in dress:
+        P = dict(P, stripe_a=dress["neutral"]["awning"][0], stripe_b=dress["neutral"]["awning"][1])
+    C["sign"] = A.get("sign", C["sign"])  # the neutral sign per locale (spec 8.1b)
     exploded = C.get("exploded", False)
     parts = assemble()
 
@@ -1140,7 +1175,8 @@ def render_mode():
     style = C.get("sign_style", "clay")
     texts = []
     if style == "neon":
-        texts.append(sign_text(C["sign"], FONT_ROUND, 2.2, (0, sy - 0.03, mid), emit("#ff3fb8", 10.0, base="#ff6fc8"),
+        neon, core = (D["sign"]["glow"], D["sign"]["color"]) if D else ("#ff3fb8", "#ff6fc8")
+        texts.append(sign_text(C["sign"], FONT_ROUND, 2.2, (0, sy - 0.03, mid), emit(neon, 10.0, base=core),
                                extrude=0.0, bevel=0.011, fill="NONE", max_h=0.22))
         ld = bpy.data.lights.new("neonglow", "AREA")
         ld.energy = 120
@@ -1151,7 +1187,8 @@ def render_mode():
         lo.location = (0, -0.5, 3.0)
         lo.rotation_euler = (radians(-80), 0, 0)
     elif style == "serif":
-        texts.append(sign_text(C["sign"], FONT_SERIF, 3.2, (0, sy, mid - 0.005), M["detail"], extrude=0.018,
+        ink = clay(D["sign"]["color"], rough=0.5, key="signink") if D else M["detail"]
+        texts.append(sign_text(C["sign"], FONT_SERIF, 3.2, (0, sy, mid - 0.005), ink, extrude=0.018,
                                bevel=0.003, max_h=0.2))
     else:
         m = emit("#ffd08f", 7.0, base="#fff1dc") if C.get("sign_lit") else clay(P["detail"], rough=0.5, key="sc")
@@ -1179,7 +1216,7 @@ def render_mode():
         wstr = 0.55
         area_light("moon", (6, 4, 9), (0, 0, 1.5), 900, 6, "#7f97ff")
         area_light("fill", (-8, -10, 4), (0, 0, 1.5), 260, 8, "#9fb2ff")
-        spot("pool", (-3.0, -6.5, 7.5), (-0.55, -0.2, 1.2), 9000, 24, 1.0, "#ffb25e", radius=0.6)
+        spot("pool", (-3.0, -6.5, 7.5), (-0.4, -0.2, 1.75), 10500, 30, 1.0, "#ffb25e", radius=0.6)
     elif look == "dusk":
         wstr = 0.6
         area_light("key", (-7, -9, 8), (0, 0, 1.4), 1400, 7, "#c9d2ff")
@@ -1463,8 +1500,7 @@ if MODE == "build":
     if A.get("bake", "1") != "0":
         K = bake(parts)
     else:  # geometry iteration: keep the last bake's scale (the lightmap PNG is left as is)
-        prev = json.load(open(META_JSON)) if os.path.exists(META_JSON) else {}
-        K = float(A.get("k", prev.get("lightmapIntensity", 1.0)))
+        K = float(A["k"]) if "k" in A else last_k()
     export(parts, K)
     print(f"BUILD done in {time.time() - t0:.0f}s")
 elif MODE == "render":

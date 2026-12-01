@@ -136,6 +136,10 @@ export default function StageScene(props: StageSceneProps) {
     if (!canvas || !host) return;
     const root = createRoot(canvas);
     rootRef.current = root;
+    // A lost GL context (GPU reset, the browser reclaiming memory) leaves a frozen frame: hand the page
+    // back to the stills. No preventDefault: nothing restores the stage, it is unmounted.
+    const onContextLost = () => propsRef.current.onError();
+    canvas.addEventListener('webglcontextlost', onContextLost);
     const measure = () => {
       const rect = host.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
@@ -155,6 +159,7 @@ export default function StageScene(props: StageSceneProps) {
     // Opening and closing an inspect starts a camera flight: draw it, whatever else re-renders.
     const unsubscribe = subscribeInspect(wake);
     return () => {
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       unsubscribe();
       for (const type of events) window.removeEventListener(type, wake);
       html.removeEventListener('pointerleave', wake);

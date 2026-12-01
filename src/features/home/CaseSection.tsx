@@ -39,7 +39,7 @@ export async function CaseSection({ locale, slug, backdrop }: { locale: Locale; 
       className="stop stop--case"
     >
       <div className="case__frame">
-        <StageStill id={slug} />
+        <StageStill id={slug} locale={locale} />
         <div data-ui className="case__ui">
           <div data-card className="case-card">
             <p className="kicker" data-rise style={rise(0)}>
