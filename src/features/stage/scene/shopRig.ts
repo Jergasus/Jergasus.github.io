@@ -20,7 +20,7 @@ import type { ShopKit } from './kit';
 import { emptyPalette, lerpPalette, palettes, type Palette } from './palette';
 
 /*
- * The live shop, built once per mount from the kit (public/shop/README.md) and
+ * The live shop, built once per mount from the kit (art/blender/SHOP_CONTRACT.md) and
  * moved by the director's frame. Imperative three.js, outside React: the scene
  * components own a rig through a ref and write to it every frame.
  *

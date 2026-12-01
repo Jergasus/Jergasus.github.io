@@ -47,7 +47,7 @@ function set(next: InspectSnapshot): void {
 }
 
 function setPageInert(on: boolean): void {
-  document.querySelectorAll<HTMLElement>('main, header, [data-dock]').forEach((el) => {
+  document.querySelectorAll<HTMLElement>('main, header, footer, [data-dock]').forEach((el) => {
     el.inert = on;
   });
 }

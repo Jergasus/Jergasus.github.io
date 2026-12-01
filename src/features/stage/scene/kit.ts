@@ -44,7 +44,7 @@ async function load(url: string): Promise<GLTF> {
   return gltf;
 }
 
-/** The shop kit (public/shop/README.md): its nodes by name, the lightmap and K. */
+/** The shop kit (art/blender/SHOP_CONTRACT.md): its nodes by name, the lightmap and K. */
 export interface ShopKit {
   nodes: ReadonlyMap<string, Mesh>;
   lightMap: Texture;

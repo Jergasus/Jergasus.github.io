@@ -31,7 +31,7 @@ facing -Y, the camera side). On export every part moves +OY so the plinth's
 front-centre floor is the origin; the glTF exporter turns Z-up into Y-up, so in
 three.js the shop faces +Z. Parts have identity transforms except the pivots:
 `door` (hinge axis), `shutter_window` and `shutter_door` (roll top, slats hang
-to -Y). The contract lives in public/shop/README.md.
+to -Y). The contract lives in art/blender/SHOP_CONTRACT.md.
 """
 
 import inspect

@@ -2,7 +2,7 @@ import { Color, MeshBasicMaterial, Vector3, type Texture } from 'three';
 
 /*
  * The clay look (spec §7): an unlit material whose light is the Blender bake
- * (public/shop/README.md). The lightmap stores irradiance / K on UV2 (three's
+ * (art/blender/SHOP_CONTRACT.md). The lightmap stores irradiance / K on UV2 (three's
  * channel 1), sRGB-encoded, so MeshBasicMaterial (which divides its light map
  * term by π) gets `lightMapIntensity = K·π`, and lit colour = albedo × texel × K.
  *
@@ -36,6 +36,12 @@ export const cursorLight = {
 export interface BakedMaterial extends MeshBasicMaterial {
   userData: { ambient: { value: Color }; lift: { value: number } };
 }
+
+/** The two strings of three's MeshBasicMaterial shaders that this file replaces; a test checks they still exist. */
+export const SHADER_ANCHORS = {
+  vertex: '#include <project_vertex>',
+  fragment: 'vec3 outgoingLight = reflectedLight.indirectDiffuse;',
+} as const;
 
 const VERTEX_PARS = /* glsl */ `
 varying vec3 vCursorWorld;
@@ -93,9 +99,9 @@ export function bakedMaterial(color: Color | string, lightMap: Texture, k: numbe
     shader.uniforms.uCursorSource = cursorLight.source;
     shader.uniforms.uCursorColor = cursorLight.color;
     shader.uniforms.uCursorRadius = cursorLight.radius;
-    shader.vertexShader = VERTEX_PARS + shader.vertexShader.replace('#include <project_vertex>', VERTEX_MAIN);
+    shader.vertexShader = VERTEX_PARS + shader.vertexShader.replace(SHADER_ANCHORS.vertex, VERTEX_MAIN);
     shader.fragmentShader =
-      FRAGMENT_PARS + shader.fragmentShader.replace('vec3 outgoingLight = reflectedLight.indirectDiffuse;', FRAGMENT_MAIN);
+      FRAGMENT_PARS + shader.fragmentShader.replace(SHADER_ANCHORS.fragment, FRAGMENT_MAIN);
   };
   material.customProgramCacheKey = () => 'baked-clay-v1';
   return material;

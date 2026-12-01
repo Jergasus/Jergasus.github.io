@@ -27,7 +27,7 @@ describe('shop window screens', () => {
 
 /*
  * The shop kit built by `art/blender/build_shop.py` and compressed by
- * `scripts/optimize-shop.mjs` (contract: public/shop/README.md). Metres,
+ * `scripts/optimize-shop.mjs` (contract: art/blender/SHOP_CONTRACT.md). Metres,
  * three.js axes: origin at the plinth's front-centre floor, the shop faces +Z.
  */
 const SHOP = resolve(process.cwd(), 'public/shop');

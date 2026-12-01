@@ -9,7 +9,7 @@ import { lensFov, POSES, SHOP_CENTRE_Z, type Layout, type StageFrame, type Vec3 
  */
 
 /**
- * The kit's `window_screen` (public/shop/README.md, guarded by
+ * The kit's `window_screen` (art/blender/SHOP_CONTRACT.md, guarded by
  * assets.test.ts): a 2.02 x 1.212 m (5:3) plane in kit space facing +Z.
  */
 export const WINDOW = { centre: [-0.65, 1.634, -1.445] as Vec3, width: 2.02, height: 1.212 } as const;
