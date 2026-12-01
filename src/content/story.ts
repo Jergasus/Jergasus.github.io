@@ -8,9 +8,11 @@
  * Beats 1-3 keep the approved spike's pacing: 5 viewport heights of scroll
  * for its whole run, here spread over night (a held first frame), the dive
  * and the build, which ends with a short hold on the finished site.
+ *
+ * Beat 5 (next) lands on the second site built and explorable (`land`).
  */
 
-import type { ProjectSlug } from './projects';
+import { projects, type ProjectSlug } from './projects';
 
 export type BeatId = 'night' | 'dive' | 'build' | 'alive' | 'next' | 'street' | 'finale';
 
@@ -27,6 +29,13 @@ export interface Beat {
   project?: ProjectSlug;
 }
 
+/**
+ * The featured cases, in the data's order (spec §8c: a `featured` flag, 2-3 of
+ * them): featured[0] is the first dive (beats 2-4), featured[1] the second
+ * (beat 5). Swapping a case in is a data change.
+ */
+export const FEATURED: readonly ProjectSlug[] = projects.filter((p) => p.featured).map((p) => p.slug);
+
 /** The film wrapper's height in viewport heights: the scroll runs over all but the last one. */
 export const FILM_HEIGHT_VH = 14;
 
@@ -34,14 +43,17 @@ export const BEATS: readonly Beat[] = [
   { id: 'night', anchor: 'noche', from: 0, to: 0.035 },
   { id: 'dive', anchor: 'cristal', from: 0.035, to: 0.195 },
   { id: 'build', anchor: 'construccion', from: 0.195, to: 0.4029, land: 0.74 },
-  { id: 'alive', anchor: 'vida', from: 0.4029, to: 0.48, project: 'le-tigre-cakes' },
-  { id: 'next', anchor: 'siguiente', from: 0.48, to: 0.666, project: 'los-3-toboganes' },
-  { id: 'street', anchor: 'calle', from: 0.666, to: 0.839 },
+  { id: 'alive', anchor: 'vida', from: 0.4029, to: 0.48, project: FEATURED[0] },
+  // Beat 5 runs out of one window, down the street and into the next, then unfolds its site: ~3 vh.
+  { id: 'next', anchor: 'siguiente', from: 0.48, to: 0.71, land: 0.88, project: FEATURED[1] },
+  { id: 'street', anchor: 'calle', from: 0.71, to: 0.839 },
   { id: 'finale', anchor: 'contacto', from: 0.839, to: 1 },
 ];
 
 /** The featured case the film dives into first: the one that builds and comes alive (beats 2-4). */
-export const FIRST_CASE: ProjectSlug = BEATS.find((b) => b.id === 'alive')!.project!;
+export const FIRST_CASE: ProjectSlug = FEATURED[0];
+/** The second featured case: beat 5 dives into its window and unfolds its site. */
+export const NEXT_CASE: ProjectSlug = FEATURED[1];
 
 /** The beat at progress p (clamped; p = 1 is the last beat). */
 export function beatAt(p: number): Beat {

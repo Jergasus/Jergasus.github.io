@@ -1,5 +1,5 @@
 import { AdditiveBlending, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three';
-import { LAYOUTS, pageCentre, type FilmFrame, type Layout } from '../timeline';
+import { LAYOUTS, nextPageCentre, pageCentre, type FilmFrame, type Layout } from '../timeline';
 import { COLORSPACE, WARM_LINEAR } from './common';
 
 /*
@@ -80,12 +80,18 @@ export function createExplore(initial: Layout): Explore {
   const page = { w: 1, h: 1 };
   let hoverMix = 0;
   let last = 0;
+  let layoutNow: Layout = initial;
+  let placed = -1;
 
-  const place = (layout: Layout) => {
+  /** The explorable page of a case: beat 4's built page (0) or beat 5's unfolded one (1). */
+  const place = (layout: Layout, which = 0) => {
+    layoutNow = layout;
+    placed = which;
     const L = LAYOUTS[layout];
     page.w = L.page.w;
     page.h = L.page.h;
-    pageCentre(layout, tmp);
+    if (which === 1) nextPageCentre(layout, tmp);
+    else pageCentre(layout, tmp);
     centre.set(tmp[0], tmp[1], tmp[2] + Z);
     const margin = 0.06 * page.h;
     mesh.position.copy(centre);
@@ -122,8 +128,9 @@ export function createExplore(initial: Layout): Explore {
 
   return {
     mesh,
-    setLayout: place,
+    setLayout: (layout) => place(layout, placed < 0 ? 0 : placed),
     update(f, time, hover, disarm, camera, view, out) {
+      if (f.exploreCase !== placed) place(layoutNow, f.exploreCase);
       camera.updateMatrixWorld();
       project(camera, view, out);
       // The hover brightens over ~150 ms (ambient, not story state).

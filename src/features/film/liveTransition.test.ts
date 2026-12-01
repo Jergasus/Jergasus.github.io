@@ -27,18 +27,19 @@ describe('the explore transition (owner, 2026-12-01: zoom into the site, then bl
     expect(sharp.filter).toBe('blur(0px) brightness(1)');
   });
 
-  it('the site arrives from the blur and ends sharp; it leaves the same way', () => {
+  it('the panel arrives from the blur, starting smaller (near the tap point, its origin), and ends sharp; it leaves the same way', () => {
     const into = siteIn();
-    expect(into[0]).toMatchObject({ opacity: 0, filter: 'blur(12px)', transform: 'scale(1.04)' });
+    expect(into[0]).toMatchObject({ opacity: 0, filter: 'blur(12px)', transform: 'scale(0.86)' });
     expect(into[into.length - 1]).toMatchObject({ opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' });
     const out = siteOut();
     expect(out[0]).toMatchObject({ opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' });
     expect(out[out.length - 1].opacity).toBe(0);
+    expect(out[out.length - 1].transform).toBe('scale(0.9)');
     expect(OPEN.siteDelay + OPEN.site).toBe(OPEN.total);
   });
 
   it('the exit starts from the look the site has right now, so an early Esc never flashes it sharp', () => {
-    const now = { opacity: '0', filter: 'blur(12px)', transform: 'scale(1.04)' };
+    const now = { opacity: '0', filter: 'blur(12px)', transform: 'scale(0.86)' };
     const out = siteOut(now);
     expect(out[0]).toMatchObject(now);
     expect(out[out.length - 1].opacity).toBe(0);

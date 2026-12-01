@@ -15,12 +15,13 @@ import {
   type Material,
   type PerspectiveCamera,
 } from 'three';
-import { DRESSINGS } from '@/content/dressings';
+import { DRESSINGS, doorColor } from '@/content/dressings';
+import type { Dressing } from '@/content/showcase';
 import type { Locale } from '@/i18n/routing';
 import { bakedMaterial, cursorLight, type BakedMaterial } from '@/features/stage/scene/bakedMaterial';
 import { additive } from '@/features/stage/scene/glowMaterial';
 import type { ShopKit } from '@/features/stage/scene/kit';
-import { HALO_PLANE, LIT_CORE, SIGN_GLOW, signArt } from '@/features/stage/scene/signArt';
+import { HALO_PLANE, LIT_CORE, SIGN_GLOW, SIGN_STYLE, signArt } from '@/features/stage/scene/signArt';
 import { ignite } from '../loader';
 import { FACADE_Z, WINDOW, type FilmFrame } from '../timeline';
 import { COLORSPACE, WARM_LINEAR, own, type Owned } from './common';
@@ -37,8 +38,8 @@ import { COLORSPACE, WARM_LINEAR, own, type Owned } from './common';
  * hands over (loader.ts `ignite`, on its own clock).
  */
 
-const NIGHT_AMBIENT = new Color(0.016, 0.022, 0.05);
-const ROOM_ON = new Color(1.25, 1.04, 0.82);
+export const NIGHT_AMBIENT = new Color(0.016, 0.022, 0.05);
+export const ROOM_ON = new Color(1.25, 1.04, 0.82);
 const WARM = new Color('#ffb877');
 /** How lit the night sign is: its letters read, softly (spec §8 "the sign in the night beat"). */
 const SIGN_LEVEL = 0.62;
@@ -179,13 +180,28 @@ export function nightPrograms(): { material: Material; colors: boolean }[] {
   ];
 }
 
-export interface Night {
+/**
+ * A kit shop dressed from its data (dressings.ts): the baked clay in the
+ * dressing's colours, its sign in the visitor's language (lit, neon or
+ * painted), the window's glass, a halo around it and its light on the
+ * pavement. Closed for the night (the door's shutter down), its window lit.
+ * The night shop (neutral) and beat 5's two featured shops are three of these.
+ */
+export interface Shopfront {
   group: Group;
-  update(frame: FilmFrame, time: number, dt: number, camera: PerspectiveCamera, pointer: { x: number; y: number; active: boolean }): void;
+  glass: ShaderMaterial;
+  halo: ShaderMaterial;
+  pool: ShaderMaterial;
+  /** Every baked material but the room's and the sign paint's: their light multiplier is the walls' ambient. */
+  walls: BakedMaterial[];
+  paint: BakedMaterial;
+  interior: BakedMaterial;
+  /** Lights the shop: the room, the sign's letters and halo, the light on the pavement, 0..1. */
+  light(lit: number): void;
   dispose(): void;
 }
 
-export function createNight(kit: ShopKit, locale: Locale): Night {
+export function createShopfront(kit: ShopKit, dressing: Dressing, locale: Locale, level = SIGN_LEVEL, pavement?: string): Shopfront {
   const owned: Owned = [];
   const node = (n: string) => {
     const m = kit.nodes.get(n);
@@ -193,8 +209,8 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
     return m;
   };
   const group = new Group();
-  group.name = 'night';
-  const neutral = DRESSINGS.neutral;
+  group.name = `shop-${dressing}`;
+  const spec = DRESSINGS[dressing];
 
   const make = (name: string, color: string): BakedMaterial => {
     const src = node(name);
@@ -206,29 +222,31 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
     group.add(mesh);
     return material;
   };
+  const walls: BakedMaterial[] = [];
   for (const [name, color] of [
-    ['plinth', neutral.trim],
-    ['shell', neutral.facade],
-    ['facade', neutral.facade],
-    ['sign_board', neutral.facade],
-    ['pilasters', neutral.trim],
-    ['cornice', neutral.trim],
-    ['window_frame', neutral.trim],
-    ['door', neutral.trim],
-    ['door_frame', neutral.trim],
-    ['shutter_door', neutral.trim],
+    ['plinth', pavement ?? spec.trim],
+    ['shell', spec.facade],
+    ['facade', spec.facade],
+    ['sign_board', spec.facade],
+    ['pilasters', spec.trim],
+    ['cornice', spec.trim],
+    ['window_frame', spec.trim],
+    ['door', doorColor(spec)],
+    ['door_frame', spec.trim],
+    ['shutter_door', spec.trim],
   ] as const)
-    make(name, color).userData.ambient.value.copy(NIGHT_AMBIENT);
+    walls.push(make(name, color));
   const awning = make('awning', '#ffffff');
-  awning.map = own(owned, stripes(neutral.awning[0], neutral.awning[1]));
-  awning.userData.ambient.value.copy(NIGHT_AMBIENT);
+  awning.map = own(owned, stripes(spec.awning[0], spec.awning[1]));
+  walls.push(awning);
   const interior = make('interior', '#ffffff');
   interior.vertexColors = true;
-  interior.userData.ambient.value.copy(ROOM_ON).multiplyScalar(0.06);
+  for (const m of walls) m.userData.ambient.value.copy(NIGHT_AMBIENT);
   // Closed for the night, but the window is lit: its shutter is rolled up (hidden in its box), the door's is down.
 
-  /* The sign, in the visitor's language: the painted board, its softly lit letters and their halo. */
-  const art = signArt('neutral', locale);
+  /* The sign, in the visitor's language: the painted board, its lit letters and their halo (a painted sign has neither). */
+  const style = SIGN_STYLE[dressing];
+  const art = signArt(dressing, locale);
   const face = node('sign_face');
   const paint = own(owned, bakedMaterial('#ffffff', kit.lightMap, kit.k));
   paint.map = art.paint;
@@ -236,22 +254,28 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
   paint.userData.ambient.value.copy(NIGHT_AMBIENT).multiplyScalar(2.5);
   const paintMesh = new Mesh(face.geometry, paint);
   paintMesh.renderOrder = 1;
-  const coreColor = new Color(LIT_CORE).multiplyScalar(SIGN_LEVEL);
-  const core = own(owned, additive(new MeshBasicMaterial({ map: art.core, color: new Color(0, 0, 0) })));
-  const coreMesh = new Mesh(face.geometry, core);
-  coreMesh.renderOrder = 2;
+  group.add(paintMesh);
+  const coreColor = new Color(style === 'lit' ? LIT_CORE : '#ffffff').multiplyScalar(level);
+  const core = art.core ? own(owned, additive(new MeshBasicMaterial({ map: art.core, color: new Color(0, 0, 0) }))) : null;
+  if (core) {
+    const coreMesh = new Mesh(face.geometry, core);
+    coreMesh.renderOrder = 2;
+    group.add(coreMesh);
+  }
   face.geometry.computeBoundingBox();
   const box = face.geometry.boundingBox!;
-  const haloGeo = own(owned, new PlaneGeometry(HALO_PLANE.w, HALO_PLANE.h));
-  // PlaneGeometry's v runs up; the canvas texture is not flipped, so flip the plane's v.
-  const uv = haloGeo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  const signHaloColor = new Color(neutral.sign.glow).multiplyScalar(SIGN_GLOW.lit.halo * 6 * SIGN_LEVEL);
-  const signHalo = own(owned, additive(new MeshBasicMaterial({ map: art.halo, color: new Color(0, 0, 0) })));
-  const signHaloMesh = new Mesh(haloGeo, signHalo);
-  signHaloMesh.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.004);
-  signHaloMesh.renderOrder = 3;
-  group.add(paintMesh, coreMesh, signHaloMesh);
+  const signHaloColor = new Color(spec.sign.glow).multiplyScalar(SIGN_GLOW[style].halo * 6 * level);
+  const signHalo = art.halo ? own(owned, additive(new MeshBasicMaterial({ map: art.halo, color: new Color(0, 0, 0) }))) : null;
+  if (signHalo) {
+    const haloGeo = own(owned, new PlaneGeometry(HALO_PLANE.w, HALO_PLANE.h));
+    // PlaneGeometry's v runs up; the canvas texture is not flipped, so flip the plane's v.
+    const uv = haloGeo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    const signHaloMesh = new Mesh(haloGeo, signHalo);
+    signHaloMesh.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.004);
+    signHaloMesh.renderOrder = 3;
+    group.add(signHaloMesh);
+  }
 
   /* The window: glass, a halo around it and its light on the pavement. */
   const glass = own(owned, glassMaterial());
@@ -278,6 +302,38 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
   spill.position.set(WINDOW.x, plinthBox.max.y + 0.004, FACADE_Z + spillDepth);
   group.add(spill);
 
+  return {
+    group,
+    glass,
+    halo,
+    pool,
+    walls,
+    paint,
+    interior,
+    light(lit) {
+      interior.userData.ambient.value.copy(ROOM_ON).multiplyScalar(0.06 + 0.94 * lit);
+      core?.color.copy(coreColor).multiplyScalar(lit);
+      signHalo?.color.copy(signHaloColor).multiplyScalar(lit);
+      pool.uniforms.uStrength.value = 0.35 * lit;
+    },
+    dispose() {
+      for (const d of owned) d.dispose();
+    },
+  };
+}
+
+export interface Night {
+  group: Group;
+  update(frame: FilmFrame, time: number, dt: number, camera: PerspectiveCamera, pointer: { x: number; y: number; active: boolean }): void;
+  dispose(): void;
+}
+
+export function createNight(kit: ShopKit, locale: Locale): Night {
+  const shop = createShopfront(kit, 'neutral', locale);
+  const { group, glass, halo } = shop;
+  group.name = 'night';
+  shop.light(0);
+
   /* The warm light (ambient interaction, not story state: it eases on its own clock). */
   const light = { point: new Vector3(WINDOW.x, WINDOW.y + 0.6, FACADE_Z), strength: 0 };
   const target = new Vector3();
@@ -294,10 +350,7 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
       if (litFrom < 0) litFrom = now;
       // The shop lights up like a neon striking as the wireframe loader hands over (ambient, its own clock).
       const lit = ignite((now - litFrom) / 1000);
-      interior.userData.ambient.value.copy(ROOM_ON).multiplyScalar(0.06 + 0.94 * lit);
-      core.color.copy(coreColor).multiplyScalar(lit);
-      signHalo.color.copy(signHaloColor).multiplyScalar(lit);
-      pool.uniforms.uStrength.value = 0.35 * lit;
+      shop.light(lit);
 
       glass.uniforms.uTime.value = time;
       glass.uniforms.uSheen.value = frame.sheen;
@@ -325,7 +378,7 @@ export function createNight(kit: ShopKit, locale: Locale): Night {
     },
     dispose() {
       cursorLight.color.value.setRGB(0, 0, 0);
-      for (const d of owned) d.dispose();
+      shop.dispose();
     },
   };
 }

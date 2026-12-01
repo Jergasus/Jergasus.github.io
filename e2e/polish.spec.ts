@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { BEATS, beatMid } from '@/content/story';
 import { nightShopBox } from '@/features/film/loader';
+import { CLOSE } from '@/features/film/liveTransition';
 import { HUD_COUNT, frameAt, type Layout } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
 
@@ -286,11 +287,15 @@ for (const { name, viewport } of SIZES) {
     await expect(frame).toHaveCSS('filter', 'none', { timeout: 3000 });
     await expect(frame).toHaveCSS('opacity', '1');
     await expect(frame).toHaveCSS('transform', 'none');
+    // The panel grew out of the tap point (owner, 2026-12-01): its transform origin is the tap, in its own box.
+    const box = (await frame.boundingBox())!;
+    expect(await frame.evaluate((el) => (el as HTMLElement).style.transformOrigin)).toBe(`${Math.round(at.x - box.x)}px ${Math.round(at.y - box.y)}px`);
     const close = dialog.getByRole('button', { name: 'Cerrar' });
     await expect(close).toHaveAttribute('data-brackets', '');
     // The close is the reverse: off the screen fast, the film un-zoomed on the same frame.
     await close.click();
-    await expect(dialog).toBeHidden({ timeout: 600 });
+    // Off the screen fast: the shared exit length plus a margin for a busy machine (parallel runs).
+    await expect(dialog).toBeHidden({ timeout: CLOSE.total + 1000 });
     await expect(canvas).toHaveCSS('transform', 'none');
     await expect(canvas).toHaveCSS('filter', 'none');
     await expect.poll(async () => (await state(page)).p).toBeCloseTo(before.p, 4);

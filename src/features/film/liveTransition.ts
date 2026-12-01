@@ -1,7 +1,8 @@
 /*
  * Opening and closing the real site (owner, 2026-12-01, after Igloo's
  * click-to-explore): the film zooms toward the tap point, then blurs out, and
- * the site arrives out of that blur, sharp at the end. Closing is the
+ * the site's panel arrives out of that blur, growing from the tap point,
+ * sharp at the end. Closing is the
  * reverse, shorter. Only transform, filter and opacity move (compositor
  * friendly), and the blur lasts only the end of the zoom. No three.js here.
  */
@@ -24,19 +25,19 @@ export function filmZoom(): Keyframe[] {
   ];
 }
 
-/** The site, out of the blur: from blur 12 px, 104% and transparent, to sharp. */
+/** The panel, out of the blur: from blur 12 px, 86% (around the tap point, its transform origin) and transparent, to sharp and full size. */
 export function siteIn(): Keyframe[] {
   return [
-    { opacity: 0, filter: 'blur(12px)', transform: 'scale(1.04)' },
+    { opacity: 0, filter: 'blur(12px)', transform: 'scale(0.86)' },
     { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
   ];
 }
 
-/** The site, back into the blur as it leaves: a little smaller, then gone. It starts from `from` (its look right now) when given. */
+/** The panel, back into the blur as it leaves: smaller toward the tap point, then gone. It starts from `from` (its look right now) when given. */
 export function siteOut(from?: { opacity: string; filter: string; transform: string }): Keyframe[] {
   return [
     from ? { ...from } : { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' },
-    { opacity: 0, filter: 'blur(10px)', transform: 'scale(0.97)' },
+    { opacity: 0, filter: 'blur(10px)', transform: 'scale(0.9)' },
   ];
 }
 

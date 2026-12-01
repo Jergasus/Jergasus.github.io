@@ -3,9 +3,9 @@ import type { FilmFrame } from './timeline';
 
 /*
  * The page chrome that follows the film's frame: the tiny name and the
- * scroll cue (beat 1), beat 4's explore cue (the client's name and "Toca para
- * explorar"; its keyboard button stays in the tab order, and focusing it
- * brings the film to beat 4, Film.tsx), and the floating WhatsApp pill, hidden through the
+ * scroll cue (beat 1), the explore cues of beats 4 and 5 (the client's name and "Toca para
+ * explorar"; their keyboard buttons stay in the tab order, and focusing one
+ * brings the film to its beat, Film.tsx), and the floating WhatsApp pill, hidden through the
  * film so nothing interrupts it and shown from the contacto beat on. All of
  * it is a function of the frame (so of p), written only when it changes.
  * Hidden, the pill is also `inert` and `visibility: hidden` (globals.css),
@@ -13,19 +13,22 @@ import type { FilmFrame } from './timeline';
  * film keep WhatsApp reachable throughout.
  */
 
-const shown = { name: -1, cue: -1, pill: -1, explore: -1 };
+const shown = { name: -1, cue: -1, pill: -1, explore: [-1, -1, -1] };
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
 export function applyChrome(frame: FilmFrame): void {
   const { name, cue, pill, explore } = filmState.chrome;
   const n = round(frame.name);
-  const a = round(frame.explore);
-  if (explore && a !== shown.explore) {
-    explore.style.setProperty('--explore', String(a));
-    explore.toggleAttribute('data-shown', a >= 0.5);
+  // Each case's cue: only the explorable page's own (beat 4's or beat 5's).
+  for (let i = 0; i < explore.length; i++) {
+    const a = i === frame.exploreCase ? round(frame.explore) : 0;
+    if (a !== shown.explore[i]) {
+      explore[i].style.setProperty('--explore', String(a));
+      explore[i].toggleAttribute('data-shown', a >= 0.5);
+    }
+    shown.explore[i] = a;
   }
-  shown.explore = a;
   const c = round(frame.cue);
   const w = round(frame.pill);
   if (name && n !== shown.name) name.style.opacity = String(n);
@@ -45,11 +48,14 @@ export function applyChrome(frame: FilmFrame): void {
 export function resetChrome(): void {
   const { name, cue, pill, explore } = filmState.chrome;
   for (const el of [name, cue, pill]) el?.style.removeProperty('opacity');
-  explore?.style.removeProperty('--explore');
-  explore?.setAttribute('data-shown', '');
+  for (const el of explore) {
+    el.style.removeProperty('--explore');
+    el.setAttribute('data-shown', '');
+  }
   if (pill) {
     pill.inert = false;
     pill.setAttribute('data-shown', '');
   }
-  shown.name = shown.cue = shown.pill = shown.explore = -1;
+  shown.name = shown.cue = shown.pill = -1;
+  shown.explore.fill(-1);
 }

@@ -1,5 +1,6 @@
 import { SHOT_PIECES } from '@/content/shots/pieces';
 import { BEATS, beatAt, type BeatId } from '@/content/story';
+import { NEXT_SHOP_X } from './street';
 
 /*
  * The film as a pure function of its progress p (spec §6, §8b). Every scene
@@ -17,7 +18,13 @@ import { BEATS, beatAt, type BeatId } from '@/content/story';
  * (→ 0.44), and the build draws, flies and snaps the site in, then settles
  * and holds (→ 0.98). Beat 4 holds the camera on the finished site, which
  * becomes explorable (a glowing outline and a label: a click or a tap opens
- * the real site), and beats 5-7 hold it, dimmed, until their own tasks.
+ * the real site).
+ *
+ * Beat 5 (next) is one camera move: back out through the first site's window
+ * onto the night street, a short glide along it, a lighter dive into the next
+ * featured shop's window, and its site unfolding like folded paper (the side
+ * flaps, then the folds top to bottom, then the pieces flopping into place),
+ * ending explorable like beat 4. Beats 6-7 hold it, dimmed, until their tasks.
  */
 
 export type Vec3 = [number, number, number];
@@ -84,10 +91,35 @@ export interface FilmFrame {
   appear: number[];
   flood: number[];
   pieceFlash: number[];
-  /** Beat 4: the built page is explorable (its glowing outline, the label, the tap that opens the real site), 0..1. */
+  /** Beats 4 and 5: the built page is explorable (its glowing outline, the label, the tap that opens the real site), 0..1. */
   explore: number;
-  /** Beats 5-7 are not built yet: the finished site dims while the camera holds. */
+  /** Which featured case's page is the explorable one: 0 (beat 4) or 1 (beat 5). */
+  exploreCase: number;
+  /** Beats 6-7 are not built yet: the finished site dims while the camera holds. */
   placeholder: number;
+
+  /* beat 5: out one window and into the next */
+  /** The night street around the camera, 0..1 (0: none drawn; it lights up as the camera comes out). */
+  street: number;
+  /** The first shop's pane, turned to light as the camera comes out through it, 0..1. */
+  exitGlass: number;
+  /** The next shop's glass: its reflection band, the pane turning to light, the halo. */
+  nextSheen: number;
+  nextGlass: number;
+  nextHalo: number;
+  /** The beat-5 passage over the frame: a softer warm flash, already weighted, and its streaks, 0..1. */
+  passage: number;
+  passageStreak: number;
+  /** True once the camera is through the next shop's glass (its paper space). */
+  paper: boolean;
+  /** The paper build, 0 before beat 5 and 1 once unfolded: the packet arriving, the side flaps, each fold (top to bottom), each piece flopping in. */
+  unfold: number;
+  paperIn: number;
+  flaps: number;
+  folds: number[];
+  pop: number[];
+  /** The print coming alive: paper and ink (0) to the site's own screen colours (1). */
+  ink: number;
   /** The floating WhatsApp pill: hidden through the film, it fades in from the contacto beat on, 0..1. */
   pill: number;
   /** Beat 3's blueprint HUD (HUD_LABELS): each label's strength and its decode progress, 0..1 (hud.ts). */
@@ -213,6 +245,63 @@ function layoutSpec(layout: Layout): LayoutSpec {
 
 export const LAYOUTS: Record<Layout, LayoutSpec> = { mobile: layoutSpec('mobile'), desktop: layoutSpec('desktop') };
 
+/* ---------------------------------------------------------------- beat 5 */
+
+/** The most folds a paper page has (frame arrays are this long). */
+export const MAX_FOLDS = 6;
+/** How the next site's page is folded, per layout: `folds` horizontal folds (an accordion) and a letter fold in three columns. */
+export const PAPER: Record<Layout, { folds: number; cols: 3 }> = { mobile: { folds: 5, cols: 3 }, desktop: { folds: 4, cols: 3 } };
+
+/** Beat 5's own clock (u, 0..1 over the beat): exit, glide, dive, crossing, landing, unfold, settle, explorable. */
+const N = { exit: 0.17, glide: [0.1, 0.42], dive: 0.36, aim: 0.47, cross: 0.5, land: 0.58, unfold: [0.52, 0.78], settle: [0.76, 0.8], explore: [0.8, 0.83], out: [0.95, 1] } as const;
+/** Eye height on the street (m). */
+const EYE = 1.75;
+/** Where the camera looks on the street: the facades' middle. */
+const STREET_LOOK = { y: 1.75, z: -1.6 } as const;
+
+interface NextSpec {
+  /** The camera on beat 4's settled page (z), the page's z, and how far out on the street it glides (z). */
+  zA: number;
+  pageZ: number;
+  zOut: number;
+  /** u where the camera comes out through the first window. */
+  exitCross: number;
+  /** How far past the next glass the camera lands (the paper space). */
+  d2: number;
+}
+
+const smoothT = (t: number) => t * t * (3 - 2 * t);
+
+function nextSpec(layout: Layout): NextSpec {
+  const L = LAYOUTS[layout];
+  const zA = WINDOW.z - L.d2 - L.page.dist * L.push;
+  const pageZ = WINDOW.z - L.d2 - L.page.dist;
+  // Far enough out on the street to see the shop and its neighbours: the phone needs the distance for the width.
+  const zOut = layout === 'mobile' ? 12 : 8;
+  // Solve smoothstep(t) = the share of the pull-back where the glass is.
+  const share = (WINDOW.z - zA) / (zOut - zA);
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (smoothT(mid) < share) lo = mid;
+    else hi = mid;
+  }
+  // Match the speed at the next glass: before = Δz · 2.2 / (cross - dive), after = 3 d2 / (land - cross).
+  const d2 = ((zOut - WINDOW.z) * 2.2 * (N.land - N.cross)) / (3 * (N.cross - N.dive));
+  return { zA, pageZ, zOut, exitCross: N.exit * lo, d2 };
+}
+
+const NEXT_SPECS: Record<Layout, NextSpec> = { mobile: nextSpec('mobile'), desktop: nextSpec('desktop') };
+
+/** Where the next site's paper page stands (its centre), past the next shop's window. */
+export function nextPageCentre(layout: Layout, out: Vec3 = [0, 0, 0]): Vec3 {
+  out[0] = NEXT_SHOP_X + WINDOW.x;
+  out[1] = WINDOW.y;
+  out[2] = WINDOW.z - NEXT_SPECS[layout].d2 - LAYOUTS[layout].page.dist;
+  return out;
+}
+
 /** Portrait views build the site in its phone layout (spec §8d). */
 export const layoutFor = (aspect: number): Layout => (aspect < 1 ? 'mobile' : 'desktop');
 
@@ -302,7 +391,22 @@ export function createFrame(): FilmFrame {
     flood: new Array(PIECE_COUNT).fill(0),
     pieceFlash: new Array(PIECE_COUNT).fill(0),
     explore: 0,
+    exploreCase: 0,
     placeholder: 0,
+    street: 0,
+    exitGlass: 0,
+    nextSheen: -0.5,
+    nextGlass: 0,
+    nextHalo: 0,
+    passage: 0,
+    passageStreak: 0,
+    paper: false,
+    unfold: 0,
+    paperIn: 0,
+    flaps: 0,
+    folds: new Array(MAX_FOLDS).fill(0),
+    pop: new Array(PIECE_COUNT).fill(0),
+    ink: 0,
     pill: 0,
     hud: new Array(HUD_COUNT).fill(0),
     decode: new Array(HUD_COUNT).fill(0),
@@ -320,7 +424,8 @@ function clockAt(p: number): number {
 
 const ALIVE = BEATS.find((b) => b.id === 'alive')!;
 const ALIVE_LEN = ALIVE.to - ALIVE.from;
-const NEXT_FROM = BEATS.find((b) => b.id === 'next')!.from;
+const NEXT = BEATS.find((b) => b.id === 'next')!;
+const STREET_FROM = BEATS.find((b) => b.id === 'street')!.from;
 const FINALE_FROM = BEATS.find((b) => b.id === 'finale')!.from;
 
 /**
@@ -428,10 +533,119 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
 
   /* beat 4: the built site becomes explorable right as the beat starts (the page has just settled), and stops before it ends. */
   out.explore = smooth(ALIVE.from, ALIVE.from + 0.06 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));
+  out.exploreCase = 0;
 
-  /* beats 5-7: not built yet */
-  out.placeholder = smooth(NEXT_FROM, NEXT_FROM + 0.03, p);
+  /* beat 5: out one window and into the next (and the hold after it) */
+  nextBeat(p, layout, out);
+
+  /* beats 6-7: not built yet */
+  out.placeholder = smooth(STREET_FROM, STREET_FROM + 0.03, p);
   /* the pill, only once the call to action is near (beat 7) */
   out.pill = smooth(FINALE_FROM, FINALE_FROM + 0.01, p);
   return out;
+}
+
+const lerp3 = (out: Vec3, a: Vec3 | readonly [number, number, number], b: Vec3 | readonly [number, number, number], t: number) => {
+  out[0] = lerp(a[0], b[0], t);
+  out[1] = lerp(a[1], b[1], t);
+  out[2] = lerp(a[2], b[2], t);
+  return out;
+};
+/** A paper flap flopping into place: past it a little, then settled. */
+const flop = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : easeOutBack(t, 1.4));
+const scratch = { exit: [0, 0, 0] as Vec3, dive: [0, 0, 0] as Vec3, page: [0, 0, 0] as Vec3 };
+
+/**
+ * Beat 5 on its own clock u (0..1 over the beat; 1 for the beats after it,
+ * which hold its last frame). Before the beat it only zeroes its own fields.
+ */
+function nextBeat(p: number, layout: Layout, out: FilmFrame): void {
+  if (p < NEXT.from) {
+    out.street = out.exitGlass = out.nextGlass = out.nextHalo = out.passage = out.passageStreak = 0;
+    out.nextSheen = -0.5;
+    out.paper = false;
+    out.unfold = out.paperIn = out.flaps = out.ink = 0;
+    out.folds.fill(0);
+    out.pop.fill(0);
+    return;
+  }
+  const L = LAYOUTS[layout];
+  const S = NEXT_SPECS[layout];
+  const inBeat = p <= NEXT.to;
+  const u = clamp01((p - NEXT.from) / (NEXT.to - NEXT.from));
+  const cam = out.camera;
+  const pos = cam.position;
+  const look = cam.target;
+  const xw = NEXT_SHOP_X + WINDOW.x;
+
+  /* the camera: one continuous move made of overlapping eased terms */
+  const e = smooth(0, N.exit, u);
+  const g = smooth(N.glide[0], N.glide[1], u);
+  const arc = Math.sin(Math.PI * g);
+  const v = clamp01((u - N.dive) / (N.cross - N.dive));
+  const dive = Math.pow(v, 2.2);
+  const w = clamp01((u - N.cross) / (N.land - N.cross));
+  const landed = 1 - Math.pow(1 - w, 3);
+  const settle = smooth(N.settle[0], N.settle[1], u);
+  // A little life while the paper unfolds, gone once it settles.
+  const sway = Math.sin(Math.PI * smooth(N.land, N.settle[1], u));
+  pos[0] = WINDOW.x + NEXT_SHOP_X * g - 0.3 * L.sway * sway;
+  pos[1] = lerp(WINDOW.y, EYE, e) + 0.22 * arc + (WINDOW.y - EYE) * smooth(N.dive, N.cross - 0.02, u) + 0.12 * sway;
+  pos[2] = lerp(S.zA, S.zOut, e) + 1.2 * arc + (WINDOW.z - S.zOut) * dive - S.d2 * landed - L.page.dist * L.push * settle;
+
+  // Look: from the page, out to the facades (leading the glide), into the next window, then at the next page.
+  const lead = 3 * arc;
+  const exitLook = scratch.exit;
+  exitLook[0] = lerp(WINDOW.x, NEXT_SHOP_X * g + lead, e);
+  exitLook[1] = lerp(WINDOW.y - L.lift, STREET_LOOK.y, e);
+  exitLook[2] = lerp(S.pageZ, STREET_LOOK.z, e);
+  const page = nextPageCentre(layout, scratch.page);
+  page[1] -= L.lift;
+  const straight = 1 - smooth(N.cross, N.land, u);
+  const diveLook = lerp3(scratch.dive, page, [xw, WINDOW.y, pos[2] - 12], straight);
+  lerp3(look, exitLook, diveLook, smooth(N.dive, N.aim, u));
+
+  // A small fov kick at each glass (the dive's was 26°), a bank into the glide and the dive.
+  const c1 = S.exitCross;
+  const kick1 = smooth(c1 - 0.05, c1, u) - smooth(c1, c1 + 0.05, u);
+  const kick2 = smooth(N.cross - 0.08, N.cross, u) - smooth(N.cross, N.cross + 0.08, u);
+  cam.fov = L.fov + 6 * kick1 + 10 * kick2;
+  cam.roll = -0.025 * arc + 0.04 * (smooth(N.cross - 0.05, N.cross, u) - smooth(N.cross, N.cross + 0.08, u));
+
+  /* where the camera is: Le Tigre's blueprint, the street, the next shop's paper */
+  out.crossed = u < c1;
+  out.paper = u >= N.cross;
+  out.street = !out.crossed && !out.paper ? smooth(c1, c1 + 0.06, u) : 0;
+
+  /* the two glasses: out through the first (its pane alight behind us), in through the next (lighter than beat 2) */
+  out.exitGlass = inBeat && u >= c1 ? Math.pow(1 - smooth(c1, c1 + 0.05, u), 1.5) : 0;
+  out.nextSheen = lerp(-0.5, 1.7, smooth(N.dive, N.cross - 0.02, u));
+  out.nextGlass = u < N.cross ? Math.pow(smooth(N.cross - 0.05, N.cross - 0.0005, u), 1.8) : 0;
+  out.nextHalo = (0.28 + 0.8 * Math.pow(smooth(N.cross - 0.1, N.cross, u), 2)) * (1 - smooth(N.cross - 0.04, N.cross - 0.008, u));
+  const flashOut = u < c1 ? 0.55 * Math.pow(smooth(c1 - 0.025, c1, u), 2) : 0;
+  const flashIn = u >= N.cross ? 0.6 * Math.pow(1 - smooth(N.cross, N.cross + 0.014, u), 2) : 0;
+  out.passage = inBeat ? flashOut + flashIn : 0;
+  const streak = (c: number) => smooth(c - 0.04, c, u) * (1 - smooth(c, c + 0.04, u));
+  out.passageStreak = inBeat ? 0.4 * streak(c1) + 0.5 * streak(N.cross) : 0;
+
+  /* the paper build: the packet arrives, the side flaps open, the folds open top to bottom, the pieces flop in */
+  const t = clamp01((u - N.unfold[0]) / (N.unfold[1] - N.unfold[0]));
+  out.unfold = t;
+  out.paperIn = smooth(0, 0.12, t);
+  out.flaps = smooth(0.08, 0.3, t);
+  const folds = PAPER[layout].folds;
+  for (let i = 0; i < MAX_FOLDS; i++) {
+    const start = 0.3 + i * 0.08;
+    out.folds[i] = i < folds ? smooth(start, start + 0.18, t) : 0;
+  }
+  for (let i = 0; i < PIECE_COUNT; i++) {
+    // Once the sheet is open (the last fold opens by 0.8): each piece in turn.
+    const start = 0.7 + i * 0.05;
+    out.pop[i] = flop(clamp01((t - start) / 0.1));
+  }
+  out.ink = settle;
+
+  /* explorable once unfolded, like beat 4 */
+  out.explore = smooth(N.explore[0], N.explore[1], u) * (1 - smooth(N.out[0], N.out[1], u));
+  out.exploreCase = 1;
 }

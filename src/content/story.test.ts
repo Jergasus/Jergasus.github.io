@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getProject } from './projects';
-import { BEATS, FILM_HEIGHT_VH, beatAt, beatByAnchor, beatMid } from './story';
+import { getProject, projects } from './projects';
+import { BEATS, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, NEXT_CASE, beatAt, beatByAnchor, beatMid } from './story';
 
 describe('the film story', () => {
   it('has the seven beats in order', () => {
@@ -47,5 +47,23 @@ describe('the film story', () => {
     expect(by.alive).toBe('le-tigre-cakes');
     expect(by.next).toBe('los-3-toboganes');
     for (const b of BEATS.filter((x) => x.project)) expect(getProject(b.project!)?.featured, b.id).toBe(true);
+  });
+
+  it('takes the featured order from the data: featured[0] is the first dive, featured[1] the second', () => {
+    expect(FEATURED).toEqual(projects.filter((p) => p.featured).map((p) => p.slug));
+    expect(FEATURED.length).toBeGreaterThanOrEqual(2);
+    expect(FEATURED.length).toBeLessThanOrEqual(3);
+    const by = Object.fromEntries(BEATS.map((b) => [b.id, b.project]));
+    expect(by.alive).toBe(FEATURED[0]);
+    expect(by.next).toBe(FEATURED[1]);
+    expect(FIRST_CASE).toBe(FEATURED[0]);
+    expect(NEXT_CASE).toBe(FEATURED[1]);
+  });
+
+  it('beat 5 lands on the second site built and explorable (near the end of the beat)', () => {
+    const next = beatByAnchor('siguiente')!;
+    expect(next.id).toBe('next');
+    expect(next.land).toBeGreaterThan(0.8);
+    expect(next.land).toBeLessThan(0.95);
   });
 });

@@ -1,11 +1,14 @@
 import type { Page } from '@playwright/test';
 import { BEATS, beatMid } from '@/content/story';
+import { PANEL } from '@/features/film/livePlacement';
+import { CLOSE } from '@/features/film/liveTransition';
 import { expect, test } from './fixtures';
 
 // Beat 4 (owner, 2026-12-01): once Le Tigre's site is built, the page itself is
 // explorable. A soft outline glows around it and a small label says "Toca para
 // explorar" ("Clic" with a mouse); a click or a tap on the page opens the REAL
-// site in an iframe over the built page (full screen on phones). No video, no
+// site in a near full screen panel (full screen on phones; owner, 2026-12-01,
+// Igloo style), in its own responsive layout. No video, no
 // buttons under the page; the keyboard gets a real button, hidden until focused.
 // Nothing loads from the client's domain before the tap.
 // The client site is stubbed here (no network): a page with a full-document link
@@ -52,14 +55,16 @@ const film = (page: Page) =>
     return { p: f.p, target: f.target, explore: f.frame.explore, pageRect: { ...f.pageRect }, frames: f.frames };
   });
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
-const cue = (page: Page) => page.locator('[data-film-explore]');
-const label = (page: Page) => page.locator('.film-explore__label');
+const cue = (page: Page) => page.locator('#vida [data-film-explore]');
+const label = (page: Page) => page.locator('#vida .film-explore__label');
 /** What the label shows (one of its two wordings is hidden by the pointer media query). */
 const labelText = (page: Page) => label(page).evaluate((el) => (el as HTMLElement).innerText.trim().toLowerCase());
 const exploreButton = (page: Page) => cue(page).getByRole('button', { name: 'Explorar la web de Le Tigre Cakes' });
 const dialog = (page: Page) => page.locator('dialog[data-live-site]');
 const frame = (page: Page) => dialog(page).locator('iframe');
 const close = (page: Page) => dialog(page).getByRole('button', { name: 'Cerrar' });
+/** How long a close may take on a busy machine: the shared exit length plus a margin for parallel load. */
+const CLOSED_WITHIN = { timeout: CLOSE.total + 1500 };
 
 /** Lands on #vida with the film settled and the page explorable. */
 async function atAlive(page: Page) {
@@ -173,26 +178,36 @@ for (const { name, viewport } of SIZES) {
       await expect(page.frameLocator('dialog[data-live-site] iframe').locator('h1')).toHaveText('Le Tigre');
       expect(hits.length).toBeGreaterThan(0);
       expect(page.url()).toContain('?live=le-tigre-cakes');
-      // The close button has the focus; the bar keeps the case study and the site in a new tab.
+      // The close button has the focus; the bar keeps only the site in a new tab (no case study: owner, 2026-12-01).
       await expect(close(page)).toBeFocused();
-      await expect(dialog(page).getByRole('link', { name: /Leer el caso/ })).toHaveAttribute('href', '/work/le-tigre-cakes/');
+      await expect(dialog(page).getByRole('link', { name: /Leer el caso/ })).toHaveCount(0);
       const tab = dialog(page).getByRole('link', { name: /pestaña nueva/ });
       await expect(tab).toHaveAttribute('href', LIVE);
       await expect(tab).toHaveAttribute('target', '_blank');
       for (const el of [close(page), tab]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      // Where it opens: full screen on a phone, exactly on the built page on a desktop.
-      const box = (await iframe.boundingBox())!;
+      // Cerrar sits at the top right of the panel.
+      const panel = (await dialog(page).locator('.live__frame').boundingBox())!;
+      const button = (await close(page).boundingBox())!;
+      expect(button.x + button.width).toBeGreaterThan(panel.x + panel.width - 24);
+      expect(button.y).toBeLessThan(panel.y + 64);
+      // Where it opens: the whole screen on a phone; a centred near full screen panel on a desktop.
       if (name === '390') {
-        expect(box.x).toBe(0);
-        expect(box.width).toBeCloseTo(390, 0);
-        expect(box.y + box.height).toBeGreaterThan(844 - 2);
+        await expect(dialog(page)).toHaveAttribute('data-mode', 'full');
+        expect(panel.x).toBe(0);
+        expect(panel.width).toBeCloseTo(390, 0);
+        expect(panel.y + panel.height).toBeGreaterThan(844 - 2);
       } else {
-        const { pageRect } = await film(page);
-        expect(Math.abs(box.x - pageRect.x)).toBeLessThan(2);
-        expect(Math.abs(box.y - pageRect.y)).toBeLessThan(2);
-        expect(Math.abs(box.width - pageRect.width)).toBeLessThan(2);
-        expect(Math.abs(box.height - pageRect.height)).toBeLessThan(2);
+        await expect(dialog(page)).toHaveAttribute('data-mode', 'panel');
+        expect(panel.width).toBeCloseTo(Math.min(PANEL.width * 1440, PANEL.maxWidth), 0);
+        expect(panel.height).toBeCloseTo(PANEL.height * 900, 0);
+        expect(panel.x).toBeCloseTo((1440 - panel.width) / 2, 0);
+        expect(panel.y).toBeCloseTo((900 - panel.height) / 2, 0);
       }
+      // The site lays out at the panel's own size: its real responsive layout, not a scaled capture.
+      const box = (await iframe.boundingBox())!;
+      const inner = await page.frameLocator('dialog[data-live-site] iframe').locator('html').evaluate(() => window.innerWidth);
+      expect(Math.abs(inner - box.width)).toBeLessThan(2);
+      expect(Math.abs(box.width - panel.width)).toBeLessThan(2);
     });
 
     test('a drag or a wheel over the page scrolls the film and opens nothing; a click beside the page opens nothing', async ({ page }) => {
@@ -239,23 +254,33 @@ for (const { name, viewport } of SIZES) {
       await stubClient(page);
       await atAlive(page);
       await clickPage(page);
-      // Timed inside the page (no round trip): the frame must still be mounted ~100 ms into the exit.
+      // Not a timer race: find the exit animation on the mounted frame and read it half way through.
       const mid = await page.evaluate(
-        () =>
-          new Promise<number | null>((done) => {
+        (exit) =>
+          new Promise<{ opacity: number; duration: number } | null>((done) => {
             document.querySelector<HTMLButtonElement>('.live__close')!.click();
-            const start = performance.now();
             const tick = () => {
-              if (performance.now() - start < 100) return requestAnimationFrame(tick);
               const box = document.querySelector<HTMLElement>('.live__frame');
-              done(box ? Number(getComputedStyle(box).opacity) : null);
+              if (!box) return done(null);
+              const leaving = box
+                .getAnimations()
+                .find((a) => ((a.effect as KeyframeEffect).getKeyframes().at(-1)?.opacity ?? '1') === '0');
+              if (!leaving) return requestAnimationFrame(tick);
+              leaving.pause();
+              leaving.currentTime = exit / 2;
+              const opacity = Number(getComputedStyle(box).opacity);
+              const duration = Number((leaving.effect as KeyframeEffect).getTiming().duration);
+              leaving.play();
+              done({ opacity, duration });
             };
             tick();
           }),
+        CLOSE.site,
       );
-      expect(mid, 'the frame unmounted before its exit finished').not.toBeNull();
-      expect(mid!).toBeLessThan(1);
-      expect(mid!).toBeGreaterThan(0);
+      expect(mid, 'the frame unmounted before its exit began').not.toBeNull();
+      expect(mid!.duration).toBe(CLOSE.site);
+      expect(mid!.opacity).toBeLessThan(1);
+      expect(mid!.opacity).toBeGreaterThan(0);
       await expect(dialog(page)).toBeHidden(READY);
       await expect(frame(page)).toHaveCount(0);
     });
@@ -288,18 +313,41 @@ for (const { name, viewport } of SIZES) {
       await stubClient(page);
       await atAlive(page);
       await clickPage(page);
-      await close(page).click();
-      // As soon as the site has left (the film's 450 ms rewind is still running), tap the page again.
+      // Close, and hold the film's rewind mid-way the moment it starts: the reopen below lands while
+      // it is still running, every time (no timing luck under load).
+      const held = await page.evaluate(
+        () =>
+          new Promise<boolean>((done) => {
+            const film = document.querySelector<HTMLElement>('[data-film-canvas]')!;
+            document.querySelector<HTMLButtonElement>('.live__close')!.click();
+            const until = performance.now() + 3000;
+            const tick = () => {
+              const rewind = film.getAnimations().find((a) => a.playbackRate < 0);
+              if (rewind) {
+                rewind.pause();
+                (window as unknown as { __rewind: Animation }).__rewind = rewind;
+                return done(true);
+              }
+              if (performance.now() > until) return done(false);
+              requestAnimationFrame(tick);
+            };
+            tick();
+          }),
+      );
+      expect(held, 'the close started no rewind').toBe(true);
       await expect(dialog(page)).toBeHidden(READY);
+      expect(await page.evaluate(() => (window as unknown as { __rewind: Animation }).__rewind.playState)).toBe('paused');
+      // Reopen while the old rewind is still pending: the new open cancels it, and its settle must not
+      // clear the new zoom's origin and will-change.
       const c = await pageCentre(page);
       await page.mouse.click(c.x, c.y);
       await expect(frame(page)).toBeVisible();
-      // Past the old rewind's end (450 ms) and the new zoom's.
-      await page.waitForTimeout(900);
-      const film = await page.evaluate(() => {
-        const el = document.querySelector<HTMLElement>('[data-film-canvas]')!;
-        return { origin: el.style.transformOrigin, will: el.style.willChange };
-      });
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __rewind: Animation }).__rewind.playState)).toBe('idle');
+      const zoom = page.locator('[data-film-canvas]');
+      await zoom.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
+      const film = await zoom.evaluate((el) => ({ origin: (el as HTMLElement).style.transformOrigin, will: (el as HTMLElement).style.willChange }));
+      // Still open: the old close's queued `close` event must not close the reopened site.
+      await expect(dialog(page)).toBeVisible();
       expect(film.origin).not.toBe('');
       expect(film.will).toContain('transform');
     });
@@ -406,7 +454,8 @@ test('@history without the Navigation API, Cerrar hides the site at once while t
     await expect(site.locator('h1')).toHaveText(`Menú ${i}`);
   }
   await close(page).click();
-  await expect(dialog(page)).toBeHidden({ timeout: 400 });
+  // At once: the exit's own length (plus a margin for a busy machine), not the history's several Back steps.
+  await expect(dialog(page)).toBeHidden(CLOSED_WITHIN);
   await expectHome(page, y, before);
 });
 
@@ -469,21 +518,18 @@ test('on a desktop, the mouse over the page brightens it and shows the pointer c
   await expect(page.locator('body')).not.toHaveCSS('cursor', 'pointer');
 });
 
-test('on a tablet in portrait the site covers the page as drawn, and Cerrar is on screen', async ({ page }) => {
+test('on a tablet in portrait the site opens as a near full screen panel, and Cerrar is on screen', async ({ page }) => {
   await stubClient(page);
   await page.setViewportSize({ width: 820, height: 1180 });
   await atAlive(page);
   await clickPage(page);
-  const { pageRect } = await film(page);
-  const box = (await frame(page).boundingBox())!;
-  if ((await dialog(page).getAttribute('data-mode')) === 'aligned') {
-    expect(Math.abs(box.y - pageRect.y)).toBeLessThan(2);
-    expect(Math.abs(box.height - pageRect.height)).toBeLessThan(2);
-    expect(Math.abs(box.width - pageRect.width)).toBeLessThan(2);
-  }
+  await expect(dialog(page)).toHaveAttribute('data-mode', 'panel');
+  const box = (await dialog(page).locator('.live__frame').boundingBox())!;
+  expect(box.width).toBeCloseTo(PANEL.width * 820, 0);
+  expect(box.height).toBeCloseTo(PANEL.height * 1180, 0);
   const button = (await close(page).boundingBox())!;
   expect(button.y).toBeGreaterThanOrEqual(0);
-  expect(button.x).toBeGreaterThanOrEqual(0);
+  expect(button.x + button.width).toBeLessThanOrEqual(820);
 });
 
 test('on a desktop the 3D scene rests while the real site is open', async ({ page }) => {

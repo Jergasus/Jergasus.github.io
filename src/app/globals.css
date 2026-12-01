@@ -2128,10 +2128,11 @@
   }
 
   /*
-   * The live site (LiveSite.tsx, spec §8d). On a wide view the frame sits exactly on the built
-   * page's screen rectangle (--live-*), the site laid out at its captured size and scaled to fit,
-   * the rest of the film dimmed around it; Volver sits just above it. On a phone it is the whole
-   * screen: a slim bar with Volver, then the site.
+   * The live site (LiveSite.tsx, spec §8d; owner, 2026-12-01, Igloo style). On a tablet or a
+   * desktop, a near full screen panel (livePlacement.ts: min(94vw, 1600px) × 90vh, --live-*) over
+   * the blurred film, rounded, with a soft shadow; the site lays out at the panel's size, in its own
+   * responsive layout. On a phone it is the whole screen: a compact bar, then the site. Cerrar sits
+   * at the top right in both.
    */
   .live {
     position: fixed;
@@ -2149,9 +2150,8 @@
     overscroll-behavior: contain;
   }
 
-  /* The rest of the film dims around an aligned site. */
   .live::backdrop {
-    background: rgb(3 5 11 / 0.55);
+    background: rgb(3 5 11 / 0.35);
   }
 
   .live[data-mode="full"]::backdrop {
@@ -2164,17 +2164,23 @@
     top: var(--live-y);
     width: var(--live-w);
     height: var(--live-h);
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #0e0a15;
+    box-shadow:
+      0 0 0 1px rgb(255 228 196 / 0.08),
+      0 30px 80px -20px rgb(0 0 0 / 0.7),
+      0 12px 30px -12px rgb(0 0 0 / 0.5);
   }
 
-  /* Above an aligned site, its full width, but never past the view's sides (livePlacement `bar`). */
   .live__bar {
-    position: absolute;
-    bottom: calc(100% + 0.625rem);
-    left: var(--bar-x, 0px);
-    width: var(--bar-w, 100%);
     display: flex;
     align-items: center;
     gap: 0.875rem;
+    padding: 0.5rem 0.625rem 0.5rem 1rem;
+    border-bottom: 1px solid var(--chrome-line);
   }
 
   /* Close, in thin warm corner brackets (spec §8e item 5). */
@@ -2221,22 +2227,16 @@
     border-radius: 2px;
   }
 
-  .live__links {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    margin-left: auto;
-  }
-
   .live__link {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
     min-height: 2.75rem;
+    margin-left: auto;
     padding: 0 0.75rem;
     border-radius: 999px;
-    color: var(--paper);
-    font: 600 0.8125rem/1 var(--ff-text), system-ui, sans-serif;
+    color: #b3aa9d;
+    font: 500 0.75rem/1 var(--ff-text), system-ui, sans-serif;
     white-space: nowrap;
     text-decoration: none;
     touch-action: manipulation;
@@ -2249,6 +2249,7 @@
     }
     .live__link:hover {
       background: rgb(255 255 255 / 0.08);
+      color: var(--paper);
     }
   }
 
@@ -2267,21 +2268,18 @@
 
   .live__screen {
     position: relative;
-    width: 100%;
-    height: 100%;
     overflow: hidden;
+    background: #0e0a15;
   }
 
+  /* The site at the panel's own size: its real responsive layout, no scaling. */
   .live__site {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: var(--live-native-w, 100%);
-    height: var(--live-native-h, 100%);
+    inset: 0;
+    width: 100%;
+    height: 100%;
     border: 0;
     background: transparent;
-    transform: scale(var(--live-scale, 1));
-    transform-origin: 0 0;
     opacity: 0;
   }
 
@@ -2289,7 +2287,7 @@
     opacity: 1;
   }
 
-  /* The site itself arrives out of the film's blur (LiveSite.tsx, liveTransition.ts); the dim fades with it. */
+  /* The panel arrives out of the film's blur (LiveSite.tsx, liveTransition.ts); the dim fades with it. */
   @media (prefers-reduced-motion: no-preference) {
     .live[open]::backdrop {
       animation: live-dim 420ms var(--ease-out) 300ms backwards;
@@ -2309,32 +2307,21 @@
     inset: 0;
     width: auto;
     height: auto;
-    display: grid;
-    grid-template-rows: auto 1fr;
-    background: #0e0a15;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .live[data-mode="full"] .live__bar {
-    position: static;
-    width: auto;
-    padding: max(0.5rem, env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px)) 0.5rem
-      max(0.75rem, env(safe-area-inset-left, 0px));
-    border-bottom: 1px solid var(--chrome-line);
+    gap: 0.5rem;
+    padding: max(0.375rem, env(safe-area-inset-top, 0px)) max(0.5rem, env(safe-area-inset-right, 0px)) 0.375rem
+      max(0.875rem, env(safe-area-inset-left, 0px));
   }
 
-  .live[data-mode="full"] .live__screen {
-    background: #0e0a15;
-  }
-
-  /* A phone's bar: Cerrar, then the two links; the name and the long link text make room. */
+  /* A phone's bar: the name, then the small new-tab link and Cerrar; the long link text makes room. */
   @media (max-width: 30rem) {
-    .live[data-mode="full"] .live__name,
     .live[data-mode="full"] .live__loading,
     .live[data-mode="full"] .live__link-text {
       display: none;
-    }
-    .live[data-mode="full"] .live__bar {
-      gap: 0.5rem;
     }
   }
 

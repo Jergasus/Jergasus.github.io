@@ -5,7 +5,7 @@ import { getProject } from '@/content/projects';
 import { SITE_NAME } from '@/content/site';
 import type { ProjectSlug } from '@/content/projects';
 import type { SectionId } from '@/content/showcase';
-import { BEATS, beatMid, type Beat, type BeatId } from '@/content/story';
+import { BEATS, FEATURED, beatMid, type Beat, type BeatId } from '@/content/story';
 import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 import { Film } from '@/features/film/Film';
@@ -58,13 +58,15 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
       )}
       <p className="beat__body beat__sr">{t('body')}</p>
       {still && <StageStill id={still} locale={locale} priority={beat.id === 'night'} />}
-      {beat.id === 'alive' && beat.project && <ExploreCue slug={beat.project} title={t('title')} locale={locale} />}
+      {(beat.id === 'alive' || beat.id === 'next') && beat.project && (
+        <ExploreCue slug={beat.project} index={FEATURED.indexOf(beat.project)} title={t('title')} locale={locale} />
+      )}
     </section>
   );
 }
 
 /**
- * Beat 4's explore cue (owner, 2026-12-01): once the site is built, the page
+ * The explore cue of beats 4 and 5 (owner, 2026-12-01): once the site is built, the page
  * itself is the way in (a click or a tap on it opens the real site, Film.tsx).
  * Visible: the client's name, tiny, top left (where his own name sat in beat
  * 1), and a small label under the page, "Toca para explorar" (or "Clic" on a
@@ -72,12 +74,12 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
  * link, visually hidden until focused. Its strength follows the film
  * (chrome.ts); on the static tier it is part of the calm page.
  */
-async function ExploreCue({ slug, title, locale }: { slug: ProjectSlug; title: string; locale: Locale }) {
+async function ExploreCue({ slug, index, title, locale }: { slug: ProjectSlug; index: number; title: string; locale: Locale }) {
   const project = getProject(slug);
   if (!project?.liveUrl) return null;
   const t = await getTranslations({ locale, namespace: 'film.live' });
   return (
-    <div data-film-explore className="film-explore">
+    <div data-film-explore={index} className="film-explore">
       {/* The section's h2 already says this to screen readers. */}
       <span className="film-explore__name" aria-hidden="true">
         {title}
@@ -123,7 +125,6 @@ export async function HomePage({ locale }: { locale: Locale }) {
         name: project.name,
         liveUrl: project.liveUrl,
         title: tLive('frameTitle', { name: project.name }),
-        caseHref: project.hasCaseStudy ? localizedPath(`/work/${project.slug}/`, locale) : null,
       },
     ];
   });
@@ -158,7 +159,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <SiteFooter locale={locale} />
       <LiveSite
         items={liveItems}
-        strings={{ close: tLive('close'), loading: tLive('loading'), readCase: tLive('readCase'), openTab: tLive('openTab'), newTab: tLive('newTab') }}
+        strings={{ close: tLive('close'), loading: tLive('loading'), openTab: tLive('openTab'), newTab: tLive('newTab') }}
       />
     </>
   );

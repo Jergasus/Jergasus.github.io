@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { BEATS, FILM_HEIGHT_VH, beatByAnchor, beatMid, type Beat } from '@/content/story';
+import { FEATURED, FILM_HEIGHT_VH, beatByAnchor, beatMid, type Beat } from '@/content/story';
 import type { Locale } from '@/i18n/routing';
 import { detectTier } from '@/features/stage/detectTier';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
@@ -26,8 +26,6 @@ const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as co
 
 /** Visible unless the page is known to be hidden (the server never is). */
 const pageVisible = () => typeof document === 'undefined' || !document.hidden;
-
-const ALIVE = BEATS.find((b) => b.id === 'alive')!;
 
 /**
  * The film (spec §6): a tall wrapper whose scroll drives one 3D scene fixed
@@ -63,7 +61,9 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     filmState.chrome.name = wrapper.current?.querySelector<HTMLElement>('[data-film-name]') ?? null;
     filmState.chrome.cue = cue.current;
     filmState.chrome.pill = document.querySelector<HTMLElement>('[data-dock]');
-    filmState.chrome.explore = wrapper.current?.querySelector<HTMLElement>('[data-film-explore]') ?? null;
+    // One explore cue per featured case in the film, by its index (0: beat 4, 1: beat 5).
+    const cues = Array.from(wrapper.current?.querySelectorAll<HTMLElement>('[data-film-explore]') ?? []);
+    filmState.chrome.explore = cues.sort((a, b) => Number(a.dataset.filmExplore) - Number(b.dataset.filmExplore));
     filmState.chrome.hud = document.querySelector<HTMLElement>('[data-film-hud]');
     bindHud(filmState.chrome.hud);
     const teardown = () => {
@@ -142,13 +142,16 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       return true;
     };
     const onHash = () => land(location.hash);
-    // A keyboard visitor tabbing onto beat 4's explore button (anywhere in the film) is taken to beat 4.
+    // A keyboard visitor tabbing onto an explore button (anywhere in the film) is taken to its beat (4 or 5).
     const onFocusIn = (event: FocusEvent) => {
-      const cue = filmState.chrome.explore;
-      if (!cue || !(event.target instanceof Node) || !cue.contains(event.target)) return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const cue = filmState.chrome.explore.find((c) => c.contains(target));
+      if (!cue) return;
       const stage = document.documentElement.dataset.stage;
       if (stage === 'static' || stage === 'failed' || cue.hasAttribute('data-shown')) return;
-      jump(ALIVE);
+      const beat = beatByAnchor(cue.closest('section')?.id ?? '');
+      if (beat) jump(beat);
     };
     film.addEventListener('focusin', onFocusIn);
     read();
@@ -211,14 +214,12 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     };
   }, []);
 
-  // Beat 4 (owner, 2026-12-01): a click or a tap on the built page opens the real site. Only a
+  // Beats 4 and 5 (owner, 2026-12-01): a click or a tap on the built page opens the real site. Only a
   // real tap counts (short, still, no scroll), so the scroll stays continuous; a mouse over the
   // page brightens its outline, disarms it into its layers (spec §8e item 4) and shows the pointer
   // cursor. A finger resting on the page (HOLD_MS) disarms it too; lifting it re-arms the page and
   // opens nothing.
   useEffect(() => {
-    const slug = ALIVE.project;
-    if (!slug) return;
     const html = document.documentElement;
     let press: { id: number; x: number; y: number; t: number; scroll: number } | null = null;
     let holdTimer = 0;
@@ -257,6 +258,9 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       const held = wasHeld({ holding, pointerType: e.pointerType, ms: e.timeStamp - p.t });
       const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll, held });
       if (!tap || !explorable(e.clientX, e.clientY, e.target)) return;
+      // The explorable page's own case: beat 4's or beat 5's (data, story.ts).
+      const slug = FEATURED[filmState.frame.exploreCase];
+      if (!slug) return;
       setHover(false);
       openLive(slug, null, { x: e.clientX, y: e.clientY });
     };

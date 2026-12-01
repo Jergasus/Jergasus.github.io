@@ -93,9 +93,10 @@ export function createDive(camera: PerspectiveCamera): Dive {
 
   return {
     update(frame, time, cam, lite) {
-      const flash = frame.flash * (frame.crossed ? FLASH_AFTER : FLASH_BEFORE);
+      // Beat 5's passages (out of one window, into the next) come weighted from the frame: lighter than beat 2's.
+      const flash = frame.flash * (frame.crossed ? FLASH_AFTER : FLASH_BEFORE) + frame.passage;
       const ring = lite ? 0 : frame.ripple;
-      const streak = lite ? 0 : frame.streak;
+      const streak = lite ? 0 : frame.streak + frame.passageStreak;
       overlay.visible = flash > 0 || (ring > 0.0001 && ring < 0.999) || streak > 0.001;
       if (!overlay.visible) return;
       // The quad covers the frustum at z = -0.1.

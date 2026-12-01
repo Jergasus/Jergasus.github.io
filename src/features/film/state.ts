@@ -34,6 +34,8 @@ export const filmState = {
   resumes: 0,
   /** True once the scene drew its first frame. */
   ready: false,
+  /** Beat 5's lazy assets, once in the scene: the street kit and the next case's shot. */
+  loaded: { street: false, next: false },
   /** False while the tab is hidden. */
   active: true,
   /** The built page's rectangle on screen (CSS px, from the scene's camera): where the live site opens on a desktop. Width 0 when unknown. */
@@ -50,12 +52,13 @@ export const filmState = {
   disarm: 0,
   /** Beat 3's HUD anchors on screen (CSS px), written by the scene: x, y per label, and the size label's two ends. NaN when off. */
   hudAnchors: new Float32Array(2 * (HUD_COUNT + 1)),
-  /** The chrome that follows the frame (chrome.ts): the tiny name, the scroll cue, the WhatsApp pill's dock, beat 4's explore cue. */
+  /** The chrome that follows the frame (chrome.ts): the tiny name, the scroll cue, the WhatsApp pill's dock, the explore cues. */
   chrome: {
     name: null as HTMLElement | null,
     cue: null as HTMLElement | null,
     pill: null as HTMLElement | null,
-    explore: null as HTMLElement | null,
+    /** The explore cues, one per featured case in the film (beat 4's, beat 5's), by `data-film-explore` index. */
+    explore: [] as HTMLElement[],
     /** Beat 3's blueprint HUD (BuildHud.tsx). */
     hud: null as HTMLElement | null,
   },
@@ -75,6 +78,8 @@ export function resetFilmState(): void {
   filmState.frames = 0;
   filmState.canvas = false;
   filmState.ready = false;
+  filmState.loaded.street = false;
+  filmState.loaded.next = false;
   filmState.active = true;
   filmState.pointer.active = false;
   filmState.hold = false;
@@ -84,7 +89,7 @@ export function resetFilmState(): void {
   filmState.chrome.name = null;
   filmState.chrome.cue = null;
   filmState.chrome.pill = null;
-  filmState.chrome.explore = null;
+  filmState.chrome.explore = [];
   filmState.hover = false;
   filmState.pageRect.width = 0;
   filmState.pageRect.height = 0;
