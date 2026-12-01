@@ -1096,7 +1096,7 @@
     z-index: -1;
     display: grid;
     place-items: end center;
-    padding: 0 var(--gutter) calc(var(--dock-h) + 7rem);
+    padding: 0 var(--gutter) calc(var(--dock-h) + 5.5rem);
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
@@ -1113,15 +1113,28 @@
       visibility 0s;
   }
 
+  /* Phones: about the shop's own size, and never taller than a third of the view. */
+  .sign-loader__frame {
+    width: min(100%, 20rem, calc(32svh * 400 / 290));
+  }
+
   .sign-loader__svg {
-    width: min(100%, 22rem);
+    display: block;
+    width: 100%;
     height: auto;
     overflow: visible;
   }
 
+  .sign-loader__shop {
+    fill: none;
+    stroke: color-mix(in oklab, var(--paper-soft) 22%, transparent);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
   .sign-loader__board {
-    fill: color-mix(in oklab, var(--paper) 4%, transparent);
-    stroke: color-mix(in oklab, var(--paper-soft) 40%, transparent);
+    fill: color-mix(in oklab, var(--paper) 5%, transparent);
+    stroke: color-mix(in oklab, var(--paper-soft) 30%, transparent);
     stroke-width: 1.5;
   }
 
@@ -1131,25 +1144,42 @@
     letter-spacing: 0.04em;
   }
 
-  /* The neon tubes before they strike. */
+  /* The neon tubes before they strike: a faint but readable outline. */
   .sign-loader__tubes {
     fill: none;
-    stroke: color-mix(in oklab, var(--paper-soft) 32%, transparent);
-    stroke-width: 1;
+    stroke: var(--paper-soft);
+    stroke-opacity: 0.5;
+    stroke-width: 1.1;
   }
 
   .sign-loader__lit {
     fill: var(--glow);
-    filter: drop-shadow(0 0 6px color-mix(in oklab, var(--glow) 70%, transparent));
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--glow) 70%, transparent));
+  }
+
+  /*
+   * A short landscape phone: the headline fills the top, so only the sign
+   * strip shows, small, right of the lede and above the floating buttons (clear of the h1).
+   */
+  @media (max-height: 30rem) and (orientation: landscape) {
+    .sign-loader {
+      place-items: end end;
+      padding: 0 var(--gutter) calc(var(--dock-h) + 3rem);
+    }
+    .sign-loader__frame {
+      width: min(36vw, 15rem);
+      aspect-ratio: 400 / 74;
+      overflow: hidden;
+    }
   }
 
   @media (min-width: 64rem) {
     .sign-loader {
       place-items: center end;
-      padding: 0 max(var(--gutter), 9vw) 0 0;
+      padding: 0 max(var(--gutter), 8vw) 0 0;
     }
-    .sign-loader__svg {
-      width: clamp(20rem, 30vw, 28rem);
+    .sign-loader__frame {
+      width: clamp(22rem, 34vw, 32rem);
     }
   }
 

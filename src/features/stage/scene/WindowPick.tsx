@@ -46,8 +46,11 @@ function caseAt({ camera, size }: Pick<RootState, 'camera' | 'size'>, rig: ShopR
  *
  * - Hover (fine pointer only): once per drawn frame while the pointer is known
  *   it sets `stageState.hovered` and the pointer cursor (`html.stage-hover`).
- * - Click or tap: a press under 8 px and 300 ms (never a scroll gesture) on
- *   the window while a site plays there opens that case (inspectStore).
+ * - Click or tap, read on `pointerup` (iOS sends no `click` to window for a
+ *   tap on page background): a press under 8 px and 300 ms (never a scroll
+ *   gesture, which ends in `pointercancel`) on the window while a site plays
+ *   there opens that case (inspectStore). The card's "Ver de cerca" button
+ *   keeps its own click and keyboard path.
  *
  * In the E2E build it also projects the window's centre into `stageState.windowSpot`.
  */
@@ -77,11 +80,16 @@ export function WindowPick({ rig }: { rig: RefObject<ShopRig | null> }) {
     const onDown = (event: PointerEvent) => {
       down = event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
     };
-    const onClick = (event: MouseEvent) => {
+    const onCancel = () => {
+      down = null;
+    };
+    // The tap is read on pointerup, not click: iOS Safari does not dispatch click to window for
+    // a tap on a non-interactive element (the page background over the canvas).
+    const onUp = (event: PointerEvent) => {
       const press = down;
       down = null;
       const shop = rig.current;
-      if (!press || !shop || !stageState.ready || stageState.inspect || event.button !== 0) return;
+      if (!press || !event.isPrimary || !shop || !stageState.ready || stageState.inspect || event.button !== 0) return;
       if (!isTap({ dx: event.clientX - press.x, dy: event.clientY - press.y, ms: event.timeStamp - press.at })) return;
       if (!isSceneTarget(event.target as Element | null)) return;
       const id = caseAt(get(), shop, event.clientX, event.clientY);
@@ -91,13 +99,15 @@ export function WindowPick({ rig }: { rig: RefObject<ShopRig | null> }) {
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
-    window.addEventListener('click', onClick);
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onCancel, { passive: true });
     html.addEventListener('pointerleave', onLeave);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('click', onClick);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       html.removeEventListener('pointerleave', onLeave);
       html.classList.remove('stage-hover');
       stageState.hovered = null;
@@ -108,10 +118,14 @@ export function WindowPick({ rig }: { rig: RefObject<ShopRig | null> }) {
   useFrame((state) => {
     const shop = rig.current;
     if (!shop) return;
-    // The camera and the shop were moved this frame: their matrices, before any ray.
-    state.camera.updateMatrixWorld();
-    shop.root.updateMatrixWorld();
     const p = pointer.current;
+    const e2e = process.env.NEXT_PUBLIC_E2E === '1';
+    // The camera and the shop were moved this frame: their matrices, before a hover ray or the
+    // E2E projection. Nothing else needs them early (a tap uses the last rendered matrices).
+    if (p.mouse || e2e) {
+      state.camera.updateMatrixWorld();
+      shop.root.updateMatrixWorld();
+    }
     // Hover: only over page background, never while inspecting.
     let hovered: CaseSlug | null = null;
     if (p.mouse && stageState.ready && !stageState.inspect) {
@@ -128,7 +142,7 @@ export function WindowPick({ rig }: { rig: RefObject<ShopRig | null> }) {
     stageState.hovered = hovered;
 
     // E2E only (the tests click the window): NEXT_PUBLIC_E2E is inlined, so the deploy build drops this.
-    if (process.env.NEXT_PUBLIC_E2E === '1') {
+    if (e2e) {
       const { camera, size } = state;
       SCRATCH.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       const c = SCRATCH.centre.set(WINDOW.centre[0], WINDOW.centre[1], WINDOW.centre[2]).applyMatrix4(shop.window.matrixWorld);

@@ -257,14 +257,13 @@ test('the window clip keeps the loop drawing only while it plays', async ({ page
   await centre(page, 'le-tigre-cakes');
   await expect.poll(async () => (await frame(page))?.screen, READY).toBe('le-tigre-cakes');
   const playable = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"') !== '');
+  test.skip(!playable, 'This Chromium cannot play H.264: the window shows posters and never draws for a clip');
   await expect.poll(async () => (await stage(page))!.screensLoaded, READY).toContain('le-tigre-cakes');
-  if (playable) {
-    // Settled, yet the clock runs: each new video frame asks for a frame.
-    await expect.poll(async () => offTarget(page), READY).toBeLessThan(NEAR);
-    const before = (await stage(page))!.time;
-    await page.waitForTimeout(800);
-    expect((await stage(page))!.time).toBeGreaterThan(before);
-  }
+  // Settled, yet the clock runs: each new video frame asks for a frame.
+  await expect.poll(async () => offTarget(page), READY).toBeLessThan(NEAR);
+  const before = (await stage(page))!.time;
+  await page.waitForTimeout(800);
+  expect((await stage(page))!.time).toBeGreaterThan(before);
   await centre(page, 'process');
   await settled(page);
 });
@@ -345,6 +344,10 @@ test.describe('sign loader', () => {
     await expect.poll(() => loader.locator('[data-letter][data-on="true"]').count()).toBe(6);
     await expect(letters.first()).toHaveAttribute('data-on', 'true');
     await expect(letters.last()).toHaveAttribute('data-on', 'false');
+    // The unlit tubes still read: a faint outline, about half opacity.
+    const tubes = await loader.locator('.sign-loader__tubes').evaluate((el) => Number(getComputedStyle(el).strokeOpacity));
+    expect(tubes).toBeGreaterThanOrEqual(0.45);
+    expect(tubes).toBeLessThanOrEqual(0.55);
     release();
     await waitReady(page);
     await expect(loader).toBeHidden();
@@ -359,11 +362,71 @@ test.describe('sign loader', () => {
     release();
   });
 
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+    { width: 375, height: 667 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`never overlaps the headline at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const release = await holdShop(page);
+      await page.goto('/');
+      await expect(html(page)).toHaveAttribute('data-stage', 'pending', READY);
+      await page.evaluate(() => document.fonts.ready);
+      const sign = (await page.locator('[data-sign-loader] .sign-loader__frame').boundingBox())!;
+      const h1 = (await page.locator('#hero h1').boundingBox())!;
+      expect(sign.width).toBeGreaterThan(100);
+      const apart = sign.y >= h1.y + h1.height || sign.y + sign.height <= h1.y || sign.x >= h1.x + h1.width || sign.x + sign.width <= h1.x;
+      expect(apart, JSON.stringify({ sign, h1 })).toBe(true);
+      // Inside the view.
+      expect(sign.y + sign.height).toBeLessThanOrEqual(viewport.height);
+      release();
+    });
+  }
+
   test('never shows on the static tier', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await expect(html(page)).toHaveAttribute('data-stage', 'static');
     await expect(page.locator('[data-sign-loader]')).toBeHidden();
     await expect(page.locator('[data-lantern-loader]')).toHaveCount(0);
+  });
+});
+
+// The pointer leaving the page eases the cursor light and the parallax back, with no other input.
+test('the pointer leaving the page draws the light back to rest', async ({ page }) => {
+  await page.goto('/');
+  await waitReady(page);
+  await page.mouse.move(300, 300);
+  await expect.poll(async () => (await stage(page))!.pointer.active).toBe(true);
+  await settled(page);
+  const before = (await stage(page))!.time;
+  await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })));
+  expect((await stage(page))!.pointer.active).toBe(false);
+  await expect.poll(async () => (await stage(page))!.time, READY).toBeGreaterThan(before);
+  await settled(page);
+});
+
+// Phones: the touch light eases in once and then moves only with the scroll, so the loop idles.
+test.describe('touch, 390', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the loop idles in the hero once the light has eased in', async ({ page }) => {
+    await page.goto('/');
+    await waitReady(page);
+    await settled(page);
+    expect((await frame(page))!.section).toBe('hero');
+  });
+
+  test('settled at the process the loop stops drawing', async ({ page }) => {
+    await page.goto('/#process');
+    await waitReady(page);
+    await settled(page);
+    const calls = (await stage(page))!.drawCalls;
+    const time = (await stage(page))!.time;
+    await page.waitForTimeout(800);
+    expect((await stage(page))!.time).toBe(time);
+    expect((await stage(page))!.drawCalls).toBe(calls);
   });
 });

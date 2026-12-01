@@ -4,11 +4,27 @@ import { useEffect, useRef } from 'react';
 import { displayTarget, letterLevel } from './loaderProgress';
 import { stageState } from './state';
 
-/** The board's drawing width (SVG units) and the room the lettering may take on it. */
-const BOARD = { width: 400, height: 96, text: 352 } as const;
+/**
+ * The drawing (SVG units): the shopfront seen straight on, 400 x 290, with the
+ * sign board across the top (its centre and the room the lettering may take).
+ * The sign sits in the top 72 units, so a short landscape view can show just
+ * that strip (globals.css).
+ */
+const VIEW = { width: 400, height: 290 } as const;
+const BOARD = { x: 44, y: 22, width: 312, height: 44, text: 284 } as const;
 /** Display caps run ~0.68 em wide on average: the size that fits the longest sign. */
 const CAP_WIDTH = 0.68;
-const MAX_SIZE = 46;
+const MAX_SIZE = 30;
+/** The shop under the sign, as faint lines: cornice, walls, awning, window, door and plinth. */
+const OUTLINE = [
+  'M14 4 H386 V16 H14 Z',
+  'M30 16 V258 M370 16 V258',
+  'M58 80 H250 L262 116 H46 Z',
+  'M90 80 L82 116 M122 80 L118 116 M154 80 L154 116 M186 80 L190 116 M218 80 L226 116',
+  'M62 124 H238 V230 H62 Z',
+  'M272 84 H340 V258 H272 Z',
+  'M6 258 H394 V272 H6 Z',
+].join(' ');
 
 /** The sign's characters, each with its letter number (spaces are -1: they never light). */
 function glyphs(text: string): { c: string; k: number }[] {
@@ -18,8 +34,9 @@ function glyphs(text: string): { c: string; k: number }[] {
 
 /**
  * The loader (spec §8.3): the shop's "TU NEGOCIO" sign (localized, the neutral
- * dressing's text), its letters flickering on like neon warming up as the 3D
- * loads. It sits behind the hero copy where the shop will stand, is part of
+ * dressing's text) over a faint line drawing of the shopfront, its letters
+ * flickering on like neon warming up as the 3D loads. It sits behind the hero
+ * copy where the shop will stand (globals.css), is part of
  * the initial bundle (no three.js) and polls `stageState.loadProgress` with
  * rAF while `<html data-stage="pending">` (or unset, just before the gate
  * runs). Until the chunk reports anything it creeps to ~15% so it never looks
@@ -102,8 +119,8 @@ export function SignLoader({ text }: { text: string }) {
       ),
     );
   const textProps = {
-    x: BOARD.width / 2,
-    y: BOARD.height / 2,
+    x: BOARD.x + BOARD.width / 2,
+    y: BOARD.y + BOARD.height / 2,
     textAnchor: 'middle',
     dominantBaseline: 'central',
     fontSize: size,
@@ -111,15 +128,18 @@ export function SignLoader({ text }: { text: string }) {
 
   return (
     <div ref={root} data-sign-loader data-progress="0" aria-hidden="true" className="sign-loader">
-      <svg viewBox={`0 0 ${BOARD.width} ${BOARD.height}`} className="sign-loader__svg">
-        <rect className="sign-loader__board" x="2" y="2" width={BOARD.width - 4} height={BOARD.height - 4} rx="10" />
-        <text {...textProps} className="sign-loader__tubes">
-          {spans(false)}
-        </text>
-        <text {...textProps} className="sign-loader__lit">
-          {spans(true)}
-        </text>
-      </svg>
+      <div className="sign-loader__frame">
+        <svg viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} className="sign-loader__svg">
+          <path className="sign-loader__shop" d={OUTLINE} />
+          <rect className="sign-loader__board" x={BOARD.x} y={BOARD.y} width={BOARD.width} height={BOARD.height} rx="3" />
+          <text {...textProps} className="sign-loader__tubes">
+            {spans(false)}
+          </text>
+          <text {...textProps} className="sign-loader__lit">
+            {spans(true)}
+          </text>
+        </svg>
+      </div>
     </div>
   );
 }

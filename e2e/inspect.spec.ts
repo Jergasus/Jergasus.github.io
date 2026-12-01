@@ -192,6 +192,8 @@ test.describe('keyboard', () => {
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible(READY);
+    // The live stage flew the camera to the window first.
+    expect(await distanceTo(page, await goal(page, 'le-tigre-cakes'))).toBeLessThan(0.05);
     await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('dialog')))).toBe(true);
     await expect(dialog.getByRole('link', { name: /Visitar la web/ })).toHaveAttribute('href', 'https://le-tigre-cakes.vercel.app');
     await expect(dialog.getByRole('link', { name: /Leer el caso/ })).toHaveAttribute('href', '/work/le-tigre-cakes/');

@@ -24,7 +24,7 @@ interface Clip {
   videoTexture: VideoTexture | null;
   /** play() was refused (autoplay policy) or the clip errored: the poster stays. */
   failed: boolean;
-  /** The pending requestVideoFrameCallback, if the browser has it. */
+  /** The pending requestVideoFrameCallback while the clip plays, or 0. */
   frameCallback: number;
 }
 
@@ -52,8 +52,6 @@ function createScreens(rig: ShopRig, tier: LiveTier): ScreenSet {
   const loader = new TextureLoader();
   // Lite shows posters; so does a browser that cannot play the H.264 clips.
   const playable = TIER_SETTINGS[tier].screens === 'video' && document.createElement('video').canPlayType(CLIP_TYPE) !== '';
-  const frameCallbacks = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
-  let disposed = false;
 
   const clips: Clip[] = CASES.map((id) => {
     const poster = loader.load(src(id, 'webp'), () => invalidate());
@@ -68,16 +66,10 @@ function createScreens(rig: ShopRig, tier: LiveTier): ScreenSet {
       texture.flipY = false;
       clip.video = video;
       clip.videoTexture = texture;
-      if (frameCallbacks) {
-        // The loop renders on demand: every new frame of a playing clip asks for one. A paused
-        // clip presents no frames, so it stops asking by itself.
-        const onFrame = () => {
-          if (disposed) return;
-          clip.frameCallback = video.requestVideoFrameCallback(onFrame);
-          invalidate();
-        };
-        clip.frameCallback = video.requestVideoFrameCallback(onFrame);
-      }
+      // A released clip (no src: the dialog has it) is no failure.
+      video.addEventListener('error', () => {
+        if (video.getAttribute('src')) fail(clip);
+      });
     }
     return clip;
   });
@@ -96,32 +88,69 @@ function createScreens(rig: ShopRig, tier: LiveTier): ScreenSet {
   rig.front.add(mesh);
 
   const pauseAll = () => {
-    if (document.hidden) for (const c of clips) c.video?.pause();
+    if (document.hidden) for (const c of clips) pause(c);
   };
   document.addEventListener('visibilitychange', pauseAll);
 
   return {
     mesh,
     clips,
-    frameCallbacks,
+    frameCallbacks: FRAME_CALLBACKS,
     dispose: () => {
-      disposed = true;
       document.removeEventListener('visibilitychange', pauseAll);
       mesh.removeFromParent();
       material.dispose();
       for (const c of clips) {
-        if (c.video) {
-          if (frameCallbacks) c.video.cancelVideoFrameCallback(c.frameCallback);
-          c.video.pause();
-          c.video.removeAttribute('src');
-          c.video.load();
-        }
+        release(c);
         c.videoTexture?.dispose();
         c.poster.dispose();
       }
       // The geometry is the kit's, shared: never disposed here.
     },
   };
+}
+
+/** Whether the browser tells us about each new video frame. */
+const FRAME_CALLBACKS = typeof HTMLVideoElement !== 'undefined' && 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+
+/**
+ * The loop renders on demand: a playing clip asks for a frame with each of its
+ * own (requestVideoFrameCallback), and stops asking when it pauses.
+ */
+function watch(clip: Clip): void {
+  const { video } = clip;
+  if (!FRAME_CALLBACKS || !video || clip.frameCallback) return;
+  const onFrame = () => {
+    clip.frameCallback = 0;
+    if (video.paused) return;
+    clip.frameCallback = video.requestVideoFrameCallback(onFrame);
+    invalidate();
+  };
+  clip.frameCallback = video.requestVideoFrameCallback(onFrame);
+}
+
+function pause(clip: Clip): void {
+  const { video } = clip;
+  if (!video) return;
+  if (!video.paused) video.pause();
+  if (clip.frameCallback) {
+    video.cancelVideoFrameCallback(clip.frameCallback);
+    clip.frameCallback = 0;
+  }
+}
+
+/**
+ * Pauses the clip and lets its decoder go (iOS runs few at once): the inspect
+ * dialog plays the same site in the DOM. The next frame on the glass loads it again.
+ */
+function release(clip: Clip): void {
+  const { video } = clip;
+  if (!video) return;
+  pause(clip);
+  if (video.getAttribute('src')) {
+    video.removeAttribute('src');
+    video.load();
+  }
 }
 
 function fail(clip: Clip): void {
@@ -133,16 +162,16 @@ function fail(clip: Clip): void {
 function update(clip: Clip, t: number, shown: boolean): boolean {
   const { video } = clip;
   if (!video) return false;
-  if (!video.getAttribute('src') && !clip.failed && Math.abs(t - clip.index) <= SCREEN_RANGE) {
+  if (!video.getAttribute('src') && !clip.failed && !stageState.inspect && Math.abs(t - clip.index) <= SCREEN_RANGE) {
     video.src = src(clip.id, 'mp4');
-    video.addEventListener('error', () => fail(clip), { once: true });
     if (!stageState.screensLoaded.includes(clip.id)) stageState.screensLoaded.push(clip.id);
   }
   const play = shown && !clip.failed && !document.hidden && Boolean(video.getAttribute('src'));
   if (!play) {
-    if (!video.paused) video.pause();
+    pause(clip);
     return false;
   }
+  watch(clip);
   if (video.paused) {
     // Refused autoplay keeps the poster for good; an AbortError (pause() raced
     // the play) is no failure, the next frame on the glass plays again.
@@ -175,11 +204,14 @@ export function Screens({ rig, tier }: { rig: RefObject<ShopRig | null>; tier: L
   }, [rig, tier]);
 
   // The open dialog stops the frame loop, so nothing per frame would pause the clip: do it here.
+  // Open, the dialog plays the crisp DOM copy: release the window's decoder until it closes
+  // (the first frame after the close loads it again).
   useEffect(
     () =>
       subscribeInspect(() => {
-        if (inspectSnapshot().phase === 'closed') return;
-        for (const clip of live.current?.clips ?? []) clip.video?.pause();
+        const { phase } = inspectSnapshot();
+        if (phase === 'closed') return;
+        for (const clip of live.current?.clips ?? []) (phase === 'open' ? release : pause)(clip);
       }),
     [],
   );

@@ -6,6 +6,7 @@ import { NeutralToneMapping, Group } from 'three';
 import type { Locale } from '@/i18n/routing';
 import { CAMERA_RIG } from '../director';
 import { ErrorBoundary } from '../ErrorBoundary';
+import { subscribeInspect } from '../inspectStore';
 import { stageState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { CameraRig } from './CameraRig';
@@ -151,7 +152,10 @@ export default function StageScene(props: StageSceneProps) {
     // The pointer leaving the page (Stage.tsx clears it) eases the cursor light and the parallax back to rest.
     const html = document.documentElement;
     html.addEventListener('pointerleave', wake);
+    // Opening and closing an inspect starts a camera flight: draw it, whatever else re-renders.
+    const unsubscribe = subscribeInspect(wake);
     return () => {
+      unsubscribe();
       for (const type of events) window.removeEventListener(type, wake);
       html.removeEventListener('pointerleave', wake);
       observer.disconnect();

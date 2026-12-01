@@ -13,9 +13,12 @@ import type { ShopRig } from './shopRig';
  * that makes the night hero. With a fine pointer over the page it follows the
  * cursor (damped): the pointer's ray meets the facade plane, clamped to the
  * facade. Without one (first paint, a pointer that left) it rests on the
- * facade centre-left, as in esc-1; on touch it drifts gently around there. It
- * shows while the lights are off and fades fast as they come on: the hero,
- * and the start of the opening. The term itself is in bakedMaterial.ts.
+ * facade centre-left, as in esc-1. On touch, in the hero only, it eases in
+ * once from beside its rest point when the stage is ready and then moves only
+ * with the scroll, so the on-demand loop idles as soon as both settle (no
+ * endless drift on a phone's battery). It shows while the lights are off and
+ * fades fast as they come on: the hero, and the start of the opening. The
+ * term itself is in bakedMaterial.ts.
  */
 
 /** A warm tan, like the lamp in esc-1. */
@@ -28,8 +31,8 @@ const RADIUS = 2.7;
 const BOUNDS = { x: [-2.0, 2.0], y: [0.5, 3.1] } as const;
 /** Where it rests without a pointer: over the awning and the window shutter (esc-1). */
 const REST = new Vector2(-0.5, 1.8);
-/** Touch drift around the rest point (m) and its speed. */
-const DRIFT = { x: 0.35, y: 0.22, rate: 1 } as const;
+/** Touch drift around the rest point (m): where it eases in from, and how far the scroll sways it. */
+const DRIFT = { x: 0.35, y: 0.22 } as const;
 /** Damping (1/s): brisk after a cursor, lazy otherwise. */
 const FOLLOW = 5;
 const LAZY = 1.2;
@@ -48,6 +51,8 @@ export function CursorLight({ rig }: { rig: RefObject<ShopRig | null> }) {
     hit: new Vector3(),
     point: new Vector3(),
     fine: null as MediaQueryList | null,
+    /** Touch: the one ease-in from beside the rest point has started. */
+    introduced: false,
   });
 
   useFrame(({ camera }, delta) => {
@@ -81,20 +86,26 @@ export function CursorLight({ rig }: { rig: RefObject<ShopRig | null> }) {
       }
     }
     s.fine ??= window.matchMedia(FINE);
-    const drifting = !follow && !s.fine.matches;
-    if (drifting) {
-      // A slow figure around the rest point (the stage clock pauses with the tab: no jumps).
-      const t = stageState.time * DRIFT.rate;
-      s.goal.set(REST.x + DRIFT.x * Math.sin(t * 0.21), REST.y + DRIFT.y * Math.sin(t * 0.33 + 1.1));
+    const touch = !follow && !s.fine.matches;
+    if (touch && f.section === 'hero') {
+      // Moves only with the scroll: a sway across the shutter as the hero scrolls by (rail 0..1).
+      const k = Math.min(Math.max(stageState.t, 0), 1);
+      s.goal.set(REST.x + DRIFT.x * Math.sin(k * Math.PI * 1.5), REST.y - DRIFT.y * Math.sin(k * Math.PI));
     } else if (!follow) s.goal.copy(REST);
 
     if (!stageState.ready) s.pool.copy(s.goal);
     else {
+      if (touch && !s.introduced) {
+        // Once: the light warms in from beside its place, then settles (a finite ease, not a loop).
+        s.introduced = true;
+        s.pool.set(s.goal.x + DRIFT.x, s.goal.y + DRIFT.y);
+      }
       const dt = Math.min(delta, 1 / 20);
       const rate = follow ? FOLLOW : LAZY;
       s.pool.set(MathUtils.damp(s.pool.x, s.goal.x, rate, dt), MathUtils.damp(s.pool.y, s.goal.y, rate, dt));
       if (s.pool.distanceToSquared(s.goal) < 1e-6) s.pool.copy(s.goal);
-      if (drifting || !s.pool.equals(s.goal)) keepRendering();
+      // Only while it is still easing: a settled light asks for no frames.
+      if (!s.pool.equals(s.goal)) keepRendering();
     }
 
     s.point.set(s.pool.x, s.pool.y, shop.facadeZ);
