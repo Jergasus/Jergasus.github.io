@@ -32,14 +32,23 @@ export function chooseSlot(index: number, from: HTMLElement | null = null): void
   if (link?.href) window.location.assign(link.href);
 }
 
+/** Whether a slot does something of its own while the film plays (a story, or the dark stall's light). */
+export function slotActs(index: number): boolean {
+  const slot = pickable(HUB)[index];
+  return slot !== undefined && (slot.kind === 'dark' || storyOf(slot.slug) !== null);
+}
+
 /**
  * The plaza's list is links in the HTML (a case page or the live site, and
  * WhatsApp for your business), so it works with no JavaScript and on the
- * calm page. While the film plays they act as buttons that call the hooks.
+ * calm page. While the film plays, the ones that do something of their own (a
+ * story, the dark stall) act as buttons that call the hooks; the others (a
+ * product: no story yet) stay plain links to their case page (WCAG 4.1.2:
+ * announced as what they do).
  */
 export function enhanceHubLinks(on: boolean): void {
   for (const el of document.querySelectorAll<HTMLElement>('[data-hub-slot]')) {
-    if (on) el.setAttribute('role', 'button');
+    if (on && slotActs(Number(el.dataset.hubSlot))) el.setAttribute('role', 'button');
     else el.removeAttribute('role');
   }
 }

@@ -18,7 +18,7 @@ import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
-import { cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop } from './shopStore';
+import { cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop, takePlazaPlace } from './shopStore';
 import { SHOP_STORY, shopFrameAt } from './shopTimeline';
 import { ShopWire } from './ShopWire';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
@@ -212,12 +212,21 @@ export function Film({ locale, signText, hud, stories, children }: { locale: Loc
     story?.addEventListener('focusin', onStoryFocus);
     read();
     // A link to a stall's story (`?tienda=`): the plaza under it, then the story. One that names none lands on the plaza.
+    // Back onto this page from one it left from the plaza (a case page), with no back/forward cache: the plaza, where it was.
     const linked = linkedShop();
     const plaza = beatByAnchor('plaza');
-    if (linked !== undefined && document.documentElement.dataset.stage !== 'static' && plaza) {
+    const playing = document.documentElement.dataset.stage !== 'static';
+    const place = takePlazaPlace();
+    if (linked !== undefined && playing && plaza) {
       if (linked === null) cleanShopUrl();
       jump(plaza);
       if (linked) openLinkedShop(linked);
+    } else if (place && playing && plaza) {
+      jump(plaza);
+      const hub = filmState.hub;
+      hub.target.x = hub.pan.x = place.pan.x;
+      hub.target.z = hub.pan.z = place.pan.z;
+      hub.hinted = true;
     } else land(location.hash);
     window.addEventListener('scroll', read, { passive: true });
     window.addEventListener('resize', read);
@@ -483,17 +492,21 @@ export function Film({ locale, signText, hud, stories, children }: { locale: Loc
     // The keyboard's list: links on the calm page, buttons (role) while the film plays that call the same hooks a tap does.
     const filmPlays = () => html.dataset.stage === 'pending' || html.dataset.stage === 'ready';
     const slotOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('[data-hub-slot][role="button"]') : null);
+    /** Back to the start of the film, smoothly (at once with reduced motion), the focus on its first heading. */
+    const toStart = () => {
+      const film = document.querySelector<HTMLElement>('[data-film]');
+      const y = film ? film.getBoundingClientRect().top + window.scrollY : 0;
+      const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: y, behavior: calm ? 'instant' : 'smooth' });
+      // The focus goes with it, never lost on the body, so the next Tab starts there.
+      film?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    };
     const onClick = (e: MouseEvent) => {
-      // The plaza's "↑": back to the start of the film, smoothly (at once with reduced motion).
+      // The plaza's "↑".
       const top = e.target instanceof Element ? e.target.closest('[data-hub-top]') : null;
       if (top && filmPlays() && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
         e.preventDefault();
-        const film = document.querySelector<HTMLElement>('[data-film]');
-        const y = film ? film.getBoundingClientRect().top + window.scrollY : 0;
-        const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: y, behavior: calm ? 'instant' : 'smooth' });
-        // The focus goes with it, to the film's first heading (never lost on the body), so the next Tab starts there.
-        film?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+        toStart();
         return;
       }
       const button = slotOf(e.target);
@@ -505,6 +518,14 @@ export function Film({ locale, signText, hud, stories, children }: { locale: Loc
     };
     const onKey = (e: KeyboardEvent) => {
       awake();
+      // Home on the plaza is the plaza's own key, the same as "↑" (every wheel is the plaza's there, so the
+      // browser's own keyboard scroll is not relied on: Chromium could drop it right after cancelled wheels).
+      const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]');
+      if (e.key === 'Home' && onPlaza() && !typing && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+        e.preventDefault();
+        toStart();
+        return;
+      }
       // A button answers Space too (a link would not).
       const button = e.key === ' ' ? slotOf(e.target) : null;
       if (!button || !filmPlays()) return;

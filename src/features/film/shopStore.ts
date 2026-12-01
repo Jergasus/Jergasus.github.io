@@ -47,7 +47,8 @@ let restoration: ScrollRestoration | null = null;
 let restorationTimer = 0;
 
 interface NavigationLike {
-  currentEntry: { key: string } | null;
+  currentEntry: { key: string; index: number } | null;
+  entries?(): { key: string; url: string | null; index: number }[];
   traverseTo(key: string): { committed: Promise<unknown>; finished: Promise<unknown> };
 }
 const navigationApi = (): NavigationLike | null => (window as unknown as { navigation?: NavigationLike }).navigation ?? null;
@@ -101,6 +102,14 @@ function releaseRestoration(force = false): void {
   }
 }
 
+/** Pushes our story's entry over the current one (the plaza's: its key kept), keeping the path, the other params and the hash. */
+function pushStory(slug: string): void {
+  plazaKey = navigationApi()?.currentEntry?.key ?? null;
+  const url = new URL(window.location.href);
+  url.searchParams.set(SHOP_PARAM, slug);
+  window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), [SHOP_PARAM]: slug }, '', url.pathname + url.search + url.hash);
+}
+
 /**
  * Steps into a stall's story. `from` gets the focus back on return (the
  * keyboard's list); `deep` opens it straight (a link to `?tienda=`: no fly,
@@ -113,12 +122,7 @@ export function enterShop(slug: string, { from = null, deep = false }: { from?: 
   saved = { p: filmState.target, y: window.scrollY, pan: { x: hub.target.x, z: hub.target.z } };
   opener = from;
   holdRestoration();
-  if (!deep) {
-    plazaKey = navigationApi()?.currentEntry?.key ?? null;
-    const url = new URL(window.location.href);
-    url.searchParams.set(SHOP_PARAM, slug);
-    window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), [SHOP_PARAM]: slug }, '', url.pathname + url.search + url.hash);
-  }
+  if (!deep) pushStory(slug);
   shop.slug = slug;
   shop.target = shop.q = 0;
   shop.snap = true;
@@ -218,11 +222,16 @@ export function linkedShop(): string | null | undefined {
  * plaza (its saved place).
  */
 export function openLinkedShop(slug: string): void {
-  window.history.replaceState(stateWithout(), '', urlWithout());
-  plazaKey = navigationApi()?.currentEntry?.key ?? null;
-  const url = new URL(window.location.href);
-  url.searchParams.set(SHOP_PARAM, slug);
-  window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), [SHOP_PARAM]: slug }, '', url.pathname + url.search + url.hash);
+  // The entry just under this one is already the plaza's clean page (a reload on a story, a link from the
+  // plaza): it is the way back, as it is. No new entries, so Back never meets the plaza twice.
+  const navigation = navigationApi();
+  const index = navigation?.currentEntry?.index ?? -1;
+  const below = index > 0 ? navigation?.entries?.()[index - 1] : undefined;
+  if (below?.url && below.url === new URL(urlWithout(), window.location.href).href) plazaKey = below.key;
+  else {
+    window.history.replaceState(stateWithout(), '', urlWithout());
+    pushStory(slug);
+  }
   enterShop(slug, { deep: true });
 }
 
@@ -253,11 +262,60 @@ function onClick(event: MouseEvent): void {
   requestReturn();
 }
 
-/** Leaving the page from a story: the entry left behind is the plaza's, clean. */
+/** Where the plaza was left, for a Back that reloads the page (no back/forward cache): kept for the tab. */
+const PLACE_KEY = 'film:plaza';
+
+/**
+ * Leaving the page from the plaza or a story (a case page, "Leer el caso"): the plaza's place is kept for
+ * the tab, so a Back that loads the page again lands there (takePlazaPlace), never mid-film; from a story,
+ * the entry left behind is the plaza's, clean.
+ */
 function onPageHide(): void {
-  if (!filmState.shop.slug) return;
+  const shop = filmState.shop;
+  const onPlaza = shop.slug !== null || filmState.frame.hub >= 0.5;
+  try {
+    if (onPlaza) window.sessionStorage.setItem(PLACE_KEY, JSON.stringify({ path: window.location.pathname, pan: shop.slug ? saved.pan : { ...filmState.hub.target } }));
+    else window.sessionStorage.removeItem(PLACE_KEY);
+  } catch {
+    // Storage blocked (a private window): the browser's own restoration stands.
+  }
+  if (!shop.slug) return;
   cleanShopUrl();
-  releaseRestoration(true);
+  // Kept manual for this entry: the story's scroll must not be restored onto the film when it loads again.
+}
+
+/** Back from the back/forward cache: the page is as it was left, the kept place is stale. */
+function onPageShow(event: PageTransitionEvent): void {
+  if (!event.persisted) return;
+  try {
+    window.sessionStorage.removeItem(PLACE_KEY);
+  } catch {
+    // Nothing kept.
+  }
+}
+
+/**
+ * The plaza's place kept when this page was left, once (it is dropped as it is read): only on a Back or a
+ * Forward that loads the page again, and only for this page's path.
+ */
+export function takePlazaPlace(): { pan: { x: number; z: number } } | null {
+  let raw: string | null = null;
+  try {
+    raw = window.sessionStorage.getItem(PLACE_KEY);
+    window.sessionStorage.removeItem(PLACE_KEY);
+  } catch {
+    return null;
+  }
+  const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+  if (!raw || nav?.type !== 'back_forward') return null;
+  try {
+    const place = JSON.parse(raw) as { path?: unknown; pan?: { x?: unknown; z?: unknown } };
+    const { x, z } = place.pan ?? {};
+    if (place.path !== window.location.pathname || typeof x !== 'number' || typeof z !== 'number') return null;
+    return { pan: { x, z } };
+  } catch {
+    return null;
+  }
 }
 
 /** Mounted with the film (not on the calm page): history, Esc, "← plaza". */
@@ -265,11 +323,13 @@ export function connectShop(): () => void {
   window.addEventListener('popstate', onPopState);
   window.addEventListener('keydown', onKey);
   window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
   document.addEventListener('click', onClick);
   return () => {
     window.removeEventListener('popstate', onPopState);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', onPageShow);
     document.removeEventListener('click', onClick);
     window.clearTimeout(backTimer);
     if (filmState.shop.slug) {

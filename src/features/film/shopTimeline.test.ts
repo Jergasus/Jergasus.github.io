@@ -73,7 +73,7 @@ describe.each(LAYOUT_NAMES)('shopFrameAt (%s)', (layout) => {
       if (gap > 0.12) {
         // A jump is the camera passing a window (in or out): one side of it is all light.
         expect(prev.crossed !== f.crossed || prev.paper !== f.paper, `${slug} q ${q}`).toBe(true);
-        expect(Math.max(light(prev), light(f)), `${slug} q ${q}`).toBeGreaterThan(0.5);
+        expect(Math.max(light(prev), light(f)), `${slug} q ${q}`).toBeGreaterThanOrEqual(0.9);
         jumps++;
       }
       prev = structuredClone(f);

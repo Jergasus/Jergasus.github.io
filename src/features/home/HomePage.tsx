@@ -132,12 +132,13 @@ async function Stories({ locale }: { locale: Locale }) {
   const t = await getTranslations({ locale, namespace: 'film.shop' });
   return (
     <div className="shop-story__run" style={{ '--story-vh': STORY_HEIGHT_VH } as CSSProperties}>
-      <button type="button" data-shop-back className="shop-back" aria-label={t('back')} title={t('back')}>
-        <ArrowLeftIcon aria-hidden="true" size={20} weight="bold" />
-      </button>
       {STORY_STORIES.map((story) => (
         <StorySection key={story.slug} story={story} locale={locale} />
       ))}
+      {/* After the story in the tab order (its heading takes the focus as it opens, its explore keys come next). */}
+      <button type="button" data-shop-back className="shop-back" aria-label={t('back')} title={t('back')}>
+        <ArrowLeftIcon aria-hidden="true" size={20} weight="bold" />
+      </button>
     </div>
   );
 }

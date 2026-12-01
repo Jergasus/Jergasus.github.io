@@ -201,6 +201,8 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   const forward = new Vector3();
   /** When the fly started (ms, wall clock: a slow frame never stretches it past its second). */
   let flyStart = 0;
+  /** When the fly was asked for (ms): its wall-clock length is reported (filmState.shop.flyMs). */
+  let flyBegan = 0;
   /** The story last drawn, and whether its camera was past the glass (in the build's own space). */
   let lastStory: Story | null = null;
   let lastInside = false;
@@ -364,7 +366,8 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
           flyFrom.target.fromArray(facing.target);
           cutFlash = reducedMotion() ? 0 : CUT_FLASH_S;
         }
-        flyStart = performance.now() - (reducedMotion() ? FLY_S * 1000 : 0);
+        flyBegan = performance.now();
+        flyStart = flyBegan - (reducedMotion() ? FLY_S * 1000 : 0);
         shop.fly = null;
         shop.flying = true;
       }
@@ -392,7 +395,10 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
           camera.fov = fov;
           camera.updateProjectionMatrix();
         }
-        if (t >= 1) shop.flying = false;
+        if (t >= 1) {
+          shop.flying = false;
+          shop.flyMs = performance.now() - flyBegan;
+        }
       }
       camera.updateMatrixWorld();
       camera.position.toArray(filmState.eye);
@@ -431,7 +437,8 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       if (flicker > 0 && hubState.flicker === 0) hubState.flickers++;
       hubState.flicker = flicker;
       if (cutFlash > 0) {
-        frame.passage = Math.max(frame.passage, 0.6 * Math.pow(cutFlash / CUT_FLASH_S, 2));
+        // As strong as the film's own crossings at its start (≥ 0.9), so the cut never shows.
+        frame.passage = Math.max(frame.passage, 0.95 * Math.pow(cutFlash / CUT_FLASH_S, 1.5));
         cutFlash = Math.max(cutFlash - dt, 0);
       }
       dive.update(frame, time, camera, filmState.lite);

@@ -147,24 +147,13 @@ for (const viewport of SIZES) {
       page.on('request', (r) => urls.push(r.url()));
       await atPlaza(page);
       const story = storyOf('los-3-toboganes')!;
-      // The fly: about a second, eased, from the plaza to the stall's front (sampled in the page on every frame).
-      await page.evaluate(() => {
-        const w = window as unknown as { __fly: { start: number; end: number } };
-        w.__fly = { start: 0, end: 0 };
-        const tick = () => {
-          const flying = window.__film!.shop.flying;
-          if (flying && !w.__fly.start) w.__fly.start = performance.now();
-          if (!flying && w.__fly.start && !w.__fly.end) w.__fly.end = performance.now();
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
       const before = { y: await scrollY(page), target: (await state(page)).target, pan: { x: 0, z: 0 } };
       // Panned along a little first: the return must come back to that pan.
       before.pan = await tapStall(page, 'los-3-toboganes', { z: -1 });
-      const fly = await page.evaluate(() => (window as unknown as { __fly: { start: number; end: number } }).__fly);
-      expect(fly.end - fly.start).toBeGreaterThan(700);
-      expect(fly.end - fly.start).toBeLessThan(2200);
+      // The fly: about a second (owner: 0.8-1.2 s), eased, from the plaza to the stall's front, by the wall clock.
+      const flyMs = (await state(page)).shop.flyMs;
+      expect(flyMs).toBeGreaterThanOrEqual(800);
+      expect(flyMs).toBeLessThanOrEqual(1200);
       expect(new URL(page.url()).searchParams.get('tienda')).toBe('los-3-toboganes');
       await expect(page.locator('html')).toHaveAttribute('data-shop', 'los-3-toboganes');
       await expect(page.locator('[data-film]')).toBeHidden();
@@ -332,6 +321,12 @@ test('the keyboard: the list enters a story (its heading focused), Tab reaches i
   const explore = page.getByRole('button', { name: 'Explorar la web de Los Tres Toboganes' });
   await expect(explore).toBeFocused();
   await expect.poll(async () => (await state(page)).frame.explore, READY).toBe(1);
+  // Then its case link, then "← plaza" (after the story in the tab order).
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-story="los-3-toboganes"] a[href="/work/los-3-toboganes/"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(back(page)).toBeFocused();
+  await explore.focus();
   await page.keyboard.press('Enter');
   await expect(dialog(page).locator('iframe')).toHaveAttribute('src', SITES['los-3-toboganes']);
   await page.keyboard.press('Escape');
@@ -363,6 +358,64 @@ test('"← plaza" is labelled in each language and sits clear of the story\'s na
   const name = (await page.locator('[data-film-explore="le-tigre-cakes"] .film-explore__name').boundingBox())!;
   const button = (await back(page).boundingBox())!;
   expect(name.x).toBeGreaterThan(button.x + button.width);
+});
+
+test('with reduced motion the fly is instant: the camera is at the stall\'s front at once', async ({ page }) => {
+  await atPlaza(page);
+  // Turned on after the film started (the calm page is chosen on load).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tapStall(page, 'los-3-toboganes');
+  const at = await state(page);
+  expect(at.shop.flyMs).toBeLessThan(100);
+  expect(near(at.eye, facingPose(storyOf('los-3-toboganes')!.slot, at.layout as Layout).position)).toBe(true);
+});
+
+// With no back/forward cache (an unload listener rules it out in Chromium), Back reloads the page.
+for (const from of ['the plaza', 'a story'] as const) {
+  test(`"Leer el caso" from ${from}, then Back with no back/forward cache: the plaza, where it was`, async ({ page }) => {
+    await page.addInitScript(() => window.addEventListener('unload', () => undefined));
+    await atPlaza(page);
+    let pan = { x: 0, z: 0 };
+    if (from === 'the plaza') {
+      await page.evaluate(() => {
+        window.__film!.hub.target.x = -2;
+        window.__film!.hub.target.z = -1;
+      });
+      pan = { x: -2, z: -1 };
+      await page.goto('/work/le-tigre-cakes/');
+    } else {
+      pan = await tapStall(page, 'los-3-toboganes', { z: -1 });
+      await storyTo(page, HOLD);
+      await page.locator('[data-story="los-3-toboganes"] a[href="/work/los-3-toboganes/"]').evaluate((a) => (a as HTMLAnchorElement).click());
+    }
+    await page.waitForURL(/\/work\//);
+    await page.goBack();
+    await waitReady(page);
+    const at = await state(page);
+    expect(at.shop.slug).toBeNull();
+    expect(new URL(page.url()).search).toBe('');
+    expect(at.frame.hub).toBe(1);
+    expect(at.target).toBeGreaterThan(0.99);
+    expect(at.hub.target).toEqual(pan);
+    // It stays there (no late scroll restoration takes it back into the film).
+    await page.waitForTimeout(1000);
+    expect((await state(page)).target).toBeGreaterThan(0.99);
+  });
+}
+
+test('a reload on a story keeps one plaza entry under it: Back lands on the plaza, and the history did not grow', async ({ page }) => {
+  await atPlaza(page);
+  await tapStall(page, 'le-tigre-cakes');
+  const entries = await page.evaluate(() => (window as unknown as { navigation: { entries(): unknown[] } }).navigation.entries().length);
+  await page.reload();
+  await waitReady(page);
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBe('le-tigre-cakes');
+  expect(await page.evaluate(() => (window as unknown as { navigation: { entries(): unknown[] } }).navigation.entries().length)).toBe(entries);
+  await page.goBack();
+  await waitReady(page);
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
+  expect(new URL(page.url()).search).toBe('');
+  await expect.poll(async () => (await state(page)).frame.hub, READY).toBe(1);
 });
 
 test.describe('on a phone (touch)', () => {

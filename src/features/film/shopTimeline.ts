@@ -58,7 +58,8 @@ export const STALL_WINDOW: Record<'lead' | StreetVariant, { x: number; y: number
   c: { x: 0.675, y: 1.525, z: -1.49, w: 1.25, h: 1.55 },
   d: { x: -0.425, y: 1.45, z: -1.49, w: 1.15, h: 1.7 },
 };
-const windowOf = (slot: HubSlot) => STALL_WINDOW[slot.kind === 'lead' ? 'lead' : slot.variant] ?? STALL_WINDOW.a!;
+/** The window a slot's story dives through (a variant without one, the shuttered `b`, falls back to `a`'s). */
+export const windowOf = (slot: HubSlot) => STALL_WINDOW[slot.kind === 'lead' ? 'lead' : slot.variant] ?? STALL_WINDOW.a!;
 
 /* ---------------------------------------------------------------- the clock */
 
@@ -132,7 +133,8 @@ export function facingPose(slot: HubSlot, layout: Layout, out?: CameraPose): Cam
 
 /** Where the build's own space has its window (Build.ts at the lead's, Paper.ts at Task 3's second shop's). */
 const NATIVE_WINDOW: Record<BuildStyle, Vec3> = { fly: [WINDOW.x, WINDOW.y, WINDOW.z], paper: [NEXT_SHOP_X + WINDOW.x, WINDOW.y, WINDOW.z] };
-const scratch = { hold: createFrame() };
+/** The settled page's camera, as the hold left it (the way out starts there). */
+const held = { position: [0, 0, 0] as Vec3, target: [0, 0, 0] as Vec3 };
 
 /** A slug's story at q, or the plaza-less empty frame for a slug without one. Pure: with `out`, in place. */
 export function shopFrameAt(slug: string, q: number, layout: Layout, out: FilmFrame = createFrame()): FilmFrame {
@@ -205,14 +207,15 @@ function outOf(story: Story, o: number, layout: Layout, out: FilmFrame): void {
   const L = LAYOUTS[layout];
   const W = windowOf(slot);
   const D = faceDistance(slot, layout);
-  // The settled page, as the hold left it (its explore already faded out).
-  const hold = scratch.hold;
-  if (build === 'fly') frameAt(ALIVE.to - 1e-9, layout, hold);
-  else linearNext(1, layout, hold);
+  // The settled page, as the hold left it (its explore already faded out); its camera is where the way out starts.
   if (build === 'fly') frameAt(ALIVE.to - 1e-9, layout, out);
   else {
     clearFrame(out);
     linearNext(1, layout, out);
+  }
+  for (let i = 0; i < 3; i++) {
+    held.position[i] = out.camera.position[i];
+    held.target[i] = out.camera.target[i];
   }
   out.beat = 'exit';
   out.local = o;
@@ -228,8 +231,8 @@ function outOf(story: Story, o: number, layout: Layout, out: FilmFrame): void {
     const t = Math.pow(o / X, 2);
     const g = NATIVE_WINDOW[build];
     for (let i = 0; i < 3; i++) {
-      pos[i] = lerp(hold.camera.position[i], g[i], t);
-      look[i] = hold.camera.target[i];
+      pos[i] = lerp(held.position[i], g[i], t);
+      look[i] = held.target[i];
     }
     out.crossed = build === 'fly';
     out.paper = build === 'paper';

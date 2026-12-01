@@ -322,25 +322,31 @@ for (const { name, viewport } of SIZES) {
       await stubClient(page);
       await atAlive(page);
       await clickPage(page);
-      // Close, and hold the film's rewind mid-way the moment it starts: the reopen below lands while
-      // it is still running, every time (no timing luck under load).
+      // Close, and hold the film's rewind the moment it starts: the reopen below lands while it is still
+      // running, every time. Caught in `reverse()` itself, not by polling frames: under load a frame could
+      // come after a short rewind had already played out and been cancelled (the old flake).
       const held = await page.evaluate(
         () =>
           new Promise<boolean>((done) => {
             const film = document.querySelector<HTMLElement>('[data-film-canvas]')!;
-            document.querySelector<HTMLButtonElement>('dialog[data-live-site] button[aria-label="Cerrar"]')!.click();
-            const until = performance.now() + 3000;
-            const tick = () => {
-              const rewind = film.getAnimations().find((a) => a.playbackRate < 0);
-              if (rewind) {
-                rewind.pause();
-                (window as unknown as { __rewind: Animation }).__rewind = rewind;
-                return done(true);
-              }
-              if (performance.now() > until) return done(false);
-              requestAnimationFrame(tick);
+            const reverse = Animation.prototype.reverse;
+            const restore = () => {
+              Animation.prototype.reverse = reverse;
             };
-            tick();
+            Animation.prototype.reverse = function (this: Animation) {
+              reverse.call(this);
+              if ((this.effect as KeyframeEffect | null)?.target === film) {
+                this.pause();
+                (window as unknown as { __rewind: Animation }).__rewind = this;
+                restore();
+                done(true);
+              }
+            };
+            document.querySelector<HTMLButtonElement>('dialog[data-live-site] button[aria-label="Cerrar"]')!.click();
+            setTimeout(() => {
+              restore();
+              done(false);
+            }, 3000);
           }),
       );
       expect(held, 'the close started no rewind').toBe(true);

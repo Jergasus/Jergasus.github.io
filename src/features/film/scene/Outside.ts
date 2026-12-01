@@ -4,7 +4,7 @@ import { FEATURED } from '@/content/story';
 import type { Locale } from '@/i18n/routing';
 import type { ShopKit } from '@/features/stage/scene/kit';
 import { slotPoint, type HubSlot } from '../hub';
-import { STALL_WINDOW } from '../shopTimeline';
+import { windowOf } from '../shopTimeline';
 import type { FilmFrame } from '../timeline';
 import { COLORSPACE, WARM_LINEAR } from './common';
 import { createHubVenue, type HubVenue } from './Hub';
@@ -85,7 +85,7 @@ export function createOutside(kit: ShopKit, locale: Locale): Outside {
    * right up to the glass, and the pane must still be ahead of it there (past the near plane) to fill the view.
    */
   const placePane = (slot: HubSlot) => {
-    const w = STALL_WINDOW[slot.variant] ?? STALL_WINDOW.a!;
+    const w = windowOf(slot);
     slotPoint(slot, w.x, w.y, w.z - 0.2, at);
     pane.position.set(at[0], at[1], at[2]);
     pane.rotation.set(0, slot.rotY, 0);

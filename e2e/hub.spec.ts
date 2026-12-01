@@ -245,15 +245,10 @@ test('every wheel pans the plaza (sideways across, up and down along) and never 
   expect(await page.evaluate(() => window.scrollY)).toBe(y);
   expect((await film(page)).frame.hub).toBe(1);
   await expect(page.locator('html')).toHaveAttribute('data-hub', '');
-  // The keyboard's Home (the browser's own scroll, with the focus on the page) still takes it back to the start
-  // of the film. Pressed again on each poll: Chromium can drop a keyboard scroll that lands right after wheels.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await expect
-    .poll(async () => {
-      await page.keyboard.press('Home');
-      return (await film(page)).target;
-    }, READY)
-    .toBe(0);
+  // Home on the plaza is the plaza's own key, as "↑": the start of the film, the focus on its first heading.
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await film(page)).target, READY).toBe(0);
+  await expect(page.locator('#noche h1')).toBeFocused();
   await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/, READY);
 });
 
@@ -685,16 +680,37 @@ test.describe('the calm page', () => {
   });
 });
 
-test('while the film plays the list of stalls acts as buttons (Enter and Space) calling the hooks', async ({ page }) => {
+test('while the film plays the stalls with a story (and yours) act as buttons (Enter and Space) calling the hooks', async ({ page }) => {
   const slots = page.locator('[data-hub-list] [data-hub-slot]');
   await page.goto('/#construccion');
   await waitReady(page);
-  for (const a of await slots.all()) await expect(a).toHaveAttribute('role', 'button');
+  for (const a of await slots.all()) {
+    const slot = pickable(HUB)[Number(await a.getAttribute('data-hub-slot'))];
+    const acts = slot.kind === 'dark' || projects.find((p) => p.slug === slot.slug)?.film != null;
+    if (acts) await expect(a).toHaveAttribute('role', 'button');
+    else await expect(a).not.toHaveAttribute('role', /.*/);
+  }
   const light = page.getByRole('button', { name: COPY.es.lightUp });
   await light.focus();
   await page.keyboard.press(' ');
   await expect.poll(async () => (await film(page)).finale).toBe('requested');
   expect(new URL(page.url()).hostname).toBe('localhost');
+});
+
+// Review fix (WCAG 4.1.2): a product has no story yet; its stall stays a link to its case page, announced as one.
+test('a product\'s stall stays a link while the film plays: no button role, Space does not follow it, Enter does', async ({ page }) => {
+  await atPlaza(page);
+  const product = page.locator('[data-hub-list] a', { hasText: 'Entrar en QuestDay' });
+  await expect(product).not.toHaveAttribute('role', /.*/);
+  await expect(page.getByRole('link', { name: 'Entrar en QuestDay' })).toHaveCount(1);
+  await product.focus();
+  await page.keyboard.press(' ');
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).pathname).toBe('/');
+  expect((await film(page)).shop).toBeNull();
+  await product.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/work/questday/');
 });
 
 for (const viewport of [
