@@ -50,6 +50,15 @@ const SITES: Site[] = [
     settleMs: 9_000,
     openAt: new Date('2026-12-01T11:00:00+01:00'),
   },
+  {
+    id: 'los-3-toboganes',
+    url: 'https://los-3-toboganes.vercel.app',
+    // The hero shows a live open/closed badge from the visitor's clock (hours in
+    // los-3-toboganes src/content/business.ts: Tue-Sun 10:00-24:00, Europe/Madrid,
+    // closed Mondays). Recorded Tuesday 2026-12-01 at 20:00 CET, so it reads open.
+    settleMs: 3_000,
+    openAt: new Date('2026-12-01T20:00:00+01:00'),
+  },
   { id: 'questday', url: 'https://playquestday.com', settleMs: 2_500 },
   { id: 'sakurai', url: 'https://www.getsakurai.com', settleMs: 3_000 },
 ];
@@ -120,12 +129,16 @@ async function encode(site: Site, webm: string, from: number) {
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 try {
-  for (const site of SITES) {
+  // ONLY=id[,id] records just those sites (the rest stay as committed).
+  const only = process.env.ONLY?.split(',');
+  for (const site of SITES.filter((x) => !only || only.includes(x.id))) {
     const { webm, holdFrom } = await record(browser, site);
     await encode(site, webm, holdFrom);
   }
 } finally {
   await browser.close();
 }
-await copyFile(path.resolve(process.cwd(), 'public/previews/rally-voley.webp'), path.join(OUT, 'rally-voley.webp'));
+if (!process.env.ONLY) {
+  await copyFile(path.resolve(process.cwd(), 'public/previews/rally-voley.webp'), path.join(OUT, 'rally-voley.webp'));
+}
 console.log('Done. Screens are in public/stage/screens.');

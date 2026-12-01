@@ -7,7 +7,7 @@ const SCREENS = resolve(process.cwd(), 'public/stage/screens');
 const MAX_CLIP_BYTES = 1_258_291;
 
 describe('shop window screens', () => {
-  it.each(['le-tigre-cakes', 'questday', 'sakurai'])('%s has a clip within 1.2 MB and a poster', (id) => {
+  it.each(['le-tigre-cakes', 'los-3-toboganes', 'questday', 'sakurai'])('%s has a clip within 1.2 MB and a poster', (id) => {
     const clip = resolve(SCREENS, `${id}.mp4`);
     expect(existsSync(clip), `${id}.mp4`).toBe(true);
     expect(statSync(clip).size).toBeLessThanOrEqual(MAX_CLIP_BYTES);
