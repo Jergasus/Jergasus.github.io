@@ -1,5 +1,6 @@
 /**
- * Compress the Blender shop kit into public/shop/.
+ * Compress a Blender kit into public/: the shop (public/shop/) or the street
+ * (`npm run street`: art/blender/out/street/street.raw.glb -> public/street/).
  *
  * Run with: npm run shop   (invokes: node scripts/optimize-shop.mjs)
  *
@@ -50,7 +51,7 @@ doc
   .createExtension(EXTMeshoptCompression)
   .setRequired(true)
   .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
-const glb = join(outDir, 'shop.glb');
+const glb = join(outDir, basename(input).replace(/\.raw\.glb$/, '.glb'));
 await io.write(glb, doc);
 console.log(`${input} -> ${glb}`);
 

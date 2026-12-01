@@ -12,6 +12,7 @@
     "images": "node scripts/optimize-images.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "shop": "node scripts/optimize-shop.mjs",
+    "street": "node scripts/optimize-shop.mjs art/blender/out/street/street.raw.glb public/street",
     "stills": "tsx scripts/render-stills.ts",
     "og": "tsx scripts/generate-og.ts"
   },
