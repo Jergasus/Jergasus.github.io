@@ -131,9 +131,9 @@ for (const { locale, prefix, messages } of LOCALES) {
             await expect(read).toHaveCount(0);
           }
         }
-        // Le Tigre has its case study; Los Tres Toboganes has none yet.
+        // Both client sites have a case page.
         await expect(page.locator('#le-tigre-cakes [data-card] a[href*="/work/"]')).toHaveCount(1);
-        await expect(page.locator('#los-3-toboganes [data-card] a[href*="/work/"]')).toHaveCount(0);
+        await expect(page.locator('#los-3-toboganes [data-card] a[href*="/work/"]')).toHaveCount(1);
       });
 
       test('the products strip links three case pages', async ({ page }) => {

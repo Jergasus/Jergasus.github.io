@@ -20,12 +20,17 @@ describe('projects', () => {
     expect(tigre?.hasCaseStudy).toBe(true);
   });
 
-  it('los-3-toboganes is a live business without a case study yet', () => {
+  it('los-3-toboganes is a live business with a case study and a preview', () => {
     const toboganes = projects.find((p) => p.slug === 'los-3-toboganes');
     expect(toboganes?.liveUrl).toBe('https://los-3-toboganes.vercel.app');
     expect(toboganes?.status).toBe('live');
     expect(toboganes?.kind).toBe('business');
-    expect(toboganes?.hasCaseStudy).toBe(false);
+    expect(toboganes?.hasCaseStudy).toBe(true);
+    expect(toboganes?.preview).toEqual({
+      avif: '/previews/los-3-toboganes.avif',
+      webp: '/previews/los-3-toboganes.webp',
+    });
+    expect(toboganes?.stack.length).toBeGreaterThan(0);
   });
 
   it('every project has a kind: the two client sites are businesses, the rest products', () => {
@@ -60,15 +65,15 @@ describe('projects', () => {
     expect(rally?.stack).not.toContain('next-intl');
   });
 
-  it('caseStudySlugs lists the four case studies', () => {
-    expect(caseStudySlugs).toEqual(['le-tigre-cakes', 'questday', 'sakurai', 'rally-voley']);
+  it('caseStudySlugs lists the five case studies', () => {
+    expect(caseStudySlugs).toEqual(['le-tigre-cakes', 'los-3-toboganes', 'questday', 'sakurai', 'rally-voley']);
   });
 
   it('getProject returns the matching project', () => {
     expect(getProject('questday')?.name).toBe('QuestDay');
   });
 
-  it('isCaseStudySlug accepts only the four case studies', () => {
+  it('isCaseStudySlug accepts only the five case studies', () => {
     expect(caseStudySlugs.every(isCaseStudySlug)).toBe(true);
     expect(isCaseStudySlug('yokaido')).toBe(false);
     expect(isCaseStudySlug('unknown')).toBe(false);

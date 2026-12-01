@@ -18,7 +18,7 @@ type CaseCopy = {
 };
 type Messages = {
   casePage: Record<'problem' | 'built' | 'decisions' | 'stack', string>;
-  caseStudies: Record<'leTigre' | 'questday' | 'sakurai' | 'rallyVoley', CaseCopy>;
+  caseStudies: Record<'leTigre' | 'los3Toboganes' | 'questday' | 'sakurai' | 'rallyVoley', CaseCopy>;
 };
 const es = readJson<Messages>('../messages/es.json');
 const en = readJson<Messages>('../messages/en.json');
@@ -30,6 +30,7 @@ const LOCALES = [
 ];
 const CASES = [
   { slug: 'le-tigre-cakes', name: 'Le Tigre Cakes' },
+  { slug: 'los-3-toboganes', name: 'Los Tres Toboganes' },
   { slug: 'questday', name: 'QuestDay' },
   { slug: 'sakurai', name: 'SakurAI' },
   { slug: 'rally-voley', name: 'Rally Voley' },
@@ -61,6 +62,49 @@ test('three case pages in three locales', async ({ page }) => {
       await expect(h1(page), url).toHaveCount(1);
       await expect(h1(page), url).toHaveText(name);
     }
+  }
+});
+
+test('case pages are plain HTML: no canvas, no stage', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    for (const { slug } of CASES) {
+      await page.goto(`${prefix}/work/${slug}/`);
+      await expect(page.locator('canvas'), `${prefix}/${slug}`).toHaveCount(0);
+      await expect(page.locator('html'), `${prefix}/${slug}`).not.toHaveAttribute('data-stage', /.+/);
+    }
+  }
+});
+
+test('a case page sits on its colour block and keeps a way home and the WhatsApp pill', async ({ page }) => {
+  for (const [slug, backdrop] of [
+    ['le-tigre-cakes', 'plum'],
+    ['los-3-toboganes', 'terracotta'],
+    ['questday', 'cream'],
+    ['sakurai', 'mist'],
+  ] as const) {
+    await page.goto(`/work/${slug}/`);
+    await expect(page.getByRole('main'), slug).toHaveAttribute('data-backdrop', backdrop);
+  }
+  await page.goto('/en/work/le-tigre-cakes/');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Back to home' }).first()).toHaveAttribute('href', '/en/');
+  await expect(page.locator('[data-whatsapp-pill]')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+});
+
+test('a case page links to its neighbours', async ({ page }) => {
+  await page.goto('/work/questday/');
+  const more = page.getByRole('navigation', { name: 'Otros proyectos' });
+  await expect(more.locator('a[href="/work/los-3-toboganes/"]')).toHaveCount(1);
+  await expect(more.locator('a[href="/work/sakurai/"]')).toHaveCount(1);
+});
+
+test('los tres toboganes tells its case in every language', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    await page.goto(`${prefix}/work/los-3-toboganes/`);
+    const main = study(page);
+    await expect(main.getByRole('heading', { level: 3 })).toHaveCount(4);
+    await expect(main.getByRole('link', { name: VISIT })).toHaveAttribute('href', 'https://los-3-toboganes.vercel.app');
+    // The shop in its dressing, and the site's own screenshot.
+    await expect(main.getByRole('img')).toHaveCount(2);
   }
 });
 
@@ -162,6 +206,7 @@ test.describe('without JavaScript', () => {
 test('a page ships no other case study copy', async ({ request }) => {
   const studies = [
     { slug: 'le-tigre-cakes', copy: es.caseStudies.leTigre },
+    { slug: 'los-3-toboganes', copy: es.caseStudies.los3Toboganes },
     { slug: 'questday', copy: es.caseStudies.questday },
     { slug: 'sakurai', copy: es.caseStudies.sakurai },
     { slug: 'rally-voley', copy: es.caseStudies.rallyVoley },

@@ -1,7 +1,8 @@
 {
   "meta": {
     "title": "Jesús García · Full-stack web developer",
-    "description": "Full-stack web developer in Barcelona. I build websites, apps and digital products."
+    "description": "Full-stack web developer in Barcelona. I build websites, apps and digital products.",
+    "jobTitle": "Full-stack web developer"
   },
   "switcher": {
     "label": "Switch language"
@@ -114,7 +115,11 @@
     "moreWork": "More work",
     "previous": "Previous",
     "next": "Next",
-    "allWork": "All projects"
+    "allWork": "All projects",
+    "backHome": "Back to home",
+    "kindProduct": "Own product",
+    "kindBusiness": "Website for a local business",
+    "projectNav": "Other projects"
   },
   "caseStudies": {
     "leTigre": {
@@ -141,6 +146,31 @@
         }
       ],
       "stackNote": "Next.js 16 with React 19 and Tailwind 4. GSAP and Lenis for motion and scrolling, three.js with React Three Fiber for the 3D neon, and shadcn for components."
+    },
+    "los3Toboganes": {
+      "title": "Los Tres Toboganes: a website for a tapas bar in El Prat",
+      "summary": "A website proposal for a tapas bar with a terrace in El Prat de Llobregat, built from its printed menu and public information only.",
+      "problem": "Its website was a DISH template. Someone who finds the bar on Google Maps and opens it should see what the place already is: tapas on the terrace, next to the park with the giant slides on Plaza Louis Braille. I built it as a proposal for the owner, so I used public information only: no invented dishes, prices or reviews, and anything unconfirmed was left without copy.",
+      "built": "A one-page site in Spanish, Catalan and English. A header with the name, a live open-or-closed badge and buttons to call and get directions; four photos of its kitchen, with no captions because which dish each shows was not confirmed; the full menu in six categories, in tabs; the week’s opening hours with today highlighted, the services and the payment methods; and the location with a map that does not load until you ask for it. On mobile, a fixed bottom bar with call and directions.",
+      "decisions": [
+        {
+          "title": "The brand comes from its printed menu",
+          "body": "No template and no catalogue style: the identity starts from the place’s own menu. A paper-coloured background, burgundy red, a slab-serif sign typeface like the one in its logo, dotted leaders between each dish and its price as on a printed menu, and a wheat sprig as the divider."
+        },
+        {
+          "title": "Open or closed is computed in Madrid time",
+          "body": "A static page would freeze the status at build time, so a client component works it out on hydration from the place’s opening hours, always in the Europe/Madrid zone, never the visitor’s own."
+        },
+        {
+          "title": "The slide is drawn by following a point on the path",
+          "body": "A slide curve is drawn as you scroll, from the header down to the menu. Instead of animating the stroke length, which browsers compute differently on a stretched SVG, a clip follows the point reached along the path. With reduced motion, the curve appears already drawn."
+        },
+        {
+          "title": "The map does not load until you ask",
+          "body": "An image with a button loads the Google Maps iframe only when you press it, so the page makes no third-party requests on load and needs no cookie banner. The preview carries noindex until the owner approves it, so it does not compete with his current site in search."
+        }
+      ],
+      "stackNote": "Next.js 16 with React 19 and Tailwind 4, shadcn/ui components, GSAP for the slide curve, next-intl for Spanish, Catalan and English, and Vitest and Playwright for testing."
     },
     "questday": {
       "title": "QuestDay: daily video game puzzles",

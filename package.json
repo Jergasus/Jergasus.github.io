@@ -13,7 +13,8 @@
     "images": "node scripts/optimize-images.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "shop": "node scripts/optimize-shop.mjs",
-    "stills": "tsx scripts/render-stills.ts"
+    "stills": "tsx scripts/render-stills.ts",
+    "og": "tsx scripts/generate-og.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

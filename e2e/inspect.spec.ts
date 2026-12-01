@@ -115,7 +115,7 @@ test.describe('desktop, 1440', () => {
     await expect.poll(() => offRig(page), READY).toBeLessThan(0.01);
   });
 
-  test('clicking the Toboganes window opens Los 3 Toboganes, with its live site and no case link', async ({ page }) => {
+  test('clicking the Toboganes window opens Los 3 Toboganes, with its live site and its case link', async ({ page }) => {
     await settleAt(page, 'los-3-toboganes');
     const spot = await windowSpot(page);
     await page.mouse.click(spot.x, spot.y);
@@ -123,7 +123,7 @@ test.describe('desktop, 1440', () => {
     await expect(dialog).toBeVisible(READY);
     expect(await inspecting(page)).toBe('los-3-toboganes');
     await expect(dialog.getByRole('link', { name: /Visitar la web/ })).toHaveAttribute('href', 'https://los-3-toboganes.vercel.app');
-    await expect(dialog.getByRole('link', { name: /Leer el caso/ })).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: /Leer el caso/ })).toHaveAttribute('href', '/work/los-3-toboganes/');
   });
 
   // Review Focus 5: half way through the Le Tigre → Toboganes cross-fade the window opens nothing.

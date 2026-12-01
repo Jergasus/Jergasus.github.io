@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEATS, CASES, PRODUCTS, SECTION_ORDER } from './showcase';
+import { BEATS, CASES, PRODUCTS, SECTION_ORDER, caseBackdrop } from './showcase';
 
 const beat = (id: string) => {
   const found = BEATS.find((b) => b.id === id);
@@ -60,5 +60,13 @@ describe('showcase beats', () => {
   it('lists the cases and the products', () => {
     expect(CASES).toEqual(['le-tigre-cakes', 'los-3-toboganes']);
     expect(PRODUCTS).toEqual(['questday', 'sakurai', 'rally-voley']);
+  });
+});
+
+describe('caseBackdrop', () => {
+  it('a client case keeps its home colour block, the products sit on cream or mist', () => {
+    expect(caseBackdrop('le-tigre-cakes')).toBe(beat('le-tigre-cakes').backdrop);
+    expect(caseBackdrop('los-3-toboganes')).toBe(beat('los-3-toboganes').backdrop);
+    for (const slug of PRODUCTS) expect(['cream', 'mist']).toContain(caseBackdrop(slug));
   });
 });

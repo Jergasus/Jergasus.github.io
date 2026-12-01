@@ -59,3 +59,20 @@ export const CASES: readonly CaseSlug[] = ['le-tigre-cakes', 'los-3-toboganes'];
 
 /** The products shown as compact cards: HTML only, the shop is hidden. */
 export const PRODUCTS: readonly ProjectSlug[] = ['questday', 'sakurai', 'rally-voley'];
+
+/**
+ * The colour block a case page sits on: the same one its client's section has
+ * on the home (plum for Le Tigre, terracotta for Los Tres Toboganes), and
+ * cream or mist for the products, as in the strip they live in.
+ */
+const CASE_BACKDROP: Partial<Record<ProjectSlug, Backdrop>> = {
+  'le-tigre-cakes': 'plum',
+  'los-3-toboganes': 'terracotta',
+  questday: 'cream',
+  sakurai: 'mist',
+  'rally-voley': 'cream',
+};
+
+export function caseBackdrop(slug: ProjectSlug): Backdrop {
+  return CASE_BACKDROP[slug] ?? 'cream';
+}

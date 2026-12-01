@@ -1,7 +1,8 @@
 {
   "meta": {
     "title": "Jesús García · Desenvolupador web full-stack",
-    "description": "Desenvolupador web full-stack a Barcelona. Construeixo webs, apps i productes digitals."
+    "description": "Desenvolupador web full-stack a Barcelona. Construeixo webs, apps i productes digitals.",
+    "jobTitle": "Desenvolupador web full-stack"
   },
   "switcher": {
     "label": "Canviar idioma"
@@ -114,7 +115,11 @@
     "moreWork": "Més projectes",
     "previous": "Anterior",
     "next": "Següent",
-    "allWork": "Tots els projectes"
+    "allWork": "Tots els projectes",
+    "backHome": "Tornar a l’inici",
+    "kindProduct": "Producte propi",
+    "kindBusiness": "Web per a un negoci local",
+    "projectNav": "Altres projectes"
   },
   "caseStudies": {
     "leTigre": {
@@ -141,6 +146,31 @@
         }
       ],
       "stackNote": "Next.js 16 amb React 19 i Tailwind 4. GSAP i Lenis per al moviment i l’scroll, three.js amb React Three Fiber per al neó en 3D, i shadcn per als components."
+    },
+    "los3Toboganes": {
+      "title": "Los Tres Toboganes: el web d’un bar de tapes del Prat",
+      "summary": "Una proposta de web per a un bar de tapes amb terrassa del Prat de Llobregat, feta a partir de la seva carta impresa i només amb informació pública.",
+      "problem": "El seu web era una plantilla de DISH. Qui busca el bar a Google Maps i l’obre hauria de veure el que el local ja és: tapes a la terrassa, al costat del parc dels tobogans de la plaça Louis Braille. La vaig construir com a proposta per al seu propietari, així que només vaig fer servir informació pública: cap plat, preu ni opinió inventats, i el que no estava confirmat es va quedar sense text.",
+      "built": "Un web d’una sola pàgina en castellà, català i anglès. Una capçalera amb el nom, un indicador en directe d’obert o tancat i els botons per trucar i per arribar-hi; quatre fotos de la seva cuina, sense peus de foto perquè no estava confirmat quin plat era cadascuna; la carta completa en sis categories, amb pestanyes; l’horari de la setmana amb el dia d’avui ressaltat, els serveis i les formes de pagament; i la ubicació amb un mapa que no carrega fins que el demanes. En mòbil, una barra fixa a baix amb trucar i arribar-hi.",
+      "decisions": [
+        {
+          "title": "La marca surt de la seva carta impresa",
+          "body": "No vaig fer servir una plantilla ni un estil de catàleg: la identitat parteix de la carta del local. Fons color paper, vermell bordeus, una tipografia de rètol amb serifes planes com la del seu logo, punts guia entre cada plat i el seu preu, com en una carta impresa, i una espiga de blat com a separador."
+        },
+        {
+          "title": "Obert o tancat es calcula amb l’hora de Madrid",
+          "body": "Una pàgina estàtica congelaria l’estat en el moment de compilar, així que un component de client el calcula en hidratar, a partir de l’horari del local i sempre a la zona Europe/Madrid, no a la del visitant."
+        },
+        {
+          "title": "El tobogan es dibuixa seguint un punt del traçat",
+          "body": "Una corba de tobogan es dibuixa en fer scroll, de la capçalera a la carta. En lloc d’animar la longitud del traç, que els navegadors calculen diferent en un SVG estirat, una retallada segueix el punt assolit sobre el traçat. Amb moviment reduït, la corba apareix ja dibuixada."
+        },
+        {
+          "title": "El mapa no carrega fins que el demanes",
+          "body": "Una imatge amb un botó carrega l’iframe de Google Maps només quan el prems, així que la pàgina no fa peticions a tercers ni necessita bàner de galetes. La vista prèvia porta noindex fins que el propietari l’aprovi, per no competir amb el seu web actual als cercadors."
+        }
+      ],
+      "stackNote": "Next.js 16 amb React 19 i Tailwind 4, components de shadcn/ui, GSAP per a la corba del tobogan, next-intl per al castellà, el català i l’anglès, i Vitest i Playwright per a les proves."
     },
     "questday": {
       "title": "QuestDay: trencaclosques diaris de videojocs",

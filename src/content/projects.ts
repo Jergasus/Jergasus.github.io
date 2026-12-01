@@ -32,10 +32,10 @@ export const projects: readonly Project[] = [
     status: 'live',
     kind: 'business',
     liveUrl: 'https://los-3-toboganes.vercel.app',
-    stack: [],
-    // True once its case page exists (Task 9).
-    hasCaseStudy: false,
-    preview: null,
+    // Read from its package.json: what the case page lists must match the repo.
+    stack: ['Next.js 16', 'React 19', 'Tailwind 4', 'shadcn/ui', 'GSAP', 'next-intl', 'Vitest', 'Playwright'],
+    hasCaseStudy: true,
+    preview: { avif: '/previews/los-3-toboganes.avif', webp: '/previews/los-3-toboganes.webp' },
   },
   {
     slug: 'questday',

@@ -4,6 +4,8 @@ import { BEATS, CASES, type Beat } from '@/content/showcase';
 import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 import { InspectDialog, type InspectItem } from '@/features/stage/InspectDialog';
+import { StructuredData } from '@/features/seo/StructuredData';
+import { personJsonLd } from '@/features/seo/jsonld';
 import { Stage } from '@/features/stage/Stage';
 import { CaseSection } from './CaseSection';
 import { ContactSection } from './ContactSection';
@@ -45,10 +47,11 @@ function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
  */
 export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
-  const [t, tHome, tCase] = await Promise.all([
+  const [t, tHome, tCase, tMeta] = await Promise.all([
     getTranslations({ locale, namespace: 'showcase.index' }),
     getTranslations({ locale, namespace: 'home' }),
     getTranslations({ locale, namespace: 'casePage' }),
+    getTranslations({ locale, namespace: 'meta' }),
   ]);
   // What "Ver de cerca" and a click on the shop window show (spec §8.2): the cases, each with its clip.
   const inspectItems: InspectItem[] = CASES.flatMap((slug) => {
@@ -71,6 +74,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
 
   return (
     <>
+      <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* The live 3D stage, fixed behind everything (client only). */}
       <Stage locale={locale} />
       <InspectDialog
