@@ -24,17 +24,20 @@ function hash(a: number, b: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** The label as shown at decode progress t (0 nothing, 1 the exact text). */
+/**
+ * The label as shown at decode progress t (0 nothing, 1 the exact text). The
+ * labels are single UTF-16 units (caps, Ç, ✓, digits), so it indexes the
+ * string directly: no array per call.
+ */
 export function decodeText(text: string, t: number): string {
   if (!(t > 0)) return '';
   if (t >= 1) return text;
-  const chars = [...text];
-  const n = chars.length;
+  const n = text.length;
   const typed = Math.min(n, Math.ceil((t / TYPE) * n));
   const tick = Math.floor(t * FLICKER);
   let out = '';
   for (let k = 0; k < typed; k++) {
-    const c = chars[k];
+    const c = text[k];
     // The last character settles just before the end, so t = 1 is the only exact moment for all of them.
     const settleAt = TYPE + (1 - TYPE) * ((k + 1) / n) * 0.98;
     out += c === ' ' || t >= settleAt ? c : HUD_GLYPHS[hash(k, tick) % HUD_GLYPHS.length];
@@ -68,6 +71,11 @@ interface Slot {
   el: HTMLElement;
   text: HTMLElement | null;
   source: string;
+  /** The room the label needs beside its leader (CSS px), from its text's length. */
+  need: number;
+  /** The decode progress last written, so an unchanged label is not decoded again. */
+  t: number;
+  len: string;
   shown: string;
   opacity: number;
   transform: string;
@@ -84,6 +92,9 @@ export function bindHud(root: HTMLElement | null): void {
         el,
         text: el.querySelector<HTMLElement>('[data-hud-text]'),
         source: el.dataset.source ?? '',
+        need: LEADER + CHAR * (el.dataset.source ?? '').length + 16,
+        t: -1,
+        len: '',
         shown: '\u0000',
         opacity: -1,
         transform: '',
@@ -96,15 +107,20 @@ export function bindHud(root: HTMLElement | null): void {
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-function write(slot: Slot, opacity: number, text: string, transform: string, draw: number): void {
+function write(slot: Slot, opacity: number, source: string, t: number, transform: string, draw: number): void {
   if (opacity !== slot.opacity) {
     slot.el.style.opacity = String(opacity);
     slot.opacity = opacity;
   }
   if (opacity === 0) return;
-  if (text !== slot.shown && slot.text) {
-    slot.text.textContent = text;
-    slot.shown = text;
+  if (t !== slot.t || source !== slot.source) {
+    slot.t = t;
+    slot.source = source;
+    const text = decodeText(source, t);
+    if (text !== slot.shown && slot.text) {
+      slot.text.textContent = text;
+      slot.shown = text;
+    }
   }
   if (transform !== slot.transform) {
     slot.el.style.transform = transform;
@@ -124,6 +140,10 @@ function write(slot: Slot, opacity: number, text: string, transform: string, dra
 export function applyHud(frame: FilmFrame, disarm: number, layout: Layout, view: { width: number }, anchors: Float32Array): void {
   if (slots.length < HUD_COUNT) return;
   const faint = FAINT * disarm;
+  // Nothing to show and nothing shown: nothing to do (most of the film).
+  let idle = faint === 0;
+  for (let i = 0; i < HUD_COUNT && idle; i++) idle = frame.hud[i] === 0 && slots[i].opacity === 0;
+  if (idle) return;
   for (let i = 0; i < HUD_COUNT; i++) {
     const slot = slots[i];
     const fromFrame = frame.hud[i] >= faint;
@@ -135,22 +155,26 @@ export function applyHud(frame: FilmFrame, disarm: number, layout: Layout, view:
       const x = anchors[i * 2];
       const y = anchors[i * 2 + 1];
       if (!Number.isFinite(x) || !Number.isFinite(y)) opacity = 0;
-      const side = opacity > 0 ? hudSide(x, view.width, LEADER + CHAR * [...source].length + 16, PREFERRED[i]) : slot.side;
+      const side = opacity > 0 ? hudSide(x, view.width, slot.need, PREFERRED[i]) : slot.side;
       if (side !== slot.side) {
         slot.el.dataset.side = side;
         slot.side = side;
       }
-      write(slot, opacity, decodeText(source, t), `translate3d(${r1(x)}px, ${r1(y)}px, 0)`, draw);
+      write(slot, opacity, source, t, `translate3d(${r1(x)}px, ${r1(y)}px, 0)`, draw);
     } else {
       const x0 = anchors[i * 2];
       const y0 = anchors[i * 2 + 1];
       const x1 = anchors[i * 2 + 2];
       const y1 = anchors[i * 2 + 3];
-      if (![x0, y0, x1, y1].every(Number.isFinite)) opacity = 0;
+      if (!(Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1))) opacity = 0;
       const length = r1(Math.hypot(x1 - x0, y1 - y0));
       const angle = Math.round(Math.atan2(y1 - y0, x1 - x0) * 1000) / 1000;
-      if (opacity > 0) slot.el.style.setProperty('--len', `${length}px`);
-      write(slot, opacity, decodeText(source, t), `translate3d(${r1(x0)}px, ${r1(y0)}px, 0) rotate(${angle}rad)`, draw);
+      const len = `${length}px`;
+      if (opacity > 0 && len !== slot.len) {
+        slot.el.style.setProperty('--len', len);
+        slot.len = len;
+      }
+      write(slot, opacity, source, t, `translate3d(${r1(x0)}px, ${r1(y0)}px, 0) rotate(${angle}rad)`, draw);
     }
   }
 }

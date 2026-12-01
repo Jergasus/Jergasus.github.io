@@ -30,11 +30,10 @@ export interface Placement extends Box {
 /** The close bar never comes closer than this to the view's sides (CSS px). */
 export const BAR_MARGIN = 8;
 
-/** The bar over a box: its full width, clamped to the view. */
+/** The bar over a box: its full width, but never closer than BAR_MARGIN to the view's sides. */
 function barFor(view: { width: number }, box: Box): { x: number; width: number } {
   const left = Math.max(box.x, BAR_MARGIN);
   const right = Math.min(box.x + box.width, view.width - BAR_MARGIN);
-  if (box.x >= 0 && box.x + box.width <= view.width) return { x: 0, width: box.width };
   return { x: left - box.x, width: Math.max(right - left, 0) };
 }
 

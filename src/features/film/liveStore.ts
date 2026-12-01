@@ -28,7 +28,13 @@ import { filmState } from './state';
  * still pending is never doubled.
  */
 
-export type LivePhase = 'closed' | 'open';
+/**
+ * `closing`: Cerrar or Esc started a close. The site leaves the screen at once
+ * (its short blur-out, LiveSite.tsx), the scroll stays locked, and the history
+ * unwinds behind it; `closed` once it has (finishClose unlocks and restores).
+ */
+export type LivePhase = 'closed' | 'open' | 'closing';
+
 export interface LiveSnapshot {
   slug: ProjectSlug | null;
   phase: LivePhase;
@@ -49,7 +55,7 @@ const RESTORATION_HOLD = 1000;
 let snapshot: LiveSnapshot = CLOSED;
 const listeners = new Set<() => void>();
 let opener: HTMLElement | null = null;
-/** Where the visitor tapped to open it (CSS px): the warm dissolve grows from there (LiveSite.tsx). */
+/** Where the visitor tapped to open it (CSS px): the film zooms toward it (LiveSite.tsx). */
 let origin: { x: number; y: number } | null = null;
 let backTimer = 0;
 let steps = 0;
@@ -196,6 +202,8 @@ export function requestClose(): void {
     return;
   }
   closing = true;
+  // Off the screen now; the history (one traversal, or Back steps without the API) unwinds behind it.
+  set({ slug: snapshot.slug, phase: 'closing' });
   const navigation = navigationApi();
   if (navigation && homeKey) {
     backTimer = window.setTimeout(finishClose, TRAVERSE_TIMEOUT);

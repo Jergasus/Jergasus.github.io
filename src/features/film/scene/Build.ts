@@ -370,6 +370,13 @@ export function createBuild(initial: Layout, shot: Shot): Build {
   const lean = { x: 0, y: 0 };
   let lastTime = 0;
   const pieceSize = new Float32Array(PIECE_COUNT * 2);
+  /** `point` (world) on screen, CSS px, into out[k], out[k + 1]; left NaN behind the camera. */
+  const toScreen = (camera: Camera, view: { width: number; height: number }, out: Float32Array, k: number) => {
+    point.project(camera);
+    if (point.z > 1) return;
+    out[k] = ((point.x + 1) / 2) * view.width;
+    out[k + 1] = ((1 - point.y) / 2) * view.height;
+  };
 
   const makePage = (layout: Layout, s: Shot): Page => {
     const L = LAYOUTS[layout];
@@ -456,6 +463,8 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       const ease = 1 - Math.exp(-step * 6);
       lean.x += (tilt.x * disarm - lean.x) * ease;
       lean.y += (tilt.y * disarm - lean.y) * ease;
+      // Not explorable (back in the build): no lean at all, so the build is exactly the frame's.
+      if (f.explore < 0.5) lean.x = lean.y = 0;
       const unit = LAYOUTS[api.layout].page.h / 5;
       for (const m of grids) {
         m.uniforms.uCam.value.copy(camera.position);
@@ -509,24 +518,18 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       out.fill(Number.NaN);
       if (!page || !group.visible) return;
       page.group.updateMatrixWorld(true);
-      const project = (k: number) => {
-        point.project(camera);
-        if (point.z > 1) return;
-        out[k] = ((point.x + 1) / 2) * view.width;
-        out[k + 1] = ((1 - point.y) / 2) * view.height;
-      };
       for (let i = 0; i < HUD_ANCHORS.length; i++) {
         const a = HUD_ANCHORS[i];
         const mesh = page.pieces[a.piece].mesh;
         point.set(a.x * pieceSize[a.piece * 2], a.y * pieceSize[a.piece * 2 + 1], 0).applyMatrix4(mesh.matrixWorld);
-        project(i * 2);
+        toScreen(camera, view, out, i * 2);
       }
       // The size label: the frame's top edge, end to end.
       const { w, h } = LAYOUTS[api.layout].page;
       point.set(-w / 2, h / 2, 0.035).applyMatrix4(page.group.matrixWorld);
-      project((HUD_COUNT - 1) * 2);
+      toScreen(camera, view, out, (HUD_COUNT - 1) * 2);
       point.set(w / 2, h / 2, 0.035).applyMatrix4(page.group.matrixWorld);
-      project(HUD_COUNT * 2);
+      toScreen(camera, view, out, HUD_COUNT * 2);
     },
     showAll(on) {
       group.visible = on;

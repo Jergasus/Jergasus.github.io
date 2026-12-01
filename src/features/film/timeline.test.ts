@@ -145,22 +145,6 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     expect(frameAt(beatMid(beat('next')), layout).placeholder).toBeGreaterThan(0);
   });
 
-  it('beat 1: the blueprint lens is there through the night and gone once the dive is underway', () => {
-    const night = beat('night');
-    const dive = beat('dive');
-    for (const p of samples(1e-3)) {
-      const { lens } = frameAt(p, layout);
-      if (p <= night.to) expect(lens, `p ${p}`).toBe(1);
-      if (p >= dive.from + 0.3 * (dive.to - dive.from)) expect(lens, `p ${p}`).toBe(0);
-    }
-    let prev = 1;
-    for (let p = 0; p <= dive.to; p += 1e-4) {
-      const { lens } = frameAt(p, layout);
-      expect(lens).toBeLessThanOrEqual(prev + 1e-12);
-      prev = lens;
-    }
-  });
-
   it('beat 3: the blueprint HUD labels show only during the build, follow their pieces and decode by the snap', () => {
     expect(HUD_LABELS).toEqual(['header', 'hero', 'text', 'buttons', 'size']);
     const build = beat('build');

@@ -1,9 +1,6 @@
 import type { Tier } from '@/features/stage/tier';
-import type { PointerKind } from './lens';
 import { HUD_COUNT, createFrame, frameAt, type FilmFrame, type Layout } from './timeline';
 
-/** How many recent finger positions the blueprint lens trails (lens.ts). */
-export const TRAIL = 4;
 
 /**
  * Transient values shared between the page (Film.tsx) and the 3D scene. A
@@ -45,18 +42,8 @@ export const filmState = {
   hover: false,
   /** The case whose real site is open over the film (liveStore.ts), or null. */
   live: null as string | null,
-  /** The finger or cursor, in NDC (-1..1, y up), once there has been one: its kind, when (performance.now), and a finger's recent trail (ring buffer). */
-  pointer: {
-    x: 0,
-    y: 0,
-    active: false,
-    kind: 'mouse' as PointerKind,
-    at: 0,
-    trail: Array.from({ length: TRAIL }, () => ({ x: 0, y: 0, at: -1e9 })),
-    trailHead: 0,
-  },
-  /** Beat 1's blueprint lens as drawn: its focus (NDC), radius (CSS px) and strength. Ambient, written by the scene. */
-  lens: { x: 0, y: 0, radius: 0, on: 0 },
+  /** The finger or cursor, in NDC (-1..1, y up), once there has been one. */
+  pointer: { x: 0, y: 0, active: false },
   /** Beat 4: a finger has rested on the explorable page (explore.ts HOLD_MS). Interaction state. */
   hold: false,
   /** Beat 4's disarm as drawn, 0..1: damped toward disarmTarget by the scene. Interaction state, never story state. */
@@ -90,7 +77,6 @@ export function resetFilmState(): void {
   filmState.ready = false;
   filmState.active = true;
   filmState.pointer.active = false;
-  filmState.lens.on = 0;
   filmState.hold = false;
   filmState.disarm = 0;
   filmState.hudAnchors.fill(Number.NaN);

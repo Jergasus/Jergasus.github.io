@@ -50,6 +50,15 @@ export function isPageTarget(el: Element | null): boolean {
 export const HOLD_MS = 250;
 export const DISARM = { rate: 7 } as const;
 
+/**
+ * Whether a press was a hold: the hold timer may not have fired yet when the
+ * finger lifts (a busy main thread), so the press's own length decides too.
+ * A mouse never holds (it disarms by hovering).
+ */
+export function wasHeld({ holding, pointerType, ms }: { holding: boolean; pointerType: string; ms: number }): boolean {
+  return holding || (pointerType !== 'mouse' && ms >= HOLD_MS);
+}
+
 export function disarmTarget({ hover, held, explore }: { hover: boolean; held: boolean; explore: number }): number {
   return explore >= ON && (hover || held) ? 1 : 0;
 }

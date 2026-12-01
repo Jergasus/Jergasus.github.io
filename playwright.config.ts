@@ -18,7 +18,8 @@ export default defineConfig({
     // Every iOS browser is WebKit, and its session history differs: the live site's
     // history tests (tagged @history) run there too.
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /alive\.spec\.ts$/, grep: /@history/ },
-    // Timing budgets (tagged @perf) run alone, after the rest, so parallel tests cannot skew them.
-    { name: 'perf', use: { ...devices['Desktop Chrome'] }, grep: /@perf/, dependencies: ['chromium', 'webkit'], fullyParallel: false },
+    // Timing budgets (tagged @perf): run them as their own step, `npx playwright test --project=perf`,
+    // so parallel tests cannot skew them.
+    { name: 'perf', use: { ...devices['Desktop Chrome'] }, grep: /@perf/ },
   ],
 });

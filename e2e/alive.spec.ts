@@ -79,7 +79,7 @@ async function clickPage(page: Page) {
   const c = await pageCentre(page);
   await page.mouse.click(c.x, c.y);
   await expect(frame(page)).toBeVisible();
-  // The warm dissolve reveals the site from the tap point: until it has, the clipped part takes no clicks.
+  // It arrives out of the film's blur (a short scale and fade): settled before anything is measured.
   await dialog(page)
     .locator('.live__frame')
     .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -89,6 +89,9 @@ async function clickPage(page: Page) {
 async function expectHome(page: Page, y: number, before: { p: number; target: number }) {
   await expect(dialog(page)).toBeHidden(READY);
   await expect(frame(page)).toHaveCount(0);
+  // The site leaves the screen at once; the history may still be unwinding behind it (no Navigation API).
+  await expect.poll(() => new URL(page.url()).search, READY).toBe('');
+  await expect(page.locator('html')).not.toHaveAttribute('data-live', /.*/, READY);
   // Long enough for any stray extra Back to have landed.
   await page.waitForTimeout(1200);
   const url = new URL(page.url());
@@ -318,6 +321,26 @@ test('@history without the Navigation API the close still lands on the home afte
   await expectHome(page, y, before);
 });
 
+test('@history without the Navigation API, Cerrar hides the site at once while the history unwinds behind it', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
+  });
+  await stubClient(page);
+  await atAlive(page);
+  const y = await scrollY(page);
+  const before = await film(page);
+  await clickPage(page);
+  const site = page.frameLocator('dialog[data-live-site] iframe');
+  await expect(site.locator('h1')).toHaveText('Le Tigre');
+  for (let i = 1; i <= 3; i++) {
+    await site.locator('#push').click();
+    await expect(site.locator('h1')).toHaveText(`Menú ${i}`);
+  }
+  await close(page).click();
+  await expect(dialog(page)).toBeHidden({ timeout: 400 });
+  await expectHome(page, y, before);
+});
+
 test('@history without the Navigation API, Back pressed mid-close still lands on the home, never past it', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
@@ -407,8 +430,8 @@ test('on a desktop the 3D scene rests while the real site is open', async ({ pag
     );
   expect(await frames()).toBeGreaterThan(0);
   await clickPage(page);
-  // It keeps drawing under the warm dissolve, then rests.
-  await page.waitForTimeout(1000);
+  // A frozen frame zooms and blurs: the scene rests from the tap on.
+  await page.waitForTimeout(200);
   expect(await frames()).toBe(0);
   await close(page).click();
   await expect(dialog(page)).toBeHidden();

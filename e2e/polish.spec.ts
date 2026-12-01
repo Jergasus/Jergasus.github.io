@@ -4,15 +4,15 @@ import { nightShopBox } from '@/features/film/loader';
 import { HUD_COUNT, frameAt, type Layout } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
 
-// Task 2b, the Igloo-grade polish (spec §8e, items 1-5): the blueprint lens in
-// the night, the wireframe loader, the blueprint HUD during the build, the
-// disarm on hover or hold, and the warm open and close of the real site.
+// Task 2b, the Igloo-grade polish (spec §8e, items 2-5): the wireframe loader,
+// the blueprint HUD during the build, the disarm on hover or hold, and the warm
+// open and close of the real site. (Item 1, the blueprint lens, was removed by
+// the owner: beat 1 keeps its warm light that follows the finger or cursor.)
 
 test.describe.configure({ timeout: 120_000 });
 const READY = { timeout: 60_000 };
 const LIVE = 'https://le-tigre-cakes.vercel.app';
 const ALIVE = BEATS.find((b) => b.id === 'alive')!;
-const DIVE = BEATS.find((b) => b.id === 'dive')!;
 const BUILD = BEATS.find((b) => b.id === 'build')!;
 
 const waitReady = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-stage', 'ready', READY);
@@ -22,7 +22,6 @@ const state = (page: Page) =>
     return {
       p: f.p,
       layout: f.layout,
-      lens: { ...f.lens },
       disarm: f.disarm,
       explore: f.frame.explore,
       hud: [...f.frame.hud],
@@ -93,50 +92,44 @@ for (const { name, viewport } of SIZES) {
   });
 }
 
-test('@perf throttled like a mid-range phone, the loader hands over in under 2 s', async ({ page, browserName }) => {
+// Run alone (`npx playwright test --project=perf`): parallel tests would skew the timing.
+test('@perf throttled like a mid-range phone, the loader hands over in under 2 s (median of 3 loads)', async ({ browser, browserName, baseURL }, testInfo) => {
   test.skip(browserName !== 'chromium', 'CPU throttling needs the Chrome DevTools Protocol');
-  await page.setViewportSize({ width: 390, height: 844 });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  await cdp.send('Network.enable');
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 9e6 / 8, uploadThroughput: 3e6 / 8 });
-  await page.goto('/');
-  const seen = await page.evaluate(
-    () =>
-      new Promise<Record<string, number>>((done) => {
-        const at: Record<string, number> = {};
-        const tick = () => {
-          const s = document.documentElement.dataset.stage ?? 'none';
-          at[s] ??= performance.now();
-          if (s === 'ready' || s === 'failed') done(at);
-          else setTimeout(tick, 10);
-        };
-        tick();
-      }),
-  );
-  expect(seen.ready, JSON.stringify(seen)).toBeDefined();
-  expect(seen.ready - seen.pending).toBeLessThan(2000);
-});
-
-/* ------------------------------------------------------------ item 1: the lens */
-
-test('the blueprint lens follows the cursor in the night and fades as the dive starts', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await waitReady(page);
-  // Once the shop has lit up (it strikes like a neon over about a second), the lens is fully on.
-  await expect.poll(async () => (await state(page)).lens.on).toBeCloseTo(1, 3);
-  await page.mouse.move(300, 250);
-  await expect
-    .poll(async () => {
-      const { lens } = await state(page);
-      return Math.hypot(lens.x - (300 / 1440) * 2 + 1, lens.y + (250 / 900) * 2 - 1);
-    })
-    .toBeLessThan(0.02);
-  const { lens } = await state(page);
-  expect(lens.radius).toBeGreaterThan(100);
-  await scrollTo(page, DIVE.from + 0.5 * (DIVE.to - DIVE.from));
-  expect((await state(page)).lens.on).toBe(0);
+  const runs: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    // A fresh context per load: nothing cached from the run before.
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 9e6 / 8, uploadThroughput: 3e6 / 8 });
+    // Stamped in the page, the moment each stage is set (no polling delay).
+    await page.addInitScript(() => {
+      const at: Record<string, number> = {};
+      (window as unknown as { __stages: Record<string, number> }).__stages = at;
+      new MutationObserver(() => {
+        const stage = document.documentElement?.dataset.stage;
+        if (stage && at[stage] === undefined) at[stage] = performance.now();
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-stage'] });
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => {
+      const at = (window as unknown as { __stages: Record<string, number> }).__stages;
+      return at.ready !== undefined || at.failed !== undefined;
+    }, null, { timeout: 60_000 });
+    const at = await page.evaluate(() => (window as unknown as { __stages: Record<string, number> }).__stages);
+    await context.close();
+    expect(at.ready, JSON.stringify(at)).toBeDefined();
+    expect(at.pending, JSON.stringify(at)).toBeDefined();
+    runs.push(at.ready - at.pending);
+  }
+  runs.sort((x, y) => x - y);
+  const median = runs[1];
+  testInfo.annotations.push({ type: 'loader pending → ready (ms)', description: `${runs.map(Math.round).join(', ')} · median ${Math.round(median)}` });
+  // The budget is 2 s; SwiftShader's shader linking is noisy, so the hard gate is 2.5 s.
+  expect.soft(median, 'the 2 s budget').toBeLessThan(2000);
+  expect(median).toBeLessThan(2500);
 });
 
 /* ------------------------------------------------------------ item 3: the HUD */
@@ -223,6 +216,31 @@ test.describe('on a phone (touch)', () => {
       { x: at.x, y: at.y, ms },
     );
 
+  test('a 300-499 ms press never opens, even when a busy page has not run its hold timer yet', async ({ page }) => {
+    await stubClient(page);
+    await atAlive(page);
+    const c = await pageCentre(page);
+    for (const ms of [320, 450]) {
+      await page.evaluate(
+        ({ x, y, ms }) => {
+          const target = document.elementFromPoint(x, y)!;
+          const init = { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: y };
+          target.dispatchEvent(new PointerEvent('pointerdown', init));
+          // The main thread is busy for the whole press: no timer can run before the finger lifts.
+          const until = performance.now() + ms;
+          while (performance.now() < until) {
+            /* busy */
+          }
+          target.dispatchEvent(new PointerEvent('pointerup', init));
+        },
+        { x: c.x, y: c.y, ms },
+      );
+      await page.waitForTimeout(400);
+      await expect(page.locator('dialog[data-live-site]')).toBeHidden();
+      expect(new URL(page.url()).search).toBe('');
+    }
+  });
+
   test('press and hold disarms the page; lifting re-arms it and opens nothing; a tap still opens', async ({ page }) => {
     await stubClient(page);
     await atAlive(page);
@@ -240,38 +258,52 @@ test.describe('on a phone (touch)', () => {
 /* ------------------------------------------------------------ item 5: open and close */
 
 for (const { name, viewport } of SIZES) {
-  test(`the real site opens with a warm dissolve from the tap point and closes with a burst back to the same p (${name})`, async ({ page }) => {
+  test(`the real site opens with a zoom into the page that ends in a blur, sharp at the end; it closes back to the same p (${name})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await stubClient(page);
     await atAlive(page);
     const before = await state(page);
+    const y = await page.evaluate(() => window.scrollY);
     const c = await pageCentre(page);
     const at = { x: Math.round(c.x + 20), y: Math.round(c.y - 30) };
     await page.mouse.click(at.x, at.y);
     const dialog = page.locator('dialog[data-live-site]');
-    await expect(dialog.locator('iframe')).toBeVisible();
+    await expect(dialog.locator('iframe')).toBeAttached();
     await expect(dialog).toHaveAttribute('data-origin', `${at.x} ${at.y}`);
-    // A circle grows from that point, edged with warm noise.
-    const first = await dialog.locator('.live__frame').evaluate((el) => {
-      const a = el.getAnimations().find((x) => (x.effect as KeyframeEffect).getKeyframes().some((k) => 'clipPath' in k));
-      return a ? String((a.effect as KeyframeEffect).getKeyframes()[0].clipPath) : null;
+    // The film zooms toward the tap point, then blurs.
+    const canvas = page.locator('[data-film-canvas]');
+    const zoom = await canvas.evaluate((el) => {
+      const a = el.getAnimations().find((x) => (x.effect as KeyframeEffect).getKeyframes().some((k) => 'transform' in k));
+      const frames = a ? (a.effect as KeyframeEffect).getKeyframes() : [];
+      return { origin: (el as HTMLElement).style.transformOrigin, transforms: frames.map((k) => String(k.transform)), filters: frames.map((k) => String(k.filter)) };
     });
-    expect(first).toMatch(/^circle\(0px at /);
-    await expect(dialog.locator('.live__burn')).toBeAttached();
-    // The close: bracket corners, then a short warm burst back into the film, on the same frame.
+    expect(zoom.origin).toBe(`${at.x}px ${at.y}px`);
+    expect(zoom.transforms[0]).toBe('scale(1)');
+    expect(zoom.transforms.at(-1)).toMatch(/^scale\(1\.3/);
+    expect(zoom.filters.at(-1)).toMatch(/^blur\(1\dpx\)/);
+    // The site arrives from the blur and ends sharp, Cerrar in bracket corners.
+    const frame = dialog.locator('.live__frame');
+    await expect(frame).toHaveCSS('filter', 'none', { timeout: 3000 });
+    await expect(frame).toHaveCSS('opacity', '1');
+    await expect(frame).toHaveCSS('transform', 'none');
     const close = dialog.getByRole('button', { name: 'Cerrar' });
     await expect(close).toHaveAttribute('data-brackets', '');
+    // The close is the reverse: off the screen fast, the film un-zoomed on the same frame.
     await close.click();
-    await expect(dialog).toBeHidden();
-    await expect(page.locator('[data-live-burst]')).toHaveAttribute('data-bursts', '1');
+    await expect(dialog).toBeHidden({ timeout: 600 });
+    await expect(canvas).toHaveCSS('transform', 'none');
+    await expect(canvas).toHaveCSS('filter', 'none');
     await expect.poll(async () => (await state(page)).p).toBeCloseTo(before.p, 4);
+    expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    // No burst and no dissolve any more.
+    await expect(page.locator('[data-live-burst], .live__burn')).toHaveCount(0);
   });
 }
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('the site opens and closes at once: no dissolve, no burst', async ({ page }) => {
+  test('the site opens and closes at once: no zoom, no blur', async ({ page }) => {
     await stubClient(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
@@ -279,8 +311,8 @@ test.describe('reduced motion', () => {
     const dialog = page.locator('dialog[data-live-site]');
     await expect(dialog.locator('iframe')).toBeAttached();
     expect(await dialog.locator('.live__frame').evaluate((el) => el.getAnimations().length)).toBe(0);
+    await expect(dialog.locator('.live__frame')).toHaveCSS('opacity', '1');
     await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await expect(page.locator('[data-live-burst]')).toHaveAttribute('data-bursts', '0');
+    await expect(dialog).toBeHidden({ timeout: 100 });
   });
 });

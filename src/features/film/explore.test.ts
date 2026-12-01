@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DISARM, EXPLORE_TAP, HOLD_MS, dampDisarm, disarmTarget, exploreHit, isExploreTap } from './explore';
+import { DISARM, EXPLORE_TAP, HOLD_MS, dampDisarm, disarmTarget, exploreHit, isExploreTap, wasHeld } from './explore';
 
 const PAGE = { x: 100, y: 80, width: 300, height: 600 };
 
@@ -46,6 +46,19 @@ describe('the disarm (beat 4: hover or press and hold separates the page into it
   it('a long press that disarmed the page is not a tap: it never also opens the site', () => {
     expect(isExploreTap({ dx: 0, dy: 0, ms: 120, scrolled: 0, held: false })).toBe(true);
     expect(isExploreTap({ dx: 0, dy: 0, ms: 120, scrolled: 0, held: true })).toBe(false);
+  });
+
+  it('a finger resting HOLD_MS or longer held, even before the hold timer fired; a mouse never holds', () => {
+    expect(wasHeld({ holding: false, pointerType: 'touch', ms: HOLD_MS - 1 })).toBe(false);
+    expect(wasHeld({ holding: false, pointerType: 'touch', ms: HOLD_MS })).toBe(true);
+    expect(wasHeld({ holding: false, pointerType: 'pen', ms: 450 })).toBe(true);
+    expect(wasHeld({ holding: true, pointerType: 'touch', ms: 10 })).toBe(true);
+    expect(wasHeld({ holding: false, pointerType: 'mouse', ms: 450 })).toBe(false);
+    // So a 300-499 ms finger press is never a tap.
+    for (const ms of [300, 400, 499]) {
+      const held = wasHeld({ holding: false, pointerType: 'touch', ms });
+      expect(isExploreTap({ dx: 0, dy: 0, ms, scrolled: 0, held })).toBe(false);
+    }
   });
 
   it('eases toward its target, frame-rate independent, and lands on it', () => {

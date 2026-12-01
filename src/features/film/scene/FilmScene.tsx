@@ -111,12 +111,10 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
     const nightShown = night.group.visible;
     night.group.visible = true;
     build.showAll(true);
-    night.warm(true);
     if (overlay) overlay.visible = true;
     // Parallel where the GPU can (KHR_parallel_shader_compile); it collects what to compile right away.
     gl.compileAsync(scene, camera).catch(() => undefined);
     build.showAll(false);
-    night.warm(false);
     night.group.visible = nightShown;
     if (overlay) overlay.visible = false;
     // Upload the shot now too, not on the frame the first piece appears (right after the flash).
@@ -126,7 +124,6 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
   let resumes = filmState.resumes;
   const size = { width: 1, height: 1 };
-  const view = { width: 1, height: 1, dpr: 1 };
   /** The pointer over the built page, -1..1 each way from its centre (beat 4's disarm leans toward it). */
   const tilt = { x: 0, y: 0 };
   let fpsTimer = 0;
@@ -183,15 +180,13 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       night.group.visible = !frame.crossed;
       applyCamera(camera, frame, build.layout, size.width / size.height, time);
       camera.updateMatrixWorld();
-      view.width = size.width;
-      view.height = size.height;
-      view.dpr = root.viewport.dpr;
-      night.update(frame, time, dt, camera, filmState.pointer, view, filmState.lens);
+      night.update(frame, time, dt, camera, filmState.pointer);
       dive.update(frame, time, camera, filmState.lite);
 
       // Beat 4's disarm: interaction state, damped on the scene's clock (never story state).
       const target = disarmTarget({ hover: filmState.hover, held: filmState.hold, explore: frame.explore });
-      filmState.disarm = filmState.live ? 0 : dampDisarm(filmState.disarm, target, dt);
+      // Not explorable (or the site is open): snapped to 0, so a reverse scroll into the build is exact at once.
+      filmState.disarm = filmState.live || frame.explore < 0.5 ? 0 : dampDisarm(filmState.disarm, target, dt);
       const rect = filmState.pageRect;
       const pointer = filmState.pointer;
       if (rect.width > 0 && pointer.active) {

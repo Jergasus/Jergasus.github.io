@@ -10,12 +10,12 @@ import { resetStageState } from '@/features/stage/state';
 import type { LiveTier } from '@/features/stage/tier';
 import { BuildHud, type HudStrings } from './BuildHud';
 import { applyChrome, resetChrome } from './chrome';
-import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget } from './explore';
+import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
 import { bindHud } from './hud';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
 import { ShopWire } from './ShopWire';
-import { TRAIL, exposeFilmDebug, filmState, resetFilmState } from './state';
+import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
 
 const FilmScene = dynamic(() => import('./scene/FilmScene'), { ssr: false });
@@ -42,10 +42,6 @@ const ALIVE = BEATS.find((b) => b.id === 'alive')!;
  * scene damps toward it. A deep link to a beat (`/#construccion`) lands on
  * the middle of that beat and snaps there, with no damping.
  */
-/** After this long the warm dissolve that opens the real site is over and the scene may rest (LiveSite.tsx). */
-const DISSOLVE_MS = 900;
-/** A finger's trail point at most this often (ms). */
-const TRAIL_EVERY = 45;
 
 export function Film({ locale, signText, hud, children }: { locale: Locale; signText: string; hud: HudStrings; children: ReactNode }) {
   const [stage, setStage] = useState<{ status: Status; tier: LiveTier }>({ status: 'off', tier: 'full' });
@@ -189,30 +185,18 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  // The warm light and the blueprint lens follow the finger or the cursor (spec §6 beat 1, §8e item 1).
-  // A finger also leaves a short trail (a ring buffer of its recent points).
+  // The warm light follows the finger or the cursor (spec §6 beat 1).
   useEffect(() => {
     const pointer = filmState.pointer;
-    let lastTrail = -1e9;
-    const set = (x: number, y: number, touch: boolean, at: number) => {
+    const set = (x: number, y: number) => {
       pointer.x = (x / window.innerWidth) * 2 - 1;
       pointer.y = -(y / window.innerHeight) * 2 + 1;
       pointer.active = true;
-      pointer.kind = touch ? 'touch' : 'mouse';
-      pointer.at = at;
-      if (touch && at - lastTrail >= TRAIL_EVERY) {
-        lastTrail = at;
-        pointer.trailHead = (pointer.trailHead + 1) % TRAIL;
-        const point = pointer.trail[pointer.trailHead];
-        point.x = pointer.x;
-        point.y = pointer.y;
-        point.at = at;
-      }
     };
-    const onPointer = (e: PointerEvent) => set(e.clientX, e.clientY, e.pointerType !== 'mouse', performance.now());
+    const onPointer = (e: PointerEvent) => set(e.clientX, e.clientY);
     const onTouch = (e: TouchEvent) => {
       const t = e.touches[0];
-      if (t) set(t.clientX, t.clientY, true, performance.now());
+      if (t) set(t.clientX, t.clientY);
     };
     const opts = { passive: true } as const;
     window.addEventListener('pointermove', onPointer, opts);
@@ -265,10 +249,12 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     };
     const onUp = (e: PointerEvent) => {
       const p = press;
-      const held = filmState.hold;
+      const holding = filmState.hold;
       press = null;
       setHold(false);
       if (!p || p.id !== e.pointerId) return;
+      // A finger that rested HOLD_MS was a hold even if its timer has not run yet (a busy page).
+      const held = wasHeld({ holding, pointerType: e.pointerType, ms: e.timeStamp - p.t });
       const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll, held });
       if (!tap || !explorable(e.clientX, e.clientY, e.target)) return;
       setHover(false);
@@ -333,21 +319,17 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
   const liveSite = useSyncExternalStore(subscribeLive, liveSnapshot, closedLiveSnapshot);
   const liveOpen = liveSite.phase === 'open';
   const [resizedOpen, setResizedOpen] = useState(false);
-  // The film keeps drawing under the warm dissolve that opens the site, then rests.
-  const [dissolved, setDissolved] = useState(false);
   useEffect(() => {
     if (!liveOpen) return;
     const onResize = () => setResizedOpen(() => true);
     window.addEventListener('resize', onResize);
-    const timer = window.setTimeout(() => setDissolved(() => true), DISSOLVE_MS);
     return () => {
       window.removeEventListener('resize', onResize);
-      window.clearTimeout(timer);
       setResizedOpen(() => false);
-      setDissolved(() => false);
     };
   }, [liveOpen]);
-  const covered = liveOpen && dissolved && !resizedOpen;
+  // From the tap on: the open zooms and blurs a frozen frame (LiveSite.tsx).
+  const covered = liveOpen && !resizedOpen;
 
   const { status } = stage;
   const running = status === 'loading' || status === 'ready';

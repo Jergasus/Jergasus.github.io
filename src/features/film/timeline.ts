@@ -90,8 +90,6 @@ export interface FilmFrame {
   placeholder: number;
   /** The floating WhatsApp pill: hidden through the film, it fades in from the contacto beat on, 0..1. */
   pill: number;
-  /** Beat 1's blueprint lens: there through the night, gone as the dive gets underway, 0..1 (scene/Night.ts). */
-  lens: number;
   /** Beat 3's blueprint HUD (HUD_LABELS): each label's strength and its decode progress, 0..1 (hud.ts). */
   hud: number[];
   decode: number[];
@@ -306,7 +304,6 @@ export function createFrame(): FilmFrame {
     explore: 0,
     placeholder: 0,
     pill: 0,
-    lens: 1,
     hud: new Array(HUD_COUNT).fill(0),
     decode: new Array(HUD_COUNT).fill(0),
   };
@@ -379,7 +376,6 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
 
   /* beat 1: night */
   out.idle = 1 - smooth(0, 0.08, u);
-  out.lens = 1 - smooth(0, 0.12, u);
   out.name = 1 - smooth(0.06, 0.22, s);
   out.cue = 1 - smooth(0.012, 0.07, s);
   out.sheen = lerp(-0.5, 1.7, smooth(0.25, 0.92, u));

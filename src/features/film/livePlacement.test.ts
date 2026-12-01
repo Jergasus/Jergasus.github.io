@@ -72,6 +72,10 @@ describe('livePlacement (where the real site opens)', () => {
       expect(at.x + at.bar.x + at.bar.width).toBeLessThanOrEqual(view.width - BAR_MARGIN);
       expect(at.bar.width).toBeGreaterThan(300);
     }
+    // Inside the view but within the margin of an edge: the bar still keeps its margin.
+    const near = livePlacement(view, { x: 3, y: 120, width: 1434, height: 700 }, DESK);
+    expect(near.mode).toBe('aligned');
+    expect(near.bar).toEqual({ x: BAR_MARGIN - 3, width: 1440 - 2 * BAR_MARGIN });
     const full = livePlacement(PHONE, null, PHONE);
     expect(full.bar).toEqual({ x: 0, width: 390 });
   });
