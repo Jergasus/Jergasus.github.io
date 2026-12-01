@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ArrowLeftIcon, ArrowUpRightIcon } from '@phosphor-icons/react/ssr';
 import { caseStudySlugs, getProject, type ProjectSlug } from '@/content/projects';
 import { SITE_URL } from '@/content/site';
-import { caseBackdrop } from '@/content/showcase';
+import { CASES, caseBackdrop } from '@/content/showcase';
 import { WhatsAppPill } from '@/features/home/WhatsAppPill';
 import { lastWordLit } from '@/features/home/rich';
 import { StructuredData } from '@/features/seo/StructuredData';
@@ -165,15 +165,19 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
               </a>
             );
           })}
-          <a href={home} className="case-more__link">
-            <span className="kicker">{t('allWork')}</span>
-            <span className="case-more__name">{t('backHome')}</span>
+          {/* The way home is named once, at the top; this card leads to the projects on the home. */}
+          <a href={`${home}#${CASES[0]}`} className="case-more__link">
+            <span className="kicker">{t('homeKicker')}</span>
+            <span className="case-more__name">{t('allWork')}</span>
           </a>
         </nav>
       </main>
 
+      {/* The pill is ringed in the page's own colour: over the pictures it reads as a layer, not a collision. */}
       <div
         data-dock
+        data-ring
+        style={{ '--ring': `var(--bd-${caseBackdrop(slug)})` } as CSSProperties}
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-end px-3 pb-[var(--dock-pad)] md:px-6"
       >
         <div className="pointer-events-auto">

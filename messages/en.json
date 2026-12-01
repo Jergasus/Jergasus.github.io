@@ -115,6 +115,7 @@
     "moreWork": "More work",
     "previous": "Previous",
     "next": "Next",
+    "homeKicker": "Home",
     "allWork": "All projects",
     "backHome": "Back to home",
     "kindProduct": "Own product",
@@ -167,7 +168,7 @@
         },
         {
           "title": "The map does not load until you ask",
-          "body": "An image with a button loads the Google Maps iframe only when you press it, so the page makes no third-party requests on load and needs no cookie banner. The preview carries noindex until the owner approves it, so it does not compete with his current site in search."
+          "body": "An image with a button loads the Google Maps iframe only when you press it, so the page makes no third-party requests on load and needs no cookie banner. The preview carries noindex until the owner approves it, so it does not compete with the owner’s current site in search."
         }
       ],
       "stackNote": "Next.js 16 with React 19 and Tailwind 4, shadcn/ui components, GSAP for the slide curve, next-intl for Spanish, Catalan and English, and Vitest and Playwright for testing."

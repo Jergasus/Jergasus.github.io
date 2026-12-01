@@ -97,6 +97,31 @@ test('a case page links to its neighbours', async ({ page }) => {
   await expect(more.locator('a[href="/work/sakurai/"]')).toHaveCount(1);
 });
 
+// The way home is named once: the top link goes home, the last card goes to the projects on the home.
+test('a case page names its way home once', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    await page.goto(`${prefix}/work/le-tigre-cakes/`);
+    const back = page.getByRole('main').locator('a.case-back');
+    const label = (await back.innerText()).trim();
+    await expect(page.getByRole('link', { name: label, exact: true }), prefix).toHaveCount(1);
+    await expect(page.getByText(label, { exact: true }), prefix).toHaveCount(1);
+    const all = page.locator('.case-more__link').last();
+    await expect(all, prefix).toHaveAttribute('href', `${prefix}/#le-tigre-cakes`);
+  }
+});
+
+// At 375 the floating WhatsApp pill sits on the case page's own colour, ringed in it, so it reads as a layer over the picture.
+test.describe('375 x 667', () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+  test('the WhatsApp pill is ringed in the page colour', async ({ page }) => {
+    await page.goto('/work/le-tigre-cakes/');
+    const pill = page.locator('[data-whatsapp-pill]');
+    const ring = await pill.evaluate((el) => getComputedStyle(el).boxShadow);
+    const bd = await page.getByRole('main').evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(ring).toContain(`${bd} 0px 0px 0px 4px`);
+  });
+});
+
 test('los tres toboganes tells its case in every language', async ({ page }) => {
   for (const { prefix } of LOCALES) {
     await page.goto(`${prefix}/work/los-3-toboganes/`);

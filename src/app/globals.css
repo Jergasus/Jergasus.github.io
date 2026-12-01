@@ -308,6 +308,13 @@
     text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
   }
 
+  /* The case pages' pill, ringed in the page colour (CasePage.tsx sets --ring). */
+  [data-ring] .btn-wa {
+    box-shadow:
+      0 0 0 4px var(--ring),
+      0 12px 30px -14px rgb(37 211 102 / 0.7);
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .btn-wa:hover {
       background: color-mix(in oklab, var(--wa) 88%, white);
