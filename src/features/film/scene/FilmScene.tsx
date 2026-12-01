@@ -8,6 +8,7 @@ import type { Locale } from '@/i18n/routing';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { forgetFailedLoads, loadShop, type ShopKit } from '@/features/stage/scene/kit';
 import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
+import { applyChrome } from '../chrome';
 import { createPerfMonitor } from '../perfMonitor';
 import { damp } from '../progress';
 import { filmState } from '../state';
@@ -80,13 +81,15 @@ function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, s
   const overlay = camera.getObjectByName('passage');
   if (overlay) overlay.visible = true;
   gl.compile(scene, camera);
+  // Upload the shot now too, not on the frame the first piece appears (right after the flash).
+  gl.initTexture(shot.texture);
   build.showAll(false);
 
   const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
+  let resumes = filmState.resumes;
   const size = { width: 1, height: 1 };
   let fpsTimer = 0;
   let loadingLayout: Layout | null = null;
-  const shown = { name: -1, cue: -1 };
   const fpsBox = new URLSearchParams(location.search).has('fps') ? document.querySelector<HTMLElement>('[data-film-fps]') : null;
 
   return {
@@ -95,6 +98,10 @@ function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, s
       const time = root.clock.elapsedTime;
 
       // The runtime monitor: ~2 s under 40 fps drops to lite (fewer effects, DPR 1).
+      if (resumes !== filmState.resumes) {
+        resumes = filmState.resumes;
+        monitor.resume();
+      }
       monitor.sample(rawDt * 1000);
       filmState.fps = monitor.fps();
       if (!filmState.lite && monitor.shouldDowngrade()) {
@@ -108,7 +115,9 @@ function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, s
         loadingLayout = wanted;
         loadShot(wanted)
           .then((s) => {
-            if (filmState.layout === wanted) build.setLayout(wanted, s);
+            if (filmState.layout !== wanted) return;
+            gl.initTexture(s.texture);
+            build.setLayout(wanted, s);
           })
           .catch(() => undefined)
           .finally(() => {
@@ -132,14 +141,8 @@ function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, s
       dive.update(frame, time, camera, filmState.lite);
       build.update(frame, time, camera, filmState.lite);
 
-      // The beat-1 chrome follows the frame (written only when it changes).
-      const { name, cue } = filmState.chrome;
-      const n = Math.round(frame.name * 100) / 100;
-      const c = Math.round(frame.cue * 100) / 100;
-      if (name && n !== shown.name) name.style.opacity = String(n);
-      if (cue && c !== shown.cue) cue.style.opacity = String(c);
-      shown.name = n;
-      shown.cue = c;
+      // The chrome follows the frame (written only when it changes).
+      applyChrome(frame);
 
       const calls = gl.info.render.calls;
       filmState.drawCalls = calls;
@@ -238,7 +241,7 @@ function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: Fil
 
 /** The film's canvas (Film.tsx mounts it lazily); `active` false stops the frame loop (hidden tab). */
 export default function FilmScene(props: FilmSceneProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
   const sizeRef = useRef<Size | null>(null);
   const propsRef = useRef(props);
@@ -248,10 +251,19 @@ export default function FilmScene(props: FilmSceneProps) {
     if (rootRef.current && sizeRef.current) present(rootRef.current, sizeRef.current, props);
   });
 
+  // The loop starts drawing again (tab shown, film back in view): the perf monitor warms up anew.
+  const { active } = props;
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const host = canvas?.parentElement;
-    if (!canvas || !host) return;
+    if (active) filmState.resumes++;
+  }, [active]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    // A fresh canvas per mount (StrictMode mounts twice; an R3F root is created once per canvas).
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'display:block;width:100%;height:100%';
+    host.append(canvas);
     const root = createRoot(canvas);
     rootRef.current = root;
     filmState.canvas = true;
@@ -273,10 +285,11 @@ export default function FilmScene(props: FilmSceneProps) {
       rootRef.current = null;
       filmState.canvas = false;
       root.unmount();
+      canvas.remove();
       forgetFailedLoads();
       forgetFailedShots();
     };
   }, []);
 
-  return <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />;
+  return <div ref={hostRef} style={{ width: '100%', height: '100%' }} />;
 }

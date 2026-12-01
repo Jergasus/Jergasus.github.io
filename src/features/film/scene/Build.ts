@@ -319,6 +319,7 @@ export function createBuild(initial: Layout, shot: Shot): Build {
   const wall = new Mesh(own(owned, new PlaneGeometry(400, 160)), own(owned, gridMaterial(true)));
   wall.renderOrder = -2;
   group.add(ground, wall);
+  const grids = [ground.material, wall.material] as const;
 
   const random = seeded(20261201);
   const dustGeo = own(owned, new BufferGeometry());
@@ -378,7 +379,7 @@ export function createBuild(initial: Layout, shot: Shot): Build {
     centre.set(tmp[0], tmp[1], tmp[2]);
     ground.position.set(origin.x, origin.y - 2.6, origin.z);
     wall.position.set(origin.x, origin.y - 2.6 + 80, centre.z - 26);
-    for (const m of [ground.material, wall.material]) m.uniforms.uOrigin.value.copy(origin);
+    for (const m of grids) m.uniforms.uOrigin.value.copy(origin);
     // Dust between the glass and the page.
     const depth = L.d2 + L.page.dist + 10;
     for (let i = 0; i < DUST; i++) {
@@ -422,7 +423,7 @@ export function createBuild(initial: Layout, shot: Shot): Build {
     update(f, time, camera, lite) {
       group.visible = f.crossed;
       if (!f.crossed || !page) return;
-      for (const m of [ground.material, wall.material]) {
+      for (const m of grids) {
         m.uniforms.uCam.value.copy(camera.position);
         m.uniforms.uReveal.value = f.grid;
       }

@@ -142,9 +142,32 @@ test('the draw calls stay under 60 through the night, the dive and the build', a
     await expect.poll(async () => Math.abs((await film(page))!.p - beatMid(beat)), READY).toBeLessThan(0.002);
   }
   const { maxDrawCalls } = (await film(page))!;
-  console.log('max draw calls', maxDrawCalls);
   expect(maxDrawCalls).toBeLessThan(60);
 });
+
+// The floating WhatsApp pill never interrupts the film: hidden through it, shown from the contacto beat.
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`the WhatsApp pill hides through the film and shows at contacto (${viewport.width})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const pill = page.locator('[data-whatsapp-pill]');
+    await page.goto('/#construccion');
+    await waitReady(page);
+    await expect(pill).toBeHidden();
+    expect(await page.locator('[data-dock]').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+    await page.goto('/#contacto');
+    await waitReady(page);
+    await expect(pill).toBeVisible();
+    expect(await page.locator('[data-dock]').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+    // Back up into the film: it hides again.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(pill).toBeHidden(READY);
+    // WhatsApp stays reachable for screen readers and the keyboard after the film.
+    await expect(page.locator('#hablemos a[href^="https://wa.me/"]').first()).toBeAttached();
+  });
+}
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
@@ -158,6 +181,7 @@ test.describe('reduced motion', () => {
     expect((await film(page))!.canvas).toBe(false);
     for (const beat of BEATS) await expect(page.locator(`#${beat.anchor} :is(h1, h2)`), beat.id).toBeVisible();
     await expect(page.locator('#noche [data-stage-still]')).toBeVisible();
+    await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
   });
 });
 

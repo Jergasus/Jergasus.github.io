@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BEATS } from '@/content/story';
-import { createFrame, fitFov, frameAt, layoutFor, PIECE_COUNT, type FilmFrame, type Layout } from './timeline';
+import { createFrame, fitFov, frameAt, layoutFor, LAYOUTS, pageCentre, PIECE_COUNT, type FilmFrame, type Layout } from './timeline';
 
-const LAYOUTS: Layout[] = ['mobile', 'desktop'];
+const LAYOUT_NAMES: Layout[] = ['mobile', 'desktop'];
 const STEP = 1e-4;
 const samples = (step = STEP) => Array.from({ length: Math.round(1 / step) + 1 }, (_, i) => Math.min(i * step, 1));
 const beat = (id: string) => BEATS.find((b) => b.id === id)!;
@@ -18,7 +18,7 @@ function cameraGap(a: FilmFrame, b: FilmFrame): number {
   return worst;
 }
 
-describe.each(LAYOUTS)('frameAt (%s)', (layout) => {
+describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
   it('is pure: the same p gives the same frame, whatever came before', () => {
     const fresh = frameAt(0.3, layout);
     const reused = createFrame();
@@ -69,7 +69,8 @@ describe.each(LAYOUTS)('frameAt (%s)', (layout) => {
     expect(frameAt(build.from + (build.to - build.from) * 0.2, layout).build).toBeGreaterThan(0);
   });
 
-  it('flashes inside the dive only, warm and short', () => {
+  // The flash is measured in scroll distance (p), not time: `lit` is the stretch of p where it shows.
+  it('flashes inside the dive only, over less than 0.15 viewport heights of scroll', () => {
     const dive = beat('dive');
     let peak = { p: -1, value: 0 };
     let lit = 0;
@@ -82,7 +83,7 @@ describe.each(LAYOUTS)('frameAt (%s)', (layout) => {
     expect(peak.p).toBeGreaterThan(dive.from);
     expect(peak.p).toBeLessThan(dive.to);
     expect(peak.value).toBeGreaterThan(0.9);
-    // About 0.1 viewport heights of scroll: ≤ 0.15 s at a calm scroll (the film is 13 vh of scroll).
+    // In viewport heights of scroll (the film scrolls 13 vh): about 0.1 vh, so ≤ 0.15 s at a calm 1 vh/s.
     expect(lit * 13).toBeLessThan(0.15);
   });
 
@@ -107,6 +108,15 @@ describe.each(LAYOUTS)('frameAt (%s)', (layout) => {
     expect(cameraGap(night, frameAt(beat('night').to, layout))).toBe(0);
   });
 
+  it('shows the WhatsApp pill only from the contacto beat on (spec: no interruption during the film)', () => {
+    const finale = beat('finale');
+    for (const p of samples(1e-3)) {
+      const { pill } = frameAt(p, layout);
+      if (p < finale.from) expect(pill, `p ${p}`).toBe(0);
+      if (p >= finale.from + 0.012) expect(pill, `p ${p}`).toBe(1);
+    }
+  });
+
   it('holds the camera still through the placeholder beats', () => {
     const alive = beat('alive');
     expect(cameraGap(frameAt(alive.from, layout), frameAt(1, layout))).toBe(0);
@@ -122,7 +132,29 @@ describe.each(LAYOUTS)('frameAt (%s)', (layout) => {
   });
 });
 
+/** The share of the view's height the settled page fills (the page faces the camera once settled). */
+function pageFill(layout: Layout): number {
+  const f = frameAt(BEATS.find((b) => b.id === 'build')!.to, layout);
+  const c = pageCentre(layout);
+  const d = Math.hypot(c[0] - f.camera.position[0], c[1] - f.camera.position[1], c[2] - f.camera.position[2]);
+  return LAYOUTS[layout].page.h / (2 * d * Math.tan(((f.camera.fov / 2) * Math.PI) / 180));
+}
+
 describe('layout', () => {
+  it('a phone sees its built site with air around it: 76-84% of the height once settled', () => {
+    const fill = pageFill('mobile');
+    expect(fill).toBeGreaterThanOrEqual(0.76);
+    expect(fill).toBeLessThanOrEqual(0.84);
+  });
+
+  it('a phone sees the whole settled page inside the view, a little above centre', () => {
+    const f = frameAt(BEATS.find((b) => b.id === 'build')!.to, 'mobile');
+    const c = pageCentre('mobile');
+    // The camera looks a little below the page's centre, so the page sits a touch high (clear of the bottom chrome).
+    expect(f.camera.target[1]).toBeLessThan(c[1]);
+    expect(c[1] - f.camera.target[1]).toBeLessThan(0.05 * LAYOUTS.mobile.page.h * 2);
+  });
+
   it('a portrait view builds in the phone layout', () => {
     expect(layoutFor(390 / 844)).toBe('mobile');
     expect(layoutFor(0.99)).toBe('mobile');

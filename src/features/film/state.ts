@@ -27,14 +27,16 @@ export const filmState = {
   maxDrawCalls: 0,
   /** True while the 3D canvas is mounted. */
   canvas: false,
+  /** Counts the frame loop's resumes (tab shown, film back in view): the perf monitor warms up again on each. */
+  resumes: 0,
   /** True once the scene drew its first frame. */
   ready: false,
   /** False while the tab is hidden. */
   active: true,
   /** The finger or cursor, in NDC (-1..1, y up), once there has been one. */
   pointer: { x: 0, y: 0, active: false },
-  /** The beat-1 chrome the scene fades with the frame (the tiny name, the scroll cue). */
-  chrome: { name: null as HTMLElement | null, cue: null as HTMLElement | null },
+  /** The chrome that follows the frame (chrome.ts): the tiny name, the scroll cue, the WhatsApp pill's dock. */
+  chrome: { name: null as HTMLElement | null, cue: null as HTMLElement | null, pill: null as HTMLElement | null },
 };
 
 export type FilmState = typeof filmState;
@@ -54,6 +56,7 @@ export function resetFilmState(): void {
   filmState.pointer.active = false;
   filmState.chrome.name = null;
   filmState.chrome.cue = null;
+  filmState.chrome.pill = null;
   frameAt(0, filmState.layout, filmState.frame);
 }
 

@@ -9,6 +9,7 @@ import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { SignLoader } from '@/features/stage/SignLoader';
 import { resetStageState } from '@/features/stage/state';
 import type { LiveTier } from '@/features/stage/tier';
+import { applyChrome, resetChrome } from './chrome';
 import { filmProgress, scrollForProgress } from './progress';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
@@ -52,14 +53,19 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     filmState.active = pageVisible();
     exposeFilmDebug();
     const html = document.documentElement;
+    filmState.chrome.name = wrapper.current?.querySelector<HTMLElement>('[data-film-name]') ?? null;
+    filmState.chrome.cue = cue.current;
+    filmState.chrome.pill = document.querySelector<HTMLElement>('[data-dock]');
     const teardown = () => {
       live.current = false;
+      resetChrome();
       resetFilmState();
       resetStageState();
       delete html.dataset.stage;
     };
     if (tier === 'static') {
       html.dataset.stage = 'static';
+      resetChrome();
       return teardown;
     }
     html.dataset.stage = 'pending';
@@ -92,8 +98,6 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
   useEffect(() => {
     const film = wrapper.current;
     if (!film) return;
-    filmState.chrome.name = film.querySelector<HTMLElement>('[data-film-name]');
-    filmState.chrome.cue = cue.current;
     const read = () => {
       const vh = window.innerHeight;
       filmState.layout = layoutFor(window.innerWidth / Math.max(vh, 1));
@@ -102,6 +106,7 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
       if (!filmState.ready) {
         filmState.p = filmState.target;
         frameAt(filmState.p, filmState.layout, filmState.frame);
+        if (document.documentElement.dataset.stage === 'pending') applyChrome(filmState.frame);
       }
     };
     const land = (hash: string) => {
@@ -118,6 +123,7 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
       filmState.p = filmState.target;
       filmState.snap = true;
       frameAt(filmState.p, filmState.layout, filmState.frame);
+      applyChrome(filmState.frame);
       return true;
     };
     const onHash = () => land(location.hash);
@@ -192,6 +198,7 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     filmState.ready = false;
     filmState.canvas = false;
     document.documentElement.dataset.stage = 'failed';
+    resetChrome();
     setStage((s) => ({ ...s, status: 'failed' }));
   }, []);
 

@@ -27,13 +27,22 @@ type Rect = [number, number, number, number];
 const PIECES = ['header', 'hero', 'text', 'btn1', 'btn2'] as const;
 type Piece = (typeof PIECES)[number];
 
+type SizeName = '390' | '1440';
+
 interface Site {
   id: string;
   url: string;
-  /** Extra settle time after load (preloaders, intros). */
-  settleMs: number;
-  /** Opening-hours sites: the clock is installed at a moment the business is open. */
-  openAt?: Date;
+  /**
+   * A script (a string: tsx's keepNames helpers, __name, do not exist in the page) that is true
+   * once the first screen has settled: preloader gone, entrance played. Waited on, never slept on.
+   */
+  ready: string;
+  /** The page clock: installed here (opening-hours sites read "open"), then paused once ready. */
+  openAt: Date;
+  /** Virtual ms played after ready (paused clock), for effects that outlast the ready condition. */
+  afterReadyMs: number;
+  /** Manual rectangles, per shot, for pieces the DOM cannot give (they win over `read`). */
+  slices?: Partial<Record<SizeName, Partial<Record<Piece, Rect>>>>;
   /** Reads each piece's rectangle in CSS px on the live page (DOM selectors). */
   read: (page: Page) => Promise<Record<Piece, { x: number; y: number; width: number; height: number }>>;
 }
@@ -43,10 +52,23 @@ const SITES: Site[] = [
     id: 'le-tigre-cakes',
     url: 'https://le-tigre-cakes.vercel.app',
     // As in record-screens.ts: Tuesday 2026-12-01 at 11:00 Europe/Madrid, inside its
-    // 09:00-14:00 hours, so the site reads "Abierto". The clock keeps ticking (a fixed
-    // time would stall the preloader). Then the preloader and the café door intro.
-    settleMs: 9_000,
+    // 09:00-14:00 hours, so the site reads "Abierto". The clock runs (a frozen one would
+    // stall the preloader) until the first screen is ready, then it is paused.
     openAt: new Date('2026-12-01T11:00:00+01:00'),
+    // The 3D neon draws its tubes and flickers on over a few seconds after the intro.
+    afterReadyMs: 6_000,
+    // Ready: the preloader removed itself, the 3D sign took over (or its 2D fallback came
+    // back), the hero lines are sharp and the bio and buttons fully revealed.
+    ready: `(() => {
+      if (document.querySelector('.preloader')) return false;
+      if (document.documentElement.classList.contains('stage-pending')) return false;
+      const lines = [...document.querySelectorAll('#inicio [data-hero-line]')];
+      const fades = [...document.querySelectorAll('#inicio [data-hero-fade]')];
+      if (!lines.length || fades.length < 2) return false;
+      const still = (el) => { const cs = getComputedStyle(el); return cs.filter === 'none' && (cs.transform === 'none' || cs.transform === 'matrix(1, 0, 0, 1, 0, 0)'); };
+      const open = (el) => { const c = getComputedStyle(el).clipPath; return c === 'none' || /^inset\\(0(%|px)?( 0(%|px)?)*\\)$/.test(c); };
+      return lines.every(still) && fades.every((el) => still(el) && open(el));
+    })()`,
     // Le Tigre's hero (src/features/hero/hero.tsx in its repo): the fixed header, the
     // centred "Bollería / neon / con garra." block, the bio block and the two buttons.
     // A string, not a function: tsx's keepNames helpers (__name) do not exist in the page.
@@ -79,11 +101,14 @@ const SIZES = [
 /** Padding (CSS px) around each piece: the hero's neon and descenders spill past its box. */
 const PAD: Record<Piece, number> = { header: 0, hero: 24, text: 4, btn1: 3, btn2: 3 };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A piece's box may spill past the screen by this much (CSS px); more and the slice would lie. */
+const CLIP_TOLERANCE = 4;
 const round = (v: number) => Math.round(v * 10_000) / 10_000;
 
-/** A CSS px box as a share of the viewport, padded by `pad` px and clamped to the screen. */
-function share(b: { x: number; y: number; width: number; height: number }, vw: number, vh: number, pad: number): Rect {
+/** A CSS px box as a share of the viewport, padded by `pad` px and clamped to the screen (never clipped itself). */
+function share(name: string, b: { x: number; y: number; width: number; height: number }, vw: number, vh: number, pad: number): Rect {
+  const over = Math.max(-b.x, -b.y, b.x + b.width - vw, b.y + b.height - vh);
+  if (over > CLIP_TOLERANCE) throw new Error(`${name} is clipped by the screen by ${over.toFixed(1)} px: add a manual slice`);
   const clamp = (v: number) => Math.min(Math.max(v, 0), 1);
   return [
     round(clamp((b.x - pad) / vw)),
@@ -91,6 +116,15 @@ function share(b: { x: number; y: number; width: number; height: number }, vw: n
     round(clamp((b.x + b.width + pad) / vw)),
     round(clamp((b.y + b.height + pad) / vh)),
   ];
+}
+
+/** Polls a page condition from Node (the page's own timers run on the installed clock). */
+async function until(page: Page, condition: string, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await page.evaluate(condition))) {
+    if (Date.now() > deadline) throw new Error('The page never settled (its ready condition stayed false)');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
 }
 
 async function capture(browser: Browser, site: Site) {
@@ -106,18 +140,23 @@ async function capture(browser: Browser, site: Site) {
       timezoneId: 'Europe/Madrid',
     });
     const page = await context.newPage();
-    if (site.openAt) await page.clock.install({ time: site.openAt });
+    await page.clock.install({ time: site.openAt });
     await page.goto(site.url, { waitUntil: 'networkidle', timeout: 60_000 });
-    await sleep(site.settleMs);
     await page.keyboard.press('Escape'); // first-visit dialogs
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await sleep(800);
+    await page.evaluate('window.scrollTo(0, 0)');
+    await page.evaluate('document.fonts.ready');
+    await until(page, site.ready, 60_000);
+    // Freeze the clock, then play exactly `afterReadyMs` more of it (timers and frames, in virtual
+    // time) so slower effects (Le Tigre's neon drawing itself) finish the same way on every run.
+    const now = (await page.evaluate('Date.now()')) as number;
+    await page.clock.pauseAt(now + 500);
+    await page.clock.runFor(site.afterReadyMs);
     const boxes = await site.read(page);
     const { width: vw, height: vh } = size.viewport;
-    const slices = Object.fromEntries(PIECES.map((k) => [k, share(boxes[k], vw, vh, PAD[k])])) as Record<
-      Piece,
-      Rect
-    >;
+    const manual = site.slices?.[size.name] ?? {};
+    const slices = Object.fromEntries(
+      PIECES.map((k) => [k, manual[k] ?? share(`${site.id} ${size.name} ${k}`, boxes[k], vw, vh, PAD[k])]),
+    ) as Record<Piece, Rect>;
     const png = await page.screenshot({ type: 'png', fullPage: false });
     const file = `${site.id}.${size.name}.webp`;
     await sharp(png).webp({ quality: 82 }).toFile(path.join(IMAGES, file));

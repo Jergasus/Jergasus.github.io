@@ -84,6 +84,8 @@ export interface FilmFrame {
   pieceFlash: number[];
   /** Beats 4-7 are not built yet: the finished site dims while the camera holds. */
   placeholder: number;
+  /** The floating WhatsApp pill: hidden through the film, it fades in from the contacto beat on, 0..1. */
+  pill: number;
 }
 
 /* ---------------------------------------------------------------- shop numbers */
@@ -147,6 +149,10 @@ interface LayoutSpec {
   page: { w: number; h: number; dist: number };
   /** Sideways sway of the camera while the page builds. */
   sway: number;
+  /** How far the camera moves in as the page settles, as a share of the page distance. */
+  push: number;
+  /** How far below the page's centre the camera looks (world units): the page sits a touch high. */
+  lift: number;
   /** The page's starting yaw. */
   yaw: number;
 }
@@ -164,13 +170,16 @@ function layoutSpec(layout: Layout): LayoutSpec {
   const d1 = startZ - WINDOW.z;
   // Match the speed at the crossing: before = d1 · 2.6 u^1.6, after = 3 d2 (1 - v)^2.
   const d2 = (2.6 * d1 * (T.pl - T.pc)) / (3 * (T.pc - T.p0));
-  // The page: the shot's own proportions. A phone's fills ~80% of the height once settled.
+  // The page: the shot's own proportions. A phone's settles at ~80% of the height, with air
+  // around it (no push in as it settles), and a touch above centre, clear of the bottom chrome.
   const h = 5;
   const w = mobile ? (h * 390) / 844 : (h * 1440) / 900;
   const dist = mobile
-    ? Math.max(w / 2 / (tanH * 0.94), h / 2 / (tanV * 0.86))
+    ? Math.max(w / 2 / (tanH * 0.9), h / 2 / (tanV * 0.8))
     : Math.max(w / 2 / (tanH * 0.82), h / 2 / (tanV * 0.62));
-  return { aspect, fov, startZ, startY: 1.9, d2, page: { w, h, dist }, sway: mobile ? 0.78 : 1.3, yaw: mobile ? 0.22 : 0.34 };
+  const push = mobile ? 0 : 0.1;
+  const lift = mobile ? 2 * 0.035 * dist * tanV : 0;
+  return { aspect, fov, startZ, startY: 1.9, d2, page: { w, h, dist }, sway: mobile ? 0.78 : 1.3, push, lift, yaw: mobile ? 0.22 : 0.34 };
 }
 
 export const LAYOUTS: Record<Layout, LayoutSpec> = { mobile: layoutSpec('mobile'), desktop: layoutSpec('desktop') };
@@ -264,6 +273,7 @@ export function createFrame(): FilmFrame {
     flood: new Array(PIECE_COUNT).fill(0),
     pieceFlash: new Array(PIECE_COUNT).fill(0),
     placeholder: 0,
+    pill: 0,
   };
 }
 
@@ -277,6 +287,7 @@ function clockAt(p: number): number {
 }
 
 const ALIVE_FROM = BEATS.find((b) => b.id === 'alive')!.from;
+const FINALE_FROM = BEATS.find((b) => b.id === 'finale')!.from;
 
 /**
  * The whole film's state at progress p for a layout. Pure: with `out` it
@@ -319,11 +330,11 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
     const settle = smooth(T.settleA, T.settleB + 0.02, s);
     pos[0] = WINDOW.x - L.sway * sway;
     pos[1] = WINDOW.y + 0.55 * sway;
-    pos[2] = WINDOW.z - L.d2 * e - L.page.dist * 0.1 * settle;
+    pos[2] = WINDOW.z - L.d2 * e - L.page.dist * L.push * settle;
     // Down the corridor before landing, then at the page.
     const straight = 1 - smooth(T.pc, T.pl, s);
     look[0] = lerp(WINDOW.x, pos[0], straight);
-    look[1] = lerp(WINDOW.y, pos[1], straight);
+    look[1] = lerp(WINDOW.y - L.lift, pos[1], straight);
     look[2] = lerp(WINDOW.z - L.d2 - L.page.dist, pos[2] - 30, straight);
     cam.fov = L.fov + 26 * (1 - smooth(T.pc, T.pc + 0.08, s));
     cam.roll = 0.07 * (1 - smooth(T.pc, T.pc + 0.09, s));
@@ -376,5 +387,7 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
 
   /* beats 4-7: not built yet */
   out.placeholder = smooth(ALIVE_FROM, ALIVE_FROM + 0.03, p);
+  /* the pill, only once the call to action is near (beat 7) */
+  out.pill = smooth(FINALE_FROM, FINALE_FROM + 0.01, p);
   return out;
 }

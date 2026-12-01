@@ -1760,6 +1760,14 @@
     pointer-events: none;
   }
 
+  /*
+   * The floating WhatsApp pill stays out of the film (chrome.ts shows it from the contacto beat on,
+   * with `data-shown`). Hidden, it leaves the tab order; the static tier and a failure always show it.
+   */
+  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) {
+    visibility: hidden;
+  }
+
   /* After the film: an opaque block over the canvas. */
   .film-after {
     position: relative;
@@ -1817,6 +1825,12 @@
       margin-top: 1rem;
       font-size: 1.125rem;
       color: var(--paper-soft);
+    }
+
+    & .film-name,
+    & [data-dock] {
+      opacity: 1 !important;
+      visibility: visible;
     }
 
     & .film-name {

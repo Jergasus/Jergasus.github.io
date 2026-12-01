@@ -76,7 +76,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
       <noscript>
-        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue{display:none}'}</style>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue{display:none}[data-dock]{visibility:visible!important}'}</style>
       </noscript>
       <main aria-label={tFilm('label')}>
         <Film locale={locale} signText={DRESSINGS.neutral.sign.text[locale]}>
