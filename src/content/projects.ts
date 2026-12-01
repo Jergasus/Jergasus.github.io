@@ -6,10 +6,9 @@ export type ProjectStatus = 'live' | 'building' | 'wip';
 /** A `business` is a site built for a real local business; a `product` is one of his own. */
 export type ProjectKind = 'business' | 'product';
 
-/** One layout's film media (scripts/capture-shots.ts): the first-screen shot the build slices, and the clip it comes alive as. */
+/** One layout's film media (scripts/capture-shots.ts): the first-screen shot the build slices. */
 export interface FilmMedia {
   shot: string;
-  clip: string;
 }
 
 export interface Project {
@@ -34,8 +33,8 @@ export interface Project {
 
 /** The film media a featured case's capture writes (scripts/capture-shots.ts). */
 const filmMedia = (slug: ProjectSlug): Project['film'] => ({
-  mobile: { shot: `/film/shots/${slug}.390.webp`, clip: `/film/clips/${slug}.390.mp4` },
-  desktop: { shot: `/film/shots/${slug}.1440.webp`, clip: `/film/clips/${slug}.1440.mp4` },
+  mobile: { shot: `/film/shots/${slug}.390.webp` },
+  desktop: { shot: `/film/shots/${slug}.1440.webp` },
 });
 
 const same = (name: string) => ({ es: name, ca: name, en: name });

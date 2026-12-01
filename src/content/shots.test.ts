@@ -7,7 +7,7 @@ import { SHOTS, SHOT_PIECES } from './shots';
 /*
  * Every featured case (spec §8c) gets the full dive and build, so it needs its
  * film media: the 390 and 1440 shots with the slices of its pieces
- * (scripts/capture-shots.ts) and a clip per size for the moment it comes alive.
+ * (scripts/capture-shots.ts). No clips: beat 4 makes the built page itself explorable.
  */
 const featured = projects.filter((p) => p.featured);
 const file = (url: string) => resolve(process.cwd(), 'public', url.replace(/^\//, ''));
@@ -53,13 +53,9 @@ describe.each(featured.map((p) => [p.slug, p] as const))('%s film media', (slug,
     }
   });
 
-  it.each([
-    ['mobile', '390'],
-    ['desktop', '1440'],
-  ] as const)('%s: its clip exists and stays within the 1.2 MB budget', (layout, size) => {
-    const clip = project.film![layout].clip;
-    expect(clip).toBe(`/film/clips/${slug}.${size}.mp4`);
-    expect(existsSync(file(clip)), clip).toBe(true);
-    expect(statSync(file(clip)).size).toBeLessThanOrEqual(1_258_291);
+  it('plays no video in the film (owner, 2026-12-01: the scroll stays continuous)', () => {
+    expect(Object.keys(project.film!.mobile)).toEqual(['shot']);
+    expect(Object.keys(project.film!.desktop)).toEqual(['shot']);
+    expect(existsSync(resolve(process.cwd(), 'public/film/clips'))).toBe(false);
   });
 });

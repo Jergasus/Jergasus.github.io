@@ -9,15 +9,21 @@ import { filmState } from './state';
  *
  * Open: `filmState.live = slug`, a history entry (`?live=<slug>`), the scroll
  * locked (the film cannot fight the iframe; its position is kept exactly).
- * Close (Volver, Esc, the phone's Back): `history.back()` while the current
- * entry is ours, and `popstate` finishes the close. Idempotent: a second Esc
- * or tap during a close never goes Back again (it would leave the site).
+ * Close (Volver, Esc): ONE traversal straight back to the home's own entry,
+ * `navigation.traverseTo(homeKey)` (the key read just before our entry was
+ * pushed), and `popstate` finishes the close. The phone's Back closes the
+ * same way once it pops our entry.
  *
- * A site navigated inside the iframe adds its own entries to the joint
- * session history, under ours. Back then steps the iframe back first (no
- * popstate reaches this page), so a close keeps going Back, one step at a
- * time, while the top entry is still ours: each step can only undo an
- * iframe navigation or pop our own entry, never go past it.
+ * Why one traversal: the client sites are Next.js apps, and every navigation
+ * inside the iframe adds an entry to the joint session history, under ours.
+ * Stepping Back one entry at a time walked visibly back through the site,
+ * and on WebKit `history.state` stays stale after an iframe traversal, so a
+ * loop that checked it went Back once too often and LEFT THE PORTFOLIO.
+ * `traverseTo(homeKey)` can never pass the home entry, so it is idempotent:
+ * a double close, or the visitor's own Back racing it, cannot leave the site.
+ * Whether an entry is ours is read from the URL (`?live=`), never from
+ * `history.state`. Without the Navigation API, a Back loop that checks the URL
+ * stands in for it.
  */
 
 export type LivePhase = 'closed' | 'open';
@@ -27,10 +33,12 @@ export interface LiveSnapshot {
 }
 
 const CLOSED: LiveSnapshot = { slug: null, phase: 'closed' };
-/** How long one Back may take to show up as a popstate before the next step (or the close without it). */
+/** Without the Navigation API: how long one Back may take to show as a URL change before the next one. */
 const BACK_STEP = 500;
-/** The most Back steps a close takes (the iframe's own entries, then ours) before it closes regardless. */
+/** Without the Navigation API: the most Back steps a close takes before it closes regardless. */
 const MAX_STEPS = 24;
+/** How long the traversal home may take before the close finishes without its popstate. */
+const TRAVERSE_TIMEOUT = 2000;
 /** Long enough for the browser's deferred scroll restore of the Back traversal to have passed. */
 const RESTORATION_HOLD = 1000;
 
@@ -39,6 +47,8 @@ const listeners = new Set<() => void>();
 let opener: HTMLElement | null = null;
 let backTimer = 0;
 let steps = 0;
+/** The Navigation API key of the home's entry, just under ours (null without the API). */
+let homeKey: string | null = null;
 /** Set once a close is under way (Back sent, popstate pending): a second Esc, click or tap must not go Back again. */
 let closing = false;
 let locked: { y: number; ios: boolean; gutter: string } | null = null;
@@ -102,10 +112,14 @@ function unlockScroll(): void {
   if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
 }
 
-const ours = (slug: ProjectSlug | null) => {
-  const state = window.history.state as { live?: unknown } | null;
-  return slug !== null && state?.live === slug;
-};
+/** The current entry is ours: read from the URL, which WebKit keeps right (its `history.state` can be stale). */
+const ours = (slug: ProjectSlug | null) => slug !== null && new URL(window.location.href).searchParams.get('live') === slug;
+
+interface NavigationLike {
+  currentEntry: { key: string } | null;
+  traverseTo(key: string): { committed: Promise<unknown>; finished: Promise<unknown> };
+}
+const navigationApi = (): NavigationLike | null => (window as unknown as { navigation?: NavigationLike }).navigation ?? null;
 
 /** The URL without `?live=`, keeping the path and the hash. */
 function cleanUrl(): string {
@@ -122,12 +136,13 @@ export function openLive(slug: ProjectSlug, from: HTMLElement | null = null): vo
   window.clearTimeout(restorationTimer);
   restoration ??= window.history.scrollRestoration;
   window.history.scrollRestoration = 'manual';
+  homeKey = navigationApi()?.currentEntry?.key ?? null;
   window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), live: slug }, '', `?live=${slug}${window.location.hash}`);
   lockScroll();
   set({ slug, phase: 'open' });
 }
 
-/** One Back step of a close; the next one follows if the top entry is still ours (an iframe entry was undone). */
+/** Without the Navigation API: one Back, and another while the URL is still ours (an iframe entry was undone). */
 function stepBack(): void {
   window.clearTimeout(backTimer);
   if (!snapshot.slug) return;
@@ -141,19 +156,32 @@ function stepBack(): void {
 }
 
 /**
- * Closes from the UI: through Back while the history entry is ours, so the
- * entry goes away. Idempotent: only the first call starts going Back, or a
- * quick second Esc would leave the site.
+ * Closes from the UI: back to the home's own entry, so ours (and any the
+ * site added inside the iframe) are left behind. Idempotent: only the first
+ * call starts it, and the traversal itself can never pass the home entry.
  */
 export function requestClose(): void {
   if (!snapshot.slug || closing) return;
-  if (ours(snapshot.slug)) {
-    closing = true;
-    steps = 0;
-    stepBack();
-  } else {
+  if (!ours(snapshot.slug)) {
     finishClose();
+    return;
   }
+  closing = true;
+  const navigation = navigationApi();
+  if (navigation && homeKey) {
+    backTimer = window.setTimeout(finishClose, TRAVERSE_TIMEOUT);
+    try {
+      const { committed, finished } = navigation.traverseTo(homeKey);
+      // A traversal that cannot happen (the entry is gone) closes without it.
+      committed.catch(() => finishClose());
+      finished.catch(() => undefined);
+    } catch {
+      finishClose();
+    }
+    return;
+  }
+  steps = 0;
+  stepBack();
 }
 
 /** Takes the element that should get the focus back, once. */
@@ -167,6 +195,7 @@ function finishClose(): void {
   window.clearTimeout(backTimer);
   closing = false;
   steps = 0;
+  homeKey = null;
   if (!snapshot.slug) return;
   if (new URL(window.location.href).searchParams.has('live')) {
     window.history.replaceState(stateWithoutLive(), '', cleanUrl());
@@ -209,6 +238,7 @@ function onPageShow(event: PageTransitionEvent): void {
   if (!event.persisted || !snapshot.slug) return;
   window.clearTimeout(backTimer);
   closing = false;
+  homeKey = null;
   opener = null;
   unlockScroll();
   set(CLOSED);
@@ -220,10 +250,7 @@ function onPopState(): void {
     return;
   }
   // Forward onto an old live entry: nothing opens, the parameter goes.
-  const state = window.history.state as { live?: unknown } | null;
-  if (state?.live !== undefined || new URL(window.location.href).searchParams.has('live')) {
-    window.history.replaceState(stateWithoutLive(), '', cleanUrl());
-  }
+  if (new URL(window.location.href).searchParams.has('live')) window.history.replaceState(stateWithoutLive(), '', cleanUrl());
 }
 
 /**
@@ -245,6 +272,7 @@ export function connectLive(): () => void {
     window.clearTimeout(backTimer);
     opener = null;
     closing = false;
+    homeKey = null;
     if (snapshot.slug) {
       unlockScroll();
       snapshot = CLOSED;

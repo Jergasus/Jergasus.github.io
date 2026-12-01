@@ -323,10 +323,12 @@
       }
     },
     "live": {
-      "enter": "Step inside and try it",
-      "visit": "See the site",
+      "explore": "Explore the {name} website",
+      "tap": "Tap to explore",
+      "click": "Click to explore",
+      "close": "Close",
       "readCase": "Case study",
-      "back": "Back",
+      "openTab": "Open in a new tab",
       "newTab": "opens in a new tab",
       "frameTitle": "{name}: the real website",
       "loading": "Opening the site…"

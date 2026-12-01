@@ -323,10 +323,12 @@
       }
     },
     "live": {
-      "enter": "Entra-hi i prova-la",
-      "visit": "Veure el web",
+      "explore": "Explora el web de {name}",
+      "tap": "Toca per explorar",
+      "click": "Clica per explorar",
+      "close": "Tanca",
       "readCase": "Llegeix el cas",
-      "back": "Torna",
+      "openTab": "Obre en una pestanya",
       "newTab": "s’obre en una pestanya nova",
       "frameTitle": "{name}: el web real",
       "loading": "Obrint el web…"

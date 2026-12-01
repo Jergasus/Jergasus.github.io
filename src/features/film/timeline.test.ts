@@ -122,35 +122,21 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     expect(cameraGap(frameAt(alive.from, layout), frameAt(1, layout))).toBe(0);
   });
 
-  it('beat 4: the built page cross-fades into its clip early in the beat and stays alive', () => {
+  it('beat 4: once built, the page becomes explorable (its glowing outline and label), only inside the beat', () => {
     const alive = beat('alive');
     for (const p of samples(1e-3)) {
-      const f = frameAt(p, layout);
-      if (p <= alive.from) expect(f.alive, `p ${p}`).toBe(0);
-      if (p >= alive.from + 0.35 * (alive.to - alive.from)) expect(f.alive, `p ${p}`).toBe(1);
+      const { explore } = frameAt(p, layout);
+      if (p <= alive.from || p >= alive.to) expect(explore, `p ${p}`).toBe(0);
+      expect(explore, `p ${p}`).toBeGreaterThanOrEqual(0);
+      expect(explore, `p ${p}`).toBeLessThanOrEqual(1);
     }
-    // A deep link to #vida lands on the live site with its caption up.
-    const mid = frameAt(beatMid(alive), layout);
-    expect(mid.alive).toBe(1);
-    expect(mid.caption).toBe(1);
-    expect(mid.placeholder).toBe(0);
+    // A deep link to #vida lands on the explorable page.
+    expect(frameAt(beatMid(alive), layout).explore).toBe(1);
   });
 
-  it('beat 4: the caption shows only inside the beat, never over the build', () => {
-    const alive = beat('alive');
-    for (const p of samples(1e-3)) {
-      const { caption } = frameAt(p, layout);
-      if (p <= alive.from || p >= alive.to) expect(caption, `p ${p}`).toBe(0);
-    }
-  });
-
-  it('beat 4: the clip loads only near its beat (not during the night, the dive or most of the build)', () => {
-    const alive = beat('alive');
-    expect(frameAt(beatMid(beat('build')), layout).clipNear).toBe(false);
-    expect(frameAt(0, layout).clipNear).toBe(false);
-    expect(frameAt(alive.from - 0.06, layout).clipNear).toBe(false);
-    expect(frameAt(alive.from - 0.03, layout).clipNear).toBe(true);
-    expect(frameAt(beatMid(alive), layout).clipNear).toBe(true);
+  it('beat 4 plays no video: the frame has no clip state at all', () => {
+    const f = frameAt(beatMid(beat('alive')), layout) as unknown as Record<string, unknown>;
+    for (const key of ['alive', 'caption', 'clipNear']) expect(f, key).not.toHaveProperty(key);
   });
 
   it('beat 4 is real: the dimmed placeholder starts only after it', () => {

@@ -3,9 +3,9 @@ import type { FilmFrame } from './timeline';
 
 /*
  * The page chrome that follows the film's frame: the tiny name and the
- * scroll cue (beat 1), beat 4's caption (the client's name and the ways in:
- * hidden, it takes no taps but stays in the tab order, and focusing it brings
- * the film to beat 4, Film.tsx), and the floating WhatsApp pill, hidden through the
+ * scroll cue (beat 1), beat 4's explore cue (the client's name and "Toca para
+ * explorar"; its keyboard button stays in the tab order, and focusing it
+ * brings the film to beat 4, Film.tsx), and the floating WhatsApp pill, hidden through the
  * film so nothing interrupts it and shown from the contacto beat on. All of
  * it is a function of the frame (so of p), written only when it changes.
  * Hidden, the pill is also `inert` and `visibility: hidden` (globals.css),
@@ -13,19 +13,19 @@ import type { FilmFrame } from './timeline';
  * film keep WhatsApp reachable throughout.
  */
 
-const shown = { name: -1, cue: -1, pill: -1, caption: -1 };
+const shown = { name: -1, cue: -1, pill: -1, explore: -1 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
 export function applyChrome(frame: FilmFrame): void {
-  const { name, cue, pill, caption } = filmState.chrome;
+  const { name, cue, pill, explore } = filmState.chrome;
   const n = round(frame.name);
-  const a = round(frame.caption);
-  if (caption && a !== shown.caption) {
-    caption.style.opacity = String(a);
-    caption.toggleAttribute('data-shown', a > 0.5);
+  const a = round(frame.explore);
+  if (explore && a !== shown.explore) {
+    explore.style.setProperty('--explore', String(a));
+    explore.toggleAttribute('data-shown', a >= 0.5);
   }
-  shown.caption = a;
+  shown.explore = a;
   const c = round(frame.cue);
   const w = round(frame.pill);
   if (name && n !== shown.name) name.style.opacity = String(n);
@@ -43,12 +43,13 @@ export function applyChrome(frame: FilmFrame): void {
 
 /** Hands the chrome back to the page (static tier, a failed scene, leaving the home). */
 export function resetChrome(): void {
-  const { name, cue, pill, caption } = filmState.chrome;
-  for (const el of [name, cue, pill, caption]) el?.style.removeProperty('opacity');
-  caption?.setAttribute('data-shown', '');
+  const { name, cue, pill, explore } = filmState.chrome;
+  for (const el of [name, cue, pill]) el?.style.removeProperty('opacity');
+  explore?.style.removeProperty('--explore');
+  explore?.setAttribute('data-shown', '');
   if (pill) {
     pill.inert = false;
     pill.setAttribute('data-shown', '');
   }
-  shown.name = shown.cue = shown.pill = shown.caption = -1;
+  shown.name = shown.cue = shown.pill = shown.explore = -1;
 }

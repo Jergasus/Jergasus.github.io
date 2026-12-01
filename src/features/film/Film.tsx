@@ -10,8 +10,8 @@ import { SignLoader } from '@/features/stage/SignLoader';
 import { resetStageState } from '@/features/stage/state';
 import type { LiveTier } from '@/features/stage/tier';
 import { applyChrome, resetChrome } from './chrome';
-import { closedLiveSnapshot, liveSnapshot, subscribeLive } from './liveStore';
-import { PHONE_MAX_WIDTH } from './livePlacement';
+import { exploreHit, isExploreTap, isPageTarget } from './explore';
+import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
@@ -26,8 +26,6 @@ const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as co
 const pageVisible = () => typeof document === 'undefined' || !document.hidden;
 
 const ALIVE = BEATS.find((b) => b.id === 'alive')!;
-/** The live site covers the whole screen on a phone (livePlacement): nothing of the film shows. */
-const coversFilm = () => typeof window !== 'undefined' && window.innerWidth < PHONE_MAX_WIDTH;
 
 /**
  * The film (spec §6): a tall wrapper whose scroll drives one 3D scene fixed
@@ -62,7 +60,7 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     filmState.chrome.name = wrapper.current?.querySelector<HTMLElement>('[data-film-name]') ?? null;
     filmState.chrome.cue = cue.current;
     filmState.chrome.pill = document.querySelector<HTMLElement>('[data-dock]');
-    filmState.chrome.caption = wrapper.current?.querySelector<HTMLElement>('[data-film-caption]') ?? null;
+    filmState.chrome.explore = wrapper.current?.querySelector<HTMLElement>('[data-film-explore]') ?? null;
     const teardown = () => {
       live.current = false;
       resetChrome();
@@ -138,12 +136,12 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
       return true;
     };
     const onHash = () => land(location.hash);
-    // A keyboard visitor tabbing onto beat 4's caption (hidden elsewhere in the film) is taken to beat 4.
+    // A keyboard visitor tabbing onto beat 4's explore button (anywhere in the film) is taken to beat 4.
     const onFocusIn = (event: FocusEvent) => {
-      const caption = filmState.chrome.caption;
-      if (!caption || !(event.target instanceof Node) || !caption.contains(event.target)) return;
+      const cue = filmState.chrome.explore;
+      if (!cue || !(event.target instanceof Node) || !cue.contains(event.target)) return;
       const stage = document.documentElement.dataset.stage;
-      if (stage === 'static' || stage === 'failed' || caption.hasAttribute('data-shown')) return;
+      if (stage === 'static' || stage === 'failed' || cue.hasAttribute('data-shown')) return;
       jump(ALIVE);
     };
     film.addEventListener('focusin', onFocusIn);
@@ -207,6 +205,62 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     };
   }, []);
 
+  // Beat 4 (owner, 2026-12-01): a click or a tap on the built page opens the real site. Only a
+  // real tap counts (short, still, no scroll), so the scroll stays continuous; a mouse over the
+  // page brightens its outline and shows the pointer cursor.
+  useEffect(() => {
+    const slug = ALIVE.project;
+    if (!slug) return;
+    const html = document.documentElement;
+    let press: { id: number; x: number; y: number; t: number; scroll: number } | null = null;
+    const explorable = (x: number, y: number, target: EventTarget | null) =>
+      html.dataset.stage === 'ready' &&
+      filmState.live === null &&
+      isPageTarget(target instanceof Element ? target : null) &&
+      exploreHit({ x, y }, filmState.pageRect, filmState.frame.explore);
+    const setHover = (on: boolean) => {
+      if (filmState.hover === on) return;
+      filmState.hover = on;
+      if (on) html.dataset.explore = '';
+      else delete html.dataset.explore;
+    };
+    const onDown = (e: PointerEvent) => {
+      press = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, scroll: window.scrollY } : null;
+    };
+    const onUp = (e: PointerEvent) => {
+      const p = press;
+      press = null;
+      if (!p || p.id !== e.pointerId) return;
+      const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll });
+      if (!tap || !explorable(e.clientX, e.clientY, e.target)) return;
+      setHover(false);
+      openLive(slug, null);
+    };
+    const onCancel = () => {
+      press = null;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      setHover(explorable(e.clientX, e.clientY, e.target));
+    };
+    const onScroll = () => {
+      if (filmState.hover && filmState.frame.explore < 0.5) setHover(false);
+    };
+    window.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onCancel, { passive: true });
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('scroll', onScroll);
+      setHover(false);
+    };
+  }, []);
+
   const onReady = useCallback(() => {
     if (!live.current) return;
     filmState.ready = true;
@@ -223,9 +277,21 @@ export function Film({ locale, signText, children }: { locale: Locale; signText:
     setStage((s) => ({ ...s, status: 'failed' }));
   }, []);
 
-  // The real site open full screen (a phone): the film rests until it closes.
+  // The real site is open: the film rests until it closes (scroll locked, so its frame cannot
+  // change). A resize meanwhile wakes it, so the page and its rectangle on screen follow the view.
   const liveSite = useSyncExternalStore(subscribeLive, liveSnapshot, closedLiveSnapshot);
-  const covered = liveSite.phase === 'open' && coversFilm();
+  const liveOpen = liveSite.phase === 'open';
+  const [resizedOpen, setResizedOpen] = useState(false);
+  useEffect(() => {
+    if (!liveOpen) return;
+    const onResize = () => setResizedOpen(() => true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      setResizedOpen(() => false);
+    };
+  }, [liveOpen]);
+  const covered = liveOpen && !resizedOpen;
 
   const { status } = stage;
   const running = status === 'loading' || status === 'ready';

@@ -14,7 +14,7 @@ import { damp } from '../progress';
 import { filmMedia, type CaseMedia } from '../media';
 import { filmState } from '../state';
 import { frameAt, type Layout } from '../timeline';
-import { createAlive } from './Alive';
+import { createExplore } from './Explore';
 import { createBuild, type Shot } from './Build';
 import { applyCamera } from './Camera';
 import { createDive } from './Dive';
@@ -26,7 +26,7 @@ import { createNight } from './Night';
  * register the whole THREE namespace and defeat tree-shaking). Each frame it
  * damps p toward the scroll's exact progress (the only damped value), takes
  * the timeline's frame at p and hands it to the beats: Night, Dive, Build,
- * Alive and the Camera. The featured case it builds is data (story.ts).
+ * Explore and the Camera. The featured case it builds is data (story.ts).
  */
 
 /** How fast p catches up with the scroll (the spike's cinematic lag). */
@@ -69,23 +69,18 @@ function forgetFailedShots() {
 interface World {
   update(state: RootState, dt: number): void;
   resize(width: number, height: number, dpr: number): void;
-  /** The frame loop stopped: the clip rests. */
-  pause(): void;
   dispose(): void;
 }
 
-/** The mounted world, so the page can rest its clip when the loop stops. */
-let currentWorld: World | null = null;
-
-function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Locale, tier: LiveTier, state: RootState): World {
+function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Locale, state: RootState): World {
   const { scene, gl } = state;
   const camera = state.camera as PerspectiveCamera;
   scene.background = NIGHT_BG.clone();
   const night = createNight(kit, locale);
   const build = createBuild(layout, shot);
   const dive = createDive(camera);
-  const alive = createAlive(layout, shot.media, TIER_SETTINGS[tier].screens === 'video');
-  scene.add(night.group, build.group, alive.group, camera);
+  const explore = createExplore(layout);
+  scene.add(night.group, build.group, explore.mesh, camera);
 
   // Compile every program now (one long task at load), not mid-dive when the blueprint first shows.
   build.showAll(true);
@@ -129,7 +124,7 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
             if (filmState.layout !== wanted) return;
             gl.initTexture(s.texture);
             build.setLayout(wanted, s);
-            alive.setLayout(wanted, s.media);
+            explore.setLayout(wanted);
           })
           .catch(() => undefined)
           .finally(() => {
@@ -152,12 +147,12 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       night.update(frame, time, dt, camera, filmState.pointer);
       dive.update(frame, time, camera, filmState.lite);
       build.update(frame, time, camera, filmState.lite);
-      alive.group.visible = frame.crossed;
-      alive.update(frame, dt, camera, size, { lite: filmState.lite, live: filmState.live !== null }, filmState.pageRect);
+      explore.update(frame, time, filmState.hover, camera, size, filmState.pageRect);
 
       // The chrome follows the frame (written only when it changes).
       applyChrome(frame);
 
+      filmState.frames++;
       const calls = gl.info.render.calls;
       filmState.drawCalls = calls;
       filmState.maxDrawCalls = Math.max(filmState.maxDrawCalls, calls);
@@ -172,21 +167,18 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       size.height = height;
       build.resize(height, dpr, width / height);
     },
-    pause() {
-      alive.pause();
-    },
     dispose() {
       dive.dispose();
-      scene.remove(night.group, build.group, alive.group, camera);
+      scene.remove(night.group, build.group, explore.mesh, camera);
       night.dispose();
       build.dispose();
-      alive.dispose();
+      explore.dispose();
     },
   };
 }
 
 /** Inside the Suspense boundary: its first frame is the first frame with the shop in it. */
-function FilmWorld({ locale, tier, onReady }: { locale: Locale; tier: LiveTier; onReady: () => void }) {
+function FilmWorld({ locale, onReady }: { locale: Locale; onReady: () => void }) {
   const [layout] = useState(() => filmState.layout);
   const kit = use(loadShop());
   const shot = use(loadShot(layout));
@@ -198,15 +190,13 @@ function FilmWorld({ locale, tier, onReady }: { locale: Locale; tier: LiveTier; 
   const readyFrame = useRef(0);
 
   useLayoutEffect(() => {
-    const w = createWorld(kit, shot, layout, locale, tier, get());
+    const w = createWorld(kit, shot, layout, locale, get());
     world.current = w;
-    currentWorld = w;
     return () => {
       world.current = null;
-      if (currentWorld === w) currentWorld = null;
       w.dispose();
     };
-  }, [kit, shot, layout, locale, tier, get]);
+  }, [kit, shot, layout, locale, get]);
 
   useLayoutEffect(() => {
     world.current?.resize(size.width, size.height, dpr);
@@ -250,7 +240,7 @@ function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: Fil
     root.render(
       <ErrorBoundary onError={onError}>
         <Suspense fallback={null}>
-          <FilmWorld locale={locale} tier={tier} onReady={onReady} />
+          <FilmWorld locale={locale} onReady={onReady} />
         </Suspense>
       </ErrorBoundary>,
     );
@@ -275,7 +265,6 @@ export default function FilmScene(props: FilmSceneProps) {
   const { active } = props;
   useEffect(() => {
     if (active) filmState.resumes++;
-    else currentWorld?.pause();
   }, [active]);
 
   useEffect(() => {

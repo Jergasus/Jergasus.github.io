@@ -13,5 +13,10 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Every iOS browser is WebKit, and its session history differs: the live site's
+    // history tests (tagged @history) run there too.
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /alive\.spec\.ts$/, grep: /@history/ },
+  ],
 });

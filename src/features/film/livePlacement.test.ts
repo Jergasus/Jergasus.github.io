@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHONE_MAX_WIDTH, livePlacement } from './livePlacement';
+import { PHONE_MAX_WIDTH, VOLVER_ROOM, livePlacement } from './livePlacement';
 
 const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -27,6 +27,22 @@ describe('livePlacement (where the real site opens)', () => {
     expect(at.scale).toBeCloseTo(340 / 390, 9);
   });
 
+  it('covers the page exactly as drawn: the site lays out at its own width and the page height', () => {
+    // A page drawn a little taller than the shot (perspective, a tall view): no band under the site.
+    const page = { x: 200, y: 90, width: 420, height: 1000 };
+    const at = livePlacement({ width: 820, height: 1180 }, page, PHONE);
+    expect(at.mode).toBe('aligned');
+    expect(at.layout.width).toBe(390);
+    expect(at.layout.width * at.scale).toBeCloseTo(page.width, 9);
+    expect(at.layout.height * at.scale).toBeCloseTo(page.height, 9);
+  });
+
+  it('goes full screen when the page sits too high for Volver above it', () => {
+    const page = { x: 120, y: 40, width: 1200, height: 750 };
+    expect(livePlacement({ width: 1440, height: 900 }, page, DESK).mode).toBe('full');
+    expect(livePlacement({ width: 1440, height: 900 }, { ...page, y: VOLVER_ROOM }, DESK).mode).toBe('aligned');
+  });
+
   it('centres a fitted frame when there is no page on screen (static tier, or the page is off the view)', () => {
     for (const page of [null, { x: -2000, y: 0, width: 1200, height: 750 }, { x: 0, y: 0, width: 0, height: 0 }]) {
       const at = livePlacement({ width: 1440, height: 900 }, page, DESK);
@@ -38,6 +54,7 @@ describe('livePlacement (where the real site opens)', () => {
       expect(at.y + at.height).toBeLessThanOrEqual(900);
       expect(at.x * 2 + at.width).toBeCloseTo(1440, 6);
       expect(at.scale).toBeCloseTo(at.width / 1440, 9);
+      expect(at.layout).toEqual(DESK);
     }
   });
 });

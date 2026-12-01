@@ -323,10 +323,12 @@
       }
     },
     "live": {
-      "enter": "Entrar y probarla",
-      "visit": "Ver la web",
+      "explore": "Explorar la web de {name}",
+      "tap": "Toca para explorar",
+      "click": "Clic para explorar",
+      "close": "Cerrar",
       "readCase": "Leer el caso",
-      "back": "Volver",
+      "openTab": "Abrir en una pestaña",
       "newTab": "se abre en una pestaña nueva",
       "frameTitle": "{name}: la web real",
       "loading": "Abriendo la web…"

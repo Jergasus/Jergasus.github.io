@@ -2,11 +2,17 @@ import type { Page } from '@playwright/test';
 import { BEATS, beatMid } from '@/content/story';
 import { expect, test } from './fixtures';
 
-// Beat 4, the site comes alive (spec §6, §8d): the built page cross-fades into
-// its clip, a small caption offers "Entrar y probarla", "Ver la web" and "Leer
-// el caso", and the button opens the REAL site in an iframe over the built page
-// (full screen on phones). Nothing loads from the client's domain before the tap.
-// The client site is stubbed here (no network): a tiny page with one link.
+// Beat 4 (owner, 2026-12-01): once Le Tigre's site is built, the page itself is
+// explorable. A soft outline glows around it and a small label says "Toca para
+// explorar" ("Clic" with a mouse); a click or a tap on the page opens the REAL
+// site in an iframe over the built page (full screen on phones). No video, no
+// buttons under the page; the keyboard gets a real button, hidden until focused.
+// Nothing loads from the client's domain before the tap.
+// The client site is stubbed here (no network): a page with a full-document link
+// and a client-side (pushState) link, like the real sites, which are Next.js apps.
+// The history tests (@history) also run on WebKit (playwright.config.ts): every iOS
+// browser is WebKit, and its history differs (a stale history.state after an iframe
+// traversal once made a close leave the portfolio).
 
 test.describe.configure({ timeout: 120_000 });
 const READY = { timeout: 60_000 };
@@ -25,11 +31,13 @@ async function stubClient(page: Page) {
   await page.route(`${LIVE}/**`, (route) => {
     hits.push(route.request().url());
     const path = new URL(route.request().url()).pathname;
+    const title = path === '/carta/' ? 'La carta' : 'Le Tigre';
+    // Two links: a full document (/carta/) and a client-side navigation, as Next's <Link> does
+    // (a pushState inside the iframe, no new document).
     const body =
-      path === '/carta/'
-        ? '<!doctype html><title>Carta</title><h1 id="carta">La carta</h1>'
-        : '<!doctype html><title>Le Tigre (stub)</title><h1>Le Tigre</h1><a id="go" href="/carta/">Ver la carta</a>';
-    return route.fulfill({ status: 200, contentType: 'text/html', body });
+      `<!doctype html><meta charset="utf-8"><title>${title}</title><h1>${title}</h1><a id="go" href="/carta/">Ver la carta</a><a id="push" href="/menu/">Menú</a>` +
+      '<script>let n=0;document.getElementById("push").addEventListener("click",(e)=>{e.preventDefault();n++;history.pushState({n},"","/menu/"+n+"/");document.querySelector("h1").textContent="Menú "+n;});</script>';
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
   });
   return hits;
 }
@@ -38,79 +46,113 @@ const waitReady = (page: Page) => expect(page.locator('html')).toHaveAttribute('
 const film = (page: Page) =>
   page.evaluate(() => {
     const f = window.__film!;
-    return { p: f.p, target: f.target, alive: f.frame.alive, caption: f.frame.caption, pageRect: { ...f.pageRect } };
+    return { p: f.p, target: f.target, explore: f.frame.explore, pageRect: { ...f.pageRect }, frames: f.frames };
   });
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
-const caption = (page: Page) => page.locator('[data-film-caption]');
-const enter = (page: Page) => caption(page).getByRole('button', { name: 'Entrar y probarla' });
+const cue = (page: Page) => page.locator('[data-film-explore]');
+const label = (page: Page) => page.locator('.film-explore__label');
+/** What the label shows (one of its two wordings is hidden by the pointer media query). */
+const labelText = (page: Page) => label(page).evaluate((el) => (el as HTMLElement).innerText.trim().toLowerCase());
+const exploreButton = (page: Page) => cue(page).getByRole('button', { name: 'Explorar la web de Le Tigre Cakes' });
 const dialog = (page: Page) => page.locator('dialog[data-live-site]');
 const frame = (page: Page) => dialog(page).locator('iframe');
+const close = (page: Page) => dialog(page).getByRole('button', { name: 'Cerrar' });
 
-/** Lands on #vida with the film settled, the caption up. */
+/** Lands on #vida with the film settled and the page explorable. */
 async function atAlive(page: Page) {
   await page.goto('/#vida');
   await waitReady(page);
-  await expect.poll(async () => (await film(page)).caption, READY).toBe(1);
+  await expect.poll(async () => (await film(page)).explore, READY).toBe(1);
+}
+
+/** The centre of the drawn page, in CSS px. */
+async function pageCentre(page: Page) {
+  const { pageRect: r } = await film(page);
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}
+
+/** Opens the real site the way a visitor does: a click on the built page. */
+async function clickPage(page: Page) {
+  const c = await pageCentre(page);
+  await page.mouse.click(c.x, c.y);
+  await expect(frame(page)).toBeVisible();
+}
+
+/** Closed, on the portfolio's home (no query), at the same scroll and the same film frame, and it stays there. */
+async function expectHome(page: Page, y: number, before: { p: number; target: number }) {
+  await expect(dialog(page)).toBeHidden(READY);
+  await expect(frame(page)).toHaveCount(0);
+  // Long enough for any stray extra Back to have landed.
+  await page.waitForTimeout(1200);
+  const url = new URL(page.url());
+  expect(url.pathname).toBe('/');
+  expect(url.search).toBe('');
+  await expect(page.locator('[data-film]')).toBeAttached();
+  await expect.poll(() => scrollY(page)).toBe(y);
+  const after = await film(page);
+  expect(after.target).toBeCloseTo(before.target, 6);
+  await expect.poll(async () => (await film(page)).p).toBeCloseTo(before.p, 4);
 }
 
 for (const { name, viewport } of SIZES) {
   test.describe(`at ${name}`, () => {
     test.use({ viewport });
 
-    test('the clip loads only near beat 4, and #vida shows the site alive with its caption', async ({ page }) => {
-      const clips: string[] = [];
+    test('the film plays no video; #vida shows the built page explorable, with its label and no buttons', async ({ page }) => {
+      const media: string[] = [];
       page.on('request', (r) => {
-        if (r.url().includes('/film/clips/')) clips.push(new URL(r.url()).pathname);
+        if (r.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/.test(r.url())) media.push(r.url());
       });
       await page.goto('/');
       await waitReady(page);
-      await page.waitForLoadState('networkidle');
-      // Mid-build: still nothing.
-      await page.evaluate((p) => {
-        const el = document.querySelector('[data-film]')!;
-        const r = el.getBoundingClientRect();
-        window.scrollTo({ top: r.top + window.scrollY + p * (r.height - window.innerHeight), behavior: 'instant' });
-      }, beatMid(BUILD));
-      await expect.poll(async () => Math.abs((await film(page)).p - beatMid(BUILD)), READY).toBeLessThan(0.002);
-      await page.waitForTimeout(300);
-      expect(clips).toEqual([]);
-      await expect(caption(page)).toHaveCSS('opacity', '0');
-      // At beat 4: the clip of this layout's size, and the caption.
+      // Through the whole film: the build, beat 4 and after it.
+      for (const p of [beatMid(BUILD), beatMid(ALIVE), 0.7, 1]) {
+        await page.evaluate((t) => {
+          const el = document.querySelector('[data-film]')!;
+          const r = el.getBoundingClientRect();
+          window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+        }, p);
+        await page.waitForTimeout(400);
+      }
       await page.goto('/#vida');
       await waitReady(page);
-      await expect.poll(() => clips, READY).toContain(`/film/clips/le-tigre-cakes.${name}.mp4`);
-      expect(clips.every((c) => c.endsWith(`.${name}.mp4`))).toBe(true);
-      const state = await film(page);
-      expect(state.p).toBeCloseTo(beatMid(ALIVE), 3);
-      expect(state.alive).toBe(1);
-      await expect(caption(page)).toHaveCSS('opacity', '1');
-      await expect(enter(page)).toBeInViewport({ ratio: 1 });
-      await expect(caption(page)).toContainText('Le Tigre Cakes');
-      // No story subtitles (spec §8d): the caption is the only visible text.
-      const box = await page.locator('#vida h2').boundingBox();
-      expect(box!.width * box!.height).toBeLessThanOrEqual(1);
-    });
-
-    test('the caption links go to the live site (new tab) and the case page', async ({ page }) => {
-      await atAlive(page);
-      const visit = caption(page).getByRole('link', { name: /Ver la web/ });
-      await expect(visit).toHaveAttribute('href', LIVE);
-      await expect(visit).toHaveAttribute('target', '_blank');
-      await expect(visit).toHaveAttribute('rel', /noopener/);
-      await expect(caption(page).getByRole('link', { name: /Leer el caso/ })).toHaveAttribute('href', '/work/le-tigre-cakes/');
-      // Big enough to tap.
-      for (const el of [visit, enter(page)]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await page.waitForLoadState('networkidle');
+      expect(media).toEqual([]);
+      await expect(page.locator('video')).toHaveCount(0);
+      await expect.poll(async () => (await film(page)).explore, READY).toBe(1);
+      // The label, small, under the page, in view: "Clic para explorar" with a mouse.
+      await expect(label(page)).toBeVisible();
+      await expect.poll(() => labelText(page)).toBe('clic para explorar');
+      await expect(label(page)).toHaveCSS('opacity', '1');
+      const box = (await label(page).boundingBox())!;
+      const { pageRect } = await film(page);
+      expect(box.y).toBeGreaterThanOrEqual(pageRect.y + pageRect.height - 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      // No buttons under the page: the keyboard's button is visually hidden until focused.
+      const hidden = (await exploreButton(page).boundingBox())!;
+      expect(hidden.width * hidden.height).toBeLessThanOrEqual(1);
+      // No story subtitles (spec §8d).
+      const h2 = await page.locator('#vida h2').boundingBox();
+      expect(h2!.width * h2!.height).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
-    test('nothing loads from the client before the tap; the tap opens the real site in an iframe', async ({ page }) => {
+    test('nothing loads from anywhere else before the click; a click on the page opens the real site', async ({ page, baseURL }) => {
       const hits = await stubClient(page);
+      const elsewhere: string[] = [];
+      let tapped = false;
+      const origin = new URL(baseURL!).origin;
+      page.on('request', (r) => {
+        if (!tapped && new URL(r.url()).origin !== origin) elsewhere.push(r.url());
+      });
       await atAlive(page);
       await page.waitForLoadState('networkidle');
+      // No third-party request at all before the click (not only the client's domain).
+      expect(elsewhere).toEqual([]);
       expect(hits).toEqual([]);
       await expect(frame(page)).toHaveCount(0);
-      await enter(page).click();
-      await expect(dialog(page)).toBeVisible();
+      tapped = true;
+      await clickPage(page);
       const iframe = frame(page);
       await expect(iframe).toHaveAttribute('src', LIVE);
       await expect(iframe).toHaveAttribute('title', /Le Tigre Cakes/);
@@ -121,8 +163,13 @@ for (const { name, viewport } of SIZES) {
       await expect(page.frameLocator('dialog[data-live-site] iframe').locator('h1')).toHaveText('Le Tigre');
       expect(hits.length).toBeGreaterThan(0);
       expect(page.url()).toContain('?live=le-tigre-cakes');
-      // The Volver button has the focus.
-      await expect(dialog(page).getByRole('button', { name: 'Volver' })).toBeFocused();
+      // The close button has the focus; the bar keeps the case study and the site in a new tab.
+      await expect(close(page)).toBeFocused();
+      await expect(dialog(page).getByRole('link', { name: /Leer el caso/ })).toHaveAttribute('href', '/work/le-tigre-cakes/');
+      const tab = dialog(page).getByRole('link', { name: /pestaña nueva/ });
+      await expect(tab).toHaveAttribute('href', LIVE);
+      await expect(tab).toHaveAttribute('target', '_blank');
+      for (const el of [close(page), tab]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       // Where it opens: full screen on a phone, exactly on the built page on a desktop.
       const box = (await iframe.boundingBox())!;
       if (name === '390') {
@@ -138,73 +185,136 @@ for (const { name, viewport } of SIZES) {
       }
     });
 
-    for (const how of ['Volver', 'Escape', 'Back'] as const) {
-      test(`${how} closes the site and returns to the exact film position`, async ({ page }) => {
+    test('a drag or a wheel over the page scrolls the film and opens nothing; a click beside the page opens nothing', async ({ page }) => {
+      await stubClient(page);
+      await atAlive(page);
+      const c = await pageCentre(page);
+      const { pageRect } = await film(page);
+      // A drag (a scroll gesture with a mouse): moved too far to be a tap.
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      await page.mouse.move(c.x, c.y - 60, { steps: 6 });
+      await page.mouse.up();
+      // A click beside the page.
+      if (pageRect.x > 20) await page.mouse.click(pageRect.x / 2, c.y);
+      // A wheel over the page moves the film on.
+      const y = await scrollY(page);
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.wheel(0, 300);
+      await expect.poll(() => scrollY(page)).toBeGreaterThan(y);
+      await page.waitForTimeout(400);
+      await expect(dialog(page)).toBeHidden();
+      expect(new URL(page.url()).search).toBe('');
+    });
+
+    for (const how of ['Cerrar', 'Escape', 'Back'] as const) {
+      test(`@history ${how} closes the site and returns to the exact film position`, async ({ page }) => {
         await stubClient(page);
         await atAlive(page);
         const y = await scrollY(page);
         const before = await film(page);
-        const button = enter(page);
-        await button.click();
-        await expect(frame(page)).toBeVisible();
+        await clickPage(page);
         // The scroll is locked while it is open: the film cannot fight the iframe.
         await page.mouse.wheel(0, 900);
         await page.waitForTimeout(300);
         expect(await scrollY(page)).toBe(y);
-        if (how === 'Volver') await dialog(page).getByRole('button', { name: 'Volver' }).click();
+        if (how === 'Cerrar') await close(page).click();
         if (how === 'Escape') await page.keyboard.press('Escape');
         if (how === 'Back') await page.goBack();
-        await expect(dialog(page)).toBeHidden();
-        await expect(frame(page)).toHaveCount(0);
-        expect(new URL(page.url()).search).toBe('');
-        expect(new URL(page.url()).pathname).toBe('/');
-        await expect.poll(() => scrollY(page)).toBe(y);
-        const after = await film(page);
-        expect(after.target).toBeCloseTo(before.target, 6);
-        await expect.poll(async () => (await film(page)).p).toBeCloseTo(before.p, 4);
-        await expect(button).toBeFocused();
+        await expectHome(page, y, before);
       });
+    }
+
+    // The real sites are Next.js apps: a tap inside the iframe adds a history entry under ours.
+    // However many, and however it is closed, the visitor stays on the portfolio, on the same frame.
+    for (const navs of [1, 3]) {
+      for (const how of ['Cerrar', 'Back', 'double'] as const) {
+        test(`@history ${navs} navigation(s) inside the site, then ${how}: still the portfolio, same frame`, async ({ page }) => {
+          await stubClient(page);
+          await atAlive(page);
+          const y = await scrollY(page);
+          const before = await film(page);
+          await clickPage(page);
+          const site = page.frameLocator('dialog[data-live-site] iframe');
+          await expect(site.locator('h1')).toHaveText('Le Tigre');
+          // The first one a full document (a hard link), the rest client-side (pushState).
+          await site.locator('#go').click();
+          await expect(site.locator('h1')).toHaveText('La carta');
+          for (let i = 1; i < navs; i++) {
+            await site.locator('#push').click();
+            await expect(site.locator('h1')).toHaveText(`Menú ${i}`);
+          }
+          if (how === 'Cerrar') await close(page).click();
+          if (how === 'double') {
+            // Both clicks land (the close is not instant), then an Esc (the dialog's cancel) on top:
+            // one close, never more.
+            const clicks = await page.evaluate(() => {
+              const dialogEl = document.querySelector<HTMLDialogElement>('dialog[data-live-site]')!;
+              const button = dialogEl.querySelector<HTMLButtonElement>('.live__close')!;
+              let n = 0;
+              button.addEventListener('click', () => n++);
+              button.click();
+              button.click();
+              dialogEl.dispatchEvent(new Event('cancel', { cancelable: true }));
+              return n;
+            });
+            expect(clicks).toBe(2);
+          }
+          if (how === 'Back') {
+            // The phone's Back steps back inside the site first (still open), then closes it.
+            for (let i = 0; i < navs; i++) {
+              await page.evaluate(() => history.back());
+              await page.waitForTimeout(500);
+              await expect(dialog(page)).toBeVisible();
+            }
+            await page.evaluate(() => history.back());
+          }
+          await expectHome(page, y, before);
+        });
+      }
     }
   });
 }
 
-test('navigating inside the site, then Volver, closes it and stays on the home', async ({ page }) => {
+test.describe('on a phone (touch)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the label says "Toca para explorar", and a tap on the page opens the real site full screen', async ({ page }) => {
+    await stubClient(page);
+    await atAlive(page);
+    await expect.poll(() => labelText(page)).toBe('toca para explorar');
+    const c = await pageCentre(page);
+    await page.touchscreen.tap(c.x, c.y);
+    await expect(frame(page)).toBeVisible();
+    await expect(dialog(page)).toHaveAttribute('data-mode', 'full');
+    await close(page).tap();
+    await expect(dialog(page)).toBeHidden();
+  });
+});
+
+test('@history without the Navigation API the close still lands on the home after client-side navigations', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
+  });
   await stubClient(page);
   await atAlive(page);
   const y = await scrollY(page);
-  await enter(page).click();
+  const before = await film(page);
+  await clickPage(page);
   const site = page.frameLocator('dialog[data-live-site] iframe');
-  await site.locator('#go').click();
-  await expect(site.locator('#carta')).toHaveText('La carta');
-  await dialog(page).getByRole('button', { name: 'Volver' }).click();
-  await expect(dialog(page)).toBeHidden(READY);
-  expect(new URL(page.url()).pathname).toBe('/');
-  expect(new URL(page.url()).search).toBe('');
-  await expect.poll(() => scrollY(page)).toBe(y);
-  // The home is still the current page, and still works.
-  await expect(enter(page)).toBeVisible();
+  await expect(site.locator('h1')).toHaveText('Le Tigre');
+  for (let i = 1; i <= 3; i++) {
+    await site.locator('#push').click();
+    await expect(site.locator('h1')).toHaveText(`Menú ${i}`);
+  }
+  await close(page).click();
+  await expectHome(page, y, before);
 });
 
-test('a double close never leaves the site', async ({ page }) => {
+test('@history Forward onto an old live entry opens nothing and cleans the URL', async ({ page }) => {
   await stubClient(page);
   await atAlive(page);
-  await enter(page).click();
-  await expect(frame(page)).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await dialog(page).getByRole('button', { name: 'Volver' }).click({ force: true, timeout: 1000 }).catch(() => undefined);
-  await page.waitForTimeout(1500);
-  expect(new URL(page.url()).pathname).toBe('/');
-  expect(new URL(page.url()).search).toBe('');
-  await expect(dialog(page)).toBeHidden();
-  await expect(page.locator('[data-film]')).toBeAttached();
-});
-
-test('Forward onto an old live entry opens nothing and cleans the URL', async ({ page }) => {
-  await stubClient(page);
-  await atAlive(page);
-  await enter(page).click();
-  await expect(frame(page)).toBeVisible();
+  await clickPage(page);
   await page.goBack();
   await expect(dialog(page)).toBeHidden();
   await page.goForward();
@@ -212,26 +322,88 @@ test('Forward onto an old live entry opens nothing and cleans the URL', async ({
   await expect(dialog(page)).toBeHidden();
 });
 
-test('a keyboard visitor reaching the caption lands on beat 4', async ({ page }) => {
+test('on a desktop, the mouse over the page brightens it and shows the pointer cursor', async ({ page }) => {
+  await atAlive(page);
+  const c = await pageCentre(page);
+  await page.mouse.move(c.x, c.y);
+  await expect.poll(() => page.evaluate(() => window.__film!.hover)).toBe(true);
+  await expect(page.locator('body')).toHaveCSS('cursor', 'pointer');
+  await page.mouse.move(5, 5);
+  await expect.poll(() => page.evaluate(() => window.__film!.hover)).toBe(false);
+  await expect(page.locator('body')).not.toHaveCSS('cursor', 'pointer');
+});
+
+test('on a tablet in portrait the site covers the page as drawn, and Cerrar is on screen', async ({ page }) => {
+  await stubClient(page);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await atAlive(page);
+  await clickPage(page);
+  const { pageRect } = await film(page);
+  const box = (await frame(page).boundingBox())!;
+  if ((await dialog(page).getAttribute('data-mode')) === 'aligned') {
+    expect(Math.abs(box.y - pageRect.y)).toBeLessThan(2);
+    expect(Math.abs(box.height - pageRect.height)).toBeLessThan(2);
+    expect(Math.abs(box.width - pageRect.width)).toBeLessThan(2);
+  }
+  const button = (await close(page).boundingBox())!;
+  expect(button.y).toBeGreaterThanOrEqual(0);
+  expect(button.x).toBeGreaterThanOrEqual(0);
+});
+
+test('on a desktop the 3D scene rests while the real site is open', async ({ page }) => {
+  await stubClient(page);
+  await atAlive(page);
+  const frames = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          const start = window.__film!.frames;
+          setTimeout(() => done(window.__film!.frames - start), 300);
+        }),
+    );
+  expect(await frames()).toBeGreaterThan(0);
+  await clickPage(page);
+  await page.waitForTimeout(200);
+  expect(await frames()).toBe(0);
+  await close(page).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(frames).toBeGreaterThan(0);
+});
+
+test('the keyboard: Tab reaches the hidden explore button, which shows itself, lands on beat 4 and opens the site', async ({ page }) => {
+  await stubClient(page);
   await page.goto('/');
   await waitReady(page);
-  await enter(page).focus();
+  const button = exploreButton(page);
+  await button.focus();
   await expect.poll(async () => Math.abs((await film(page)).p - beatMid(ALIVE)), READY).toBeLessThan(0.002);
-  await expect(caption(page)).toHaveCSS('opacity', '1');
+  // Shown while focused (no 1 px box), and big enough to see.
+  const box = (await button.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press('Enter');
+  await expect(frame(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(button).toBeFocused();
+  // The case study is the next stop.
+  await page.keyboard.press('Tab');
+  await expect(cue(page).getByRole('link', { name: /Leer el caso/ })).toBeFocused();
 });
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('the static tier keeps the caption and the live site in the calm page', async ({ page }) => {
+  test('the static tier keeps the explore button and the case link in the calm page', async ({ page }) => {
     await stubClient(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
-    await expect(caption(page).getByRole('link', { name: /Leer el caso/ })).toBeVisible();
-    await enter(page).click();
+    await expect(cue(page).getByRole('link', { name: /Leer el caso/ })).toBeVisible();
+    const button = exploreButton(page);
+    await expect(button).toBeVisible();
+    await button.click();
     await expect(frame(page)).toHaveAttribute('src', LIVE);
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
-    await expect(enter(page)).toBeFocused();
+    await expect(button).toBeFocused();
   });
 });

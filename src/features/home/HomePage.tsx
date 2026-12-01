@@ -58,40 +58,38 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
       )}
       <p className="beat__body beat__sr">{t('body')}</p>
       {still && <StageStill id={still} locale={locale} priority={beat.id === 'night'} />}
-      {beat.id === 'alive' && beat.project && <AliveCaption slug={beat.project} title={t('title')} locale={locale} />}
+      {beat.id === 'alive' && beat.project && <ExploreCue slug={beat.project} title={t('title')} locale={locale} />}
     </section>
   );
 }
 
 /**
- * Beat 4's caption (spec §8d): the one visible text while a site is alive, kept
- * small and functional. The client's name sits top left where his own name
- * sat in beat 1; the ways in sit at the bottom: step inside the real site,
- * open it in a new tab, read the case. Its opacity follows the film
+ * Beat 4's explore cue (owner, 2026-12-01): once the site is built, the page
+ * itself is the way in (a click or a tap on it opens the real site, Film.tsx).
+ * Visible: the client's name, tiny, top left (where his own name sat in beat
+ * 1), and a small label under the page, "Toca para explorar" (or "Clic" on a
+ * mouse). For the keyboard and screen readers: a real button and the case
+ * link, visually hidden until focused. Its strength follows the film
  * (chrome.ts); on the static tier it is part of the calm page.
  */
-async function AliveCaption({ slug, title, locale }: { slug: ProjectSlug; title: string; locale: Locale }) {
+async function ExploreCue({ slug, title, locale }: { slug: ProjectSlug; title: string; locale: Locale }) {
   const project = getProject(slug);
   if (!project?.liveUrl) return null;
   const t = await getTranslations({ locale, namespace: 'film.live' });
   return (
-    <div data-film-caption className="film-caption">
+    <div data-film-explore className="film-explore">
       {/* The section's h2 already says this to screen readers. */}
-      <span className="film-caption__name" aria-hidden="true">
+      <span className="film-explore__name" aria-hidden="true">
         {title}
       </span>
-      <div className="film-caption__actions">
-        <LiveSiteButton slug={slug} label={t('enter')} className="film-caption__enter" />
-        <a className="film-caption__link" href={project.liveUrl} target="_blank" rel="noopener noreferrer">
-          {t('visit')}
-          <span aria-hidden="true"> ↗</span>
-          <span className="sr-only">
-            {' '}
-            {project.name}, {t('newTab')}
-          </span>
-        </a>
+      <span className="film-explore__label" aria-hidden="true">
+        <span className="film-explore__touch">{t('tap')}</span>
+        <span className="film-explore__mouse">{t('click')}</span>
+      </span>
+      <div className="film-explore__keys">
+        <LiveSiteButton slug={slug} label={t('explore', { name: project.name })} className="film-explore__key" />
         {project.hasCaseStudy && (
-          <a className="film-caption__link" href={localizedPath(`/work/${slug}/`, locale)}>
+          <a className="film-explore__key" href={localizedPath(`/work/${slug}/`, locale)}>
             {t('readCase')}
             <span className="sr-only"> {project.name}</span>
           </a>
@@ -118,7 +116,15 @@ export async function HomePage({ locale }: { locale: Locale }) {
   const liveItems: LiveItem[] = BEATS.flatMap((beat) => {
     const project = beat.project ? getProject(beat.project) : undefined;
     if (!project?.liveUrl) return [];
-    return [{ slug: project.slug, name: project.name, liveUrl: project.liveUrl, title: tLive('frameTitle', { name: project.name }) }];
+    return [
+      {
+        slug: project.slug,
+        name: project.name,
+        liveUrl: project.liveUrl,
+        title: tLive('frameTitle', { name: project.name }),
+        caseHref: project.hasCaseStudy ? localizedPath(`/work/${project.slug}/`, locale) : null,
+      },
+    ];
   });
 
   return (
@@ -126,7 +132,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
       <noscript>
-        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue{display:none}[data-dock]{visibility:visible!important}.film-caption{opacity:1!important;pointer-events:auto}.film-caption__name,.film-caption__enter{display:none}.film-caption__actions{position:static;translate:none}'}</style>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}'}</style>
       </noscript>
       <main aria-label={tFilm('label')}>
         <Film locale={locale} signText={DRESSINGS.neutral.sign.text[locale]}>
@@ -145,7 +151,10 @@ export async function HomePage({ locale }: { locale: Locale }) {
         </div>
       </div>
       <SiteFooter locale={locale} />
-      <LiveSite items={liveItems} strings={{ back: tLive('back'), loading: tLive('loading') }} />
+      <LiveSite
+        items={liveItems}
+        strings={{ close: tLive('close'), loading: tLive('loading'), readCase: tLive('readCase'), openTab: tLive('openTab'), newTab: tLive('newTab') }}
+      />
     </>
   );
 }

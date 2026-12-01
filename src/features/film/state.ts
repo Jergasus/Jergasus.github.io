@@ -25,6 +25,8 @@ export const filmState = {
   drawCalls: 0,
   /** The most draw calls any frame of this visit drew (the < 60 budget). */
   maxDrawCalls: 0,
+  /** Frames the scene has drawn (it stops counting while the loop rests). */
+  frames: 0,
   /** True while the 3D canvas is mounted. */
   canvas: false,
   /** Counts the frame loop's resumes (tab shown, film back in view): the perf monitor warms up again on each. */
@@ -35,16 +37,18 @@ export const filmState = {
   active: true,
   /** The built page's rectangle on screen (CSS px, from the scene's camera): where the live site opens on a desktop. Width 0 when unknown. */
   pageRect: { x: 0, y: 0, width: 0, height: 0 },
+  /** A mouse is over the explorable page (beat 4): its outline brightens. Ambient, not story state. */
+  hover: false,
   /** The case whose real site is open over the film (liveStore.ts), or null. */
   live: null as string | null,
   /** The finger or cursor, in NDC (-1..1, y up), once there has been one. */
   pointer: { x: 0, y: 0, active: false },
-  /** The chrome that follows the frame (chrome.ts): the tiny name, the scroll cue, the WhatsApp pill's dock, beat 4's caption. */
+  /** The chrome that follows the frame (chrome.ts): the tiny name, the scroll cue, the WhatsApp pill's dock, beat 4's explore cue. */
   chrome: {
     name: null as HTMLElement | null,
     cue: null as HTMLElement | null,
     pill: null as HTMLElement | null,
-    caption: null as HTMLElement | null,
+    explore: null as HTMLElement | null,
   },
 };
 
@@ -59,6 +63,7 @@ export function resetFilmState(): void {
   filmState.fps = 0;
   filmState.drawCalls = 0;
   filmState.maxDrawCalls = 0;
+  filmState.frames = 0;
   filmState.canvas = false;
   filmState.ready = false;
   filmState.active = true;
@@ -66,7 +71,8 @@ export function resetFilmState(): void {
   filmState.chrome.name = null;
   filmState.chrome.cue = null;
   filmState.chrome.pill = null;
-  filmState.chrome.caption = null;
+  filmState.chrome.explore = null;
+  filmState.hover = false;
   filmState.pageRect.width = 0;
   filmState.pageRect.height = 0;
   frameAt(0, filmState.layout, filmState.frame);

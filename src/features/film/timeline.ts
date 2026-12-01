@@ -15,9 +15,9 @@ import { BEATS, beatAt, type BeatId } from '@/content/story';
  * progress onto a stretch of that clock: night holds its first frame
  * (s 0 → 0.025), the dive runs the approach, the crossing and the landing
  * (→ 0.44), and the build draws, flies and snaps the site in, then settles
- * and holds (→ 1.24). Beat 4 holds the camera on the finished site while it
- * comes alive (the page cross-fades into its clip, the caption shows), and
- * beats 5-7 hold it, dimmed, until their own tasks.
+ * and holds (→ 1.24). Beat 4 holds the camera on the finished site, which
+ * becomes explorable (a glowing outline and a label: a click or a tap opens
+ * the real site), and beats 5-7 hold it, dimmed, until their own tasks.
  */
 
 export type Vec3 = [number, number, number];
@@ -84,12 +84,8 @@ export interface FilmFrame {
   appear: number[];
   flood: number[];
   pieceFlash: number[];
-  /** Beat 4: the built page cross-fades into its real clip, 0..1 (it stays alive after). */
-  alive: number;
-  /** Beat 4: the small caption (name, Entrar y probarla, Ver la web, Leer el caso), 0..1 opacity. */
-  caption: number;
-  /** True from just before beat 4: the clip may load (it never loads before). */
-  clipNear: boolean;
+  /** Beat 4: the built page is explorable (its glowing outline, the label, the tap that opens the real site), 0..1. */
+  explore: number;
   /** Beats 5-7 are not built yet: the finished site dims while the camera holds. */
   placeholder: number;
   /** The floating WhatsApp pill: hidden through the film, it fades in from the contacto beat on, 0..1. */
@@ -280,9 +276,7 @@ export function createFrame(): FilmFrame {
     appear: new Array(PIECE_COUNT).fill(0),
     flood: new Array(PIECE_COUNT).fill(0),
     pieceFlash: new Array(PIECE_COUNT).fill(0),
-    alive: 0,
-    caption: 0,
-    clipNear: false,
+    explore: 0,
     placeholder: 0,
     pill: 0,
   };
@@ -300,8 +294,6 @@ function clockAt(p: number): number {
 const ALIVE = BEATS.find((b) => b.id === 'alive')!;
 const ALIVE_LEN = ALIVE.to - ALIVE.from;
 const NEXT_FROM = BEATS.find((b) => b.id === 'next')!.from;
-/** How far before beat 4 the clip may start loading (≈0.5 vh of scroll): ready when the page turns. */
-export const CLIP_LEAD = 0.04;
 const FINALE_FROM = BEATS.find((b) => b.id === 'finale')!.from;
 
 /**
@@ -400,11 +392,8 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   }
   out.kick = Math.min(kick, 1);
 
-  /* beat 4: it comes alive. The page cross-fades into its clip over the first third of the
-     beat; the caption rises after it and leaves before the beat ends. */
-  out.alive = smooth(ALIVE.from, ALIVE.from + 0.3 * ALIVE_LEN, p);
-  out.caption = smooth(ALIVE.from + 0.18 * ALIVE_LEN, ALIVE.from + 0.38 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));
-  out.clipNear = p >= ALIVE.from - CLIP_LEAD;
+  /* beat 4: the built site becomes explorable soon after the beat starts, and stops before it ends. */
+  out.explore = smooth(ALIVE.from + 0.12 * ALIVE_LEN, ALIVE.from + 0.32 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));
 
   /* beats 5-7: not built yet */
   out.placeholder = smooth(NEXT_FROM, NEXT_FROM + 0.03, p);
