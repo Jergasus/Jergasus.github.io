@@ -1,6 +1,5 @@
-import { HomeTitle } from '@/os/HomeTitle';
+import { HomePage } from '@/features/home/HomePage';
 
-// The windows live in the layout; the home page adds only its title.
 export default function EsHomePage() {
-  return <HomeTitle locale="es" />;
+  return <HomePage locale="es" />;
 }

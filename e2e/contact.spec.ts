@@ -1,74 +1,122 @@
+// The contact form in the contact section turns a few answers into a prefilled
+// WhatsApp (or email) message; plus the copy rules that hold on every page.
 import { readFileSync } from 'node:fs';
-import { contact, mailtoHref } from '@/content/contact';
-import { expect, test, visit, win, openFromIcon } from './fixtures';
+import { join } from 'node:path';
+import { expect, test } from './fixtures';
 
-// Read message files the same way the other specs read data — avoids
-// retyping expected strings and keeps the test in sync with the source.
-const readJson = <T>(path: string): T =>
-  JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as T;
-
-type Subset = { contact: { whatsappMessage: string } };
-const messages = {
-  es: readJson<Subset>('../messages/es.json'),
-  en: readJson<Subset>('../messages/en.json'),
+const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
+type Form = {
+  step1: string;
+  step2: string;
+  nameLabel: string;
+  detailsLabel: string;
+  hint: string;
+  emailSubject: string;
+  send: { whatsapp: string; email: string };
+  business: Record<string, string>;
+  needs: Record<string, string>;
+  message: Record<string, string>;
 };
+const forms: Record<'es' | 'ca' | 'en', Form> = {
+  es: readJson('messages/es.json').contact.form,
+  ca: readJson('messages/ca.json').contact.form,
+  en: readJson('messages/en.json').contact.form,
+};
+const PREFIX = { es: '', ca: '/ca', en: '/en' } as const;
 
-// R3 follow-up: contact opens from its desktop icon (JS on).
-test('contact opens from its desktop icon and shows links (JS on)', async ({ page }) => {
-  await visit(page, '/');
-  await openFromIcon(page, 'contact');
-  await expect(win(page, 'contact')).toHaveAttribute('data-win-state', 'open');
-  await expect(win(page, 'contact')).toBeFocused();
-  // Email link is present in the open window
-  await expect(win(page, 'contact').locator(`a[href="${mailtoHref()}"]`)).toBeVisible();
+for (const locale of ['es', 'ca', 'en'] as const) {
+  const f = forms[locale];
+
+  test.describe(`contact form (${locale})`, () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('builds the WhatsApp and email text from the answers', async ({ page }) => {
+      await page.goto(`${PREFIX[locale]}/`);
+      const slot = page.locator('[data-contact-form-slot]');
+      const wa = slot.getByRole('link', { name: f.send.whatsapp });
+      const mail = slot.getByRole('link', { name: f.send.email });
+
+      await slot.getByRole('group', { name: f.step1 }).getByLabel(f.business.hospitality).check();
+      await slot.getByRole('group', { name: f.step2 }).getByLabel(f.needs.newSite).check();
+      await slot.getByLabel(f.nameLabel).fill('Bar Pepe');
+
+      const expected = [
+        f.message.greeting,
+        f.message.business.replace('{business}', f.business.hospitality),
+        f.message.needs.replace('{needs}', f.needs.newSite),
+        f.message.name.replace('{name}', 'Bar Pepe'),
+      ].join('\n');
+
+      const waUrl = new URL((await wa.getAttribute('href'))!);
+      expect(waUrl.origin + waUrl.pathname).toBe('https://wa.me/34633732440');
+      expect(waUrl.searchParams.get('text')).toBe(expected);
+      await expect(wa).not.toHaveAttribute('aria-disabled', 'true');
+
+      const mailUrl = new URL((await mail.getAttribute('href'))!);
+      expect(mailUrl.protocol).toBe('mailto:');
+      expect(mailUrl.searchParams.get('subject')).toBe(f.emailSubject);
+      expect(mailUrl.searchParams.get('body')).toBe(expected);
+
+      // A second need is listed, and details close the message once typed.
+      await slot.getByRole('group', { name: f.step2 }).getByLabel(f.needs.menu).check();
+      await slot.getByLabel(f.detailsLabel).fill('Abrimos en marzo');
+      const next = new URL((await wa.getAttribute('href'))!).searchParams.get('text')!;
+      expect(next).toContain(`${f.needs.newSite}, ${f.needs.menu}`);
+      expect(next.split('\n').at(-1)).toBe(f.message.details.replace('{details}', 'Abrimos en marzo'));
+    });
+
+    test('both links are disabled, with a polite reason, until a need is picked', async ({ page }) => {
+      await page.goto(`${PREFIX[locale]}/`);
+      const slot = page.locator('[data-contact-form-slot]');
+      const wa = slot.getByRole('link', { name: f.send.whatsapp });
+      const mail = slot.getByRole('link', { name: f.send.email });
+      const live = slot.locator('[aria-live="polite"]');
+
+      await expect(wa).toHaveAttribute('aria-disabled', 'true');
+      await expect(mail).toHaveAttribute('aria-disabled', 'true');
+      await expect(live).toHaveText(f.hint);
+
+      // A click on a disabled link goes nowhere.
+      await wa.click({ force: true }); // Playwright treats aria-disabled as not actionable
+      await expect(page).toHaveURL(new RegExp(`${PREFIX[locale]}/$`));
+
+      const need = slot.getByRole('group', { name: f.step2 }).getByLabel(f.needs.newSite);
+      await need.check();
+      await expect(wa).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(live).toHaveText('');
+      await need.uncheck();
+      await expect(wa).toHaveAttribute('aria-disabled', 'true');
+      await expect(live).toHaveText(f.hint);
+    });
+  });
+}
+
+test('without a business the message says "other"', async ({ page }) => {
+  await page.goto('/');
+  const slot = page.locator('[data-contact-form-slot]');
+  await slot.getByRole('group', { name: forms.es.step2 }).getByLabel(forms.es.needs.menu).check();
+  const href = await slot.getByRole('link', { name: forms.es.send.whatsapp }).getAttribute('href');
+  const text = new URL(href!).searchParams.get('text');
+  expect(text).toContain(forms.es.message.business.replace('{business}', forms.es.business.other));
 });
 
-// The contact window is closed on load and opens from its desktop icon (a
-// later task); until then its links are checked where every visitor
-// without JavaScript reads them: the document.
-test.describe('contact window, as a document', () => {
-  test.use({ javaScriptEnabled: false });
-
-  test('email link', async ({ page }) => {
-    await page.goto('/');
-    await expect(win(page, 'contact').locator(`a[href="${mailtoHref()}"]`)).toBeVisible();
-  });
-
-  for (const { locale, path } of [
-    { locale: 'es' as const, path: '/' },
-    { locale: 'en' as const, path: '/en/' },
-  ]) {
-    test(`whatsapp link per locale (${locale})`, async ({ page }) => {
-      await page.goto(path);
-      const link = win(page, 'contact').locator(`a[href^="https://wa.me/${contact.whatsappNumber}?text="]`);
-      await expect(link).toBeVisible();
-      const href = await link.getAttribute('href');
-      const decoded = new URL(href!).searchParams.get('text')!;
-      expect(decoded).toBe(messages[locale].contact.whatsappMessage);
-    });
-
-    test(`whatsapp link accessible name (${locale})`, async ({ page }) => {
-      await page.goto(path);
-      const link = win(page, 'contact').locator(`a[href^="https://wa.me/${contact.whatsappNumber}?text="]`);
-      // aria-label is "WhatsApp: {number}" with the display number interpolated.
-      await expect(link).toHaveAccessibleName(`WhatsApp: ${contact.whatsappDisplay}`);
-    });
+test('the form fits 375px with 44px targets and no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+  const slot = page.locator('[data-contact-form-slot]');
+  await slot.scrollIntoViewIfNeeded();
+  for (const label of [forms.es.business.hospitality, forms.es.needs.newSite]) {
+    const box = await slot.getByLabel(label).locator('xpath=ancestor::label').boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
   }
-
-  test('linkedin + github hrefs and rel=noopener', async ({ page }) => {
-    await page.goto('/');
-    for (const href of [contact.linkedin, contact.github]) {
-      const link = win(page, 'contact').locator(`a[href="${href}"]`);
-      await expect(link).toBeVisible();
-      expect(await link.getAttribute('rel')).toContain('noopener');
-    }
-  });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
 });
 
 // ── No prices ────────────────────────────────────────────────────────────
 
 const caseUrls = ['', '/ca', '/en'].flatMap((prefix) =>
-  ['questday', 'sakurai', 'rally-voley'].map((slug) => `${prefix}/work/${slug}/`),
+  ['le-tigre-cakes', 'questday', 'sakurai', 'rally-voley'].map((slug) => `${prefix}/work/${slug}/`),
 );
 
 for (const path of ['/', '/ca/', '/en/', ...caseUrls]) {

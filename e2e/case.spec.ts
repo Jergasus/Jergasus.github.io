@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { DESKTOP_ICON_ORDER } from '@/os/apps';
 import { projects } from '@/content/projects';
-import { expect, test, visit, win, openFromIcon } from './fixtures';
+import { expect, test } from './fixtures';
 
 // Expected copy comes from the committed message files (read with fs, as in
 // contact.spec.ts), so the assertions follow the copy instead of retyping it.
@@ -19,7 +18,7 @@ type CaseCopy = {
 };
 type Messages = {
   casePage: Record<'problem' | 'built' | 'decisions' | 'stack', string>;
-  caseStudies: Record<'questday' | 'sakurai' | 'rallyVoley', CaseCopy>;
+  caseStudies: Record<'leTigre' | 'los3Toboganes' | 'questday' | 'sakurai' | 'rallyVoley', CaseCopy>;
 };
 const es = readJson<Messages>('../messages/es.json');
 const en = readJson<Messages>('../messages/en.json');
@@ -30,6 +29,8 @@ const LOCALES = [
   { locale: 'en', prefix: '/en' },
 ];
 const CASES = [
+  { slug: 'le-tigre-cakes', name: 'Le Tigre Cakes' },
+  { slug: 'los-3-toboganes', name: 'Los Tres Toboganes' },
   { slug: 'questday', name: 'QuestDay' },
   { slug: 'sakurai', name: 'SakurAI' },
   { slug: 'rally-voley', name: 'Rally Voley' },
@@ -37,6 +38,19 @@ const CASES = [
 const VISIT = /visit|visita|visitar/i;
 
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
+const study = (page: Page) => page.getByRole('main');
+
+// Task 1 contract: these three pages render their h1.
+test('questday, sakurai and rally-voley render their h1', async ({ page }) => {
+  for (const [path, name] of [
+    ['/work/questday/', 'QuestDay'],
+    ['/ca/work/sakurai/', 'SakurAI'],
+    ['/en/work/rally-voley/', 'Rally Voley'],
+  ]) {
+    await page.goto(path);
+    await expect(h1(page), path).toHaveText(name);
+  }
+});
 
 test('three case pages in three locales', async ({ page }) => {
   for (const { locale, prefix } of LOCALES) {
@@ -45,10 +59,77 @@ test('three case pages in three locales', async ({ page }) => {
       const response = await page.goto(url);
       expect(response!.status(), url).toBe(200);
       await expect(page.locator('html'), url).toHaveAttribute('lang', locale);
-      await expect(win(page, slug), url).toBeVisible();
-      await expect(win(page, slug).getByRole('heading', { level: 1 }), url).toHaveText(name);
       await expect(h1(page), url).toHaveCount(1);
+      await expect(h1(page), url).toHaveText(name);
     }
+  }
+});
+
+test('case pages are plain HTML: no canvas, no stage', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    for (const { slug } of CASES) {
+      await page.goto(`${prefix}/work/${slug}/`);
+      await expect(page.locator('canvas'), `${prefix}/${slug}`).toHaveCount(0);
+      await expect(page.locator('html'), `${prefix}/${slug}`).not.toHaveAttribute('data-stage', /.+/);
+    }
+  }
+});
+
+test('a case page sits on its colour block and keeps a way home and the WhatsApp pill', async ({ page }) => {
+  for (const [slug, backdrop] of [
+    ['le-tigre-cakes', 'plum'],
+    ['los-3-toboganes', 'terracotta'],
+    ['questday', 'cream'],
+    ['sakurai', 'mist'],
+  ] as const) {
+    await page.goto(`/work/${slug}/`);
+    await expect(page.getByRole('main'), slug).toHaveAttribute('data-backdrop', backdrop);
+  }
+  await page.goto('/en/work/le-tigre-cakes/');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Back to home' }).first()).toHaveAttribute('href', '/en/');
+  await expect(page.locator('[data-whatsapp-pill]')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+});
+
+test('a case page links to its neighbours', async ({ page }) => {
+  await page.goto('/work/questday/');
+  const more = page.getByRole('navigation', { name: 'Otros proyectos' });
+  await expect(more.locator('a[href="/work/los-3-toboganes/"]')).toHaveCount(1);
+  await expect(more.locator('a[href="/work/sakurai/"]')).toHaveCount(1);
+});
+
+// The way home is named once: the top link goes home, the last card goes to the projects on the home.
+test('a case page names its way home once', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    await page.goto(`${prefix}/work/le-tigre-cakes/`);
+    const back = page.getByRole('main').locator('a.case-back');
+    const label = (await back.innerText()).trim();
+    await expect(page.getByRole('link', { name: label, exact: true }), prefix).toHaveCount(1);
+    await expect(page.getByText(label, { exact: true }), prefix).toHaveCount(1);
+    const all = page.locator('.case-more__link').last();
+    await expect(all, prefix).toHaveAttribute('href', `${prefix}/#le-tigre-cakes`);
+  }
+});
+
+// At 375 the floating WhatsApp pill sits on the case page's own colour, ringed in it, so it reads as a layer over the picture.
+test.describe('375 x 667', () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+  test('the WhatsApp pill is ringed in the page colour', async ({ page }) => {
+    await page.goto('/work/le-tigre-cakes/');
+    const pill = page.locator('[data-whatsapp-pill]');
+    const ring = await pill.evaluate((el) => getComputedStyle(el).boxShadow);
+    const bd = await page.getByRole('main').evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(ring).toContain(`${bd} 0px 0px 0px 4px`);
+  });
+});
+
+test('los tres toboganes tells its case in every language', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    await page.goto(`${prefix}/work/los-3-toboganes/`);
+    const main = study(page);
+    await expect(main.getByRole('heading', { level: 3 })).toHaveCount(4);
+    await expect(main.getByRole('link', { name: VISIT })).toHaveAttribute('href', 'https://los-3-toboganes.vercel.app');
+    // The shop in its dressing, and the site's own screenshot.
+    await expect(main.getByRole('img')).toHaveCount(2);
   }
 });
 
@@ -58,12 +139,12 @@ test('yokaido has no page', async ({ page }) => {
 });
 
 test('live links', async ({ page }) => {
-  for (const { url, slug, href } of [
-    { url: '/work/questday/', slug: 'questday', href: 'https://playquestday.com' },
-    { url: '/en/work/sakurai/', slug: 'sakurai', href: 'https://www.getsakurai.com' },
+  for (const { url, href } of [
+    { url: '/work/questday/', href: 'https://playquestday.com' },
+    { url: '/en/work/sakurai/', href: 'https://www.getsakurai.com' },
   ] as const) {
     await page.goto(url);
-    const visit = win(page, slug).getByRole('link', { name: VISIT });
+    const visit = study(page).getByRole('link', { name: VISIT });
     await expect(visit).toHaveAttribute('href', href);
     await expect(visit).toHaveAttribute('target', '_blank');
     await expect(visit).toHaveAttribute('rel', /noopener/);
@@ -73,36 +154,36 @@ test('live links', async ({ page }) => {
   for (const { prefix } of LOCALES) {
     await page.goto(`${prefix}/work/rally-voley/`);
     await expect(h1(page)).toHaveText('Rally Voley');
-    await expect(win(page, 'rally-voley').getByRole('link', { name: VISIT })).toHaveCount(0);
+    await expect(study(page).getByRole('link', { name: VISIT })).toHaveCount(0);
   }
 });
 
-test('case window shows problem, build, decisions and stack', async ({ page }) => {
+test('case page shows problem, build, decisions and stack', async ({ page }) => {
   await page.goto('/work/questday/');
   const copy = es.caseStudies.questday;
-  const study = win(page, 'questday');
+  const main = study(page);
 
-  await expect(study.getByRole('heading', { level: 2 })).toHaveText([
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([
     es.casePage.problem,
     es.casePage.built,
     es.casePage.decisions,
     es.casePage.stack,
   ]);
-  await expect(study.getByText(copy.summary)).toBeVisible();
-  await expect(study.getByText(copy.problem)).toBeVisible();
-  await expect(study.getByText(copy.built)).toBeVisible();
-  await expect(study.getByRole('heading', { level: 3 })).toHaveText(
+  await expect(main.getByText(copy.summary)).toBeVisible();
+  await expect(main.getByText(copy.problem)).toBeVisible();
+  await expect(main.getByText(copy.built)).toBeVisible();
+  await expect(main.getByRole('heading', { level: 3 })).toHaveText(
     copy.decisions.map((decision) => decision.title),
   );
-  await expect(study.getByText(copy.stackNote)).toBeVisible();
+  await expect(main.getByText(copy.stackNote)).toBeVisible();
 
-  const stack = study.getByRole('list', { name: es.casePage.stack });
+  const stack = main.getByRole('list', { name: es.casePage.stack });
   await expect(stack.getByRole('listitem')).toHaveText(
     projects.find((p) => p.slug === 'questday')!.stack,
   );
 
   // The project's own screenshot, with a real description.
-  const image = study.getByRole('img');
+  const image = main.getByRole('img');
   await expect(image).toHaveAttribute('src', '/previews/questday.webp');
   await expect(image).toHaveAttribute('alt', /QuestDay/);
 });
@@ -132,37 +213,16 @@ test.describe('without JavaScript', () => {
   test('case content is visible', async ({ page }) => {
     await page.goto('/work/sakurai/');
     const copy = es.caseStudies.sakurai;
-    const study = win(page, 'sakurai');
+    const main = study(page);
     await expect(h1(page)).toBeVisible();
-    await expect(study.getByText(copy.problem)).toBeVisible();
-    await expect(study.getByText(copy.decisions[0].body)).toBeVisible();
-    await expect(study).toHaveCSS('opacity', '1');
+    await expect(main.getByText(copy.problem)).toBeVisible();
+    await expect(main.getByText(copy.decisions[0].body)).toBeVisible();
   });
 
-  // The browser button needs JavaScript: the document keeps only the live link.
-  test('the browser button is left out; the live link stays', async ({ page }) => {
+  test('the live link stays', async ({ page }) => {
     await page.goto('/work/questday/');
-    const study = win(page, 'questday');
-    const browserButton = study.locator('.os-case-actions button');
-    await expect(browserButton).toHaveCount(1);
-    await expect(browserButton).toBeHidden();
-    await expect(study.getByRole('link', { name: VISIT })).toBeVisible();
+    await expect(study(page).getByRole('link', { name: VISIT })).toBeVisible();
   });
-});
-
-// R4 replacement: "from a case page every app is reachable"
-// (replaces the deleted v1 "header anchors lead back to home" test)
-test('from a case page every app is reachable', async ({ page }) => {
-  await visit(page, '/work/questday/');
-  // Every desktop icon is visible and can be interacted with
-  for (const id of DESKTOP_ICON_ORDER) {
-    await expect(page.locator(`[data-icon="${id}"]`), `icon ${id}`).toBeVisible();
-  }
-  // Opening from icon works for a couple of representative apps
-  await openFromIcon(page, 'about');
-  await expect(win(page, 'about')).toHaveAttribute('data-win-state', 'open');
-  await openFromIcon(page, 'contact');
-  await expect(win(page, 'contact')).toHaveAttribute('data-win-state', 'open');
 });
 
 // Copy is rendered on the server; only what client components translate is
@@ -170,6 +230,8 @@ test('from a case page every app is reachable', async ({ page }) => {
 // its own case study and none of the others.
 test('a page ships no other case study copy', async ({ request }) => {
   const studies = [
+    { slug: 'le-tigre-cakes', copy: es.caseStudies.leTigre },
+    { slug: 'los-3-toboganes', copy: es.caseStudies.los3Toboganes },
     { slug: 'questday', copy: es.caseStudies.questday },
     { slug: 'sakurai', copy: es.caseStudies.sakurai },
     { slug: 'rally-voley', copy: es.caseStudies.rallyVoley },

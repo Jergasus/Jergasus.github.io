@@ -1,98 +1,1621 @@
 @import "tailwindcss";
-@import "../design/os-tokens.css";
-@import "../os/os.css";
 
-/* Only design tokens become utilities: Tailwind's default palette, families,
-   sizes, leading, radii and easings are removed, so a component cannot reach
-   past os-tokens.css (bg-red-500 or text-xl generate nothing). */
-@theme {
-  --color-*: initial;
-  --font-*: initial;
-  --text-*: initial;
-  --leading-*: initial;
-  --radius-*: initial;
-  --ease-*: initial;
+/*
+ * El escaparate (spec §7). The page is a run of single-colour blocks, one per
+ * section (Palmo-style), with the clay shop in front of them. The colour
+ * belongs to the page, so the static tier keeps it and the 3D canvas stays
+ * transparent. --bd-navy is also the browser chrome colour
+ * (src/design/theme-color.ts) and the html background. ::backdrop gets the
+ * tokens too: older Safari and Chrome do not let it inherit custom properties.
+ */
+:root,
+::backdrop {
+  /* Backdrops, matched to the approved renders. */
+  --bd-navy: #0e1a3d;
+  --bd-dusk: #15306a;
+  --bd-plum: #3a0d2c;
+  --bd-terracotta: #e8896a;
+  --bd-mist: #d7d6d3;
+  --bd-cream: #f1eadb;
+  --bd-ember: #16101f;
+
+  /* Ink and paper: text on the light and the dark blocks. */
+  --paper: #f5f2ec;
+  --paper-soft: #c9c6d2;
+  --ink: #16151b;
+  --ink-soft: #4c4952;
+
+  /* The warm light in the shop: the hero's highlight and the focus ring. */
+  --glow: #ffb25e;
+  /* WhatsApp's own green: every WhatsApp action, nothing else. */
+  --wa: #25d366;
+  --wa-ink: #062e18;
+  /* Floating controls (index, language switcher): dark glass over any block. */
+  --chrome: rgb(14 13 20 / 0.62);
+  --chrome-line: rgb(255 255 255 / 0.14);
+
+  /* Layers. The 3D stage sits at -10. */
+  --z-dock: 30;
+
+  /*
+   * The fixed bottom dock (index and WhatsApp pill): 3rem of controls over
+   * its bottom padding, which clears the home indicator. --dock-h is the
+   * whole height; cards and scroll padding stay clear of it.
+   */
+  --dock-pad: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  --dock-h: calc(3rem + var(--dock-pad));
+  --gutter: 1.25rem;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
 }
 
-/* Hover styles only for a mouse or trackpad. Tailwind's default `hover:`
-   checks (hover: hover) alone; this adds (pointer: fine) and applies to every
-   hover-based variant (group-hover:, peer-hover: ...). Touch gets `active:`
-   feedback instead. */
-@custom-variant hover {
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      @slot;
-    }
+@media (min-width: 48rem) {
+  :root {
+    --dock-pad: max(1.5rem, env(safe-area-inset-bottom, 0px));
+    --gutter: 6vw;
   }
 }
 
-/* 1:1 map from os-tokens.css to utilities (os- prefix: bg-os-desk,
-   text-os-ink, font-os-pixel). `inline reference` makes utilities read the
-   token directly without re-declaring the variable. */
-@theme inline reference {
-  --color-os-desk: var(--os-desk);
-  --color-os-window: var(--os-window);
-  --color-os-ink: var(--os-ink);
-  --color-os-border: var(--os-border);
-  --color-os-shadow: var(--os-shadow);
-
-  /* App colours */
-  --color-os-c-yellow: var(--os-c-yellow);
-  --color-os-c-pink: var(--os-c-pink);
-  --color-os-c-green: var(--os-c-green);
-  --color-os-c-blue: var(--os-c-blue);
-  --color-os-c-lilac: var(--os-c-lilac);
-  --color-os-c-peach: var(--os-c-peach);
-  --color-os-c-mint: var(--os-c-mint);
-  --color-os-c-sky: var(--os-c-sky);
-  --color-os-c-cream: var(--os-c-cream);
-
-  /* Families: next/font sets the variables on <html> (osFontVariables). */
-  --font-os-pixel: var(--os-font-pixel);
-  --font-os-sans: var(--os-font-sans);
-  --font-os-mono: var(--os-font-mono);
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-soft: var(--paper-soft);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-glow: var(--glow);
+  --color-wa: var(--wa);
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-hi: var(--hi);
+  --font-display: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+  --font-text: var(--ff-text), system-ui, sans-serif;
+  --font-mono: var(--ff-mono), ui-monospace, Menlo, monospace;
 }
 
 @layer base {
   html {
-    background-color: var(--os-desk);
-    color: var(--os-ink);
-    font-family: var(--os-font-sans, sans-serif);
-    line-height: 1.5;
-    /* Touch: no grey flash over a tapped control; every one has its own
-       :active cue instead. iOS Safari applies :active only when the page has
-       a touch listener: React registers passive ones when it hydrates
-       (pinned by e2e/layout.spec.ts). */
+    background-color: var(--bd-navy);
+    color: var(--paper);
+    font-family: var(--ff-text), system-ui, sans-serif;
+    line-height: 1.55;
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    /* WCAG 2.4.11: focus scrolling never leaves a control under the dock. */
+    scroll-padding-bottom: calc(var(--dock-h) + 1.5rem);
   }
 
-  /* A tap is a click at once: links and buttons never wait to see whether a
-     double-tap zoom is coming. Pinch zoom stays. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a {
+    color: inherit;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+
   a,
   button {
     touch-action: manipulation;
   }
 
-  body {
-    font-size: var(--os-step-0);
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
   }
 
-  code,
-  kbd,
-  samp,
-  pre {
-    font-family: var(--os-font-mono, monospace);
+  :focus-visible {
+    outline: 3px solid var(--focus, var(--glow));
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  /* Headings take focus from in-page links (tabIndex -1): no ring for that. */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
   }
 
   ::selection {
-    background-color: var(--os-ink);
-    color: var(--os-window);
+    background: var(--glow);
+    color: var(--ink);
+  }
+}
+
+@layer components {
+  /*
+   * The colour blocks. Each section carries its backdrop (data-backdrop, from
+   * src/content/showcase.ts) and gets its colour, its text colours and the
+   * colour of its one highlighted word. Every pair passes WCAG AA.
+   */
+  [data-backdrop] {
+    background-color: var(--bd);
+    color: var(--fg);
   }
 
-  /* A retro focus rectangle, thick enough to see on every surface: it takes
-     the text colour of whatever it surrounds. */
-  :focus-visible {
-    outline: var(--os-border-w) dashed currentColor;
-    outline-offset: 2px;
+  [data-backdrop="navy"] {
+    --bd: var(--bd-navy);
+    --fg: var(--paper);
+    --fg-soft: #bcc3dc;
+    --hi: var(--glow);
+  }
+
+  [data-backdrop="dusk"] {
+    --bd: var(--bd-dusk);
+    --fg: var(--paper);
+    --fg-soft: #c6cfec;
+    --hi: #ffd08f;
+  }
+
+  [data-backdrop="plum"] {
+    --bd: var(--bd-plum);
+    --fg: var(--paper);
+    --fg-soft: #e2c3d6;
+    --hi: #ff63c6;
+  }
+
+  [data-backdrop="terracotta"] {
+    --bd: var(--bd-terracotta);
+    --fg: #2a0e09;
+    --fg-soft: #461a10;
+    --hi: #5c121c;
+    --focus: var(--ink);
+  }
+
+  [data-backdrop="mist"] {
+    --bd: var(--bd-mist);
+    --fg: var(--ink);
+    --fg-soft: var(--ink-soft);
+    --hi: #2453c4;
+    --focus: var(--ink);
+  }
+
+  [data-backdrop="cream"] {
+    --bd: var(--bd-cream);
+    --fg: var(--ink);
+    --fg-soft: var(--ink-soft);
+    --hi: #2453c4;
+    --focus: var(--ink);
+  }
+
+  [data-backdrop="ember"] {
+    --bd: var(--bd-ember);
+    --fg: var(--paper);
+    --fg-soft: #cdc3c4;
+    --hi: var(--glow);
+  }
+
+  /* A section of the home: its own stacking context, so the still sits behind its copy. */
+  .stop {
+    position: relative;
+    isolation: isolate;
+    padding-inline: var(--gutter);
+  }
+
+  /*
+   * The small mono kicker over a statement: who, or what kind of business.
+   * Not on every section; only where it says something the headline does not.
+   */
+  .kicker {
+    display: block;
+    font-family: var(--ff-mono), ui-monospace, Menlo, monospace;
+    font-weight: 500;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--fg-soft);
+  }
+
+  /* Statement type: big, tight, heavy, with one word in the section's light. */
+  .statement {
+    display: block;
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: var(--statement-size, clamp(2.75rem, 1.6rem + 5.2vw, 6.5rem));
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+
+  .statement em {
+    font-style: normal;
+    color: var(--hi);
+  }
+
+  .lede {
+    font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.3125rem);
+    line-height: 1.45;
+    color: var(--fg-soft);
+    max-width: 34ch;
+  }
+
+  /* Controls are pills; cards are 20px; images inside them 14px. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 3rem;
+    padding: 0 1.4rem;
+    border-radius: 999px;
+    font-family: var(--ff-text), system-ui, sans-serif;
+    font-weight: 700;
+    font-size: 1.0625rem;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      transform 140ms var(--ease-out),
+      background-color 160ms var(--ease-out),
+      box-shadow 160ms var(--ease-out);
+  }
+
+  .btn:active {
+    transform: scale(0.97);
+  }
+
+  .btn-wa {
+    background: var(--wa);
+    color: var(--wa-ink);
+    box-shadow: 0 12px 30px -14px rgb(37 211 102 / 0.7);
+  }
+
+  .btn-glow {
+    background: var(--glow);
+    color: var(--ink);
+  }
+
+  .btn-ink {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  /* A solid pill in the block's own text colour: "Visit the site" on a case. */
+  .btn-solid {
+    background: var(--fg);
+    color: var(--bd);
+  }
+
+  .btn-outline {
+    color: var(--paper);
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--paper) 45%, transparent);
+  }
+
+  .link-quiet {
+    text-decoration-line: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  }
+
+  /* The case pages' pill, ringed in the page colour (CasePage.tsx sets --ring). */
+  [data-ring] .btn-wa {
+    box-shadow:
+      0 0 0 4px var(--ring),
+      0 12px 30px -14px rgb(37 211 102 / 0.7);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .btn-wa:hover {
+      background: color-mix(in oklab, var(--wa) 88%, white);
+    }
+    .btn-glow:hover {
+      background: color-mix(in oklab, var(--glow) 85%, white);
+    }
+    .btn-ink:hover {
+      background: color-mix(in oklab, var(--ink) 85%, white);
+    }
+    .btn-solid:hover {
+      background: color-mix(in oklab, var(--fg) 86%, var(--bd));
+    }
+    .btn-outline:hover {
+      background: color-mix(in oklab, var(--paper) 10%, transparent);
+    }
+    .link-quiet:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+
+  /* Dark glass for the floating controls: readable over every block. */
+  .glass {
+    background: var(--chrome);
+    box-shadow: inset 0 0 0 1px var(--chrome-line);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+
+  /*
+   * The stills (StageStill.tsx): the Blender renders standing in for the
+   * shop while the 3D is not running (static or failed tier; the picture is
+   * mounted only then, StagePicture.tsx). They fill the
+   * section's stage area and melt into its colour at the edges.
+   */
+  .stage-still {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .stage-still img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--still-x, 50%) var(--still-y, 50%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+  }
+
+  /* ---------- Hero ---------- */
+  .stop--hero {
+    display: grid;
+    min-height: 100svh;
+    padding-top: max(5.5rem, calc(env(safe-area-inset-top, 0px) + 4.5rem));
+    padding-bottom: calc(var(--dock-h) + 1.25rem);
+  }
+
+  .hero__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    --statement-size: clamp(2.875rem, 1.2rem + 5vw, 5.75rem);
+  }
+
+  .hero__copy h1 {
+    display: grid;
+    gap: 1rem;
+  }
+
+  /* A phone: the CTA sits at the bottom, under the shop. From 48rem the shop fills the bottom, so it follows the lede. */
+  .hero__cta {
+    margin-top: auto;
+    align-self: flex-start;
+  }
+
+  @media (min-width: 48rem) {
+    .hero__cta {
+      margin-top: 0.75rem;
+    }
+  }
+
+  .stop--hero .stage-still {
+    --still-x: 50%;
+    --still-y: 100%;
+    --fade-top: 0%;
+  }
+
+  @media (min-width: 64rem) {
+    .stop--hero {
+      align-items: center;
+      padding-top: 6rem;
+    }
+    .hero__copy {
+      max-width: min(44vw, 42rem);
+      gap: 1.5rem;
+    }
+    .stop--hero .stage-still {
+      --still-x: 70%;
+      --still-y: 50%;
+    }
+  }
+
+  /* ---------- Opening ---------- */
+  .stop--opening {
+    display: grid;
+    min-height: 100svh;
+    padding-block: 6rem calc(var(--dock-h) + 2rem);
+  }
+
+  .opening__copy {
+    display: grid;
+    gap: 1.25rem;
+    align-content: start;
+    --statement-size: clamp(3rem, 1.4rem + 5vw, 5.75rem);
+  }
+
+  .stop--opening .stage-still {
+    --still-x: 74%;
+    --still-y: 50%;
+  }
+
+  @media (max-width: 63.99rem) {
+    .stop--opening .stage-still {
+      top: 34%;
+      --fade-top: 18%;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .stop--opening {
+      align-items: center;
+    }
+    .opening__copy {
+      max-width: min(42vw, 40rem);
+    }
+  }
+
+  /* ---------- Cases ---------- */
+  /*
+   * On a phone a case is ~180svh: the frame sticks while you read, with the
+   * shop above and the card pinned at the bottom (40svh at most). On a wide
+   * screen the card sits on the left, the shop on the right.
+   */
+  .stop--case {
+    min-height: 180svh;
+    padding-inline: 0;
+  }
+
+  .case__frame {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    isolation: isolate;
+  }
+
+  .case__ui {
+    position: absolute;
+    inset-inline: var(--gutter);
+    bottom: calc(var(--dock-h) + 0.75rem);
+  }
+
+  /* Pinned to the dock, it grows upward with its content (a two-line name), never down under the dock. */
+  .case-card {
+    display: grid;
+    gap: 0.7rem;
+    --statement-size: clamp(2.5rem, 1.4rem + 5.2vw, 6.25rem);
+  }
+
+  /* A short phone (iPhone SE class): a tighter card, so the shop above keeps its room. */
+  @media (max-width: 47.99rem) and (max-height: 45rem) {
+    .case-card {
+      gap: 0.5rem;
+      --statement-size: 2.25rem;
+    }
+    .case-card__actions {
+      row-gap: 0;
+      margin-top: 0.15rem;
+    }
+  }
+
+  .case-card__line {
+    color: var(--fg-soft);
+    max-width: 38ch;
+    line-height: 1.4;
+  }
+
+  .case-card__stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0;
+    font-family: var(--ff-mono), ui-monospace, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    color: var(--fg-soft);
+  }
+
+  .case-card__stack li + li::before {
+    content: "/";
+    margin-inline: 0.55rem;
+    opacity: 0.5;
+  }
+
+  .case-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    margin-top: 0.35rem;
+  }
+
+  .case-card__actions .link-quiet {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-weight: 700;
+  }
+
+  .stop--case .stage-still {
+    bottom: auto;
+    height: 64%;
+    --fade-top: 10%;
+    --fade-bottom: 22%;
+  }
+
+  #le-tigre-cakes .stage-still {
+    --still-x: 50%;
+    --still-y: 72%;
+  }
+
+  #los-3-toboganes .stage-still {
+    --still-x: 80%;
+    --still-y: 50%;
+  }
+
+  @media (max-width: 63.99rem) {
+    .case-card__stack {
+      display: none;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .stop--case {
+      min-height: 120svh;
+    }
+    .case__ui {
+      inset: 0 auto 0 var(--gutter);
+      display: flex;
+      align-items: center;
+      width: min(36vw, 34rem);
+    }
+    .case-card {
+      gap: 1rem;
+    }
+    .case-card__line {
+      font-size: 1.1875rem;
+    }
+    .stop--case .stage-still {
+      height: 100%;
+      --fade-top: 8%;
+      --fade-bottom: 12%;
+    }
+    #le-tigre-cakes .stage-still,
+    #los-3-toboganes .stage-still {
+      --still-x: 70%;
+      --still-y: 50%;
+    }
+  }
+
+  /* ---------- Process ---------- */
+  .stop--process {
+    display: grid;
+    gap: 1.5rem;
+    padding-block: 6rem calc(var(--dock-h) + 3rem);
+  }
+
+  .process__stage {
+    position: relative;
+    margin-inline: calc(-1 * var(--gutter));
+    aspect-ratio: 16 / 10;
+  }
+
+  .stop--process .stage-still {
+    z-index: 0;
+    --fade-top: 12%;
+    --fade-bottom: 12%;
+  }
+
+  .process__steps {
+    display: grid;
+    gap: 2rem;
+    counter-reset: step;
+  }
+
+  .process__step {
+    display: grid;
+    gap: 0.4rem;
+    padding-top: 1rem;
+    border-top: 1px solid color-mix(in oklab, var(--fg) 22%, transparent);
+    /* Scrolled to the bottom edge, a step stops above the fixed dock. */
+    scroll-margin-bottom: calc(var(--dock-h) + 1.5rem);
+  }
+
+  .process__num {
+    font-family: var(--ff-mono), ui-monospace, monospace;
+    font-size: 0.8125rem;
+    letter-spacing: 0.1em;
+    color: var(--hi);
+  }
+
+  .process__step h3 {
+    font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+    letter-spacing: -0.025em;
+  }
+
+  .process__step p {
+    color: var(--fg-soft);
+    max-width: 34ch;
+  }
+
+  @media (min-width: 64rem) {
+    .stop--process {
+      min-height: 100svh;
+      grid-template-rows: auto 1fr;
+      padding-block: 6rem 2.5rem;
+    }
+    .process__stage {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      margin: 0;
+      aspect-ratio: auto;
+    }
+    .stop--process .stage-still {
+      --still-x: 40%;
+      --still-y: 40%;
+    }
+    .process__steps {
+      align-self: end;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3vw;
+      padding-right: 3rem;
+    }
+  }
+
+  /* ---------- Products ---------- */
+  .stop--products {
+    display: grid;
+    gap: 3rem;
+    padding-block: 7rem 6rem;
+    --statement-size: clamp(2.5rem, 1.5rem + 4.4vw, 5.5rem);
+  }
+
+  .products {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .product {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+    text-decoration: none;
+    border-radius: 20px;
+  }
+
+  .product__shot {
+    display: block;
+    border-radius: 14px;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    background: color-mix(in oklab, var(--fg) 8%, var(--bd));
+    /* Shadows tinted from the block's own ink, not a fixed brown. */
+    box-shadow:
+      0 1px 2px color-mix(in oklab, var(--fg) 10%, transparent),
+      0 18px 36px -22px color-mix(in oklab, var(--fg) 50%, transparent);
+  }
+
+  .product__shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 500ms var(--ease-out);
+  }
+
+  .product__text {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .product__name {
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: 1.375rem;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+
+  .product__line {
+    color: var(--fg-soft);
+    line-height: 1.4;
+  }
+
+  .product__status {
+    font-family: var(--ff-mono), ui-monospace, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-soft);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .product:hover .product__shot img {
+      transform: scale(1.03);
+    }
+    .product:hover .product__name {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 0.15em;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .product {
+      grid-template-columns: 13rem minmax(0, 1fr);
+      gap: 1.75rem;
+    }
+    .product__name {
+      font-size: 1.75rem;
+    }
+  }
+
+  /* Wide: the statement on the left, the three products as a list beside it. */
+  @media (min-width: 64rem) {
+    .stop--products {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      align-items: start;
+      gap: 6vw;
+      padding-block: 8rem;
+    }
+    .products {
+      gap: 2rem;
+      padding-right: 3rem;
+    }
+  }
+
+  /* ---------- Contact ---------- */
+  .stop--contact {
+    padding-inline: 0;
+    padding-bottom: 6rem;
+  }
+
+  .contact__frame {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    min-height: 100svh;
+    padding: 6rem var(--gutter) calc(var(--dock-h) + 1.5rem);
+  }
+
+  .contact__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    --statement-size: clamp(3rem, 1.4rem + 5.4vw, 6.5rem);
+  }
+
+  .contact__copy .btn {
+    margin-top: auto;
+    align-self: flex-start;
+  }
+
+  @media (min-width: 48rem) {
+    .contact__copy .btn {
+      margin-top: 0.75rem;
+    }
+  }
+
+  .stop--contact .stage-still {
+    --still-x: 50%;
+    --still-y: 100%;
+    --fade-top: 0%;
+    --fade-bottom: 18%;
+  }
+
+  .contact__body {
+    display: grid;
+    gap: 3rem;
+    padding-inline: var(--gutter);
+  }
+
+  /* Scrolled to the bottom edge, a field stops above the fixed dock. */
+  .contact__body :is(input, textarea, select, button, a, label) {
+    scroll-margin-bottom: calc(var(--dock-h) + 1.5rem);
+  }
+
+  .contact__direct h3 {
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.75rem;
+  }
+
+  @media (min-width: 64rem) {
+    .contact__frame {
+      align-items: center;
+    }
+    .contact__copy {
+      max-width: min(40vw, 38rem);
+    }
+    .stop--contact .stage-still {
+      --still-x: 70%;
+      --still-y: 50%;
+    }
+    .contact__body {
+      grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
+      gap: 6vw;
+      align-items: start;
+    }
+  }
+
+  /*
+   * A phone held sideways (director.ts LANDSCAPE_QUERY: short and wide, under
+   * 64rem). Laid out like a desktop: the copy keeps the left half and the shop
+   * stands on the right (the 'landscape' poses), the statements shrink to the
+   * height, and the index leaves the dock so it never covers an action (the
+   * WhatsApp pill stays). The stills follow the shop to the right.
+   */
+  @media (max-width: 63.99rem) and (orientation: landscape) and (max-height: 32rem) {
+    .hero__copy,
+    .opening__copy,
+    .case-card,
+    .contact__copy {
+      --statement-size: clamp(1.875rem, 10.5svh, 2.75rem);
+      max-width: 50vw;
+    }
+    .lede {
+      font-size: 1rem;
+    }
+    .stop--hero {
+      align-items: center;
+      padding-top: max(4.25rem, calc(env(safe-area-inset-top, 0px) + 3.5rem));
+      padding-bottom: 1.5rem;
+    }
+    .hero__copy,
+    .hero__copy h1 {
+      gap: 0.7rem;
+    }
+    .hero__cta,
+    .contact__copy .btn {
+      margin-top: 0.4rem;
+    }
+    .stop--opening {
+      align-items: center;
+      padding-block: 4rem 2rem;
+    }
+    .case__ui {
+      inset: 0 auto 0 var(--gutter);
+      display: flex;
+      align-items: center;
+      width: 50vw;
+    }
+    .contact__frame {
+      align-items: center;
+      padding-block: 4rem 1.5rem;
+    }
+    .process__stage {
+      aspect-ratio: auto;
+      height: 100svh;
+    }
+    /* The still keeps its own 16:10 at the full height, on the right, melting in from the left. */
+    .stop--hero .stage-still,
+    .stop--opening .stage-still,
+    .stop--contact .stage-still,
+    #le-tigre-cakes .stage-still,
+    #los-3-toboganes .stage-still {
+      inset: 0 0 0 auto;
+      width: min(100%, calc(100svh * 1.6));
+      height: 100%;
+      --still-x: 50%;
+      --still-y: 50%;
+      --fade-top: 6%;
+    }
+    :is(.stop--hero, .stop--opening, .stop--contact, #le-tigre-cakes, #los-3-toboganes) .stage-still img {
+      -webkit-mask-image:
+        linear-gradient(to right, transparent, #000 35%),
+        linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+      -webkit-mask-composite: source-in;
+      mask-image:
+        linear-gradient(to right, transparent, #000 35%),
+        linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+      mask-composite: intersect;
+    }
+    .section-index {
+      display: none;
+    }
+  }
+
+  /*
+   * The section index (SectionIndex.tsx): seven dots in a glass pill. In the
+   * phone dock it runs left to right; on a wide screen it stands on the right
+   * edge and names each section on hover or focus.
+   */
+  .section-index ol {
+    display: flex;
+    align-items: center;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    height: 3rem;
+  }
+
+  .section-index a {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+  }
+
+  .section-index a::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.5);
+    transition:
+      background-color 200ms var(--ease-out),
+      height 240ms var(--ease-out),
+      width 240ms var(--ease-out);
+  }
+
+  .section-index a[aria-current="true"]::before {
+    background: #fff;
+    width: 1.25rem;
+  }
+
+  .section-index__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (min-width: 64rem) {
+    .section-index {
+      position: fixed;
+      right: 1.25rem;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .section-index ol {
+      flex-direction: column;
+      height: auto;
+      padding: 0.375rem 0;
+    }
+    .section-index a {
+      width: 2.5rem;
+      height: 1.75rem;
+    }
+    .section-index a[aria-current="true"]::before {
+      width: 0.5rem;
+      height: 1.25rem;
+    }
+    .section-index a:is(:hover, :focus-visible) .section-index__label {
+      right: calc(100% + 0.75rem);
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: var(--chrome);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      color: #fff;
+      font-size: 0.875rem;
+      font-weight: 700;
+    }
+  }
+
+  /*
+   * While a case is inspected the page UI behind the veil (cards, dock) fades
+   * away, so nothing ghosts through on a phone. Opacity, not visibility: the
+   * card's button must still take the focus back on close.
+   */
+  html[data-inspect] :is([data-card], [data-dock]) {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is([data-card], [data-dock]) {
+      transition: opacity 200ms var(--ease-out);
+    }
+  }
+
+  /*
+   * Inspect a case (InspectDialog.tsx, spec §8.2). The dialog box is the
+   * whole view, so a click outside the panel lands on the dialog itself (the
+   * backdrop). The panel is the case's site pulled up close, in a thin dark
+   * frame, its name and actions under it.
+   */
+  .inspect {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+      max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+    border: 0;
+    background: transparent;
+    color: var(--paper);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .inspect[open] {
+    display: grid;
+    place-items: center;
+  }
+
+  .inspect::backdrop {
+    background: radial-gradient(
+      ellipse 70% 65% at 50% 42%,
+      color-mix(in oklab, var(--bd-ember) 84%, transparent),
+      color-mix(in oklab, var(--bd-ember) 96%, transparent)
+    );
+  }
+
+  .inspect .inspect__actions .btn-outline {
+    background: var(--bd-ember);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .inspect .inspect__actions .btn-outline:hover {
+      background: color-mix(in oklab, var(--bd-ember) 80%, var(--paper));
+    }
+  }
+
+  .inspect__panel {
+    --frame: 6px;
+    display: grid;
+    gap: 1.25rem;
+    width: min(100%, 60rem, calc((100dvh - 10rem) * 5 / 3));
+  }
+
+  .inspect__screen {
+    position: relative;
+    padding: var(--frame);
+    border-radius: 14px;
+    background: #24212b;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.08),
+      0 40px 70px -30px rgb(5 4 10 / 0.85);
+  }
+
+  .inspect__media {
+    display: block;
+    width: 100%;
+    aspect-ratio: 5 / 3;
+    object-fit: cover;
+    border-radius: 9px;
+    background: var(--ink);
+  }
+
+  .inspect__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
+  }
+
+  .inspect__title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-size: clamp(1.625rem, 4vw, 2.25rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--paper);
+  }
+
+  .inspect__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  @media (max-width: 47.99rem) {
+    .inspect::backdrop {
+      background: color-mix(in oklab, var(--bd-ember) 95%, transparent);
+    }
+    .inspect__panel {
+      width: 100%;
+    }
+    .inspect__actions {
+      display: grid;
+      width: 100%;
+    }
+  }
+
+  @media (max-height: 30rem) and (orientation: landscape) {
+    .inspect__panel {
+      grid-template-columns: auto minmax(12rem, 1fr);
+      align-items: center;
+      width: 100%;
+    }
+    .inspect__screen {
+      width: calc((100dvh - 2rem - 2 * var(--frame)) * 5 / 3);
+    }
+    .inspect__actions {
+      display: grid;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .inspect[open] .inspect__panel {
+      animation: inspect-in 280ms var(--ease-out);
+    }
+    .inspect[open]::backdrop {
+      animation: inspect-veil 320ms var(--ease-out);
+    }
+  }
+
+  @keyframes inspect-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  @keyframes inspect-veil {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /*
+   * The stage loader (SignLoader.tsx, spec §8.3): the shop's sign, its
+   * letters flickering on as the 3D loads. Shown only while the stage is
+   * pending, in the hero behind its copy (like the stills) where the shop
+   * will stand: below the copy on a phone, right of it on a wide screen. It
+   * fades out over 400 ms when the attribute leaves `pending`.
+   */
+  .sign-loader {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: grid;
+    place-items: end center;
+    padding: 0 var(--gutter) calc(var(--dock-h) + 5.5rem);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 400ms var(--ease-out),
+      visibility 0s linear 400ms;
+  }
+
+  html[data-stage="pending"] .sign-loader {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 300ms var(--ease-out),
+      visibility 0s;
+  }
+
+  /* Phones: about the shop's own size, and never taller than a third of the view. */
+  .sign-loader__frame {
+    width: min(100%, 20rem, calc(32svh * 400 / 290));
+  }
+
+  .sign-loader__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .sign-loader__shop {
+    fill: none;
+    stroke: color-mix(in oklab, var(--paper-soft) 22%, transparent);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  .sign-loader__board {
+    fill: color-mix(in oklab, var(--paper) 5%, transparent);
+    stroke: color-mix(in oklab, var(--paper-soft) 30%, transparent);
+    stroke-width: 1.5;
+  }
+
+  .sign-loader text {
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
+
+  /* The neon tubes before they strike: a faint but readable outline. */
+  .sign-loader__tubes {
+    fill: none;
+    stroke: var(--paper-soft);
+    stroke-opacity: 0.5;
+    stroke-width: 1.1;
+  }
+
+  .sign-loader__lit {
+    fill: var(--glow);
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--glow) 70%, transparent));
+  }
+
+  /*
+   * A short landscape phone: the headline fills the top, so only the sign
+   * strip shows, small, right of the lede and above the floating buttons (clear of the h1).
+   */
+  @media (max-height: 30rem) and (orientation: landscape) {
+    .sign-loader {
+      place-items: end end;
+      padding: 0 var(--gutter) calc(var(--dock-h) + 3rem);
+    }
+    .sign-loader__frame {
+      width: min(36vw, 15rem);
+      aspect-ratio: 400 / 74;
+      overflow: hidden;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .sign-loader {
+      place-items: center end;
+      padding: 0 max(var(--gutter), 8vw) 0 0;
+    }
+    .sign-loader__frame {
+      width: clamp(22rem, 34vw, 32rem);
+    }
+  }
+
+  /* A fine pointer over a shop window with a site in it (scene/WindowPick.tsx): it opens the case. */
+  html.stage-hover {
+    cursor: pointer;
+  }
+
+  /*
+   * The live stage (Stage.tsx). Once the shop is on screen each section moves
+   * its colour from its own box to a ::before at z -20 and stops being a
+   * stacking context, so the fixed transparent canvas (-10) sits between
+   * every section's own colour and its copy. The colours keep their hard
+   * edges and scroll with their sections, exactly as on the static path: the
+   * copy is never on another section's colour. A ::after adds the studio
+   * sweep (a darker top, a soft vignette, a darker foot) and fades in with
+   * the canvas, so nothing changes in a single step. The lit floor under the
+   * shop is drawn with the shop (shopRig.ts), so it follows it. The pale
+   * blocks get a lighter sweep, which keeps their small text AA.
+   */
+  html[data-stage="ready"] [data-backdrop] {
+    --sweep: 1;
+    isolation: auto;
+    background-color: transparent;
+  }
+
+  html[data-stage="ready"] :is([data-backdrop="terracotta"], [data-backdrop="mist"], [data-backdrop="cream"]) {
+    --sweep: 0.55;
+  }
+
+  html[data-stage="ready"] [data-backdrop]::before,
+  html[data-stage="ready"] [data-backdrop]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -20;
+    pointer-events: none;
+  }
+
+  html[data-stage="ready"] [data-backdrop]::before {
+    background-color: var(--bd);
+  }
+
+  html[data-stage="ready"] [data-backdrop]::after {
+    background-image:
+      linear-gradient(to bottom, rgb(0 0 0 / calc(0.26 * var(--sweep))), rgb(0 0 0 / 0) min(45%, 55svh)),
+      linear-gradient(to top, rgb(0 0 0 / calc(0.14 * var(--sweep))), rgb(0 0 0 / 0) min(30%, 35svh)),
+      radial-gradient(130% 85% at 62% 58%, rgb(0 0 0 / 0) 55%, rgb(0 0 0 / calc(0.22 * var(--sweep))) 100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-stage="ready"] [data-backdrop]::after {
+      animation: stage-sweep-in 500ms var(--ease-out) both;
+    }
+  }
+
+  @keyframes stage-sweep-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* The form slides over the open shop like a curtain: its own colour, with a soft leading edge (no layout change). */
+  html[data-stage="ready"] .contact__body {
+    position: relative;
+    background-color: var(--bd);
+  }
+
+  html[data-stage="ready"] .contact__body::before {
+    content: "";
+    position: absolute;
+    inset: -5rem 0 100%;
+    background: linear-gradient(to bottom, transparent, var(--bd));
+    pointer-events: none;
+  }
+
+  /* Outline buttons have no fill of their own: over the stage they get one. */
+  html[data-stage="ready"] .btn-outline {
+    background: color-mix(in oklab, var(--bd-ember) 78%, transparent);
+  }
+}
+
+/*
+ * Motion, CSS only. One orchestrated moment on load (the hero copy rises in),
+ * then each section's copy rises once as it enters (SectionIndex.tsx marks
+ * it). html[data-reveal] is set only by script, so without JavaScript, or
+ * with reduced motion, everything is simply there.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-rise {
+    animation: hero-rise 900ms var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 90ms + 60ms);
+  }
+
+  [data-rise] {
+    transition:
+      opacity 800ms var(--ease-out),
+      transform 800ms var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 90ms);
+  }
+
+  html[data-reveal] [data-stage-stop]:not([data-inview]) [data-rise] {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/*
+ * The hero copy rises from an already visible state (never from opacity 0):
+ * the first paint is a real one, so the statement is the LCP at first paint.
+ */
+@keyframes hero-rise {
+  from {
+    opacity: 0.25;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Case pages (/work/<slug>/): a calm editorial read on the project's own
+ * colour block. No canvas and no script; the same tokens, fonts and pills as
+ * the home. One column of prose, numbered decisions, a way on.
+ */
+@layer components {
+  .case-page {
+    min-height: 100svh;
+    padding: max(5.5rem, calc(env(safe-area-inset-top, 0px) + 4.5rem)) var(--gutter) calc(var(--dock-h) + 3rem);
+    --hairline: color-mix(in oklab, var(--fg) 20%, transparent);
+  }
+
+  .case-page > * {
+    max-width: 72rem;
+    margin-inline: auto;
+  }
+
+  .case-head {
+    display: grid;
+    gap: 1.1rem;
+    justify-items: start;
+    --statement-size: clamp(3rem, 1.4rem + 6.4vw, 7rem);
+  }
+
+  .case-head .lede {
+    max-width: 52ch;
+  }
+
+  .case-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    margin-bottom: 1.25rem;
+    font-weight: 700;
+  }
+
+  .case-head__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    margin-top: 0.5rem;
+  }
+
+  .case-status {
+    font-family: var(--ff-mono), ui-monospace, Menlo, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--fg-soft);
+  }
+
+  /* The picture: a framed card, 20px, like every card on the home. */
+  .case-hero {
+    margin-top: 2.5rem;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px var(--hairline);
+    background: color-mix(in oklab, var(--fg) 8%, var(--bd));
+  }
+
+  .case-hero img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* The shop still has empty space on its left: on a phone keep the shop in frame. */
+  .case-hero--still img {
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    object-position: 72% 50%;
+  }
+
+  .case-hero--site {
+    margin-top: 2rem;
+    border-radius: 14px;
+  }
+
+  @media (min-width: 48rem) {
+    .case-hero {
+      margin-top: 3.5rem;
+    }
+    .case-hero--still img {
+      aspect-ratio: 16 / 9;
+      object-position: 70% 50%;
+    }
+  }
+
+  .case-section {
+    display: grid;
+    gap: 1.25rem;
+    margin-top: 4rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .case-section__label {
+    display: grid;
+    gap: 0.6rem;
+    align-content: start;
+  }
+
+  .case-section__label h2 {
+    font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.125rem);
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .case-prose {
+    max-width: 62ch;
+    font-size: clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem);
+    line-height: 1.55;
+  }
+
+  @media (min-width: 56rem) {
+    .case-section {
+      grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+      gap: 3rem;
+      margin-top: 6rem;
+    }
+    .case-section__label {
+      position: sticky;
+      top: 2rem;
+    }
+  }
+
+  /* Decisions: a big number, a heading, the reasoning. */
+  .case-decisions {
+    display: grid;
+    gap: 2.5rem;
+    max-width: 62ch;
+    counter-reset: decision;
+    list-style: none;
+    padding: 0;
+  }
+
+  .case-decisions li {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr);
+    column-gap: 1rem;
+    row-gap: 0.6rem;
+    counter-increment: decision;
+  }
+
+  .case-decisions li::before {
+    content: counter(decision, decimal-leading-zero);
+    grid-row: 1 / span 2;
+    font-family: var(--ff-mono), ui-monospace, Menlo, monospace;
+    font-size: 0.875rem;
+    letter-spacing: 0.1em;
+    padding-top: 0.35rem;
+    color: var(--hi);
+  }
+
+  .case-decisions h3 {
+    font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.625rem);
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+  }
+
+  .case-decisions p {
+    color: var(--fg-soft);
+    line-height: 1.55;
+  }
+
+  .case-stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .case-stack li {
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    font-family: var(--ff-mono), ui-monospace, Menlo, monospace;
+    font-size: 0.8125rem;
+    letter-spacing: 0.03em;
+  }
+
+  /* On to the neighbouring projects. */
+  .case-more {
+    display: grid;
+    gap: 0;
+    margin-top: 6rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .case-more__link {
+    display: grid;
+    gap: 0.35rem;
+    min-height: 3rem;
+    padding-block: 1.5rem;
+    border-bottom: 1px solid var(--hairline);
+    text-decoration: none;
+  }
+
+  .case-more__name {
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.5rem);
+    letter-spacing: -0.03em;
+    line-height: 1;
+    transition: color 160ms var(--ease-out);
+  }
+
+  @media (min-width: 48rem) {
+    .case-more {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 2rem;
+    }
+    .case-more__link {
+      border-bottom: 0;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .case-more__link:hover .case-more__name {
+      color: var(--hi);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .case-head > .kicker,
+    .case-head > .statement,
+    .case-head > .lede,
+    .case-head > .case-head__actions,
+    .case-hero:first-of-type {
+      animation: hero-rise 700ms var(--ease-out) both;
+      animation-delay: calc(var(--i, 0) * 80ms);
+    }
   }
 }

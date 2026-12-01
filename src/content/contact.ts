@@ -4,6 +4,8 @@ export const contact = {
   whatsappDisplay: '+34 633 732 440',
   linkedin: 'https://www.linkedin.com/in/jes%C3%BAs-jos%C3%A9-garc%C3%ADa-ayala-716294331/',
   github: 'https://github.com/Jergasus',
+  instagram: 'https://www.instagram.com/_.jergasus._/',
+  instagramHandle: '_.jergasus._',
 } as const;
 
 export function whatsappHref(message: string): string {

@@ -1,56 +1,81 @@
 {
   "meta": {
     "title": "Jesús García · Full-stack web developer",
-    "description": "Full-stack web developer in Barcelona. I build websites, apps and digital products."
+    "description": "Full-stack web developer in Barcelona. I build websites, apps and digital products.",
+    "jobTitle": "Full-stack web developer"
   },
   "switcher": {
     "label": "Switch language"
   },
   "hero": {
-    "lede": "Full-stack developer in Barcelona.",
     "availability": {
       "available": "Taking new projects",
       "unavailable": "Not taking projects right now"
-    },
-    "lastCommit": "Last commit",
-    "totalCommits": "<value>{total, number}</value> commits across {projects, plural, one {# project} other {# projects}}"
+    }
   },
   "work": {
-    "heading": "Work",
     "status": {
       "live": "Live",
       "building": "Building",
       "wip": "In design"
     }
   },
-  "now": {
-    "heading": "Now",
-    "buildingLabel": "Currently building",
-    "gridLabel": "{count, number} commits in the {weeks, number} weeks up to {date}"
-  },
   "business": {
-    "heading": "A website that looks like this one",
-    "intro": "If your bar, salon or shop needs a website that actually works, tell me about it.",
     "step1Label": "Talk",
     "step1Desc": "Tell me about your business, what you need and what you want to say.",
     "step2Label": "Design & build",
     "step2Desc": "I create a custom site: original design, clean code and optimised for mobile.",
     "step3Label": "Launch",
-    "step3Desc": "Your website live, ready to bring in customers from day one.",
-    "ctaLabel": "Get in touch"
+    "step3Desc": "Your website live, ready to bring in customers from day one."
   },
   "about": {
-    "heading": "About",
     "photoAlt": "Portrait of Jesús García",
-    "bio": "I’m a full-stack developer based in Barcelona. I finish my Computer Engineering degree at FIB-UPC in January 2027. I build websites and digital products from start to finish, and I’m setting up a small web studio for local businesses.",
-    "stackLabel": "Stack"
+    "bio": "I’m a full-stack developer based in Barcelona. I finish my Computer Engineering degree at FIB-UPC in January 2027. I build websites and digital products from start to finish, and I’m setting up a small web studio for local businesses."
   },
   "contact": {
-    "heading": "Let’s talk",
     "whatsappMessage": "Hi Jesús, I’ve seen your portfolio and I’d like to talk about a website.",
-    "whatsappAriaLabel": "WhatsApp: {number}"
+    "form": {
+      "step1": "What kind of business do you have?",
+      "step2": "What do you need?",
+      "nameLabel": "Your name (optional)",
+      "detailsLabel": "Tell me a bit more (optional)",
+      "channelTitle": "How should I reach you?",
+      "emailSubject": "A website for my business",
+      "send": {
+        "whatsapp": "Send via WhatsApp",
+        "email": "Send by email"
+      },
+      "business": {
+        "hospitality": "Bar or restaurant",
+        "beauty": "Hair salon or beauty",
+        "shop": "Shop",
+        "other": "Other"
+      },
+      "needs": {
+        "newSite": "A new website",
+        "redesign": "Redesign my current one",
+        "bookings": "Online bookings",
+        "menu": "Menu or catalogue",
+        "other": "Something else"
+      },
+      "message": {
+        "greeting": "Hi Jesús,",
+        "business": "My business: {business}.",
+        "needs": "I’m interested in: {needs}.",
+        "name": "My name is {name}.",
+        "details": "{details}"
+      },
+      "hint": "Pick at least one need"
+    }
   },
   "projects": {
+    "leTigre": {
+      "oneLiner": "Website for a café and bakery in El Prat de Llobregat, lit by its own 3D neon sign"
+    },
+    "los3Toboganes": {
+      "name": "Los Tres Toboganes",
+      "oneLiner": "Website for a tapas bar with a terrace next to the slides park, in El Prat de Llobregat"
+    },
     "questday": {
       "oneLiner": "Daily puzzle platform that runs inside Discord"
     },
@@ -59,9 +84,6 @@
     },
     "rallyVoley": {
       "oneLiner": "Volleyball team manager: matches, lineups and stats"
-    },
-    "yokaido": {
-      "oneLiner": "An indie game in early development"
     }
   },
   "casePage": {
@@ -73,12 +95,65 @@
     "visit": "Visit {site}",
     "newTab": "opens in a new tab",
     "imageAlt": "Screenshot of {project}",
-    "moreWork": "More work",
     "previous": "Previous",
     "next": "Next",
-    "allWork": "All projects"
+    "homeKicker": "Home",
+    "allWork": "All projects",
+    "backHome": "Back to home",
+    "kindProduct": "Own product",
+    "projectNav": "Other projects"
   },
   "caseStudies": {
+    "leTigre": {
+      "title": "Le Tigre Cakes: a website for a café in El Prat",
+      "summary": "A website for a real café and bakery in El Prat de Llobregat, set at night and lit by the neon of its own sign.",
+      "problem": "Someone who finds the café on Google Maps and opens its website should want to go: a cozy, cared-for place that doesn’t overwhelm and invites you to keep scrolling. I built it as a portfolio piece for a real business, starting from what it already has: its neon French bulldog sign, which I found in the profile photo of its Instagram.",
+      "built": "A single-page site set at night, with the neon as its only light. An intro with café doors that swing open onto the sign; a hero with the 3D neon bulldog that draws itself and follows the pointer; the story of the place, with its 4.6 Google rating and more than 1,190 reviews shown as a figure, with no quotes; an album of real photos of the place; a menu with product cards that spin 360° as you move the pointer; a configurator to order a cake that ends in a phone call, a copyable summary or an Instagram message; and a visit section with the opening hours, a live open or closed indicator and a map that only loads when you ask for it.",
+      "decisions": [
+        {
+          "title": "The neon comes from the real photo of the sign",
+          "body": "I traced the logo from the photo of the sign and turned that trace into 3D neon tubes: a bright core and two halo shells blended by maximum, so there are no hot spots at the joints. It uses no postprocessing. To look painted with light, each tube is drawn in order along the trace and then flickers like a sign powering on."
+        },
+        {
+          "title": "One 3D stage that travels down the page",
+          "body": "A single fixed canvas moves between anchors in the document, so the bulldog goes from the hero to the story and ends at the order form. On desktop, the bulldog travels to the order section. The different paths on mobile and desktop are plain CSS: the stage ignores hidden anchors."
+        },
+        {
+          "title": "3D loads only when it is worth it",
+          "body": "It is skipped for reduced motion, without WebGL, or on devices with less than 4 GB of memory, and it loads when the browser is idle, after the page load or the first interaction. I don’t gate on core count, because iOS Safari always reports two. A 2D version shows in the meantime."
+        },
+        {
+          "title": "Zero third-party requests",
+          "body": "Fonts are self-hosted and the map is a button that loads the iframe only when you press it, so the page needs no cookie banner. The open or closed indicator is computed in Madrid time, not the visitor’s."
+        }
+      ],
+      "stackNote": "Next.js 16 with React 19 and Tailwind 4. GSAP and Lenis for motion and scrolling, three.js with React Three Fiber for the 3D neon, and shadcn for components."
+    },
+    "los3Toboganes": {
+      "title": "Los Tres Toboganes: a website for a tapas bar in El Prat",
+      "summary": "A website proposal for a tapas bar with a terrace in El Prat de Llobregat, built from its printed menu and public information only.",
+      "problem": "Its website was a DISH template. Someone who finds the bar on Google Maps and opens it should see what the place already is: tapas on the terrace, next to the park with the giant slides on Plaza Louis Braille. I built it as a proposal for the owner, so I used public information only: no invented dishes, prices or reviews, and anything unconfirmed was left without copy.",
+      "built": "A one-page site in Spanish, Catalan and English. A header with the name, a live open-or-closed badge and buttons to call and get directions; four photos of its kitchen, with no captions because which dish each shows was not confirmed; the full menu in six categories, in tabs; the week’s opening hours with today highlighted, the services and the payment methods; and the location with a map that does not load until you ask for it. On mobile, a fixed bottom bar with call and directions.",
+      "decisions": [
+        {
+          "title": "The brand comes from its printed menu",
+          "body": "No template and no catalogue style: the identity starts from the place’s own menu. A paper-coloured background, burgundy red, a slab-serif sign typeface like the one in its logo, dotted leaders between each dish and its price as on a printed menu, and a wheat sprig as the divider."
+        },
+        {
+          "title": "Open or closed is computed in Madrid time",
+          "body": "A static page would freeze the status at build time, so a client component works it out on hydration from the place’s opening hours, always in the Europe/Madrid zone, never the visitor’s own."
+        },
+        {
+          "title": "The slide is drawn by following a point on the path",
+          "body": "A slide curve is drawn as you scroll, from the header down to the menu. Instead of animating the stroke length, which browsers compute differently on a stretched SVG, a clip follows the point reached along the path. With reduced motion, the curve appears already drawn."
+        },
+        {
+          "title": "The map does not load until you ask",
+          "body": "An image with a button loads the Google Maps iframe only when you press it, so the page makes no third-party requests on load and needs no cookie banner. The preview carries noindex until the owner approves it, so it does not compete with the owner’s current site in search."
+        }
+      ],
+      "stackNote": "Next.js 16 with React 19 and Tailwind 4, shadcn/ui components, GSAP for the slide curve, next-intl for Spanish, Catalan and English, and Vitest and Playwright for testing."
+    },
     "questday": {
       "title": "QuestDay: daily video game puzzles",
       "summary": "Three daily mini-games for video game fans, the same for everyone, played on the web and inside Discord.",
@@ -155,218 +230,64 @@
       "stackNote": "Next.js 16 as a static export, Dexie over IndexedDB on the phone, and a Cloudflare Worker with D1 for sync. GSAP for motion that respects the reduced-motion preference, and Vitest and Playwright for testing."
     }
   },
-  "welcome": {
-    "question": "Where to start?",
-    "seeProjects": "See projects",
-    "explore": "Close this window to explore JG-OS ↓",
-    "explorePhone": "Or explore the apps below ↓"
-  },
-  "os": {
-    "name": "JG-OS",
-    "apps": {
-      "welcome": {
-        "title": "welcome.txt",
-        "label": "Welcome"
-      },
-      "about": {
-        "title": "about_me.txt",
-        "label": "About me"
-      },
-      "projects": {
-        "title": "projects",
-        "label": "Projects"
-      },
-      "activity": {
-        "title": "activity",
-        "label": "Activity"
-      },
-      "business": {
-        "title": "new_project",
-        "label": "New project"
-      },
-      "contact": {
-        "title": "contact",
-        "label": "Contact"
-      },
-      "terminal": {
-        "title": "terminal",
-        "label": "Terminal"
-      },
-      "browser": {
-        "title": "browser",
-        "label": "Browser"
-      },
-      "system": {
-        "title": "system properties",
-        "label": "System properties"
-      },
-      "settings": {
-        "title": "personalise",
-        "label": "Personalise"
-      },
-      "yokaido": {
-        "title": "yokaido",
-        "label": "Yokaido"
-      },
-      "questday": {
-        "title": "QuestDay",
-        "label": "QuestDay"
-      },
-      "sakurai": {
-        "title": "SakurAI",
-        "label": "SakurAI"
-      },
-      "rallyVoley": {
-        "title": "Rally Voley",
-        "label": "Rally Voley"
-      }
+  "home": {
+    "visitSite": "Visit the site",
+    "readCase": "Read the case study",
+    "whatsappCta": "Message me on WhatsApp",
+    "studioLine": "I’m setting up a small web studio for local businesses.",
+    "stillAlt": {
+      "hero": "A small clay-style shopfront at night, its shutters down, its sign reading “{sign}”, lit by one warm spotlight against a deep blue backdrop.",
+      "opening": "The same shopfront at dusk with its shutter half raised and warm light on inside; its sign is lit and reads “{sign}”.",
+      "le-tigre-cakes": "The shopfront dressed for Le Tigre Cakes: a near-black facade, a pink neon sign reading “LE TIGRE”, a pink and black awning and the café’s website playing in the window.",
+      "los-3-toboganes": "The shopfront dressed for Los 3 Toboganes: a cream facade, a burgundy door and striped awning, a sign reading “LOS TRES TOBOGANES” and the tapas bar’s website in the window.",
+      "process": "The shopfront taken apart into three layers floating apart on a light grey background: a blue blueprint outline, the clay facade with its awning, and the lights, the sign reading “{sign}” and a screen.",
+      "contact": "The shopfront at night with its door open, its sign reading “{sign}”, its window lit and warm light spilling out onto the pavement."
     },
-    "window": {
-      "close": "Close",
-      "minimize": "Minimise",
-      "maximize": "Maximise",
-      "restore": "Restore",
-      "move": "Move {title}",
-      "resize": "Resize {title}"
-    },
-    "activity": {
-      "project": "Project",
-      "total": "Commits",
-      "recent": "26 weeks",
-      "last": "Last commit"
-    },
-    "system": {
-      "heading": "System properties",
-      "os": "System",
-      "user": "User",
-      "location": "Location",
-      "components": "Components"
-    },
-    "yokaido": {
-      "engine": "Engine"
-    },
-    "taskbar": {
-      "start": "JG-OS menu",
-      "language": "Language",
-      "clockLabel": "Time in Barcelona: {time}"
-    },
-    "menu": {
-      "desktop": "Desktop",
-      "arrange": "Arrange windows",
-      "settings": "Personalise…",
-      "changeWallpaper": "Change wallpaper"
-    },
-    "wallpapers": {
-      "heading": "Wallpaper",
-      "dots": "Dots",
-      "grid": "Grid",
-      "sunset": "Sunset",
-      "cream": "Cream",
-      "barcelona": "Barcelona"
-    },
-    "theme": {
-      "heading": "Theme",
-      "system": "System",
-      "light": "Day",
-      "dark": "Night",
-      "toggle": "Night mode"
-    },
-    "settings": {
-      "heading": "Personalise",
-      "language": "Language"
-    },
-    "phone": {
-      "back": "‹ Home",
-      "homeLabel": "Home",
-      "dock": {
-        "mailLabel": "Mail",
-        "whatsappLabel": "WhatsApp"
-      },
-      "backTo": "‹ {app}"
-    },
-    "boot": {
-      "line1": "Starting JG-OS…",
-      "line2": "Loading {count, plural, one {# project} other {# projects}}…",
-      "line3": "{total, number} commits found",
-      "line4": "Done.",
-      "skip": "Press any key to continue",
-      "skipTouch": "Tap the screen to continue"
-    },
-    "notifications": {
-      "commit": "New commit in {project} {when}",
-      "dismiss": "Dismiss notification",
-      "region": "Notifications"
-    },
-    "terminal": {
-      "welcome": "Welcome to JG-OS. Type ‘help’ to list commands.",
-      "inputLabel": "Terminal",
-      "help": {
-        "ayuda": "help: show this help",
-        "proyectos": "projects: list all projects",
-        "abrir": "open ‹app›: open a window",
-        "contacto": "contact: open contact",
-        "sobre": "about: open about_me.txt",
-        "idioma": "lang ‹es|ca|en›: switch language",
-        "tema": "theme ‹day|night›: switch theme",
-        "limpiar": "clear: clear the screen",
-        "sudo": "sudo hire: open contact"
-      },
-      "project": "{name}: {status}",
-      "contact": "Opening contact…",
-      "about": "Jesús García, full-stack developer in Barcelona.",
-      "badLocale": "Unknown locale ‘{locale}’. Try: lang es, lang ca, lang en.",
-      "unknownApp": "‘{app}’ not found. Type ‘help’ to see available apps.",
-      "sudo": "Hiring…",
-      "unknown": "‘{cmd}’ not recognised. Type ‘help’ to see commands."
-    },
-    "wizard": {
-      "step1": "What kind of business do you have?",
-      "step2": "What do you need?",
-      "step3": "How should I get in touch?",
-      "nameLabel": "Your name (optional)",
-      "detailsLabel": "Tell me a bit more (optional)",
-      "channelTitle": "How should I reach you?",
-      "channelWhatsapp": "WhatsApp",
-      "channelEmail": "Email",
-      "back": "Back",
-      "next": "Next",
-      "emailSubject": "A website for my business",
-      "summaryTitle": "Your message",
-      "send": {
-        "whatsapp": "Send via WhatsApp",
-        "email": "Send by email"
-      },
-      "business": {
-        "hospitality": "Bar or restaurant",
-        "beauty": "Hair salon or beauty",
-        "shop": "Shop",
-        "other": "Other"
-      },
-      "needs": {
-        "newSite": "A new website",
-        "redesign": "Redesign my current one",
-        "bookings": "Online bookings",
-        "menu": "Menu or catalogue",
-        "other": "Something else"
-      },
-      "message": {
-        "greeting": "Hi Jesús,",
-        "business": "My business: {business}.",
-        "needs": "I’m interested in: {needs}.",
-        "name": "My name is {name}.",
-        "details": "{details}"
-      }
-    },
-    "browser": {
-      "openButton": "Open in browser",
-      "toolbarLabel": "Browser toolbar",
-      "addressLabel": "Address",
-      "reload": "Reload",
-      "openInNewTab": "Open in a new tab",
-      "loading": "Loading…",
-      "failed": "Couldn’t load here.",
-      "startPrompt": "Visit a project:",
-      "iframeTitle": "Preview of {url}"
+    "inspect": {
+      "open": "Take a closer look",
+      "close": "Back",
+      "visit": "Visit the site",
+      "readCase": "Read the case study"
     }
+  },
+  "showcase": {
+    "hero": {
+      "kicker": "Jesús García · Websites for businesses",
+      "statement": "Your business, <hi>open</hi> online too.",
+      "sub": "Custom websites for bars, cafés and shops in Barcelona."
+    },
+    "opening": {
+      "statement": "The <hi>lights</hi> come on."
+    },
+    "leTigre": {
+      "kicker": "Café and bakery · El Prat"
+    },
+    "los3Toboganes": {
+      "kicker": "Tapas bar · El Prat"
+    },
+    "process": {
+      "statement": "How a website <hi>comes together</hi>."
+    },
+    "products": {
+      "statement": "I also build <hi>products</hi>."
+    },
+    "contact": {
+      "statement": "Come in, <hi>let’s talk.</hi>",
+      "sub": "Tell me what you have and I’ll tell you how I’d do it.",
+      "direct": "Or write to me directly"
+    },
+    "index": {
+      "label": "Sections",
+      "hero": "Home",
+      "opening": "What I do",
+      "process": "How I work",
+      "products": "Products",
+      "contact": "Contact"
+    }
+  },
+  "footer": {
+    "channels": "Find me",
+    "building": "Building now",
+    "back": "Back to the entrance"
   }
 }

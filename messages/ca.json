@@ -1,56 +1,81 @@
 {
   "meta": {
     "title": "Jesús García · Desenvolupador web full-stack",
-    "description": "Desenvolupador web full-stack a Barcelona. Construeixo webs, apps i productes digitals."
+    "description": "Desenvolupador web full-stack a Barcelona. Construeixo webs, apps i productes digitals.",
+    "jobTitle": "Desenvolupador web full-stack"
   },
   "switcher": {
     "label": "Canviar idioma"
   },
   "hero": {
-    "lede": "Desenvolupador full-stack a Barcelona.",
     "availability": {
       "available": "Acceptant nous projectes",
       "unavailable": "Ara mateix no accepto projectes"
-    },
-    "lastCommit": "Últim commit",
-    "totalCommits": "<value>{total, number}</value> commits en {projects, plural, one {# projecte} other {# projectes}}"
+    }
   },
   "work": {
-    "heading": "Feina",
     "status": {
       "live": "Publicat",
       "building": "En desenvolupament",
       "wip": "En disseny"
     }
   },
-  "now": {
-    "heading": "Ara",
-    "buildingLabel": "Construint",
-    "gridLabel": "{count, number} commits en les {weeks, number} setmanes fins al {date}"
-  },
   "business": {
-    "heading": "Una web com aquesta",
-    "intro": "Si el teu bar, saló o botiga necessita una web que funcioni de debò, explica-m’ho.",
     "step1Label": "Parlem",
     "step1Desc": "Em comentes què és el teu negoci, què necessites i què vols transmetre.",
     "step2Label": "Disseny i desenvolupament",
     "step2Desc": "Creo una web a mida: disseny propi, codi net i optimitzada per a mòbil.",
     "step3Label": "Publiquem",
-    "step3Desc": "La teva web online, llesta per rebre clients des del primer dia.",
-    "ctaLabel": "Escriu-me"
+    "step3Desc": "La teva web online, llesta per rebre clients des del primer dia."
   },
   "about": {
-    "heading": "Sobre mi",
     "photoAlt": "Retrat de Jesús García",
-    "bio": "Sóc desenvolupador full-stack a Barcelona. El gener de 2027 acabo Enginyeria Informàtica a la FIB-UPC. Construeixo webs i productes digitals de principi a fi, i estic muntant un petit estudi web per a negocis locals.",
-    "stackLabel": "Tecnologies"
+    "bio": "Sóc desenvolupador full-stack a Barcelona. El gener de 2027 acabo Enginyeria Informàtica a la FIB-UPC. Construeixo webs i productes digitals de principi a fi, i estic muntant un petit estudi web per a negocis locals."
   },
   "contact": {
-    "heading": "Parlem",
     "whatsappMessage": "Hola Jesús, he vist el teu portfolio i m’agradaria parlar d’una web.",
-    "whatsappAriaLabel": "WhatsApp: {number}"
+    "form": {
+      "step1": "Quin negoci tens?",
+      "step2": "Què necessites?",
+      "nameLabel": "El teu nom (opcional)",
+      "detailsLabel": "Explica’m alguna cosa més (opcional)",
+      "channelTitle": "Per on t’arribo?",
+      "emailSubject": "Una web per al meu negoci",
+      "send": {
+        "whatsapp": "Enviar per WhatsApp",
+        "email": "Enviar per correu"
+      },
+      "business": {
+        "hospitality": "Bar o restaurant",
+        "beauty": "Perruqueria o estètica",
+        "shop": "Botiga",
+        "other": "Un altre negoci"
+      },
+      "needs": {
+        "newSite": "Una web nova",
+        "redesign": "Renovar la que tinc",
+        "bookings": "Reserves online",
+        "menu": "Carta o catàleg",
+        "other": "Una altra cosa"
+      },
+      "message": {
+        "greeting": "Hola Jesús,",
+        "business": "El meu negoci: {business}.",
+        "needs": "M’interessa: {needs}.",
+        "name": "Em dic {name}.",
+        "details": "{details}"
+      },
+      "hint": "Tria almenys una necessitat"
+    }
   },
   "projects": {
+    "leTigre": {
+      "oneLiner": "Web d’una cafeteria i pastisseria del Prat de Llobregat, amb el seu rètol de neó en 3D"
+    },
+    "los3Toboganes": {
+      "name": "Los Tres Toboganes",
+      "oneLiner": "Web d’un bar de tapes amb terrassa al costat del parc dels tobogans, al Prat de Llobregat"
+    },
     "questday": {
       "oneLiner": "Plataforma de trencaclosques diaris que funciona dins de Discord"
     },
@@ -59,9 +84,6 @@
     },
     "rallyVoley": {
       "oneLiner": "Gestor d’equips de voleibol: partits, alineacions i estadístiques"
-    },
-    "yokaido": {
-      "oneLiner": "Un videojoc indie en una fase inicial de desenvolupament"
     }
   },
   "casePage": {
@@ -73,12 +95,65 @@
     "visit": "Visitar {site}",
     "newTab": "s’obre en una pestanya nova",
     "imageAlt": "Captura de pantalla de {project}",
-    "moreWork": "Més projectes",
     "previous": "Anterior",
     "next": "Següent",
-    "allWork": "Tots els projectes"
+    "homeKicker": "Inici",
+    "allWork": "Tots els projectes",
+    "backHome": "Tornar a l’inici",
+    "kindProduct": "Producte propi",
+    "projectNav": "Altres projectes"
   },
   "caseStudies": {
+    "leTigre": {
+      "title": "Le Tigre Cakes: el web d’una cafeteria del Prat",
+      "summary": "Un web per a una cafeteria i pastisseria real del Prat de Llobregat, fet de nit i encès pel neó del seu propi rètol.",
+      "problem": "Qui busca la cafeteria a Google Maps i obre el seu web hauria de voler-hi anar: un lloc acollidor i ben cuidat, sense aclaparar, que convidi a seguir baixant. L’he construït com a peça de portfoli per a un local real, partint del que el local ja té: el seu rètol de neó amb el bulldog francès, que vaig trobar a la foto de perfil del seu Instagram.",
+      "built": "Un web d’una sola pàgina, de nit, amb el neó com a únic focus de llum. Una intro amb portes de cafeteria que s’obren sobre el rètol; un hero amb el bulldog de neó en 3D que es dibuixa sol i segueix el punter; la història del local, amb el seu 4,6 de nota a Google i les seves més de 1.190 ressenyes mostrades com a xifra, sense cites; un àlbum de fotos reals del lloc; una carta amb targetes de producte que giren 360° en moure el punter; un configurador per encarregar un pastís que acaba en trucada, resum copiable o missatge per Instagram; i una secció de visita amb l’horari, un indicador en directe d’obert o tancat i un mapa que no es carrega fins que el demanes.",
+      "decisions": [
+        {
+          "title": "El neó surt de la foto real del rètol",
+          "body": "Vaig traçar el logo a partir de la foto del rètol i vaig convertir aquest traçat en tubs de neó en 3D: un nucli brillant i dues capes de halo amb barreja per màxim, perquè no hi hagi punts calents a les unions. No fa servir postprocessat. Perquè sembli pintat amb llum, cada tub es dibuixa en ordre al llarg del traçat i després parpelleja com un rètol que s’encén."
+        },
+        {
+          "title": "Un sol escenari 3D que viatja per la pàgina",
+          "body": "Hi ha un únic canvas fix que es mou entre ancoratges del document, de manera que el bulldog passa del hero a la història i acaba al formulari d’encàrrec. A l’escriptori, el bulldog viatja fins a la secció d’encàrrecs. Els recorreguts diferents en mòbil i escriptori són només CSS: l’escenari ignora els ancoratges amagats."
+        },
+        {
+          "title": "El 3D només es carrega si val la pena",
+          "body": "S’omet amb moviment reduït, sense WebGL o en dispositius amb menys de 4 GB de memòria, i es carrega en repòs, després de la càrrega de la pàgina o de la primera interacció. No filtro pel nombre de nuclis, perquè Safari a iOS sempre diu que en té dos. Mentrestant es veu una versió 2D."
+        },
+        {
+          "title": "Zero peticions a tercers",
+          "body": "Les fonts són allotjades al mateix web i el mapa és un botó que carrega l’iframe només quan el prems, de manera que la pàgina no necessita bàner de galetes. L’indicador d’obert o tancat es calcula amb l’hora de Madrid, no amb la del visitant."
+        }
+      ],
+      "stackNote": "Next.js 16 amb React 19 i Tailwind 4. GSAP i Lenis per al moviment i l’scroll, three.js amb React Three Fiber per al neó en 3D, i shadcn per als components."
+    },
+    "los3Toboganes": {
+      "title": "Los Tres Toboganes: el web d’un bar de tapes del Prat",
+      "summary": "Una proposta de web per a un bar de tapes amb terrassa del Prat de Llobregat, feta a partir de la seva carta impresa i només amb informació pública.",
+      "problem": "El seu web era una plantilla de DISH. Qui busca el bar a Google Maps i l’obre hauria de veure el que el local ja és: tapes a la terrassa, al costat del parc dels tobogans de la plaça Louis Braille. La vaig construir com a proposta per al seu propietari, així que només vaig fer servir informació pública: cap plat, preu ni opinió inventats, i el que no estava confirmat es va quedar sense text.",
+      "built": "Un web d’una sola pàgina en castellà, català i anglès. Una capçalera amb el nom, un indicador en directe d’obert o tancat i els botons per trucar i per arribar-hi; quatre fotos de la seva cuina, sense peus de foto perquè no estava confirmat quin plat era cadascuna; la carta completa en sis categories, amb pestanyes; l’horari de la setmana amb el dia d’avui ressaltat, els serveis i les formes de pagament; i la ubicació amb un mapa que no carrega fins que el demanes. En mòbil, una barra fixa a baix amb trucar i arribar-hi.",
+      "decisions": [
+        {
+          "title": "La marca surt de la seva carta impresa",
+          "body": "No vaig fer servir una plantilla ni un estil de catàleg: la identitat parteix de la carta del local. Fons color paper, vermell bordeus, una tipografia de rètol amb serifes planes com la del seu logo, punts guia entre cada plat i el seu preu, com en una carta impresa, i una espiga de blat com a separador."
+        },
+        {
+          "title": "Obert o tancat es calcula amb l’hora de Madrid",
+          "body": "Una pàgina estàtica congelaria l’estat en el moment de compilar, així que un component de client el calcula en hidratar, a partir de l’horari del local i sempre a la zona Europe/Madrid, no a la del visitant."
+        },
+        {
+          "title": "El tobogan es dibuixa seguint un punt del traçat",
+          "body": "Una corba de tobogan es dibuixa en fer scroll, de la capçalera a la carta. En lloc d’animar la longitud del traç, que els navegadors calculen diferent en un SVG estirat, una retallada segueix el punt assolit sobre el traçat. Amb moviment reduït, la corba apareix ja dibuixada."
+        },
+        {
+          "title": "El mapa no carrega fins que el demanes",
+          "body": "Una imatge amb un botó carrega l’iframe de Google Maps només quan el prems, així que la pàgina no fa peticions a tercers ni necessita bàner de galetes. La vista prèvia porta noindex fins que el propietari l’aprovi, per no competir amb el seu web actual als cercadors."
+        }
+      ],
+      "stackNote": "Next.js 16 amb React 19 i Tailwind 4, components de shadcn/ui, GSAP per a la corba del tobogan, next-intl per al castellà, el català i l’anglès, i Vitest i Playwright per a les proves."
+    },
     "questday": {
       "title": "QuestDay: trencaclosques diaris de videojocs",
       "summary": "Tres minijocs diaris per a fans dels videojocs, iguals per a tothom, que es juguen al web i dins de Discord.",
@@ -155,218 +230,64 @@
       "stackNote": "Next.js 16 en exportació estàtica, Dexie sobre IndexedDB al mòbil i un Worker de Cloudflare amb D1 per sincronitzar. GSAP per al moviment, que respecta la preferència de moviment reduït, i Vitest i Playwright per a les proves."
     }
   },
-  "welcome": {
-    "question": "Per on comences?",
-    "seeProjects": "Veure projectes",
-    "explore": "Tanca aquesta finestra per explorar JG-OS ↓",
-    "explorePhone": "O explora les apps de sota ↓"
-  },
-  "os": {
-    "name": "JG-OS",
-    "apps": {
-      "welcome": {
-        "title": "benvinguda.txt",
-        "label": "Benvinguda"
-      },
-      "about": {
-        "title": "sobre_mi.txt",
-        "label": "Sobre mi"
-      },
-      "projects": {
-        "title": "projectes",
-        "label": "Projectes"
-      },
-      "activity": {
-        "title": "activitat",
-        "label": "Activitat"
-      },
-      "business": {
-        "title": "nou_projecte",
-        "label": "Nou projecte"
-      },
-      "contact": {
-        "title": "contacte",
-        "label": "Contacte"
-      },
-      "terminal": {
-        "title": "terminal",
-        "label": "Terminal"
-      },
-      "browser": {
-        "title": "navegador",
-        "label": "Navegador"
-      },
-      "system": {
-        "title": "propietats del sistema",
-        "label": "Propietats del sistema"
-      },
-      "settings": {
-        "title": "personalitzar",
-        "label": "Personalitzar"
-      },
-      "yokaido": {
-        "title": "yokaido",
-        "label": "Yokaido"
-      },
-      "questday": {
-        "title": "QuestDay",
-        "label": "QuestDay"
-      },
-      "sakurai": {
-        "title": "SakurAI",
-        "label": "SakurAI"
-      },
-      "rallyVoley": {
-        "title": "Rally Voley",
-        "label": "Rally Voley"
-      }
+  "home": {
+    "visitSite": "Visita la web",
+    "readCase": "Llegeix el cas",
+    "whatsappCta": "Escriu-me per WhatsApp",
+    "studioLine": "Estic muntant un petit estudi web per a negocis locals.",
+    "stillAlt": {
+      "hero": "Una petita botiga d’argila de nit, amb la persiana abaixada i el rètol “{sign}”, il·luminada per un únic focus càlid sobre un fons blau profund.",
+      "opening": "La mateixa botiga al vespre, amb la persiana a mig pujar i llum càlida a dins; el rètol està encès i diu “{sign}”.",
+      "le-tigre-cakes": "La botiga vestida per a Le Tigre Cakes: façana gairebé negra, rètol de neó rosa amb el text “LE TIGRE”, tenda rosa i negra i el web de la cafeteria reproduint-se a l’aparador.",
+      "los-3-toboganes": "La botiga vestida per a Los 3 Toboganes: façana crema, porta i tenda a ratlles burdeos, rètol amb el text “LOS TRES TOBOGANES” i el web del bar de tapes a l’aparador.",
+      "process": "La botiga desmuntada en tres capes que suren separades sobre un fons gris clar: un plànol blau, la façana d’argila amb la seva tenda, i els llums, el rètol “{sign}” i una pantalla.",
+      "contact": "La botiga de nit amb la porta oberta, el rètol “{sign}”, l’aparador il·luminat i una llum càlida que s’escampa sobre la vorera."
     },
-    "window": {
-      "close": "Tanca",
-      "minimize": "Minimitza",
-      "maximize": "Maximitza",
-      "restore": "Restaura",
-      "move": "Mou {title}",
-      "resize": "Canvia la mida de {title}"
-    },
-    "activity": {
-      "project": "Projecte",
-      "total": "Commits",
-      "recent": "26 setmanes",
-      "last": "Últim commit"
-    },
-    "system": {
-      "heading": "Propietats del sistema",
-      "os": "Sistema",
-      "user": "Usuari",
-      "location": "Ubicació",
-      "components": "Components"
-    },
-    "yokaido": {
-      "engine": "Motor"
-    },
-    "taskbar": {
-      "start": "Menú JG-OS",
-      "language": "Idioma",
-      "clockLabel": "Hora a Barcelona: {time}"
-    },
-    "menu": {
-      "desktop": "Escriptori",
-      "arrange": "Ordena les finestres",
-      "settings": "Personalitza…",
-      "changeWallpaper": "Canvia el fons"
-    },
-    "wallpapers": {
-      "heading": "Fons d’escriptori",
-      "dots": "Punts",
-      "grid": "Quadrícula",
-      "sunset": "Capvespre",
-      "cream": "Crema",
-      "barcelona": "Barcelona"
-    },
-    "theme": {
-      "heading": "Tema",
-      "system": "Sistema",
-      "light": "Dia",
-      "dark": "Nit",
-      "toggle": "Mode nit"
-    },
-    "settings": {
-      "heading": "Personalitzar",
-      "language": "Idioma"
-    },
-    "phone": {
-      "back": "‹ Inici",
-      "homeLabel": "Inici",
-      "dock": {
-        "mailLabel": "Correu",
-        "whatsappLabel": "WhatsApp"
-      },
-      "backTo": "‹ {app}"
-    },
-    "boot": {
-      "line1": "Iniciant JG-OS…",
-      "line2": "Carregant {count, plural, one {# projecte} other {# projectes}}…",
-      "line3": "{total, number} commits trobats",
-      "line4": "Llest.",
-      "skip": "Prem qualsevol tecla per continuar",
-      "skipTouch": "Toca la pantalla per continuar"
-    },
-    "notifications": {
-      "commit": "Nou commit a {project} {when}",
-      "dismiss": "Tancar avís",
-      "region": "Avisos"
-    },
-    "terminal": {
-      "welcome": "Benvingut a JG-OS. Escriu «ajuda» per veure les ordres.",
-      "inputLabel": "Terminal",
-      "help": {
-        "ayuda": "ajuda: mostra aquesta ajuda",
-        "proyectos": "projectes: llista tots els projectes",
-        "abrir": "obre ‹app›: obre una finestra",
-        "contacto": "contacte: obre el contacte",
-        "sobre": "sobre: obre sobre_mi.txt",
-        "idioma": "idioma ‹es|ca|en›: canvia l’idioma",
-        "tema": "tema ‹dia|nit›: canvia el tema",
-        "limpiar": "neteja: neteja la pantalla",
-        "sudo": "sudo contractar: obre el contacte"
-      },
-      "project": "{name}: {status}",
-      "contact": "Obrint el contacte…",
-      "about": "Jesús García, desenvolupador full-stack a Barcelona.",
-      "badLocale": "Idioma «{locale}» desconegut. Prova: idioma es, idioma ca, idioma en.",
-      "unknownApp": "«{app}» no trobat. Escriu «ajuda» per veure les apps disponibles.",
-      "sudo": "Contractant…",
-      "unknown": "«{cmd}» no reconegut. Escriu «ajuda» per veure les ordres."
-    },
-    "wizard": {
-      "step1": "Quin negoci tens?",
-      "step2": "Què necessites?",
-      "step3": "Com et contacto?",
-      "nameLabel": "El teu nom (opcional)",
-      "detailsLabel": "Explica’m alguna cosa més (opcional)",
-      "channelTitle": "Per on t’arribo?",
-      "channelWhatsapp": "WhatsApp",
-      "channelEmail": "Correu",
-      "back": "Enrere",
-      "next": "Següent",
-      "emailSubject": "Una web per al meu negoci",
-      "summaryTitle": "El teu missatge",
-      "send": {
-        "whatsapp": "Enviar per WhatsApp",
-        "email": "Enviar per correu"
-      },
-      "business": {
-        "hospitality": "Bar o restaurant",
-        "beauty": "Perruqueria o estètica",
-        "shop": "Botiga",
-        "other": "Un altre negoci"
-      },
-      "needs": {
-        "newSite": "Una web nova",
-        "redesign": "Renovar la que tinc",
-        "bookings": "Reserves online",
-        "menu": "Carta o catàleg",
-        "other": "Una altra cosa"
-      },
-      "message": {
-        "greeting": "Hola Jesús,",
-        "business": "El meu negoci: {business}.",
-        "needs": "M’interessa: {needs}.",
-        "name": "Em dic {name}.",
-        "details": "{details}"
-      }
-    },
-    "browser": {
-      "openButton": "Obre al navegador",
-      "toolbarLabel": "Barra del navegador",
-      "addressLabel": "Adreça",
-      "reload": "Recarrega",
-      "openInNewTab": "Obre en una pestanya nova",
-      "loading": "Carregant…",
-      "failed": "No s’ha pogut carregar aquí.",
-      "startPrompt": "Visita un projecte:",
-      "iframeTitle": "Previsualització de {url}"
+    "inspect": {
+      "open": "Mira-ho de prop",
+      "close": "Torna",
+      "visit": "Visita la web",
+      "readCase": "Llegeix el cas"
     }
+  },
+  "showcase": {
+    "hero": {
+      "kicker": "Jesús García · Webs per a negocis",
+      "statement": "El teu negoci, <hi>obert</hi> també a internet.",
+      "sub": "Webs a mida per a bars, cafeteries i botigues de Barcelona."
+    },
+    "opening": {
+      "statement": "S’<hi>encén</hi> la llum."
+    },
+    "leTigre": {
+      "kicker": "Cafeteria i pastisseria · El Prat"
+    },
+    "los3Toboganes": {
+      "kicker": "Bar de tapes · El Prat"
+    },
+    "process": {
+      "statement": "Així es <hi>munta</hi> una web."
+    },
+    "products": {
+      "statement": "També construeixo <hi>productes</hi>."
+    },
+    "contact": {
+      "statement": "Passa, <hi>parlem.</hi>",
+      "sub": "Explica’m què tens i et dic com ho faria.",
+      "direct": "O escriu-me directament"
+    },
+    "index": {
+      "label": "Seccions",
+      "hero": "Inici",
+      "opening": "Què faig",
+      "process": "Com treballo",
+      "products": "Productes",
+      "contact": "Contacte"
+    }
+  },
+  "footer": {
+    "channels": "On em trobes",
+    "building": "Construint ara",
+    "back": "Torna a l’entrada"
   }
 }

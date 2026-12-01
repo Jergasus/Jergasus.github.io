@@ -17,6 +17,14 @@ playwright-report
 
 # raw screenshot intermediates (re-generate with: npx tsx scripts/capture-previews.ts)
 assets/raw-previews/
+assets/raw-screens/
 
 # local forbidden-terms list (contains client names that must not appear in public source)
 content/forbidden-terms.local.txt
+.playwright-mcp/
+
+# font sources for scripts/subset-fonts.mjs (downloaded on demand)
+assets/font-src/
+
+# Blender kit build output (raw GLB + lightmap PNG; public/shop/ holds the shipped files)
+art/blender/out/

@@ -6,9 +6,9 @@
  * Requirements:
  *   - Playwright is installed (devDependency @playwright/test)
  *   - For the Rally Voley capture: npm run dev must succeed in ~/WEB/rally-voley
- *   - Internet access for QuestDay and SakurAI
+ *   - Internet access for Le Tigre Cakes, QuestDay and SakurAI
  *
- * Output: assets/raw-previews/{questday,sakurai,rally-voley}.png
+ * Output: assets/raw-previews/{le-tigre-cakes,los-3-toboganes,questday,sakurai,rally-voley}.png
  * Then run: npm run images   to convert + resize to public/previews/
  *
  * This script is NEVER imported by src/ and must NOT run in CI or npm test.
@@ -43,6 +43,40 @@ async function waitForServer(url: string, timeoutMs = 60_000): Promise<void> {
 // ── Launch browser ────────────────────────────────────────────────────────────
 
 const browser = await chromium.launch({ headless: true });
+
+// ── 0. Le Tigre Cakes ─────────────────────────────────────────────────────────
+
+console.log('Capturing Le Tigre Cakes…');
+{
+  const ctx = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+
+  await page.goto('https://le-tigre-cakes.vercel.app', { waitUntil: 'networkidle', timeout: 60_000 });
+
+  // The preloader plays the café-doors intro before the hero shows
+  await page.waitForTimeout(8_000);
+
+  const buf = await page.screenshot({ type: 'png', fullPage: false, clip: { x: 0, y: 0, width: 1440, height: 900 } });
+  await writeFile(path.join(OUT, 'le-tigre-cakes.png'), buf);
+  await ctx.close();
+  console.log('  saved le-tigre-cakes.png');
+}
+
+// ── 0b. Los Tres Toboganes ────────────────────────────────────────────────────
+
+console.log('Capturing Los Tres Toboganes…');
+{
+  const ctx = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+
+  await page.goto('https://los-3-toboganes.vercel.app/es', { waitUntil: 'networkidle', timeout: 60_000 });
+  await page.waitForTimeout(2_000);
+
+  const buf = await page.screenshot({ type: 'png', fullPage: false, clip: { x: 0, y: 0, width: 1440, height: 900 } });
+  await writeFile(path.join(OUT, 'los-3-toboganes.png'), buf);
+  await ctx.close();
+  console.log('  saved los-3-toboganes.png');
+}
 
 // ── 1. QuestDay ───────────────────────────────────────────────────────────────
 

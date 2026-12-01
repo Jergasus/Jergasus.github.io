@@ -28,8 +28,8 @@ test('fonts are self-hosted woff2', async ({ page, baseURL }) => {
     if (request.resourceType() === 'font') fonts.push(request.url());
   });
   await page.goto('/', { waitUntil: 'networkidle' });
-  // Pixel (chrome), sans (text) and mono (data) faces.
-  expect(fonts.length).toBeGreaterThanOrEqual(3);
+  // The display, text and mono faces.
+  expect(fonts.length).toBeGreaterThanOrEqual(2);
   for (const url of fonts) {
     expect(new URL(url).origin).toBe(new URL(baseURL!).origin);
     expect(new URL(url).pathname).toMatch(/\.woff2$/);

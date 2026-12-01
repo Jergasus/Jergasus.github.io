@@ -6,12 +6,10 @@
  * (experimental.globalNotFound in next.config.ts) skips layouts entirely and
  * renders this as the whole document.
  * Spanish only: it is the site-wide fallback and the default locale is Spanish.
- *
- * It has no pre-paint script, so it renders in the OS's document style.
  */
 import type { Metadata } from 'next';
-import { osFontVariables } from '@/design/fonts';
-import { NotFoundNotice } from '@/os/NotFoundNotice';
+import { fontVariables } from '@/design/fonts';
+import { NotFoundNotice } from '@/components/NotFoundNotice';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -21,11 +19,9 @@ export const metadata: Metadata = {
 
 export default function GlobalNotFound() {
   return (
-    <html lang="es" className={osFontVariables}>
+    <html lang="es" className={fontVariables}>
       <body>
-        <main>
-          <NotFoundNotice />
-        </main>
+        <NotFoundNotice />
       </body>
     </html>
   );

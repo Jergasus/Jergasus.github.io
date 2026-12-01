@@ -9,31 +9,42 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "serve": "serve out -l 4173 --no-clipboard",
-    "activity": "tsx scripts/fetch-activity.ts",
     "images": "node scripts/optimize-images.mjs",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "shop": "node scripts/optimize-shop.mjs",
+    "stills": "tsx scripts/render-stills.ts",
+    "og": "tsx scripts/generate-og.ts"
   },
   "dependencies": {
-    "gsap": "3.15.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "@react-three/fiber": "^9.8.2",
     "next": "16.3.6",
     "next-intl": "^4.14.6",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
+    "meshoptimizer": "^1.3.0",
     "serve": "^14.2.6",
     "sharp": "^0.35.4",
+    "subset-font": "^2.9.0",
     "tailwindcss": "^4",
     "tsx": "^4.19.4",
     "typescript": "^5",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.1",
+    "wawoff2": "^2.0.1"
   }
 }

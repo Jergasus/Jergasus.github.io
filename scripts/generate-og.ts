@@ -1,325 +1,117 @@
 /**
- * One-time script to generate the OG images (1200×630) for each locale, in
- * the JG-OS look: the desk with its dots, the four project icons, the
- * taskbar, and one window titled with the localised about filename
- * (sobre_mi.txt, about_me.txt) holding the name and the lede.
+ * The share cards (Open Graph, 1200 x 630): one per locale, into public/og/.
  *
- * Playwright (already a devDependency) screenshots an HTML page drawn at the
- * OS's own sizes (600×315 CSS px) at device scale 2, so every 2 px border and
- * 4 px shadow lands on whole pixels, as on a retina screen.
+ * Run with: npm run og   (tsx scripts/generate-og.ts)
  *
- * Everything is the site's own: the colours are the --os-* tokens of the day
- * :root block of src/design/os-tokens.css (passed through as CSS variables),
- * the words come from messages/{es,ca,en}.json, the icons and the logo are
- * the React components in src/os/icons, and the fonts are the self-hosted
- * files in src/design/fonts. Change any of them and re-run.
+ * Each card is a small HTML page rendered by Playwright: the locale's hero
+ * still (public/stage/stills/hero.{locale}.webp, the shop at night) on the
+ * navy backdrop, his name, the kicker and the localized headline, set in the
+ * site's own fonts. Fonts and still are inlined as data URIs, so the render
+ * makes no request at all. Case pages reuse the locale's card.
  *
- * Run from the project root:  npx tsx scripts/generate-og.ts
+ * The PNG is palette-quantised to stay under 300 KB (the share crawlers' budget).
  *
- * Output: public/og/{es,ca,en}.png  (committed to the repo)
- * This script is NEVER imported by src/ and must NOT run in CI or npm test.
+ * Never imported by src/ and not run in CI or `npm test`.
  */
-
+import { readFileSync, statSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { chromium } from '@playwright/test';
-import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createElement, type ComponentType } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { SITE_NAME } from '../src/content/site';
-import type { AppId } from '../src/os/apps';
-import { getApp } from '../src/os/apps';
-import { APP_ICONS, JgOsLogo } from '../src/os/icons';
-import { WINDOW_GLYPHS } from '../src/os/window-glyphs';
+import sharp from 'sharp';
+import { SITE_NAME, SITE_URL } from '../src/content/site';
+import { routing } from '../src/i18n/routing';
 
-const root = new URL('..', import.meta.url).pathname;
+const ROOT = process.cwd();
+const OUT = path.join(ROOT, 'public', 'og');
+const MAX_BYTES = 300 * 1024;
 
-// ── Tokens ───────────────────────────────────────────────────────────────────
+const dataUri = (file: string, mime: string) =>
+  `data:${mime};base64,${readFileSync(path.join(ROOT, file)).toString('base64')}`;
 
-/**
- * Every `--os-*: <value>;` declaration of the first (day) :root block of
- * os-tokens.css, comments stripped. Returns token name → raw value.
- */
-function parseTokens(cssPath: string): Record<string, string> {
-  const css = readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const day = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? '';
-  const tokens: Record<string, string> = {};
-  for (const match of day.matchAll(/--os-([\w-]+)\s*:\s*([^;]+);/g)) {
-    tokens[match[1]] = match[2].trim();
-  }
-  return tokens;
-}
-
-const tokens = parseTokens(join(root, 'src/design/os-tokens.css'));
-
-/** The card uses these; a missing one stops the script rather than drawing a guess. */
-const REQUIRED = [
-  'desk', 'window', 'ink', 'border', 'shadow', 'wp-dots', 'c-lilac', 'border-w', 'shadow-offset', 'radius-icon',
-  'icon-ink', 'icon-outline',
-];
-for (const name of REQUIRED) {
-  if (!tokens[name]) throw new Error(`src/design/os-tokens.css: --os-${name} is missing from the day :root block`);
-}
-const tokenCss = Object.entries(tokens)
-  // The font tokens point at next/font variables that do not exist here.
-  .filter(([name]) => !name.startsWith('font-'))
-  .map(([name, value]) => `--os-${name}: ${value};`)
-  .join('\n    ');
-
-// ── Fonts ────────────────────────────────────────────────────────────────────
-
-const font = (file: string) =>
-  `data:font/woff2;base64,${readFileSync(join(root, 'src/design/fonts', file)).toString('base64')}`;
-const PIXEL = font('vt323-400-latin.woff2');
-const SANS = font('ibm-plex-sans-wght-latin.woff2');
-
-// ── Words ────────────────────────────────────────────────────────────────────
-
-type Messages = {
-  hero: { lede: string };
-  os: {
-    taskbar: { start: string };
-    apps: Record<string, { title: string; label: string }>;
-  };
+const fonts = {
+  display: dataUri('src/design/fonts/schibsted-grotesk-800-latin.woff2', 'font/woff2'),
+  text: dataUri('src/design/fonts/atkinson-hyperlegible-next-latin.woff2', 'font/woff2'),
+  mono: dataUri('src/design/fonts/geist-mono-500-latin.woff2', 'font/woff2'),
 };
 
-const messages = (locale: string): Messages =>
-  JSON.parse(readFileSync(join(root, `messages/${locale}.json`), 'utf8'));
+type Hero = { kicker: string; statement: string };
 
-const escape = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-const svg = (component: ComponentType<{ size?: number }>, size: number) =>
-  renderToStaticMarkup(createElement(component, { size }));
+/** "Tu negocio, <hi>abierto</hi> también…" becomes markup with the one word lit. */
+const statementHtml = (statement: string) =>
+  statement
+    .split(/(<hi>.*?<\/hi>)/)
+    .map((part) => (part.startsWith('<hi>') ? `<em>${escapeHtml(part.slice(4, -5))}</em>` : escapeHtml(part)))
+    .join('');
 
-const colour = (id: AppId) => `var(--os-c-${getApp(id)!.colour})`;
-
-// ── Template ─────────────────────────────────────────────────────────────────
-
-const LOCALES = ['es', 'ca', 'en'] as const;
-const DESK_ICONS: AppId[] = ['questday', 'sakurai', 'rally-voley', 'yokaido'];
-
-function buildHtml(locale: (typeof LOCALES)[number]): string {
-  const m = messages(locale);
-  const about = m.os.apps.about;
-  const label = (id: AppId) => escape(m.os.apps[getApp(id)!.messageKey].label);
-
-  const icons = DESK_ICONS.map(
-    (id) => `
-      <div class="icon">
-        <span class="tile" style="--app: ${colour(id)}">${svg(APP_ICONS[id], 34)}</span>
-        <span class="label">${label(id)}</span>
-      </div>`,
-  ).join('');
-
-  const glyph = (d: string) =>
-    `<span class="btn"><svg viewBox="0 0 12 12" width="12" height="12" shape-rendering="crispEdges"><path d="${d}" fill="currentColor" fill-rule="evenodd"/></svg></span>`;
-
-  const languages = LOCALES.map(
-    (code) => `<span class="lang${code === locale ? ' current' : ''}">${code.toUpperCase()}</span>`,
-  ).join('');
-
-  return `<!DOCTYPE html>
+function cardHtml(locale: string, hero: Hero): string {
+  // The kicker reads "Jesús García · Webs para negocios": the name is set apart, the rest is the kicker.
+  const kicker = hero.kicker.split(' · ').slice(1).join(' · ');
+  const still = dataUri(`public/stage/stills/hero.${locale}.webp`, 'image/webp');
+  return `<!doctype html>
 <html lang="${locale}">
-<head>
 <meta charset="utf-8">
 <style>
-  @font-face { font-family: 'VT323'; src: url('${PIXEL}') format('woff2'); font-weight: 400; }
-  @font-face { font-family: 'IBM Plex Sans'; src: url('${SANS}') format('woff2'); font-weight: 400 600; }
-  :root {
-    ${tokenCss}
-    --pixel: 'VT323', monospace;
-    --sans: 'IBM Plex Sans', sans-serif;
-  }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @font-face { font-family: Display; font-weight: 800; src: url(${fonts.display}) format('woff2'); }
+  @font-face { font-family: Text; font-weight: 400 700; src: url(${fonts.text}) format('woff2'); }
+  @font-face { font-family: Mono; font-weight: 500; src: url(${fonts.mono}) format('woff2'); }
+  * { box-sizing: border-box; margin: 0; }
+  html { background: #0e1a3d; }
   body {
-    position: relative;
-    width: 600px;
-    height: 315px;
-    overflow: hidden;
-    color: var(--os-ink);
-    background: var(--os-wp-dots);
-    font-family: var(--sans);
+    width: 1200px; height: 630px; overflow: hidden; position: relative;
+    background: #0e1a3d url(${still}) 50% 38% / cover no-repeat;
+    color: #f5f2ec; font-family: Text, system-ui, sans-serif;
   }
-  svg { display: block; }
-
-  /* Desktop icons: the four projects, top left. */
-  .icons {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    display: grid;
-    gap: 4px;
-    justify-items: center;
-    width: 88px;
+  /* Quiet the still's left side so the type sits on plain navy. */
+  body::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, #0e1a3d 0%, #0e1a3d 34%, rgb(14 26 61 / 0.55) 52%, transparent 70%);
   }
-  .icon { display: grid; gap: 3px; justify-items: center; }
-  .tile {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    background: var(--app);
-    border: var(--os-border-w) solid var(--os-border);
-    border-radius: var(--os-radius-icon);
-    box-shadow: 2px 2px 0 var(--os-shadow);
+  main {
+    position: relative; height: 100%; padding: 64px 72px;
+    display: flex; flex-direction: column; justify-content: space-between; width: 700px;
   }
-  /* Icon names sit straight on the wallpaper, outlined, as on the site. */
-  .label {
-    padding: 1px 4px;
-    font: 400 14px/1.2 var(--pixel);
-    color: var(--os-icon-ink);
-    text-shadow: var(--os-icon-outline);
+  .name { font: 800 40px/1 Display; letter-spacing: -0.03em; }
+  .kicker {
+    margin-top: 14px; font: 500 20px/1.3 Mono; letter-spacing: 0.14em;
+    text-transform: uppercase; color: #bcc3dc;
   }
-
-  /* The window. */
-  .win {
-    position: absolute;
-    top: 40px;
-    left: 122px;
-    width: 446px;
-    background: var(--os-window);
-    border: var(--os-border-w) solid var(--os-border);
-    box-shadow: var(--os-shadow-offset) var(--os-shadow-offset) 0 var(--os-shadow);
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 30px;
-    padding: 1px 3px 1px 8px;
-    color: #111111;
-    background-color: var(--os-c-lilac);
-    background-image: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.18) 2px 3px);
-    border-bottom: var(--os-border-w) solid var(--os-border);
-    font: 400 19px/1 var(--pixel);
-  }
-  .patch { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 4px; background: var(--os-c-lilac); }
-  .grow { flex: 1; }
-  .btns { display: flex; gap: 3px; }
-  .btn {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    color: #111111;
-    background: var(--os-c-cream);
-    border: var(--os-border-w) solid #111111;
-  }
-  .body { padding: 20px 22px 24px; }
-  .name {
-    font: 400 52px/1.05 var(--pixel);
-    letter-spacing: 0.01em;
-  }
-  .lede {
-    max-width: 30em;
-    margin-top: 12px;
-    font: 400 15.5px/1.45 var(--sans);
-  }
-
-  /* The taskbar. */
-  .taskbar {
-    position: absolute;
-    inset: auto 0 0;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 40px;
-    padding-inline: 4px 10px;
-    background: var(--os-window);
-    border-top: var(--os-border-w) solid var(--os-border);
-    font-family: var(--pixel);
-  }
-  .start {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    height: 32px;
-    padding: 2px 10px 2px 6px;
-    font: 400 19px/1 var(--pixel);
-    border: var(--os-border-w) solid var(--os-border);
-  }
-  .task {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 10px 0 5px;
-    font: 400 16px/1 var(--pixel);
-    color: #111111;
-    background: var(--os-c-lilac);
-    border: var(--os-border-w) solid var(--os-border);
-    box-shadow: inset 1px 1px 0 rgb(0 0 0 / 0.5), inset -1px -1px 0 rgb(0 0 0 / 0.25);
-  }
-  .tray { margin-left: auto; display: flex; gap: 4px; }
-  .lang { padding: 2px 6px; font: 400 15px/1 var(--pixel); border: var(--os-border-w) solid transparent; }
-  .lang.current { border-color: currentColor; }
+  h1 { font: 800 76px/0.98 Display; letter-spacing: -0.04em; max-width: 560px; text-wrap: balance; }
+  h1 em { font-style: normal; color: #ffb25e; }
+  .url { font: 500 20px/1 Mono; letter-spacing: 0.08em; color: #bcc3dc; }
 </style>
-</head>
 <body>
-  <div class="icons">${icons}
-  </div>
-
-  <div class="win">
-    <div class="bar">
-      <span class="patch">${svg(APP_ICONS.about, 18)}<span>${escape(about.title)}</span></span>
-      <span class="grow"></span>
-      <span class="btns">${glyph(WINDOW_GLYPHS.minimize)}${glyph(WINDOW_GLYPHS.maximize)}${glyph(WINDOW_GLYPHS.close)}</span>
-    </div>
-    <div class="body">
-      <div class="name">${escape(SITE_NAME)}</div>
-      <p class="lede">${escape(m.hero.lede)}</p>
-    </div>
-  </div>
-
-  <div class="taskbar">
-    <span class="start">${svg(JgOsLogo, 22)}${escape(m.os.taskbar.start)}</span>
-    <span class="task">${svg(APP_ICONS.about, 18)}${escape(about.label)}</span>
-    <span class="tray">${languages}</span>
-  </div>
+  <main>
+    <div><p class="name">${escapeHtml(SITE_NAME)}</p><p class="kicker">${escapeHtml(kicker)}</p></div>
+    <h1>${statementHtml(hero.statement)}</h1>
+    <p class="url">${escapeHtml(new URL(SITE_URL).host)}</p>
+  </main>
 </body>
 </html>`;
 }
 
-// ── Hash helper — skip regeneration if output is unchanged ───────────────────
-
-function sha256(data: Buffer): string {
-  return createHash('sha256').update(data).digest('hex');
-}
-
-// ── Main ─────────────────────────────────────────────────────────────────────
-
-async function main() {
-  mkdirSync(join(root, 'public/og'), { recursive: true });
-
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: { width: 600, height: 315 },
-    deviceScaleFactor: 2,
-  });
-  const page = await context.newPage();
-
-  for (const locale of LOCALES) {
-    await page.setContent(buildHtml(locale), { waitUntil: 'networkidle' });
+await mkdir(OUT, { recursive: true });
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
+  for (const locale of routing.locales) {
+    const messages = JSON.parse(readFileSync(path.join(ROOT, 'messages', `${locale}.json`), 'utf8')) as {
+      showcase: { hero: Hero };
+    };
+    await page.setContent(cardHtml(locale, messages.showcase.hero));
     await page.evaluate(() => document.fonts.ready);
-
-    const buffer = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 600, height: 315 } });
-
-    const outPath = join(root, `public/og/${locale}.png`);
-    const changed = !existsSync(outPath) || sha256(readFileSync(outPath)) !== sha256(buffer);
-    if (changed) {
-      writeFileSync(outPath, buffer);
-      console.log(`Updated public/og/${locale}.png (${Math.round(buffer.length / 1024)} KB)`);
-    } else {
-      console.log(`No change: public/og/${locale}.png`);
+    const shot = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 1200, height: 630 } });
+    const png = await sharp(shot).png({ palette: true, quality: 85, colours: 160, dither: 0.8, effort: 10 }).toBuffer();
+    const file = path.join(OUT, `${locale}.png`);
+    await writeFile(file, png);
+    const size = statSync(file).size;
+    console.log(`${locale}.png  ${(size / 1024).toFixed(0)} KB`);
+    if (size > MAX_BYTES) {
+      console.error(`  too big: over ${MAX_BYTES / 1024} KB`);
+      process.exitCode = 1;
     }
   }
-
+} finally {
   await browser.close();
-  console.log('Done.');
 }
-
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});

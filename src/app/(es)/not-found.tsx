@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { NotFoundNotice } from '@/os/NotFoundNotice';
+import { NotFoundNotice } from '@/components/NotFoundNotice';
 
 export const metadata: Metadata = {
   title: 'Página no encontrada · Jesús García',

@@ -9,13 +9,13 @@
  *   npm run images                              previews only
  *
  * Inputs
- *   assets/raw-previews/{questday,sakurai,rally-voley}.png  — 1440×900 screenshots
+ *   assets/raw-previews/{le-tigre-cakes,los-3-toboganes,questday,sakurai,rally-voley}.png  — 1440×900 screenshots
  *   portrait     — full-resolution portrait JPEG, from the first argument or
  *                  ABOUT_SRC (it lives outside the repo; without it the about
  *                  photo is left as it is)
  *
  * Outputs
- *   public/previews/{questday,sakurai,rally-voley}.{avif,webp}  — 1600×1000 each
+ *   public/previews/{le-tigre-cakes,los-3-toboganes,questday,sakurai,rally-voley}.{avif,webp}  — 1600×1000 each
  *   public/about/jesus-garcia.{avif,webp}                       — 800×1000
  *
  * Size targets (brief § task-7)
@@ -37,7 +37,7 @@ const ABOUT_DIR = 'public/about';
 const aboutArg = process.argv[2] ?? process.env.ABOUT_SRC;
 const ABOUT_SRC = aboutArg ? path.resolve(aboutArg) : null;
 
-const PREVIEW_SLUGS = ['questday', 'sakurai', 'rally-voley'];
+const PREVIEW_SLUGS = ['le-tigre-cakes', 'los-3-toboganes', 'questday', 'sakurai', 'rally-voley'];
 
 const PREV_W = 1600;
 const PREV_H = 1000;

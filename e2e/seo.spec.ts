@@ -9,7 +9,7 @@ const HOME_PAGES = [
   { url: '/en/', locale: 'en' },
 ];
 
-const CASE_SLUGS = ['questday', 'sakurai', 'rally-voley'] as const;
+const CASE_SLUGS = ['le-tigre-cakes', 'los-3-toboganes', 'questday', 'sakurai', 'rally-voley'] as const;
 const LOCALES = [
   { prefix: '', locale: 'es' },
   { prefix: '/ca', locale: 'ca' },
@@ -88,7 +88,7 @@ test('each case page has non-empty title, description, canonical and og:image', 
   }
 });
 
-test('case page titles and descriptions are unique across all 9 pages', async ({ page }) => {
+test('case page titles and descriptions are unique across all 15 pages', async ({ page }) => {
   const titles: string[] = [];
   const descs: string[] = [];
 
@@ -100,7 +100,7 @@ test('case page titles and descriptions are unique across all 9 pages', async ({
     }
   }
 
-  const total = LOCALES.length * CASE_SLUGS.length; // 9
+  const total = LOCALES.length * CASE_SLUGS.length; // 15
 
   const uniqueTitles = new Set(titles);
   expect(uniqueTitles.size, `titles must be unique: ${JSON.stringify(titles)}`).toBe(total);
@@ -111,7 +111,7 @@ test('case page titles and descriptions are unique across all 9 pages', async ({
 
 // ── sitemap.xml ───────────────────────────────────────────────────────────────
 
-test('sitemap.xml lists all 12 URLs (3 homes + 9 case pages)', async ({ page }) => {
+test('sitemap.xml lists every home and every case page in 3 locales', async ({ page }) => {
   const response = await page.goto('/sitemap.xml');
   expect(response!.status()).toBe(200);
   const content = await response!.text();
@@ -121,16 +121,16 @@ test('sitemap.xml lists all 12 URLs (3 homes + 9 case pages)', async ({ page }) 
   expect(content).toContain(`${SITE_URL}/ca/`);
   expect(content).toContain(`${SITE_URL}/en/`);
 
-  // 9 case-page URLs (3 slugs × 3 locales)
+  // Every case page (slugs × 3 locales)
   for (const slug of CASE_SLUGS) {
     expect(content).toContain(`${SITE_URL}/work/${slug}/`);
     expect(content).toContain(`${SITE_URL}/ca/work/${slug}/`);
     expect(content).toContain(`${SITE_URL}/en/work/${slug}/`);
   }
 
-  // Exactly 12 <loc> entries
+  // Exactly slugs × 3 + 3 <loc> entries
   const locs = content.match(/<loc>/g) ?? [];
-  expect(locs.length, 'sitemap must have exactly 12 <loc> entries').toBe(12);
+  expect(locs.length, 'sitemap <loc> entries').toBe(CASE_SLUGS.length * 3 + 3);
 });
 
 // ── robots.txt ────────────────────────────────────────────────────────────────
@@ -159,7 +159,7 @@ test('out/404.html exists and contains Spanish text', () => {
   expect(content).toMatch(/<html[^>]*\slang="es"/);
 });
 
-test('the 404 page is a JG-OS error dialog with a way home, and loads nothing from third parties', async ({
+test('the 404 page has a way home and loads nothing from third parties', async ({
   page,
   baseURL,
 }) => {
@@ -168,13 +168,8 @@ test('the 404 page is a JG-OS error dialog with a way home, and loads nothing fr
   const response = await page.goto('/no-existe/', { waitUntil: 'networkidle' });
   expect(response!.status()).toBe(404);
 
-  const dialog = page.getByRole('region', { name: 'No se encuentra el archivo' });
-  await expect(dialog.getByRole('heading', { level: 1 })).toHaveText('No se encuentra el archivo');
-  await expect(dialog.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/');
-  // The artwork is decorative: every graphic in the dialog is hidden from assistive tech.
-  for (const svg of await dialog.locator('svg').all()) {
-    await expect(svg).toHaveAttribute('aria-hidden', 'true');
-  }
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No se encuentra la página');
+  await expect(page.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/');
 
   const origin = new URL(baseURL!).origin;
   expect(urls.filter((url) => new URL(url).origin !== origin)).toEqual([]);
@@ -218,4 +213,57 @@ test('case pages are Open Graph articles at their own url', async ({ page }) => 
   expect([...(og['og:locale:alternate'] ?? [])].sort()).toEqual(['en_GB', 'es_ES']);
   expect(og['og:site_name']).toEqual(['Jesús García']);
   expect(og['og:image']).toEqual([`${SITE_URL}/og/ca.png`]);
+});
+
+test('each locale share card is served as a PNG', async ({ request }) => {
+  for (const { locale } of LOCALES) {
+    const response = await request.get(`/og/${locale}.png`);
+    expect(response.status(), locale).toBe(200);
+    expect(response.headers()['content-type'], locale).toContain('image/png');
+  }
+});
+
+// ── JSON-LD ───────────────────────────────────────────────────────────────────
+
+const GITHUB = 'https://github.com/Jergasus';
+const LINKEDIN = 'linkedin.com/in/';
+const INSTAGRAM = 'https://www.instagram.com/_.jergasus._/';
+
+async function jsonLd(page: import('@playwright/test').Page) {
+  const blocks = await page.evaluate(() =>
+    [...document.querySelectorAll('script[type="application/ld+json"]')].map((node) => node.textContent ?? ''),
+  );
+  return blocks.map((block) => JSON.parse(block) as Record<string, unknown> & { sameAs?: string[] });
+}
+
+test('each home page carries a Person with his profiles', async ({ page }) => {
+  for (const { url } of HOME_PAGES) {
+    await page.goto(url);
+    const blocks = await jsonLd(page);
+    expect(blocks, url).toHaveLength(1);
+    const [person] = blocks;
+    expect(person['@type'], url).toBe('Person');
+    expect(person.name, url).toBe('Jesús García');
+    expect(person.url, url).toBe(SITE_URL);
+    expect(String(person.jobTitle).length, url).toBeGreaterThan(0);
+    expect(person.sameAs, url).toHaveLength(3);
+    expect(person.sameAs![0], url).toBe(GITHUB);
+    expect(person.sameAs![1], url).toContain(LINKEDIN);
+    expect(person.sameAs![2], url).toBe(INSTAGRAM);
+  }
+});
+
+test('each case page carries a CreativeWork authored by the Person', async ({ page }) => {
+  await page.goto('/en/work/questday/');
+  let [work] = await jsonLd(page);
+  expect(work['@type']).toBe('CreativeWork');
+  expect(work.name).toBe('QuestDay');
+  expect(work.url).toBe('https://playquestday.com');
+  expect((work.author as { '@type': string; name: string }).name).toBe('Jesús García');
+  expect((work.author as { '@type': string })['@type']).toBe('Person');
+
+  // No live site yet: the url is the case page itself.
+  await page.goto('/ca/work/rally-voley/');
+  [work] = await jsonLd(page);
+  expect(work.url).toBe(`${SITE_URL}/ca/work/rally-voley/`);
 });
