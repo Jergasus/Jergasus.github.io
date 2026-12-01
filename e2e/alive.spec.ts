@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { BEATS, beatMid } from '@/content/story';
-import { PANEL } from '@/features/film/livePlacement';
+import { PANEL, livePanel, panelOrigin } from '@/features/film/livePlacement';
 import { CLOSE } from '@/features/film/liveTransition';
 import { expect, test } from './fixtures';
 
@@ -184,7 +184,16 @@ for (const { name, viewport } of SIZES) {
       const tab = dialog(page).getByRole('link', { name: /pestaña nueva/ });
       await expect(tab).toHaveAttribute('href', LIVE);
       await expect(tab).toHaveAttribute('target', '_blank');
-      for (const el of [close(page), tab]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Icons only (owner, 2026-12-01): no text, a 44 px target, the name for screen readers and a tooltip.
+      for (const el of [close(page), tab]) {
+        const b = (await el.boundingBox())!;
+        expect(b.height).toBeGreaterThanOrEqual(44);
+        expect(b.width).toBeGreaterThanOrEqual(44);
+        expect((await el.innerText()).trim()).toBe('');
+        await expect(el).toHaveAttribute('title', /.+/);
+        await expect(el.locator('svg')).toHaveCount(1);
+      }
+      await expect(tab).toHaveAccessibleName('Abrir en una pestaña nueva');
       // Cerrar sits at the top right of the panel.
       const panel = (await dialog(page).locator('.live__frame').boundingBox())!;
       const button = (await close(page).boundingBox())!;
@@ -258,7 +267,7 @@ for (const { name, viewport } of SIZES) {
       const mid = await page.evaluate(
         (exit) =>
           new Promise<{ opacity: number; duration: number } | null>((done) => {
-            document.querySelector<HTMLButtonElement>('.live__close')!.click();
+            document.querySelector<HTMLButtonElement>('dialog[data-live-site] button[aria-label="Cerrar"]')!.click();
             const tick = () => {
               const box = document.querySelector<HTMLElement>('.live__frame');
               if (!box) return done(null);
@@ -319,7 +328,7 @@ for (const { name, viewport } of SIZES) {
         () =>
           new Promise<boolean>((done) => {
             const film = document.querySelector<HTMLElement>('[data-film-canvas]')!;
-            document.querySelector<HTMLButtonElement>('.live__close')!.click();
+            document.querySelector<HTMLButtonElement>('dialog[data-live-site] button[aria-label="Cerrar"]')!.click();
             const until = performance.now() + 3000;
             const tick = () => {
               const rewind = film.getAnimations().find((a) => a.playbackRate < 0);
@@ -377,7 +386,7 @@ for (const { name, viewport } of SIZES) {
             // one close, never more.
             const clicks = await page.evaluate(() => {
               const dialogEl = document.querySelector<HTMLDialogElement>('dialog[data-live-site]')!;
-              const button = dialogEl.querySelector<HTMLButtonElement>('.live__close')!;
+              const button = dialogEl.querySelector<HTMLButtonElement>('button[aria-label="Cerrar"]')!;
               let n = 0;
               button.addEventListener('click', () => n++);
               button.click();
@@ -589,4 +598,65 @@ test.describe('reduced motion', () => {
     await expect(dialog(page)).toBeHidden();
     await expect(button).toBeFocused();
   });
+});
+
+/** The close button's ring and border as drawn. */
+const ring = (page: Page) =>
+  close(page).evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { outline: s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth), border: parseFloat(s.borderTopWidth) + parseFloat(s.borderLeftWidth) };
+  });
+
+test.describe('the close icon on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('after a tap-open the focused ✕ shows no ring and no border, every time (even after an earlier keyboard close)', async ({ page }) => {
+    await stubClient(page);
+    await atAlive(page);
+    for (let i = 0; i < 2; i++) {
+      const c = await pageCentre(page);
+      await page.touchscreen.tap(c.x, c.y);
+      await expect(close(page)).toBeFocused();
+      expect(await ring(page)).toEqual({ outline: 0, border: 0 });
+      // An Esc puts the browser in keyboard mode: the next tap-open must still show no ring.
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toBeHidden(READY);
+      await expect.poll(async () => (await film(page)).explore).toBe(1);
+    }
+  });
+});
+
+test('after a keyboard open (Enter on the explore button) the focused ✕ shows its focus ring', async ({ page }) => {
+  await stubClient(page);
+  await page.goto('/');
+  await waitReady(page);
+  await exploreButton(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(close(page)).toBeFocused();
+  const drawn = await ring(page);
+  expect(drawn.outline).toBeGreaterThan(0);
+  expect(drawn.border).toBe(0);
+});
+
+test('a resize while the site is open: the panel follows the view, grows from the same tap, and the close lands on the same p', async ({ page }) => {
+  await stubClient(page);
+  await atAlive(page);
+  const before = await film(page);
+  const c = await pageCentre(page);
+  const at = { x: Math.round(c.x + 30), y: Math.round(c.y - 20) };
+  await page.mouse.click(at.x, at.y);
+  await expect(frame(page)).toBeVisible();
+  await page.setViewportSize({ width: 1100, height: 760 });
+  const want = livePanel({ width: 1100, height: 760 });
+  const panel = dialog(page).locator('.live__frame');
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(want.width, 0);
+  const box = (await panel.boundingBox())!;
+  expect(box.x).toBeCloseTo(want.x, 0);
+  expect(box.y).toBeCloseTo(want.y, 0);
+  expect(box.height).toBeCloseTo(want.height, 0);
+  expect(await panel.evaluate((el) => (el as HTMLElement).style.transformOrigin)).toBe(panelOrigin(at, want));
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden(READY);
+  await expect.poll(async () => Math.abs((await film(page)).target - before.target), READY).toBeLessThan(1e-4);
+  await expect.poll(async () => Math.abs((await film(page)).p - before.p), READY).toBeLessThan(1e-3);
 });

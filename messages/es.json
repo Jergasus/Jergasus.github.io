@@ -328,8 +328,7 @@
       "click": "Clic para explorar",
       "close": "Cerrar",
       "readCase": "Leer el caso",
-      "openTab": "Abrir en una pestaña",
-      "newTab": "se abre en una pestaña nueva",
+      "openTab": "Abrir en una pestaña nueva",
       "frameTitle": "{name}: la web real",
       "loading": "Abriendo la web…"
     },

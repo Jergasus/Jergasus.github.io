@@ -45,3 +45,12 @@ export const DRESSINGS: Record<Dressing, DressingSpec> = {
 
 /** The door leaf's colour: its own, or the trim's. */
 export const doorColor = (d: DressingSpec): string => d.door ?? d.trim;
+
+/**
+ * A project's dressing, or null when it has none yet (a featured case added
+ * before its shop data): the film then dresses its shop plainly, unsigned,
+ * instead of failing.
+ */
+export function dressingOf(slug: string): Exclude<Dressing, 'neutral'> | null {
+  return slug !== 'neutral' && Object.hasOwn(DRESSINGS, slug) ? (slug as Exclude<Dressing, 'neutral'>) : null;
+}

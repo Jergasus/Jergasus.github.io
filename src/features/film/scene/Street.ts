@@ -46,7 +46,7 @@ export interface StreetKit {
 
 let kitPromise: Promise<StreetKit> | null = null;
 
-/** The street kit, once per session (lazy: the scene asks for it as beat 4 plays). A failure is retried on the next ask. */
+/** The street kit, once per session (lazy: the scene asks for it as beat 4 plays). A failure stays: no retries. */
 export function loadStreet(): Promise<StreetKit> {
   kitPromise ??= Promise.all([loadGlb(STREET_URL), new TextureLoader().loadAsync(STREET_LIGHTMAP)]).then(([gltf, lightMap]) => {
     lightMap.flipY = false;
@@ -58,9 +58,6 @@ export function loadStreet(): Promise<StreetKit> {
     });
     const k = Number(gltf.scene.userData.lightmapIntensity ?? 1);
     return { nodes, lightMap, k };
-  });
-  kitPromise.catch(() => {
-    kitPromise = null;
   });
   return kitPromise;
 }

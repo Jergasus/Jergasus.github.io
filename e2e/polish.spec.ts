@@ -282,7 +282,7 @@ for (const { name, viewport } of SIZES) {
     expect(zoom.transforms[0]).toBe('scale(1)');
     expect(zoom.transforms.at(-1)).toMatch(/^scale\(1\.3/);
     expect(zoom.filters.at(-1)).toMatch(/^blur\(1\dpx\)/);
-    // The site arrives from the blur and ends sharp, Cerrar in bracket corners.
+    // The site arrives from the blur and ends sharp; ✕ is an icon (owner, 2026-12-01: no brackets).
     const frame = dialog.locator('.live__frame');
     await expect(frame).toHaveCSS('filter', 'none', { timeout: 3000 });
     await expect(frame).toHaveCSS('opacity', '1');
@@ -291,7 +291,8 @@ for (const { name, viewport } of SIZES) {
     const box = (await frame.boundingBox())!;
     expect(await frame.evaluate((el) => (el as HTMLElement).style.transformOrigin)).toBe(`${Math.round(at.x - box.x)}px ${Math.round(at.y - box.y)}px`);
     const close = dialog.getByRole('button', { name: 'Cerrar' });
-    await expect(close).toHaveAttribute('data-brackets', '');
+    await expect(close).not.toHaveAttribute('data-brackets', /.*/);
+    await expect(close.locator('svg')).toHaveCount(1);
     // The close is the reverse: off the screen fast, the film un-zoomed on the same frame.
     await close.click();
     // Off the screen fast: the shared exit length plus a margin for a busy machine (parallel runs).

@@ -11,6 +11,8 @@ export const filmState = {
   tier: 'static' as Tier,
   /** True once the runtime monitor asked for fewer effects (or the tier started as lite). */
   lite: false,
+  /** E2E only (`window.__filmHoldTier`): the runtime monitor never drops the tier, so a budget test measures the tier it asked for. */
+  holdTier: false,
   /** The scroll's exact progress, 0..1 (filmProgress). */
   target: 0,
   /** The rendered progress: damped toward `target`, the only damped value of the film. */
@@ -57,8 +59,8 @@ export const filmState = {
     name: null as HTMLElement | null,
     cue: null as HTMLElement | null,
     pill: null as HTMLElement | null,
-    /** The explore cues, one per featured case in the film (beat 4's, beat 5's), by `data-film-explore` index. */
-    explore: [] as HTMLElement[],
+    /** The explore cues, one per featured case in the film (beat 4's, beat 5's), keyed by their `data-film-explore` value. */
+    explore: new Map<number, HTMLElement>(),
     /** Beat 3's blueprint HUD (BuildHud.tsx). */
     hud: null as HTMLElement | null,
   },
@@ -89,7 +91,7 @@ export function resetFilmState(): void {
   filmState.chrome.name = null;
   filmState.chrome.cue = null;
   filmState.chrome.pill = null;
-  filmState.chrome.explore = [];
+  filmState.chrome.explore = new Map();
   filmState.hover = false;
   filmState.pageRect.width = 0;
   filmState.pageRect.height = 0;
@@ -99,6 +101,7 @@ export function resetFilmState(): void {
 declare global {
   interface Window {
     __film?: FilmState;
+    __filmHoldTier?: boolean;
   }
 }
 
@@ -109,4 +112,5 @@ declare global {
 export function exposeFilmDebug(): void {
   if (process.env.NEXT_PUBLIC_E2E !== '1') return;
   window.__film = filmState;
+  filmState.holdTier = window.__filmHoldTier === true;
 }

@@ -1,4 +1,5 @@
 import type { ProjectSlug } from '@/content/projects';
+import { scrollForProgress } from './progress';
 import { filmState } from './state';
 
 /*
@@ -65,7 +66,8 @@ let awaiting = false;
 let homeKey: string | null = null;
 /** Set once a close is under way (Back sent, popstate pending): a second Esc, click or tap must not go Back again. */
 let closing = false;
-let locked: { y: number; ios: boolean; gutter: string } | null = null;
+/** The scroll lock: where the page was, and the film's progress and the view's size then (a resize while open). */
+let locked: { y: number; ios: boolean; gutter: string; p: number; width: number; height: number } | null = null;
 /** The page's own history scroll restoration, put back a while after a close. */
 let restoration: ScrollRestoration | null = null;
 let restorationTimer = 0;
@@ -95,7 +97,7 @@ function lockScroll(): void {
   const body = document.body;
   const y = window.scrollY;
   const ios = isIOS();
-  locked = { y, ios, gutter: html.style.scrollbarGutter };
+  locked = { y, ios, gutter: html.style.scrollbarGutter, p: filmState.target, width: window.innerWidth, height: window.innerHeight };
   html.dataset.live = '';
   // A classic scrollbar would vanish with overflow hidden and shift the page: keep its gutter.
   if (window.innerWidth - html.clientWidth > 0) html.style.scrollbarGutter = 'stable';
@@ -110,6 +112,7 @@ function lockScroll(): void {
 
 function unlockScroll(): void {
   if (!locked) return;
+  const locked0 = locked;
   const { y, ios, gutter } = locked;
   locked = null;
   const html = document.documentElement;
@@ -123,7 +126,15 @@ function unlockScroll(): void {
     body.style.left = '';
     body.style.right = '';
   }
-  if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
+  // The view changed size while it was open (a rotated phone, a resized window): the same scroll is no
+  // longer the same frame, so go back to the same film progress instead.
+  let top = y;
+  const film = document.querySelector<HTMLElement>('[data-film]');
+  if (film && (window.innerWidth !== locked0.width || window.innerHeight !== locked0.height)) {
+    const rect = film.getBoundingClientRect();
+    top = scrollForProgress(locked0.p, rect.top + window.scrollY, rect.height, window.innerHeight);
+  }
+  if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
 }
 
 /** The current entry is ours: read from the URL, which WebKit keeps right (its `history.state` can be stale). */

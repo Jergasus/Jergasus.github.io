@@ -7,7 +7,8 @@
  *
  * Beats 1-3 keep the approved spike's pacing: 5 viewport heights of scroll
  * for its whole run, here spread over night (a held first frame), the dive
- * and the build, which ends with a short hold on the finished site.
+ * and the build, which ends with a short hold on the finished site. Each
+ * beat's scroll is set in viewport heights (BEAT_VH), its p derived from it.
  *
  * Beat 5 (next) lands on the second site built and explorable (`land`).
  */
@@ -36,19 +37,51 @@ export interface Beat {
  */
 export const FEATURED: readonly ProjectSlug[] = projects.filter((p) => p.featured).map((p) => p.slug);
 
-/** The film wrapper's height in viewport heights: the scroll runs over all but the last one. */
-export const FILM_HEIGHT_VH = 14;
+/**
+ * Each beat's length in viewport heights of scroll (owner, 2026-12-01: "each
+ * section about the same scroll"). Beats 1-4 keep the lengths the owner
+ * approved (their old share of a 13 vh run); the reference section is the
+ * build (2.7027 vh). Beat 5 is three sections: out of the window, down the
+ * street and into the next one (1 build), the paper unfold (1 build), and the
+ * explorable hold (as long as beat 4). Street and finale get at least a build each.
+ */
+const BUILD_VH = 0.2079 * 13;
+const ALIVE_VH = 0.0771 * 13;
+export const BEAT_VH: Readonly<Record<BeatId, number>> = {
+  night: 0.035 * 13,
+  dive: 0.16 * 13,
+  build: BUILD_VH,
+  alive: ALIVE_VH,
+  next: 2 * BUILD_VH + ALIVE_VH,
+  street: BUILD_VH,
+  finale: 2.7496,
+};
 
-export const BEATS: readonly Beat[] = [
-  { id: 'night', anchor: 'noche', from: 0, to: 0.035 },
-  { id: 'dive', anchor: 'cristal', from: 0.035, to: 0.195 },
-  { id: 'build', anchor: 'construccion', from: 0.195, to: 0.4029, land: 0.74 },
-  { id: 'alive', anchor: 'vida', from: 0.4029, to: 0.48, project: FEATURED[0] },
-  // Beat 5 runs out of one window, down the street and into the next, then unfolds its site: ~3 vh.
-  { id: 'next', anchor: 'siguiente', from: 0.48, to: 0.71, land: 0.88, project: FEATURED[1] },
-  { id: 'street', anchor: 'calle', from: 0.71, to: 0.839 },
-  { id: 'finale', anchor: 'contacto', from: 0.839, to: 1 },
+/** The scroll the film runs over, in viewport heights (the sum of its beats). */
+const RUN_VH = Object.values(BEAT_VH).reduce((a, b) => a + b, 0);
+
+/** The film wrapper's height in viewport heights: the scroll runs over all but the last one. */
+export const FILM_HEIGHT_VH = RUN_VH + 1;
+
+const ORDER: readonly { id: BeatId; anchor: string; land?: number; project?: ProjectSlug }[] = [
+  { id: 'night', anchor: 'noche' },
+  { id: 'dive', anchor: 'cristal' },
+  { id: 'build', anchor: 'construccion', land: 0.74 },
+  { id: 'alive', anchor: 'vida', project: FEATURED[0] },
+  // Beat 5 lands half way through its explorable hold, on the next site built.
+  { id: 'next', anchor: 'siguiente', land: (2 * BUILD_VH + 0.5 * ALIVE_VH) / (2 * BUILD_VH + ALIVE_VH), project: FEATURED[1] },
+  { id: 'street', anchor: 'calle' },
+  { id: 'finale', anchor: 'contacto' },
 ];
+
+export const BEATS: readonly Beat[] = (() => {
+  let at = 0;
+  return ORDER.map((b, i) => {
+    const from = at / RUN_VH;
+    at += BEAT_VH[b.id];
+    return { ...b, from, to: i === ORDER.length - 1 ? 1 : at / RUN_VH };
+  });
+})();
 
 /** The featured case the film dives into first: the one that builds and comes alive (beats 2-4). */
 export const FIRST_CASE: ProjectSlug = FEATURED[0];

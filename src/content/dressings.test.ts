@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DRESSINGS, doorColor } from './dressings';
+import { FEATURED } from './story';
+import { DRESSINGS, doorColor, dressingOf } from './dressings';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -49,5 +50,16 @@ describe('DRESSINGS', () => {
       expect(Math.max(r, g, b), c).toBeLessThan(0x40);
       expect(Math.max(r, g, b) - Math.min(r, g, b), c).toBeLessThanOrEqual(0x0b);
     }
+  });
+
+  it('dresses every featured case (the film builds a shop for each from its data)', () => {
+    for (const slug of FEATURED) expect(Object.keys(DRESSINGS), slug).toContain(slug);
+    for (const slug of FEATURED) expect(dressingOf(slug), slug).toBe(slug);
+  });
+
+  it('has no dressing for anything else: a missing one is null, never a crash (nor the neutral sign)', () => {
+    expect(dressingOf('questday')).toBeNull();
+    expect(dressingOf('neutral')).toBeNull();
+    expect(dressingOf('toString')).toBeNull();
   });
 });

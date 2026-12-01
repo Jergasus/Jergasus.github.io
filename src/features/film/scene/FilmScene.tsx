@@ -166,7 +166,7 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       }
       monitor.sample(rawDt * 1000);
       filmState.fps = monitor.fps();
-      if (!filmState.lite && monitor.shouldDowngrade()) {
+      if (!filmState.lite && !filmState.holdTier && monitor.shouldDowngrade()) {
         filmState.lite = true;
         root.setDpr(1);
       }
@@ -202,13 +202,15 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
               precompile();
             })
             .catch(() => {
-              // The street is dressing, not story: without it the shops stand in the dark, as in beat 1.
-              streetAsked = false;
+              // Given up for the session (no retry every frame): the street is dressing, not story,
+              // and without it the two shops stand in the dark, as the night shop does in beat 1.
             });
         }
         if (nextShotLayout !== build.layout) {
           const want = build.layout;
           nextShotLayout = want;
+          // Folded blank right away (its pieces are data), printed once the shot arrives.
+          next.setBlank(want, filmMedia(NEXT_CASE, want).slices);
           loadShot(NEXT_CASE, want)
             .then((s) => {
               if (build.layout !== want) return;
@@ -218,7 +220,7 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
               precompile();
             })
             .catch(() => {
-              nextShotLayout = null;
+              // Given up for this layout (no retry every frame): the paper unfolds blank.
             });
         }
       }

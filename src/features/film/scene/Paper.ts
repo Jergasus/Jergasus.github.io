@@ -1,4 +1,4 @@
-import { Color, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
+import { Color, DataTexture, DoubleSide, Group, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
 import { BEATS } from '@/content/story';
 import { LAYOUTS, MAX_FOLDS, PAPER, PIECE_COUNT, PIECE_NAMES, nextPageCentre, type FilmFrame, type Layout } from '../timeline';
 import type { Rect, Shot } from './Build';
@@ -41,11 +41,12 @@ const NOISE = /* glsl */ `
 
 /** The shading both the sheet and the pieces share: paper and ink, the fold's light, the print alive at the end. */
 const SHADE = /* glsl */ `
-  uniform sampler2D uMap; uniform vec3 uPaper, uBack, uKey; uniform float uInk, uOpacity, uEdge, uDim;
+  uniform sampler2D uMap; uniform vec3 uPaper, uBack, uKey; uniform float uInk, uOpacity, uEdge, uDim, uPrint;
   varying vec2 vUv; varying vec3 vWorld; varying float vCrease;
   ${NOISE}
   vec3 shade(vec2 uv, bool hole){
-    vec3 print = texture2D(uMap, uv).rgb;
+    // Until the site's shot is in (a deep link straight to beat 5), the paper folds blank; then the print fades in.
+    vec3 print = mix(vec3(1.0), texture2D(uMap, uv).rgb, uPrint);
     float tooth = fibre(uv * vec2(3.0, 5.0));
     vec3 paper = uPaper * (0.955 + 0.07 * tooth);
     vec3 front = hole ? paper * 0.97 : mix(paper * mix(vec3(1.0), print, 0.88), print, uInk);
@@ -72,6 +73,7 @@ const sheetMaterial = (map: Texture) =>
     toneMapped: false,
     uniforms: {
       uMap: { value: map },
+      uPrint: { value: 1 },
       uPaper: { value: PAPER_TINT.clone() },
       uBack: { value: PAPER_BACK.clone() },
       uKey: { value: KEY.clone() },
@@ -139,6 +141,7 @@ const pieceMaterial = (map: Texture, rect: Rect) =>
     toneMapped: false,
     uniforms: {
       uMap: { value: map },
+      uPrint: { value: 1 },
       uRect: { value: new Vector4(...rect) },
       uPaper: { value: PAPER_TINT.clone() },
       uBack: { value: PAPER_BACK.clone() },
@@ -197,9 +200,12 @@ interface Sheet {
 export interface Paper {
   group: Group;
   layout: Layout | null;
+  /** The page for a layout: blank paper folded from the slices alone, until `setShot` brings its print. */
+  setBlank(layout: Layout, slices: Shot['slices']): void;
+  /** The site's shot: on the same layout's page, the print fades in (no rebuild). */
   setShot(layout: Layout, shot: Shot): void;
-  /** `disarm` 0..1: the visitor's hover over the explorable page lifts its flaps a little (interaction state). */
-  update(frame: FilmFrame, disarm: number): void;
+  /** `disarm` 0..1: the visitor's hover over the explorable page lifts its flaps a little (interaction state). `time`: the scene's clock (the print's fade). */
+  update(frame: FilmFrame, disarm: number, time: number): void;
   /** Shows everything once, so the renderer can compile it ahead of the dive. */
   showAll(on: boolean): void;
   dispose(): void;
@@ -248,26 +254,53 @@ export function createPaper(): Paper {
   };
 
   const angles = new Array<number>(STRIPS).fill(0);
+  const blank = own(owned, new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, RGBAFormat));
+  blank.needsUpdate = true;
+  /** The print: 0 on blank paper; it fades to 1 from `printFrom` (the scene's clock, -1: on the next frame). */
+  let printed = false;
+  let printFrom = -1;
+  let slicesKey = '';
+  const materials = (): ShaderMaterial[] => (page ? [page.sheet.material, ...page.pieces.map((p) => p.mesh.material)] : []);
+  const build = (layout: Layout, shot: Shot) => {
+    if (page) {
+      group.remove(page.group);
+      for (const d of page.owned) d.dispose();
+    }
+    page = make(layout, shot);
+    api.layout = layout;
+    slicesKey = JSON.stringify(shot.slices);
+    group.add(page.group);
+    nextPageCentre(layout, centre);
+    const { w, h } = LAYOUTS[layout].page;
+    backdrop.position.set(centre[0], centre[1], centre[2] - 9);
+    backdrop.scale.set(w * 14 + 60, h * 10 + 30, 1);
+  };
 
   const api: Paper = {
     group,
     layout: null,
-    setShot(layout, shot) {
-      if (page) {
-        group.remove(page.group);
-        for (const d of page.owned) d.dispose();
-      }
-      page = make(layout, shot);
-      api.layout = layout;
-      group.add(page.group);
-      nextPageCentre(layout, centre);
-      const { w, h } = LAYOUTS[layout].page;
-      backdrop.position.set(centre[0], centre[1], centre[2] - 9);
-      backdrop.scale.set(w * 14 + 60, h * 10 + 30, 1);
+    setBlank(layout, slices) {
+      build(layout, { texture: blank, slices });
+      printed = false;
+      for (const m of materials()) m.uniforms.uPrint.value = 0;
     },
-    update(f, disarm) {
+    setShot(layout, shot) {
+      if (!page || api.layout !== layout || slicesKey !== JSON.stringify(shot.slices)) build(layout, shot);
+      else for (const m of materials()) m.uniforms.uMap.value = shot.texture;
+      // A page shown blank fades its print in; one built straight from the shot is printed already.
+      printFrom = printed || materials()[0].uniforms.uPrint.value === 1 ? -2 : -1;
+      printed = true;
+      if (printFrom === -2) for (const m of materials()) m.uniforms.uPrint.value = 1;
+    },
+    update(f, disarm, time) {
       group.visible = f.paper && page !== null;
       if (!group.visible || !page || !api.layout) return;
+      if (printed && printFrom !== -2) {
+        if (printFrom < 0) printFrom = time;
+        const print = Math.min((time - printFrom) / 0.5, 1);
+        for (const m of materials()) m.uniforms.uPrint.value = print;
+        if (print >= 1) printFrom = -2;
+      }
       const { h } = LAYOUTS[api.layout].page;
       const strips = PAPER[api.layout].folds + 1;
       const s = h / strips;

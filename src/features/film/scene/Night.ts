@@ -201,7 +201,8 @@ export interface Shopfront {
   dispose(): void;
 }
 
-export function createShopfront(kit: ShopKit, dressing: Dressing, locale: Locale, level = SIGN_LEVEL, pavement?: string): Shopfront {
+/** `signed` false leaves the board blank (a featured case without its dressing yet: no sign text to show). */
+export function createShopfront(kit: ShopKit, dressing: Dressing, locale: Locale, level = SIGN_LEVEL, pavement?: string, signed = true): Shopfront {
   const owned: Owned = [];
   const node = (n: string) => {
     const m = kit.nodes.get(n);
@@ -246,11 +247,11 @@ export function createShopfront(kit: ShopKit, dressing: Dressing, locale: Locale
 
   /* The sign, in the visitor's language: the painted board, its lit letters and their halo (a painted sign has neither). */
   const style = SIGN_STYLE[dressing];
-  const art = signArt(dressing, locale);
+  const art = signed ? signArt(dressing, locale) : { paint: null, core: null, halo: null };
   const face = node('sign_face');
-  const paint = own(owned, bakedMaterial('#ffffff', kit.lightMap, kit.k));
+  const paint = own(owned, bakedMaterial(art.paint ? '#ffffff' : spec.facade, kit.lightMap, kit.k));
   paint.map = art.paint;
-  paint.transparent = true;
+  paint.transparent = art.paint !== null;
   paint.userData.ambient.value.copy(NIGHT_AMBIENT).multiplyScalar(2.5);
   const paintMesh = new Mesh(face.geometry, paint);
   paintMesh.renderOrder = 1;

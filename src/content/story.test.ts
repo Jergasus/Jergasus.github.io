@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getProject, projects } from './projects';
-import { BEATS, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, NEXT_CASE, beatAt, beatByAnchor, beatMid } from './story';
+import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, NEXT_CASE, beatAt, beatByAnchor, beatMid } from './story';
 
 describe('the film story', () => {
   it('has the seven beats in order', () => {
@@ -22,9 +22,29 @@ describe('the film story', () => {
     expect(anchors).toEqual(['noche', 'cristal', 'construccion', 'vida', 'siguiente', 'calle', 'contacto']);
   });
 
-  it('is about 12-16 viewport heights long (spec §4)', () => {
-    expect(FILM_HEIGHT_VH).toBeGreaterThanOrEqual(12);
-    expect(FILM_HEIGHT_VH).toBeLessThanOrEqual(16);
+  // Spec §4 asked for ~12-16 vh; the owner then asked for every section to take about the same scroll
+  // (2026-12-01), and the film grew to fit rather than squeeze beats 6-7.
+  it('is about 19 viewport heights long, every beat its own scroll in vh', () => {
+    expect(FILM_HEIGHT_VH).toBeGreaterThanOrEqual(18);
+    expect(FILM_HEIGHT_VH).toBeLessThanOrEqual(20);
+    const run = FILM_HEIGHT_VH - 1;
+    for (const b of BEATS) expect((b.to - b.from) * run, b.id).toBeCloseTo(BEAT_VH[b.id], 9);
+  });
+
+  it('keeps beats 1-4 exactly as the owner approved them (their old scroll, in vh)', () => {
+    const run = FILM_HEIGHT_VH - 1;
+    const old = { night: [0, 0.035], dive: [0.035, 0.195], build: [0.195, 0.4029], alive: [0.4029, 0.48] } as const;
+    for (const b of BEATS.slice(0, 4)) {
+      const [from, to] = old[b.id as keyof typeof old];
+      expect(b.from * run, b.id).toBeCloseTo(from * 13, 9);
+      expect(b.to * run, b.id).toBeCloseTo(to * 13, 9);
+    }
+  });
+
+  it('gives every later beat at least about one build of scroll (owner: each section about the same)', () => {
+    const len = (id: string) => BEAT_VH[id as keyof typeof BEAT_VH];
+    for (const id of ['street', 'finale']) expect(len(id), id).toBeGreaterThanOrEqual(0.95 * len('build'));
+    expect(len('next')).toBeCloseTo(2 * len('build') + len('alive'), 9);
   });
 
   it('finds the beat at any progress, the last one at 1', () => {

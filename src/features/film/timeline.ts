@@ -252,8 +252,38 @@ export const MAX_FOLDS = 6;
 /** How the next site's page is folded, per layout: `folds` horizontal folds (an accordion) and a letter fold in three columns. */
 export const PAPER: Record<Layout, { folds: number; cols: 3 }> = { mobile: { folds: 5, cols: 3 }, desktop: { folds: 4, cols: 3 } };
 
-/** Beat 5's own clock (u, 0..1 over the beat): exit, glide, dive, crossing, landing, unfold, settle, explorable. */
-const N = { exit: 0.17, glide: [0.1, 0.42], dive: 0.36, aim: 0.47, cross: 0.5, land: 0.58, unfold: [0.52, 0.78], settle: [0.76, 0.8], explore: [0.8, 0.83], out: [0.95, 1] } as const;
+/*
+ * Beat 5's own clock (u, 0..1 over the beat), in three sections about as long
+ * as each other in scroll (owner, 2026-12-01): out of the window, down the
+ * street and into the next one take one build's scroll (`cross`); the paper
+ * unfold takes another (`settled`); the explorable hold is as long as beat 4.
+ */
+const BUILD_LEN = BEATS.find((b) => b.id === 'build')!.to - BEATS.find((b) => b.id === 'build')!.from;
+const NEXT_BEAT = BEATS.find((b) => b.id === 'next')!;
+const CROSS = BUILD_LEN / (NEXT_BEAT.to - NEXT_BEAT.from);
+const SETTLED = 2 * CROSS;
+/** A share of the way to the next glass, and of the unfold after it. */
+const toGlass = (t: number) => t * CROSS;
+const toSettled = (t: number) => CROSS + t * (SETTLED - CROSS);
+const HOLD = 1 - SETTLED;
+const N = {
+  exit: toGlass(0.34),
+  glide: [toGlass(0.2), toGlass(0.84)],
+  dive: toGlass(0.72),
+  aim: toGlass(0.94),
+  cross: CROSS,
+  land: toSettled(0.267),
+  unfold: [toSettled(0.067), toSettled(0.933)],
+  settle: [toSettled(0.867), SETTLED],
+  explore: [SETTLED, SETTLED + 0.06 * HOLD],
+  out: [1 - 0.18 * HOLD, 1],
+} as const;
+/** Beat 5's sections in film progress p: the next glass, the paper settled (unit tests, the e2e). */
+export const NEXT_PHASES = {
+  dive: NEXT_BEAT.from + N.dive * (NEXT_BEAT.to - NEXT_BEAT.from),
+  cross: NEXT_BEAT.from + CROSS * (NEXT_BEAT.to - NEXT_BEAT.from),
+  settled: NEXT_BEAT.from + SETTLED * (NEXT_BEAT.to - NEXT_BEAT.from),
+} as const;
 /** Eye height on the street (m). */
 const EYE = 1.75;
 /** Where the camera looks on the street: the facades' middle. */
@@ -271,6 +301,8 @@ interface NextSpec {
 }
 
 const smoothT = (t: number) => t * t * (3 - 2 * t);
+/** The beat's length (p) its short effects were first authored on: they keep that scroll length. */
+const OLD_LEN = 0.23;
 
 function nextSpec(layout: Layout): NextSpec {
   const L = LAYOUTS[layout];
@@ -577,6 +609,8 @@ function nextBeat(p: number, layout: Layout, out: FilmFrame): void {
   const pos = cam.position;
   const look = cam.target;
   const xw = NEXT_SHOP_X + WINDOW.x;
+  // Short effects keep their scroll length (they were authored on a beat of OLD_LEN): span() scales a width in u.
+  const span = (x: number) => (x * OLD_LEN) / (NEXT.to - NEXT.from);
 
   /* the camera: one continuous move made of overlapping eased terms */
   const e = smooth(0, N.exit, u);
@@ -590,7 +624,7 @@ function nextBeat(p: number, layout: Layout, out: FilmFrame): void {
   // A little life while the paper unfolds, gone once it settles.
   const sway = Math.sin(Math.PI * smooth(N.land, N.settle[1], u));
   pos[0] = WINDOW.x + NEXT_SHOP_X * g - 0.3 * L.sway * sway;
-  pos[1] = lerp(WINDOW.y, EYE, e) + 0.22 * arc + (WINDOW.y - EYE) * smooth(N.dive, N.cross - 0.02, u) + 0.12 * sway;
+  pos[1] = lerp(WINDOW.y, EYE, e) + 0.22 * arc + (WINDOW.y - EYE) * smooth(N.dive, N.cross - span(0.02), u) + 0.12 * sway;
   pos[2] = lerp(S.zA, S.zOut, e) + 1.2 * arc + (WINDOW.z - S.zOut) * dive - S.d2 * landed - L.page.dist * L.push * settle;
 
   // Look: from the page, out to the facades (leading the glide), into the next window, then at the next page.
@@ -607,25 +641,25 @@ function nextBeat(p: number, layout: Layout, out: FilmFrame): void {
 
   // A small fov kick at each glass (the dive's was 26°), a bank into the glide and the dive.
   const c1 = S.exitCross;
-  const kick1 = smooth(c1 - 0.05, c1, u) - smooth(c1, c1 + 0.05, u);
-  const kick2 = smooth(N.cross - 0.08, N.cross, u) - smooth(N.cross, N.cross + 0.08, u);
+  const kick1 = smooth(c1 - span(0.05), c1, u) - smooth(c1, c1 + span(0.05), u);
+  const kick2 = smooth(N.cross - span(0.08), N.cross, u) - smooth(N.cross, N.cross + span(0.08), u);
   cam.fov = L.fov + 6 * kick1 + 10 * kick2;
-  cam.roll = -0.025 * arc + 0.04 * (smooth(N.cross - 0.05, N.cross, u) - smooth(N.cross, N.cross + 0.08, u));
+  cam.roll = -0.025 * arc + 0.04 * (smooth(N.cross - span(0.05), N.cross, u) - smooth(N.cross, N.cross + span(0.08), u));
 
   /* where the camera is: Le Tigre's blueprint, the street, the next shop's paper */
   out.crossed = u < c1;
   out.paper = u >= N.cross;
-  out.street = !out.crossed && !out.paper ? smooth(c1, c1 + 0.06, u) : 0;
+  out.street = !out.crossed && !out.paper ? smooth(c1, c1 + span(0.06), u) : 0;
 
   /* the two glasses: out through the first (its pane alight behind us), in through the next (lighter than beat 2) */
-  out.exitGlass = inBeat && u >= c1 ? Math.pow(1 - smooth(c1, c1 + 0.05, u), 1.5) : 0;
-  out.nextSheen = lerp(-0.5, 1.7, smooth(N.dive, N.cross - 0.02, u));
-  out.nextGlass = u < N.cross ? Math.pow(smooth(N.cross - 0.05, N.cross - 0.0005, u), 1.8) : 0;
-  out.nextHalo = (0.28 + 0.8 * Math.pow(smooth(N.cross - 0.1, N.cross, u), 2)) * (1 - smooth(N.cross - 0.04, N.cross - 0.008, u));
-  const flashOut = u < c1 ? 0.55 * Math.pow(smooth(c1 - 0.025, c1, u), 2) : 0;
-  const flashIn = u >= N.cross ? 0.6 * Math.pow(1 - smooth(N.cross, N.cross + 0.014, u), 2) : 0;
+  out.exitGlass = inBeat && u >= c1 ? Math.pow(1 - smooth(c1, c1 + span(0.05), u), 1.5) : 0;
+  out.nextSheen = lerp(-0.5, 1.7, smooth(N.dive, N.cross - span(0.02), u));
+  out.nextGlass = u < N.cross ? Math.pow(smooth(N.cross - span(0.05), N.cross - span(0.0005), u), 1.8) : 0;
+  out.nextHalo = (0.28 + 0.8 * Math.pow(smooth(N.cross - span(0.1), N.cross, u), 2)) * (1 - smooth(N.cross - span(0.04), N.cross - span(0.008), u));
+  const flashOut = u < c1 ? 0.55 * Math.pow(smooth(c1 - span(0.025), c1, u), 2) : 0;
+  const flashIn = u >= N.cross ? 0.6 * Math.pow(1 - smooth(N.cross, N.cross + span(0.014), u), 2) : 0;
   out.passage = inBeat ? flashOut + flashIn : 0;
-  const streak = (c: number) => smooth(c - 0.04, c, u) * (1 - smooth(c, c + 0.04, u));
+  const streak = (c: number) => smooth(c - span(0.04), c, u) * (1 - smooth(c, c + span(0.04), u));
   out.passageStreak = inBeat ? 0.4 * streak(c1) + 0.5 * streak(N.cross) : 0;
 
   /* the paper build: the packet arrives, the side flaps open, the folds open top to bottom, the pieces flop in */

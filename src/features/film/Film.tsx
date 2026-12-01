@@ -63,7 +63,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     filmState.chrome.pill = document.querySelector<HTMLElement>('[data-dock]');
     // One explore cue per featured case in the film, by its index (0: beat 4, 1: beat 5).
     const cues = Array.from(wrapper.current?.querySelectorAll<HTMLElement>('[data-film-explore]') ?? []);
-    filmState.chrome.explore = cues.sort((a, b) => Number(a.dataset.filmExplore) - Number(b.dataset.filmExplore));
+    filmState.chrome.explore = new Map(cues.map((cue) => [Number(cue.dataset.filmExplore), cue]));
     filmState.chrome.hud = document.querySelector<HTMLElement>('[data-film-hud]');
     bindHud(filmState.chrome.hud);
     const teardown = () => {
@@ -146,7 +146,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
-      const cue = filmState.chrome.explore.find((c) => c.contains(target));
+      const cue = [...filmState.chrome.explore.values()].find((c) => c.contains(target));
       if (!cue) return;
       const stage = document.documentElement.dataset.stage;
       if (stage === 'static' || stage === 'failed' || cue.hasAttribute('data-shown')) return;
@@ -263,6 +263,15 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       if (!slug) return;
       setHover(false);
       openLive(slug, null, { x: e.clientX, y: e.clientY });
+      // A finger's tap still has its compatibility mouse events and click to come (after touchend), and they
+      // would land on the site that just opened under it, taking the focus from Cerrar: cancel them.
+      openedByTouch = e.pointerType === 'touch';
+    };
+    let openedByTouch = false;
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!openedByTouch) return;
+      openedByTouch = false;
+      if (e.cancelable) e.preventDefault();
     };
     const onCancel = () => {
       press = null;
@@ -290,8 +299,10 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('touchend', onTouchEnd, { passive: false });
     return () => {
       window.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('touchend', onTouchEnd);
       setHold(false);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);

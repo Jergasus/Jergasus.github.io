@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { PANEL, PHONE_MAX_WIDTH, livePanel, panelOrigin } from './livePlacement';
+import { PANEL, PHONE_MAX_HEIGHT, PHONE_MAX_WIDTH, livePanel, panelOrigin } from './livePlacement';
 
 describe('livePanel (where the real site opens: near full screen, Igloo style)', () => {
   it('takes the whole screen on a phone', () => {
     expect(livePanel({ width: 390, height: 844 })).toEqual({ mode: 'full', x: 0, y: 0, width: 390, height: 844 });
     expect(livePanel({ width: PHONE_MAX_WIDTH - 1, height: 500 }).mode).toBe('full');
+  });
+
+  it('takes the whole screen on a phone on its side too (a landscape phone is wide but short)', () => {
+    expect(livePanel({ width: 844, height: 390 })).toEqual({ mode: 'full', x: 0, y: 0, width: 844, height: 390 });
+    expect(livePanel({ width: 932, height: PHONE_MAX_HEIGHT - 1 }).mode).toBe('full');
+    expect(livePanel({ width: 1024, height: 768 }).mode).toBe('panel');
   });
 
   it('is a centred panel of min(94vw, 1600px) × 90vh on a tablet or a desktop', () => {

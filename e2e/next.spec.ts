@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { BEATS, FEATURED, beatMid } from '@/content/story';
-import { frameAt, type FilmFrame } from '@/features/film/timeline';
+import { NEXT_PHASES, frameAt, type FilmFrame } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
 
 // Beat 5 (spec §6): the camera pulls back out through the first site's window,
@@ -96,17 +96,27 @@ for (const { name, viewport } of SIZES) {
       await expect(cue(page, 'siguiente')).not.toHaveAttribute('data-shown', /.*/);
     });
 
-    test('every frame of beat 5 (and the holds after it) stays under 60 draw calls', async ({ page }) => {
-      await page.goto('/#vida');
-      await waitReady(page);
-      await loaded(page);
-      for (let p = NEXT.from; p <= NEXT.to + 1e-9; p += 0.01) await scrollTo(page, Math.min(p, NEXT.to));
-      await scrollTo(page, 1);
-      const { maxDrawCalls } = await film(page);
-      expect(maxDrawCalls).toBeGreaterThan(20);
-      expect(maxDrawCalls).toBeLessThan(60);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    });
+    // Measured per tier, the tier pinned: the runtime monitor may not quietly drop a slow machine to lite.
+    for (const tier of ['full', 'lite'] as const) {
+      test(`every frame of beat 5 (and the holds after it) stays under 60 draw calls (${tier})`, async ({ page }) => {
+        await page.addInitScript((lite) => {
+          (window as unknown as { __filmHoldTier: boolean }).__filmHoldTier = true;
+          if (lite) Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });
+        }, tier === 'lite');
+        await page.goto('/#vida');
+        await waitReady(page);
+        await loaded(page);
+        expect((await film(page)).lite).toBe(tier === 'lite');
+        for (let p = NEXT.from; p <= NEXT.to + 1e-9; p += 0.01) await scrollTo(page, Math.min(p, NEXT.to));
+        await scrollTo(page, 1);
+        const { maxDrawCalls, lite } = await film(page);
+        expect(lite).toBe(tier === 'lite');
+        test.info().annotations.push({ type: 'max draw calls', description: `${tier} ${name}: ${maxDrawCalls}` });
+        expect(maxDrawCalls).toBeGreaterThan(15);
+        expect(maxDrawCalls).toBeLessThan(60);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      });
+    }
 
     test('nothing loads from the next client before the click; a click on its page opens its real site, Esc returns to the same p', async ({ page }) => {
       const hits: string[] = [];
@@ -168,29 +178,87 @@ test('the keyboard: the next site has its own explore button, which brings the f
 });
 
 test('lite keeps only the shops near the camera and drops the billboards: fewer draw calls on the street', async ({ browser }) => {
-  const glide = NEXT.from + 0.3 * (NEXT.to - NEXT.from);
+  const glide = NEXT.from + 0.5 * (NEXT_PHASES.cross - NEXT.from);
   const calls: Record<string, number> = {};
-  for (const memory of [8, 2]) {
+  for (const tier of ['full', 'lite'] as const) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await context.addInitScript((m) => {
-      Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => m });
-    }, memory);
+    // Each tier forced, never left to the frame-rate monitor (it holds the tier asked for).
+    await context.addInitScript((lite) => {
+      (window as unknown as { __filmHoldTier: boolean }).__filmHoldTier = true;
+      if (lite) Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });
+    }, tier === 'lite');
     const page = await context.newPage();
     await page.goto('/#vida');
     await waitReady(page);
     await loaded(page);
-    // The frame-rate monitor may drop a slow machine to lite: compare the tiers, not the machine.
-    const lite = (await film(page)).lite;
-    if (memory === 8 && lite) {
-      await context.close();
-      test.skip(true, 'this machine runs the full tier as lite');
-    }
     await scrollTo(page, glide);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    calls[memory] = (await film(page)).drawCalls;
+    const at = await film(page);
+    expect(at.lite).toBe(tier === 'lite');
+    calls[tier] = at.drawCalls;
     await context.close();
   }
-  expect(calls[2]).toBeLessThan(calls[8]);
+  expect(calls.lite).toBeLessThan(calls.full);
+});
+
+test('a street that fails to load is asked for once, not every frame: the beat goes on without it', async ({ page }) => {
+  const asked = { glb: 0, lightmap: 0 };
+  await page.route('**/street/street.glb', (route) => {
+    asked.glb++;
+    return route.abort();
+  });
+  await page.route('**/street/lightmap-0.webp', (route) => {
+    asked.lightmap++;
+    return route.abort();
+  });
+  await page.goto('/#vida');
+  await waitReady(page);
+  await scrollTo(page, NEXT.from + 0.5 * (NEXT_PHASES.cross - NEXT.from));
+  // A couple of seconds of frames past the load point.
+  await page.waitForTimeout(2000);
+  expect(asked.glb).toBeGreaterThanOrEqual(1);
+  expect(asked.glb).toBeLessThanOrEqual(2);
+  expect(asked.lightmap).toBeLessThanOrEqual(2);
+  const at = await film(page);
+  expect(at.loaded.street).toBe(false);
+  await expect(page.locator('html')).toHaveAttribute('data-stage', 'ready');
+  // The rest of the beat still plays: the next site unfolds and is explorable.
+  await scrollTo(page, beatMid(NEXT));
+  await expect.poll(async () => (await film(page)).frame.explore).toBe(1);
+});
+
+test('a next shot that fails to load is asked for once, and the paper still unfolds (blank)', async ({ page }) => {
+  let asked = 0;
+  await page.route(/los-3-toboganes\.(390|1440)\.webp/, (route) => {
+    asked++;
+    return route.abort();
+  });
+  await page.goto('/#siguiente');
+  await waitReady(page);
+  await page.waitForTimeout(2000);
+  expect(asked).toBeLessThanOrEqual(2);
+  const at = await film(page);
+  expect(at.loaded.next).toBe(false);
+  expect(at.frame.paper).toBe(true);
+  // The folded sheet and its flaps are drawn, blank, over the paper backdrop.
+  expect(at.drawCalls).toBeGreaterThanOrEqual(3);
+});
+
+test('a deep link to #siguiente shows the folded paper right away while the shot loads, then prints it', async ({ page }) => {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(/los-3-toboganes\.(390|1440)\.webp/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/#siguiente');
+  await waitReady(page);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const waiting = await film(page);
+  expect(waiting.loaded.next).toBe(false);
+  expect(waiting.drawCalls).toBeGreaterThanOrEqual(3);
+  release();
+  await expect.poll(async () => (await film(page)).loaded.next, READY).toBe(true);
 });
 
 test('the build beat is untouched by beat 5: #construccion still lands on the built first site', async ({ page }) => {

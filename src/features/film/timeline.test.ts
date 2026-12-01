@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { BEATS, beatMid } from '@/content/story';
+import { BEATS, FILM_HEIGHT_VH, beatMid } from '@/content/story';
 import { NEXT_SHOP_X } from './street';
-import { createFrame, fitFov, frameAt, HUD_COUNT, HUD_LABELS, layoutFor, LAYOUTS, nextPageCentre, pageCentre, PAPER, PIECE_COUNT, WINDOW, type FilmFrame, type Layout } from './timeline';
+import { createFrame, fitFov, frameAt, HUD_COUNT, HUD_LABELS, layoutFor, LAYOUTS, NEXT_PHASES, nextPageCentre, pageCentre, PAPER, PIECE_COUNT, WINDOW, type FilmFrame, type Layout } from './timeline';
 
 const LAYOUT_NAMES: Layout[] = ['mobile', 'desktop'];
 const STEP = 1e-4;
 const samples = (step = STEP) => Array.from({ length: Math.round(1 / step) + 1 }, (_, i) => Math.min(i * step, 1));
 const beat = (id: string) => BEATS.find((b) => b.id === id)!;
+/** The film's scroll in viewport heights. */
+const RUN = FILM_HEIGHT_VH - 1;
 
 /** The largest difference between two camera poses (position, target, fov, roll). */
 function cameraGap(a: FilmFrame, b: FilmFrame): number {
@@ -84,8 +86,8 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     expect(peak.p).toBeGreaterThan(dive.from);
     expect(peak.p).toBeLessThan(dive.to);
     expect(peak.value).toBeGreaterThan(0.9);
-    // In viewport heights of scroll (the film scrolls 13 vh): about 0.1 vh, so ≤ 0.15 s at a calm 1 vh/s.
-    expect(lit * 13).toBeLessThan(0.15);
+    // In viewport heights of scroll: about 0.1 vh, so ≤ 0.15 s at a calm 1 vh/s.
+    expect(lit * RUN).toBeLessThan(0.15);
   });
 
   it('ripples only after the glass and snaps every piece in by the end of the build', () => {
@@ -142,9 +144,9 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     const alive = beat('alive');
     const settled = samples(1e-4).find((p) => frameAt(p, layout).settle >= 0.999)!;
     const cued = samples(1e-4).find((p) => frameAt(p, layout).explore >= 0.5)!;
-    // The settled site is explorable no later than the alive beat's start plus a sliver, and at most ~0.25 vh of idle scroll (13 vh run) separates the two.
+    // The settled site is explorable no later than the alive beat's start plus a sliver, and at most ~0.25 vh of idle scroll separates the two.
     expect(settled).toBeLessThanOrEqual(alive.from);
-    expect((cued - settled) * 13).toBeLessThan(0.25);
+    expect((cued - settled) * RUN).toBeLessThan(0.25);
     expect(frameAt(alive.from + 0.08 * (alive.to - alive.from), layout).explore).toBe(1);
     // It fades out again near the end of the beat.
     expect(frameAt(alive.to - 0.02 * (alive.to - alive.from), layout).explore).toBeLessThan(0.5);
@@ -303,6 +305,41 @@ function pageFill(layout: Layout): number {
   const d = Math.hypot(c[0] - f.camera.position[0], c[1] - f.camera.position[1], c[2] - f.camera.position[2]);
   return LAYOUTS[layout].page.h / (2 * d * Math.tan(((f.camera.fov / 2) * Math.PI) / 180));
 }
+
+describe('pacing (owner, 2026-12-01: each section about the same scroll)', () => {
+  const build = beat('build');
+  const ref = build.to - build.from;
+  const within = (value: number, target: number) => Math.abs(value - target) / target;
+
+  it('beat 5: out of the window, down the street and into the next take one build of scroll (±25 %)', () => {
+    expect(within(NEXT_PHASES.cross - beat('next').from, ref)).toBeLessThanOrEqual(0.25);
+    // And the dive into the next window is not rushed: at least a quarter of it.
+    expect(NEXT_PHASES.cross - NEXT_PHASES.dive).toBeGreaterThan(0.2 * ref);
+  });
+
+  it('beat 5: the paper unfold takes one build of scroll, like Le Tigre\'s build (±25 %)', () => {
+    expect(within(NEXT_PHASES.settled - NEXT_PHASES.cross, ref)).toBeLessThanOrEqual(0.25);
+    // The unfold itself (folds and pieces), not only the landing.
+    const { from } = beat('next');
+    const started = samples(1e-5).find((p) => p > from && frameAt(p, 'mobile').unfold > 0)!;
+    const done = samples(1e-5).find((p) => p > from && frameAt(p, 'mobile').unfold >= 1)!;
+    expect(within(done - started, ref)).toBeLessThanOrEqual(0.25);
+  });
+
+  it('beat 5: the next site stays explorable about as long as Le Tigre\'s (±25 %)', () => {
+    const alive = beat('alive');
+    const hold = (c: number) => {
+      const on = samples(1e-5).filter((p) => frameAt(p, 'mobile').exploreCase === c && frameAt(p, 'mobile').explore >= 0.5);
+      return on.at(-1)! - on[0];
+    };
+    expect(within(hold(1), hold(0))).toBeLessThanOrEqual(0.25);
+    expect(within(beat('next').to - NEXT_PHASES.settled, alive.to - alive.from)).toBeLessThanOrEqual(0.25);
+  });
+
+  it('streets and finale have at least about one build of scroll', () => {
+    for (const id of ['street', 'finale']) expect((beat(id).to - beat(id).from) / ref, id).toBeGreaterThanOrEqual(0.95);
+  });
+});
 
 describe('layout', () => {
   it('a phone sees its built site with air around it: 76-84% of the height once settled', () => {

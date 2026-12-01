@@ -159,7 +159,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <SiteFooter locale={locale} />
       <LiveSite
         items={liveItems}
-        strings={{ close: tLive('close'), loading: tLive('loading'), openTab: tLive('openTab'), newTab: tLive('newTab') }}
+        strings={{ close: tLive('close'), loading: tLive('loading'), openTab: tLive('openTab') }}
       />
     </>
   );

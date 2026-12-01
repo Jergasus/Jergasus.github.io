@@ -125,8 +125,9 @@ describe('the street kit', () => {
       const color = node.getMesh()!.listPrimitives()[0].getAttribute('COLOR_0');
       expect(color, node.getName()).not.toBeNull();
       const el: number[] = [];
-      for (let i = 0; i < color!.getCount(); i += 7) slots.add(Math.round(color!.getElement(i, el)[0] * 15));
+      for (let i = 0; i < color!.getCount(); i++) slots.add(Math.round(color!.getElement(i, el)[0] * 15));
     }
-    for (const s of Object.values(SLOTS)) if (s !== SLOTS.shutter || slots.has(s)) expect(slots, String(s)).toContain(s);
+    // Every vertex names a slot the shader dresses, and every slot is used somewhere in the kit.
+    expect([...slots].sort((a, b) => a - b)).toEqual(Object.values(SLOTS).sort((a, b) => a - b));
   });
 });

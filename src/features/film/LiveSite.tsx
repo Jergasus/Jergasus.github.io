@@ -30,7 +30,6 @@ export interface LiveStrings {
   close: string;
   loading: string;
   openTab: string;
-  newTab: string;
 }
 
 const sameBox = (a: Panel | null, b: Panel) =>
@@ -51,7 +50,13 @@ function defaultOrigin(): { x: number; y: number } {
 /** Opens the case's real site (the keyboard path to beat 4's explorable page); the focus comes back here on close. */
 export function LiveSiteButton({ slug, label, className }: { slug: ProjectSlug; label: string; className?: string }) {
   return (
-    <button type="button" className={className} data-live-open={slug} onClick={(event) => openLive(slug, event.currentTarget)}>
+    <button
+      type="button"
+      className={className}
+      data-live-open={slug}
+      // A click (detail > 0) opens from its point, like a tap; Enter or Space (detail 0) is the keyboard's open.
+      onClick={(event) => openLive(slug, event.currentTarget, event.detail > 0 ? { x: event.clientX, y: event.clientY } : null)}
+    >
       {label}
     </button>
   );
@@ -82,6 +87,8 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
   const origin = useRef<{ x: number; y: number } | null>(null);
   /** A press that started on the dialog's own box (outside the site): only its click closes. */
   const pressedOutside = useRef(false);
+  /** Opened by a tap or a click: Cerrar takes the focus without a ring until a key is pressed. */
+  const byPointer = useRef(false);
   /** The transition (liveTransition.ts): the film's zoom, the site's arrival (once per open), the site's exit. */
   const motion = useRef<{
     zoom: Animation | null;
@@ -113,9 +120,12 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
   const open = phase === 'open';
   useLayoutEffect(() => {
     if (!open) return;
-    const at = takeOrigin() ?? defaultOrigin();
+    const tapped = takeOrigin();
+    byPointer.current = tapped !== null;
+    const at = tapped ?? defaultOrigin();
     origin.current = { x: Math.round(at.x), y: Math.round(at.y) };
     dialog.current?.setAttribute('data-origin', `${origin.current.x} ${origin.current.y}`);
+    dialog.current?.toggleAttribute('data-pointer', byPointer.current);
     let raf = 0;
     let last: Panel | null = null;
     const follow = () => {
@@ -157,8 +167,10 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
     const m = motion.current;
     if (open && slug) {
       if (!el.open) el.showModal();
-      // Once placed (its first render has the bar): Cerrar takes the focus.
-      if (placed) back.current?.focus();
+      // Once placed (its first render has the bar): Cerrar takes the focus. After a tap or a click its ring
+      // stays off (it would otherwise follow the last input: an earlier Esc or arrow key showed it, a tap not);
+      // the keyboard's open shows it.
+      if (placed) back.current?.focus({ focusVisible: !byPointer.current } as FocusOptions);
       return;
     }
     // Closing (the history may still unwind behind it) or closed: the reverse, shorter. The site blurs
@@ -235,7 +247,7 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
     m.arrived = true;
     if (reducedMotion()) return;
     // The panel grows out of the tap point (and shrinks back into it on close).
-    box.style.transformOrigin = panelOrigin(origin.current, box.getBoundingClientRect());
+    box.style.transformOrigin = panelOrigin(origin.current, measure());
     box.style.willChange = 'transform, filter, opacity';
     const arrival = box.animate(siteIn(), { duration: OPEN.site, delay: OPEN.siteDelay, easing: SITE_EASE, fill: 'backwards' });
     m.arrival = arrival;
@@ -246,6 +258,13 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
       () => undefined,
     );
   }, [open, mode]);
+
+  // A resize while open: the panel's rect moves, and the point it grows from (and shrinks back into) with it.
+  useLayoutEffect(() => {
+    const box = frame.current;
+    if (!open || !placement || !box || !motion.current.arrived) return;
+    box.style.transformOrigin = panelOrigin(origin.current, placement);
+  }, [open, placement]);
 
   const item = items.find((i) => i.slug === (slug ?? shown)) ?? null;
   const style: CSSProperties | undefined =
@@ -280,6 +299,10 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
         onPointerDown={(event) => {
           pressedOutside.current = event.target === event.currentTarget;
         }}
+        onKeyDown={(event) => {
+          // A key pressed inside: the visitor is on the keyboard now, the focus ring may show.
+          if (event.key !== 'Shift' && event.key !== 'Meta' && event.key !== 'Control' && event.key !== 'Alt') event.currentTarget.removeAttribute('data-pointer');
+        }}
         onClick={(event) => {
           // The dialog box is the whole view: a click on it, not on the panel, is a click outside.
           // Only when the press began there too (the tap that opened it can end with a click on the dialog),
@@ -299,16 +322,16 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
               <span className="live__loading" aria-live="polite">
                 {loaded ? '' : strings.loading}
               </span>
-              <a className="live__link" href={item.liveUrl} target="_blank" rel="noopener noreferrer">
-                <span aria-hidden="true">↗</span>
-                <span className="live__link-text">{strings.openTab}</span>
-                <span className="sr-only">
-                  {' '}
-                  {item.name}, {strings.newTab}
-                </span>
+              {/* Icons only (owner, 2026-12-01): the same look in every state, the label for screen readers and the tooltip. */}
+              <a className="live__icon live__icon--tab" href={item.liveUrl} target="_blank" rel="noopener noreferrer" aria-label={strings.openTab} title={strings.openTab}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M7 17 17 7M9 7h8v8" />
+                </svg>
               </a>
-              <button ref={back} type="button" className="live__close" data-brackets="" onClick={requestClose}>
-                <span aria-hidden="true">✕</span> {strings.close}
+              <button ref={back} type="button" className="live__icon live__close" aria-label={strings.close} title={strings.close} onClick={requestClose}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
               </button>
             </div>
             <div className="live__screen" data-loaded={loaded || undefined}>

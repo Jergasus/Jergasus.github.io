@@ -5,7 +5,7 @@ Built by `art/blender/build_street.py` (Blender 5.3, headless) and compressed by
 guards this contract. Budgets: GLB ≤ 350 KB, lightmap ≤ 150 KB.
 
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b --python art/blender/build_street.py   # build + bake + export (~30 s)
+/Applications/Blender.app/Contents/MacOS/Blender -b --python art/blender/build_street.py   # build + bake + export (under a minute on an M4 GPU)
 npm run street                                                                              # -> public/street/
 ```
 

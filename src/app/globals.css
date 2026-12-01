@@ -2183,74 +2183,42 @@
     border-bottom: 1px solid var(--chrome-line);
   }
 
-  /* Close, in thin warm corner brackets (spec §8e item 5). */
-  .live__close {
-    --bracket: 9px;
-    --bracket-color: rgb(255 196 140 / 0.9);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    min-height: 2.75rem;
-    padding: 0 1rem 0 0.9rem;
-    border-radius: 2px;
-    background:
-      linear-gradient(var(--bracket-color) 0 0) left top / var(--bracket) 1px no-repeat,
-      linear-gradient(var(--bracket-color) 0 0) left top / 1px var(--bracket) no-repeat,
-      linear-gradient(var(--bracket-color) 0 0) right top / var(--bracket) 1px no-repeat,
-      linear-gradient(var(--bracket-color) 0 0) right top / 1px var(--bracket) no-repeat,
-      linear-gradient(var(--bracket-color) 0 0) left bottom / var(--bracket) 1px no-repeat,
-      linear-gradient(var(--bracket-color) 0 0) left bottom / 1px var(--bracket) no-repeat,
-      linear-gradient(var(--bracket-color) 0 0) right bottom / var(--bracket) 1px no-repeat,
-      linear-gradient(var(--bracket-color) 0 0) right bottom / 1px var(--bracket) no-repeat,
-      rgb(10 8 14 / 0.78);
-    color: #ffe3c4;
-    font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+  /*
+   * The bar's two actions, icons only (owner, 2026-12-01): ✕ closes, ↗ opens the site in a new tab.
+   * A white icon on a translucent dark disc reads over any client site, and looks the same in every
+   * state (open, hover, touch): no border, no brackets. 44 px to hit. The focus ring shows only for
+   * the keyboard: after a tap or a click open, Cerrar takes the focus without one (`data-pointer`,
+   * LiveSite.tsx) until a key is pressed.
+   */
+  .live__icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(10 8 14 / 0.62);
+    color: #fff;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition:
-      transform 120ms var(--ease-out),
-      --bracket 180ms var(--ease-out);
+    -webkit-tap-highlight-color: transparent;
   }
 
-  .live__close:active {
-    transform: scale(0.96);
-  }
-
-  .live__close:focus-visible {
-    outline-offset: 3px;
-    border-radius: 2px;
-  }
-
-  .live__link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-height: 2.75rem;
+  .live__icon--tab {
     margin-left: auto;
-    padding: 0 0.75rem;
-    border-radius: 999px;
-    color: #b3aa9d;
-    font: 500 0.75rem/1 var(--ff-text), system-ui, sans-serif;
-    white-space: nowrap;
-    text-decoration: none;
-    touch-action: manipulation;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .live__close:hover {
-      --bracket: 14px;
-      --bracket-color: var(--glow);
-    }
-    .live__link:hover {
-      background: rgb(255 255 255 / 0.08);
-      color: var(--paper);
-    }
+  .live__icon:focus-visible {
+    outline-offset: 2px;
+    border-radius: 50%;
+  }
+
+  .live[data-pointer] .live__icon:focus-visible {
+    outline: none;
   }
 
   .live__name,
@@ -2303,24 +2271,24 @@
     }
   }
 
+  /* Full screen (a phone, upright or on its side): clear of the notch and the home bar on every side. */
   .live[data-mode="full"] .live__frame {
     inset: 0;
     width: auto;
     height: auto;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     border-radius: 0;
     box-shadow: none;
   }
 
   .live[data-mode="full"] .live__bar {
     gap: 0.5rem;
-    padding: max(0.375rem, env(safe-area-inset-top, 0px)) max(0.5rem, env(safe-area-inset-right, 0px)) 0.375rem
-      max(0.875rem, env(safe-area-inset-left, 0px));
+    padding: max(0.25rem, env(safe-area-inset-top, 0px)) 0.375rem 0.25rem 0.875rem;
   }
 
-  /* A phone's bar: the name, then the small new-tab link and Cerrar; the long link text makes room. */
+  /* A phone's bar: the name, then the two icons; the loading note makes room. */
   @media (max-width: 30rem) {
-    .live[data-mode="full"] .live__loading,
-    .live[data-mode="full"] .live__link-text {
+    .live[data-mode="full"] .live__loading {
       display: none;
     }
   }
@@ -2433,9 +2401,3 @@
   }
 }
 
-/* The close button's corner brackets grow on hover (a registered length, so it transitions). */
-@property --bracket {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 9px;
-}

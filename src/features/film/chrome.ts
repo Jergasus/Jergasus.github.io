@@ -13,7 +13,7 @@ import type { FilmFrame } from './timeline';
  * film keep WhatsApp reachable throughout.
  */
 
-const shown = { name: -1, cue: -1, pill: -1, explore: [-1, -1, -1] };
+const shown = { name: -1, cue: -1, pill: -1, explore: new Map<number, number>() };
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
@@ -21,13 +21,13 @@ export function applyChrome(frame: FilmFrame): void {
   const { name, cue, pill, explore } = filmState.chrome;
   const n = round(frame.name);
   // Each case's cue: only the explorable page's own (beat 4's or beat 5's).
-  for (let i = 0; i < explore.length; i++) {
-    const a = i === frame.exploreCase ? round(frame.explore) : 0;
-    if (a !== shown.explore[i]) {
-      explore[i].style.setProperty('--explore', String(a));
-      explore[i].toggleAttribute('data-shown', a >= 0.5);
+  for (const [key, el] of explore) {
+    const a = key === frame.exploreCase ? round(frame.explore) : 0;
+    if (a !== shown.explore.get(key)) {
+      el.style.setProperty('--explore', String(a));
+      el.toggleAttribute('data-shown', a >= 0.5);
     }
-    shown.explore[i] = a;
+    shown.explore.set(key, a);
   }
   const c = round(frame.cue);
   const w = round(frame.pill);
@@ -48,7 +48,7 @@ export function applyChrome(frame: FilmFrame): void {
 export function resetChrome(): void {
   const { name, cue, pill, explore } = filmState.chrome;
   for (const el of [name, cue, pill]) el?.style.removeProperty('opacity');
-  for (const el of explore) {
+  for (const el of explore.values()) {
     el.style.removeProperty('--explore');
     el.setAttribute('data-shown', '');
   }
@@ -57,5 +57,5 @@ export function resetChrome(): void {
     pill.setAttribute('data-shown', '');
   }
   shown.name = shown.cue = shown.pill = -1;
-  shown.explore.fill(-1);
+  shown.explore.clear();
 }

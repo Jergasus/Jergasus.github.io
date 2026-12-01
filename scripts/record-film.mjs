@@ -4,10 +4,10 @@
  * progress to another, a pause, then a tap on the explorable page that opens
  * the real site, and its close.
  *
- *   node scripts/record-film.mjs --width 390 --height 844 --from 0.46 --to 0.682 \
+ *   node scripts/record-film.mjs --width 390 --height 844 --from 0.335 --to 0.671 \
  *     --out .playwright-mcp/film-t3/film-t3-390.webm
  *
- * Options: --url (http://localhost:4180/), --ms (the scroll's length, 9000),
+ * Options: --url (http://localhost:4180/), --ms (the scroll's length, 14000),
  * --hold (ms on the last frame before the tap, 1800), --open (ms with the site
  * open, 3500), --touch (default for widths under 768: a phone with a finger).
  * The tap lands on the middle of the view, where the film settles each page.
@@ -27,9 +27,9 @@ const args = Object.fromEntries(
 );
 const width = Number(args.width ?? 390);
 const height = Number(args.height ?? 844);
-const from = Number(args.from ?? 0.46);
-const to = Number(args.to ?? 0.682);
-const ms = Number(args.ms ?? 9000);
+const from = Number(args.from ?? 0.335);
+const to = Number(args.to ?? 0.671);
+const ms = Number(args.ms ?? 14000);
 const hold = Number(args.hold ?? 1800);
 const openFor = Number(args.open ?? 3500);
 const url = args.url ?? 'http://localhost:4180/';

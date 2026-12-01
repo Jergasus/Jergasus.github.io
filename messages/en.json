@@ -329,7 +329,6 @@
       "close": "Close",
       "readCase": "Case study",
       "openTab": "Open in a new tab",
-      "newTab": "opens in a new tab",
       "frameTitle": "{name}: the real website",
       "loading": "Opening the site…"
     },
