@@ -312,11 +312,11 @@
       },
       "exit": {
         "title": "Fuera, a la plaza",
-        "body": "La cámara sale por el escaparate de Le Tigre Cakes y sube hasta ver la plaza desde arriba."
+        "body": "La cámara sale por el escaparate de {lead} y sube hasta ver la plaza desde arriba."
       },
       "hub": {
         "title": "Y este es el tuyo",
-        "body": "Una plaza con un puesto por cliente: Le Tigre Cakes y Los Tres Toboganes encendidos, mis productos QuestDay, SakurAI y Rally Voley en quioscos, y al fondo un puesto a oscuras: el tuyo."
+        "body": "Una plaza con un puesto por cliente: {clients} encendidos, mis productos {products} en quioscos, y al fondo un puesto a oscuras: el tuyo."
       },
       "finale": {
         "title": "Enciéndelo conmigo",
@@ -348,7 +348,9 @@
       "click": "Clic para encender",
       "allWork": "Ver todos los trabajos",
       "bar": "Contacto y enlaces",
-      "work": "Trabajos"
+      "work": "Trabajos",
+      "linkedin": "LinkedIn (se abre en otra pestaña)",
+      "github": "GitHub (se abre en otra pestaña)"
     }
   },
   "works": {

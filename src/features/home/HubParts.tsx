@@ -1,9 +1,9 @@
 import { getTranslations } from 'next-intl/server';
-import { EnvelopeSimpleIcon, InstagramLogoIcon } from '@phosphor-icons/react/ssr';
-import { contact, mailtoHref } from '@/content/contact';
+import { EnvelopeSimpleIcon, GithubLogoIcon, InstagramLogoIcon, LinkedinLogoIcon } from '@phosphor-icons/react/ssr';
+import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import { getProject } from '@/content/projects';
-import { HUB, pickable } from '@/features/film/hub';
-import { worksPath } from '@/i18n/localized-path';
+import { HUB, pickable, type HubSlot } from '@/features/film/hub';
+import { localizedPath, worksPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
@@ -18,17 +18,29 @@ import { LanguageSwitcher } from './LanguageSwitcher';
 
 const slotName = (slug: string | null, yours: string) => (slug ? (getProject(slug)?.name ?? slug) : yours);
 
-/** Every stall as a button (visually hidden until focused while the film plays), and the full work list. */
+/** Where a stall's link goes without the film: its case page (or its live site), and WhatsApp for yours. */
+function slotHref(s: HubSlot, locale: Locale, whatsapp: string): string {
+  if (s.kind === 'dark' || !s.slug) return whatsapp;
+  const project = getProject(s.slug);
+  if (project?.hasCaseStudy) return localizedPath(`/work/${project.slug}/`, locale);
+  return project?.liveUrl ?? worksPath(locale);
+}
+
+/**
+ * Every stall as a link (visually hidden until focused while the film plays), and the full work list.
+ * Links work with no JavaScript and on the calm page; while the film plays they act as buttons (hubHooks.ts).
+ */
 export async function HubList({ locale }: { locale: Locale }) {
-  const t = await getTranslations({ locale, namespace: 'film.hub' });
+  const [t, tContact] = await Promise.all([getTranslations({ locale, namespace: 'film.hub' }), getTranslations({ locale, namespace: 'contact' })]);
+  const whatsapp = whatsappHref(tContact('whatsappMessage'));
   return (
     <nav data-hub-list aria-label={t('label')} className="hub-list">
       <ul role="list">
         {pickable(HUB).map((s) => (
           <li key={s.index}>
-            <button type="button" data-hub-slot={s.index} className="hub-list__key">
+            <a href={slotHref(s, locale, whatsapp)} data-hub-slot={s.index} className="hub-list__key">
               {s.kind === 'dark' ? t('lightUp') : t('enter', { name: slotName(s.slug, t('yours')) })}
-            </button>
+            </a>
           </li>
         ))}
         <li>
@@ -68,19 +80,26 @@ export async function HubOverlay({ locale }: { locale: Locale }) {
   );
 }
 
-/** The plaza's compact footer bar: Instagram, email, the work list and the languages. Shown with the hub (chrome.ts). */
+/** The plaza's compact footer bar: Instagram, email, LinkedIn, GitHub, the work list and the languages. Shown with the hub (chrome.ts). */
 export async function HubBar({ locale }: { locale: Locale }) {
   const t = await getTranslations({ locale, namespace: 'film.hub' });
   const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
   return (
     <nav data-hub-bar aria-label={t('bar')} className="hub-bar">
+      {/* A phone keeps the icons; the handle and the address show from a tablet up (sr-only below it). */}
       <a className="hub-bar__link" href={contact.instagram} {...external}>
         <InstagramLogoIcon aria-hidden="true" size={20} />
-        <span className="hub-bar__text">{contact.instagramHandle}</span>
+        <span className="sr-only md:not-sr-only">{contact.instagramHandle}</span>
       </a>
       <a className="hub-bar__link" href={mailtoHref()}>
         <EnvelopeSimpleIcon aria-hidden="true" size={20} />
-        <span className="hub-bar__text">{contact.email}</span>
+        <span className="sr-only md:not-sr-only">{contact.email}</span>
+      </a>
+      <a className="hub-bar__link" href={contact.linkedin} aria-label={t('linkedin')} {...external}>
+        <LinkedinLogoIcon aria-hidden="true" size={20} />
+      </a>
+      <a className="hub-bar__link" href={contact.github} aria-label={t('github')} {...external}>
+        <GithubLogoIcon aria-hidden="true" size={20} />
       </a>
       <a className="hub-bar__link hub-bar__link--work" href={worksPath(locale)}>
         {t('work')}

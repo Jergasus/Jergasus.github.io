@@ -25,7 +25,7 @@ import { forgetFailedLoads, loadShop, type ShopKit } from '@/features/stage/scen
 import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
 import { applyChrome } from '../chrome';
 import { dampDisarm, disarmTarget } from '../explore';
-import { HUB, frontCorners, pickable } from '../hub';
+import { HUB, darkSlot, frontCorners, pickable } from '../hub';
 import { applyHubOverlay } from '../hubOverlay';
 import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
@@ -82,6 +82,14 @@ function neonTry(t: number): number {
   return 0;
 }
 const PICKABLE = pickable(HUB);
+/**
+ * The arrival's pan hint (review fix 8): once per visit, a moment after the plaza comes up and only if the
+ * visitor has not panned, the camera drifts toward the nearest wing and back, wordless and decorative.
+ */
+const PEEK = { after: 0.9, length: 2.4, reach: { mobile: 1.9, desktop: 1.2 } } as const;
+const firstWing = PICKABLE.find((s) => s.rotY !== 0);
+const PEEK_SIDE = firstWing ? Math.sign(firstWing.x - darkSlot(HUB).x) || -1 : -1;
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FRONTS = PICKABLE.map((s) => frontCorners(s).map((c) => new Vector3(...c)));
 
 /* ---------------------------------------------------------------- assets */
@@ -180,6 +188,8 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   /** When the current idle flicker cycle started (s, scene clock), -1 while not idle; when the plaza came up (ms). */
   let idleFrom = -1;
   let hubSince = -1;
+  /** When the arrival's peek started (s, scene clock), -1 when none is playing. */
+  let peekFrom = -1;
   const fpsBox = new URLSearchParams(location.search).has('fps') ? document.querySelector<HTMLElement>('[data-film-fps]') : null;
 
   return {
@@ -252,7 +262,20 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       const hubState = filmState.hub;
       hubState.pan.x = damp(hubState.pan.x, hubState.target.x, PAN_LAG, dt);
       hubState.pan.z = damp(hubState.pan.z, hubState.target.z, PAN_LAG, dt);
-      applyCamera(camera, frame, build.layout, size.width / size.height, time, hubState.pan.x * frame.hub, hubState.pan.z * frame.hub);
+      // The arrival's peek: once, if the visitor has not panned yet; any pan ends it.
+      if (!hubState.hinted && !hubState.playing && !hubState.panned && hubSince >= 0 && frame.hub >= 0.5 && filmState.live === null && performance.now() - hubSince > PEEK.after * 1000) {
+        hubState.playing = true;
+        peekFrom = reducedMotion() ? -1 : time;
+      }
+      if (hubState.panned) peekFrom = -1;
+      const peekT = peekFrom < 0 ? 1 : (time - peekFrom) / PEEK.length;
+      if (peekT >= 1) peekFrom = -1;
+      if (hubState.playing && peekFrom < 0) {
+        hubState.playing = false;
+        hubState.hinted = true;
+      }
+      hubState.peek = peekT < 1 ? PEEK_SIDE * PEEK.reach[build.layout] * Math.sin(Math.PI * peekT) ** 2 : 0;
+      applyCamera(camera, frame, build.layout, size.width / size.height, time, (hubState.pan.x + hubState.peek) * frame.hub, hubState.pan.z * frame.hub);
       camera.updateMatrixWorld();
       if (nightOn) night.update(frame, time, dt, camera, filmState.pointer);
       else if (frame.p >= EXIT_FROM) cursorLight.color.value.setRGB(0, 0, 0);

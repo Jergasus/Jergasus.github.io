@@ -5,7 +5,7 @@ import { getProject } from '@/content/projects';
 import { SITE_NAME } from '@/content/site';
 import type { ProjectSlug } from '@/content/projects';
 import type { SectionId } from '@/content/showcase';
-import { BEATS, FEATURED, beatMid, type Beat, type BeatId } from '@/content/story';
+import { BEATS, FEATURED, beatMid, beatValues, type Beat, type BeatId } from '@/content/story';
 import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 import { Film } from '@/features/film/Film';
@@ -57,7 +57,7 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
           {t('title')}
         </h2>
       )}
-      <p className="beat__body beat__sr">{t('body')}</p>
+      <p className="beat__body beat__sr">{t('body', beatValues(beat.id, locale))}</p>
       {still && <StageStill id={still} locale={locale} priority={beat.id === 'night'} />}
       {beat.id === 'alive' && beat.project && (
         <ExploreCue slug={beat.project} index={FEATURED.indexOf(beat.project)} title={t('title')} locale={locale} />

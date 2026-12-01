@@ -312,11 +312,11 @@
       },
       "exit": {
         "title": "Out to the plaza",
-        "body": "The camera leaves through the window of Le Tigre Cakes and rises until it sees the plaza from above."
+        "body": "The camera leaves through the window of {lead} and rises until it sees the plaza from above."
       },
       "hub": {
         "title": "And this one is yours",
-        "body": "A plaza with a stall for each client: Le Tigre Cakes and Los Tres Toboganes lit up, my products QuestDay, SakurAI and Rally Voley in kiosks, and at its head a dark stall: yours."
+        "body": "A plaza with a stall for each client: {clients} lit up, my products {products} in kiosks, and at its head a dark stall: yours."
       },
       "finale": {
         "title": "Light it up with me",
@@ -348,7 +348,9 @@
       "click": "Click to light it up",
       "allWork": "See all my work",
       "bar": "Contact and links",
-      "work": "Work"
+      "work": "Work",
+      "linkedin": "LinkedIn (opens in a new tab)",
+      "github": "GitHub (opens in a new tab)"
     }
   },
   "works": {

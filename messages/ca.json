@@ -312,11 +312,11 @@
       },
       "exit": {
         "title": "Fora, a la plaça",
-        "body": "La càmera surt per l’aparador de Le Tigre Cakes i puja fins a veure la plaça des de dalt."
+        "body": "La càmera surt per l’aparador de {lead} i puja fins a veure la plaça des de dalt."
       },
       "hub": {
         "title": "I aquest és el teu",
-        "body": "Una plaça amb una parada per client: Le Tigre Cakes i Los Tres Toboganes encesos, els meus productes QuestDay, SakurAI i Rally Voley en quioscos, i al fons una parada a les fosques: la teva."
+        "body": "Una plaça amb una parada per client: {clients} encesos, els meus productes {products} en quioscos, i al fons una parada a les fosques: la teva."
       },
       "finale": {
         "title": "Encén-lo amb mi",
@@ -348,7 +348,9 @@
       "click": "Clica per encendre",
       "allWork": "Mira tots els treballs",
       "bar": "Contacte i enllaços",
-      "work": "Treballs"
+      "work": "Treballs",
+      "linkedin": "LinkedIn (s’obre en una altra pestanya)",
+      "github": "GitHub (s’obre en una altra pestanya)"
     }
   },
   "works": {

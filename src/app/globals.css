@@ -2114,8 +2114,11 @@
     cursor: pointer;
   }
 
-  /* Visually hidden until focused (the keyboard's way into the explorable page). */
-  .film-explore__key:not(:focus-visible) {
+  /*
+   * Visually hidden until focused, still read: the keyboard's way into the explorable page and to every
+   * stall on the plaza. One rule for every such key (the calm page shows them all, below).
+   */
+  :is(.film-explore__key, .hub-list__key):not(:focus-visible) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2387,7 +2390,7 @@
       flex-wrap: wrap;
     }
 
-    & .film-explore__key:not(:focus-visible) {
+    & :is(.film-explore__key, .hub-list__key):not(:focus-visible) {
       position: static;
       width: auto;
       height: auto;
@@ -2420,15 +2423,6 @@
       justify-content: flex-start;
     }
 
-    & .hub-list__key:not(:focus-visible) {
-      position: static;
-      width: auto;
-      height: auto;
-      min-height: 2.75rem;
-      padding: 0 1rem;
-      overflow: visible;
-      clip-path: none;
-    }
   }
 }
 
@@ -2467,18 +2461,6 @@
     white-space: nowrap;
     text-decoration: none;
     cursor: pointer;
-  }
-
-  /* Visually hidden until focused (the keyboard's way to every stall). */
-  .hub-list__key:not(:focus-visible) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .hub-overlay {
@@ -2643,6 +2625,16 @@
     text-decoration: none;
   }
 
+  /* A phone's bar is tight: icons at 40 px targets, no gaps between them. */
+  @media (max-width: 47.99rem) {
+    .hub-bar {
+      gap: 0 0.125rem;
+    }
+    .hub-bar__link {
+      min-width: 2.5rem;
+    }
+  }
+
   .hub-bar__link--work {
     text-decoration: underline;
     text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
@@ -2651,18 +2643,6 @@
 
   .hub-bar__langs {
     margin-left: auto;
-  }
-
-  /* A phone keeps the icons; the handle and the address show from a tablet up. */
-  @media (max-width: 47.99rem) {
-    .hub-bar__text {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
   }
 
   /* The plaza takes one-finger drags (Film.tsx pans it; past its end they scroll the page): pinch still zooms. */
@@ -2760,4 +2740,19 @@ html[data-stage="ready"] :is(.film-after, [data-site-footer]):not(:focus-within)
 /* On the plaza the pill stands above its footer bar (unlayered: the dock's own utilities pin it to the bottom). */
 html[data-hub] [data-dock] {
   bottom: var(--hub-bar-h);
+}
+
+/*
+ * On the plaza a sideways swipe is the plaza's, even at its edge: never the browser's back or forward
+ * (Film.tsx also cancels sideways wheels there). The pill gets a dark ring, so it reads on a bright,
+ * daytime plaza (spec §8g) as on a night one.
+ */
+html[data-hub] {
+  overscroll-behavior-x: none;
+}
+
+html[data-hub] [data-whatsapp-pill] {
+  box-shadow:
+    0 0 0 2px var(--wa-ink),
+    0 12px 30px -14px rgb(37 211 102 / 0.7);
 }

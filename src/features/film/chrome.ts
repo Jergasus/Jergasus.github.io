@@ -41,8 +41,9 @@ export function applyChrome(frame: FilmFrame): void {
     pill.inert = !on;
   }
   // The plaza is live (spec §8f/§8g): the page hands its drags to the plaza (touch-action, globals.css), the
-  // compact footer bar shows. Never while the real site is open over the film.
-  const h = frame.hub >= 0.5 && filmState.live === null ? 1 : 0;
+  // compact footer bar shows. Never while the real site is open over the film, nor while keyboard focus is
+  // in the contact block or the footer below it (filmState.away).
+  const h = frame.hub >= 0.5 && filmState.live === null && !filmState.away ? 1 : 0;
   if (h !== shown.hub) {
     const html = document.documentElement;
     if (h) html.dataset.hub = '';

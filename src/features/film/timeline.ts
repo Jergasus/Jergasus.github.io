@@ -574,8 +574,9 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   exitBeat(p, layout, out);
 
   out.placeholder = 0;
-  /* the hub is live once the camera has landed; the pill shows from the plaza on */
-  out.hub = smooth(HUB_BEAT.from, HUB_BEAT.from + 0.25 * (HUB_BEAT.to - HUB_BEAT.from), p);
+  /* the hub is live only as the camera arrives (its last few px of scroll); the pill shows from the plaza on */
+  const hubLen = HUB_BEAT.to - HUB_BEAT.from;
+  out.hub = smooth(HUB_BEAT.from + HUB_LIVE[0] * hubLen, HUB_BEAT.from + HUB_LIVE[1] * hubLen, p);
   out.pill = smooth(HUB_BEAT.from, HUB_BEAT.from + 0.01, p);
   return out;
 }
@@ -605,6 +606,13 @@ const EXIT_LEN_VH = BEAT_VH.exit;
 const X = { pull: 0.34, turn: [0.2, 1] as const };
 const hubScratch: CameraPose = { position: [0, 0, 0], target: [0, 0, 0], fov: 40, roll: 0 };
 const ARRIVAL = { x: 0, z: 0 } as const;
+/**
+ * The plaza beat is the camera's last settle: the exit leaves it this far above and behind the arrival
+ * frame (m), and the hub beat eases it down onto it, so every scroll step on the way back visibly moves
+ * (review fix 4: no dead band). The plaza goes live over the beat's last stretch (HUB_LIVE, shares of it).
+ */
+const SETTLE = { position: [0, 0.9, 1.6], target: [0, 0, 0.6] } as const;
+const HUB_LIVE = [0.9, 0.97] as const;
 
 /**
  * The exit (act 2) on its own clock u (0..1 over the beat; 1 for the plaza
@@ -640,8 +648,14 @@ function exitBeat(p: number, layout: Layout, out: FilmFrame): void {
   exitLook[1] = lerp(WINDOW.y - L.lift, STREET_LOOK.y, e);
   exitLook[2] = lerp(S.pageZ, STREET_LOOK.z, e);
 
-  /* then up over the plaza: position and look ease over together, landing still */
+  /* then up over the plaza: position and look ease over together to the settle pose, landing still;
+     the hub beat then eases it down onto the arrival frame */
   const view = hubPose(HUB, layout, ARRIVAL, hubScratch);
+  const rest = 1 - smooth(HUB_BEAT.from, HUB_BEAT.to, p);
+  for (let i = 0; i < 3; i++) {
+    view.position[i] += SETTLE.position[i] * rest;
+    view.target[i] += SETTLE.target[i] * rest;
+  }
   const g = smooth(X.turn[0], X.turn[1], u);
   // A little lift on the way, gone as it lands.
   const arc = Math.sin(Math.PI * g);

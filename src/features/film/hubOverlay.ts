@@ -35,7 +35,7 @@ const points = (q: ScreenQuad) => `${q.pts[0].toFixed(1)},${q.pts[1].toFixed(1)}
 /** Places the overlay for this frame: `hub` is the frame's hub (0..1), the quads and hover from filmState.hub. */
 export function applyHubOverlay(hub: number): void {
   if (!bound) return;
-  const on = hub >= 0.5 && filmState.live === null ? 1 : 0;
+  const on = hub >= 0.5 && filmState.live === null && !filmState.away ? 1 : 0;
   if (on !== last.on) {
     bound.root.toggleAttribute('data-shown', on === 1);
     last.on = on;

@@ -11,9 +11,9 @@ import type { LiveTier } from '@/features/stage/tier';
 import { BuildHud, type HudStrings } from './BuildHud';
 import { applyChrome, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
-import { HUB, hubPanBounds, metresPerPx, panDrag, pickSlot } from './hub';
-import { chooseSlot } from './hubHooks';
-import { bindHubOverlay } from './hubOverlay';
+import { HUB, clampPan, hubPanBounds, metresPerPx, panDrag, pickSlot } from './hub';
+import { chooseSlot, enhanceHubLinks } from './hubHooks';
+import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
@@ -76,6 +76,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       live.current = false;
       bindHud(null);
       bindHubOverlay(null);
+      enhanceHubLinks(false);
       resetChrome();
       resetFilmState();
       resetStageState();
@@ -87,6 +88,8 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       return teardown;
     }
     html.dataset.stage = 'pending';
+    // While the film plays, the plaza's links (the calm page's way) act as buttons that call its hooks.
+    enhanceHubLinks(true);
     let pendingStart: { kind: 'idle' | 'timeout'; handle: number } | null = null;
     const start = () => {
       INTENT.forEach((type) => window.removeEventListener(type, start));
@@ -136,6 +139,9 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       filmState.target = beatMid(beat);
       filmState.p = filmState.target;
       filmState.snap = true;
+      // A jump lands on the plaza's arrival frame, never where an earlier pan left it.
+      const hub = filmState.hub;
+      hub.target.x = hub.target.z = hub.pan.x = hub.pan.z = 0;
       frameAt(filmState.p, filmState.layout, filmState.frame);
       applyChrome(filmState.frame);
     };
@@ -338,6 +344,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     const onPlaza = () => html.dataset.stage === 'ready' && html.dataset.hub !== undefined && filmState.live === null;
     const view = () => ({ w: window.innerWidth, h: window.innerHeight });
     const pan = (dx: number, dy: number) => {
+      hub.panned = true;
       const r = panDrag(hub.target, dx, dy, metresPerPx(filmState.layout, view()), hubPanBounds(HUB, view()));
       const moved = r.pan.x !== hub.target.x || r.pan.z !== hub.target.z;
       hub.target.x = r.pan.x;
@@ -408,6 +415,12 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
         dy = 0;
       }
       const { moved, scroll } = pan(dx, dy);
+      // Sideways is always the plaza's, even at its edge: a trackpad swipe there must never turn into the
+      // browser's back or forward gesture (with html[data-hub] { overscroll-behavior-x: none }).
+      if (Math.abs(dx) > Math.abs(dy)) {
+        e.preventDefault();
+        return;
+      }
       // Nothing left to pan that way: the wheel scrolls the page as ever (back up into the film).
       if (!moved) return;
       e.preventDefault();
@@ -417,12 +430,39 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       awake();
       if (!onPlaza()) setHover(-1);
     };
-    // The keyboard's list (and the calm page's): the same hooks a tap calls.
+    // The keyboard's list: links on the calm page, buttons (role) while the film plays that call the same hooks a tap does.
+    const filmPlays = () => html.dataset.stage === 'pending' || html.dataset.stage === 'ready';
+    const slotOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('[data-hub-slot][role="button"]') : null);
     const onClick = (e: MouseEvent) => {
-      const button = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-hub-slot]') : null;
-      if (!button) return;
+      const button = slotOf(e.target);
+      if (!button || !filmPlays()) return;
+      e.preventDefault();
       chooseSlot(Number(button.dataset.hubSlot));
     };
+    const onKey = (e: KeyboardEvent) => {
+      awake();
+      // A button answers Space too (a link would not).
+      const button = e.key === ' ' ? slotOf(e.target) : null;
+      if (!button || !filmPlays()) return;
+      e.preventDefault();
+      chooseSlot(Number(button.dataset.hubSlot));
+    };
+    // A resize changes the bounds: the asked pan comes back inside them.
+    const onResize = () => {
+      const c = clampPan(hub.target, hubPanBounds(HUB, view()));
+      hub.target.x = c.x;
+      hub.target.z = c.z;
+    };
+    // Keyboard focus in the contact block or the footer (shown when focused) takes the page off the plaza:
+    // its overlay and bar step aside, so nothing covers the field being filled in.
+    const away = () => {
+      const off = document.activeElement instanceof Element && document.activeElement.closest('.film-after, [data-site-footer]') !== null;
+      if (filmState.away === off) return;
+      filmState.away = off;
+      applyChrome(filmState.frame);
+      applyHubOverlay(filmState.frame.hub);
+    };
+    const onFocusOut = () => requestAnimationFrame(away);
     const opts = { passive: true } as const;
     window.addEventListener('pointerdown', onDown, opts);
     window.addEventListener('pointermove', onMove, opts);
@@ -430,8 +470,11 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     window.addEventListener('pointercancel', onCancel, opts);
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('scroll', onScroll, opts);
-    window.addEventListener('keydown', awake, opts);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize, opts);
     document.addEventListener('click', onClick);
+    document.addEventListener('focusin', away);
+    document.addEventListener('focusout', onFocusOut);
     return () => {
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
@@ -439,8 +482,11 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('keydown', awake);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('click', onClick);
+      document.removeEventListener('focusin', away);
+      document.removeEventListener('focusout', onFocusOut);
       setHover(-1);
       delete html.dataset.hubDrag;
     };
@@ -458,6 +504,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     filmState.ready = false;
     filmState.canvas = false;
     document.documentElement.dataset.stage = 'failed';
+    enhanceHubLinks(false);
     resetChrome();
     setStage((s) => ({ ...s, status: 'failed' }));
   }, []);

@@ -121,10 +121,32 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     }
   });
 
-  it('holds the camera still through beat 4, and over the plaza from its start to the end of the scroll', () => {
+  it('holds the camera still through beat 4', () => {
     const alive = beat('alive');
     expect(cameraGap(frameAt(alive.from, layout), frameAt(alive.to - 1e-9, layout))).toBe(0);
-    expect(cameraGap(frameAt(beat('hub').from, layout), frameAt(1, layout))).toBe(0);
+  });
+
+  // Review fix 4: no dead scroll on the way back. The camera settles through the whole plaza beat (so the
+  // first scroll up from the end visibly moves it), and the plaza's chrome only lives over its last stretch.
+  it('settles over the plaza through the whole hub beat: every scroll step there moves the camera, arriving still at 1', () => {
+    const hub = beat('hub');
+    const len = hub.to - hub.from;
+    for (let k = 0; k < 20; k++) {
+      const p = hub.from + (k + 0.5) * (len / 20);
+      expect(cameraGap(frameAt(p, layout), frameAt(p + len / 40, layout)), `p ${p}`).toBeGreaterThan(1e-4);
+    }
+    // The first ~10 px of scroll up from the very end (at 390 × 844) already moves it.
+    const run = (FILM_HEIGHT_VH - 1) * 844;
+    expect(cameraGap(frameAt(1, layout), frameAt(1 - 10 / run, layout))).toBeGreaterThan(1e-4);
+    // Arriving still: the last step is tiny.
+    expect(cameraGap(frameAt(1 - 1e-5, layout), frameAt(1, layout))).toBeLessThan(1e-4);
+  });
+
+  it('the plaza\'s chrome (hub ≥ 0.5) turns on only within ~40 px of scroll from the end (at 390 × 844)', () => {
+    const run = (FILM_HEIGHT_VH - 1) * 844;
+    const on = samples(1e-5).find((p) => frameAt(p, layout).hub >= 0.5)!;
+    expect((1 - on) * run).toBeLessThan(40);
+    expect((1 - on) * run).toBeGreaterThan(5);
   });
 
   it('beat 4: once built, the page becomes explorable (its glowing outline and label), only inside the beat', () => {
@@ -185,9 +207,9 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     const at = frameAt(out, layout).camera.position;
     expect(Math.abs(at[0] - WINDOW.x)).toBeLessThan(0.2);
     expect(Math.abs(at[2] - WINDOW.z)).toBeLessThan(0.2);
-    // It lands exactly on the arrival frame (pan 0, looking at the dark stall at the head) as the hub beat starts.
+    // It arrives exactly on the arrival frame (pan 0, looking at the dark stall at the head) at the end of the scroll.
     const pose = hubPose(HUB, layout, { x: 0, z: 0 });
-    const landed = frameAt(exit.to, layout).camera;
+    const landed = frameAt(1, layout).camera;
     for (let i = 0; i < 3; i++) {
       expect(landed.position[i]).toBeCloseTo(pose.position[i], 6);
       expect(landed.target[i]).toBeCloseTo(pose.target[i], 6);
@@ -212,12 +234,11 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     expect(peak).toBeLessThan(0.75);
   });
 
-  it('the plaza: lit from the exit on, the hub (its taps, its cue) only once the camera has landed', () => {
+  it('the plaza: lit from the exit on, the hub (its taps, its cue) only as the camera arrives', () => {
     const street = beat('hub');
     for (const p of samples(1e-3)) {
       const f = frameAt(p, layout);
-      if (p < street.from) expect(f.hub, `p ${p}`).toBe(0);
-      if (p >= street.from + 0.3 * (street.to - street.from)) expect(f.hub, `p ${p}`).toBe(1);
+      if (p < street.from + 0.5 * (street.to - street.from)) expect(f.hub, `p ${p}`).toBe(0);
       if (p >= street.from) expect(f.street, `p ${p}`).toBe(1);
     }
     expect(frameAt(beatMid(street), layout).hub).toBe(1);

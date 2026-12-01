@@ -32,7 +32,7 @@ export function LanguageSwitcher({ currentLocale, embedded = false }: { currentL
                 hrefLang={code}
                 lang={code}
                 aria-current={current ? 'page' : undefined}
-                className={`grid h-9 min-w-11 place-items-center rounded-full px-2.5 font-text text-sm font-bold no-underline transition-colors ${
+                className={`grid place-items-center rounded-full font-text text-sm font-bold no-underline transition-colors ${embedded ? 'h-8 min-w-9 px-1.5' : 'h-9 min-w-11 px-2.5'} ${
                   current ? 'bg-paper text-ink' : 'text-white/80 hover:text-white'
                 }`}
               >

@@ -13,7 +13,8 @@
  * for it, so its section sits on the plaza at p = 1 (`#contacto` lands there).
  */
 
-import { projects, type ProjectSlug } from './projects';
+import type { Locale } from '@/i18n/routing';
+import { getProject, projects, type ProjectSlug } from './projects';
 
 export type BeatId = 'night' | 'dive' | 'build' | 'alive' | 'exit' | 'hub' | 'finale';
 
@@ -69,8 +70,8 @@ const ORDER: readonly { id: BeatId; anchor: string; land?: number; project?: Pro
   { id: 'build', anchor: 'construccion', land: 0.74 },
   { id: 'alive', anchor: 'vida', project: FEATURED[0] },
   { id: 'exit', anchor: 'salida' },
-  // The plaza lands past its short settle, on the view the scroll ends on.
-  { id: 'hub', anchor: 'plaza', land: 0.6 },
+  // The plaza lands on the arrival frame, at the very end of the scroll (the camera settles until then).
+  { id: 'hub', anchor: 'plaza', land: 1 },
   { id: 'finale', anchor: 'contacto' },
 ];
 
@@ -101,3 +102,23 @@ export function beatByAnchor(anchor: string): Beat | undefined {
 
 /** Where a deep link to the beat lands (the middle, unless the beat sets `land`). */
 export const beatMid = (beat: Beat): number => beat.from + (beat.to - beat.from) * (beat.land ?? 0.5);
+
+/** The list style per locale (the English copy is British: no serial comma). */
+const LIST_LOCALE: Record<Locale, string> = { es: 'es', ca: 'ca', en: 'en-GB' };
+
+/**
+ * The values a beat's copy takes from the data, so it grows with the clients
+ * and never hard-codes a name: the exit names the lead (featured[0]), the hub
+ * lists every client and every product.
+ */
+export function beatValues(id: BeatId, locale: Locale): Record<string, string> {
+  const list = (names: string[]) => new Intl.ListFormat(LIST_LOCALE[locale], { type: 'conjunction' }).format(names);
+  if (id === 'exit') return { lead: getProject(FEATURED[0])?.name ?? '' };
+  if (id === 'hub') {
+    return {
+      clients: list(projects.filter((p) => p.kind === 'business').map((p) => p.name)),
+      products: list(projects.filter((p) => p.kind === 'product').map((p) => p.name)),
+    };
+  }
+  return {};
+}

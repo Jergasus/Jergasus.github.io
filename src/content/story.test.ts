@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getProject, projects } from './projects';
-import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, SCROLL_BEATS, beatAt, beatByAnchor, beatMid } from './story';
+import es from '../../messages/es.json';
+import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, SCROLL_BEATS, beatAt, beatByAnchor, beatMid, beatValues } from './story';
 
 describe('the film story', () => {
   // Spec §8f (revised): act 1 (night, dive, build, alive), out through the glass, and the scroll ends
@@ -85,10 +86,26 @@ describe('the film story', () => {
   it('#plaza lands on the plaza once the camera has settled there, #contacto on the plaza at the very end', () => {
     const hub = beatByAnchor('plaza')!;
     expect(hub.id).toBe('hub');
-    expect(beatMid(hub)).toBeGreaterThan(hub.from);
-    expect(beatMid(hub)).toBeLessThanOrEqual(1);
+    // On the arrival frame, at the very end of the scroll (review fix 4: the camera settles until then).
+    expect(beatMid(hub)).toBe(1);
     expect(beatMid(beatByAnchor('contacto')!)).toBe(1);
     expect(beatByAnchor('siguiente')).toBeUndefined();
     expect(beatByAnchor('calle')).toBeUndefined();
+  });
+
+  // Review fix 13: the plaza's copy is built from the data, so it grows with N and names no client itself.
+  it('builds the exit and plaza copy from the data, never naming a client in the messages', () => {
+    for (const p of projects) {
+      expect(es.film.beats.hub.body).not.toContain(p.name);
+      expect(es.film.beats.exit.body).not.toContain(p.name);
+    }
+    const hub = beatValues('hub', 'es');
+    for (const p of projects.filter((x) => x.kind === 'business')) expect(hub.clients).toContain(p.name);
+    for (const p of projects.filter((x) => x.kind === 'product')) expect(hub.products).toContain(p.name);
+    expect(hub.clients).toBe('Le Tigre Cakes y Los Tres Toboganes');
+    expect(beatValues('hub', 'ca').products).toBe('QuestDay, SakurAI i Rally Voley');
+    expect(beatValues('hub', 'en').products).toBe('QuestDay, SakurAI and Rally Voley');
+    expect(beatValues('exit', 'es')).toEqual({ lead: getProject(FEATURED[0])!.name });
+    expect(beatValues('night', 'es')).toEqual({});
   });
 });

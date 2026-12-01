@@ -42,7 +42,10 @@ import { ANONYMOUS, slotPalette, streetMaterial, type ShopColours, type StreetKi
 const MAX_SIGNS = 30;
 /** Lite keeps only the fronts this near the camera (m). */
 const LITE_REACH = 22;
-const ROW = { w: 1024, h: 96 } as const;
+/** The atlas: 1024 px wide; a facade sign is a full-width row, a blade a half-width cell at its own aspect. */
+const ATLAS_W = 1024;
+const FACE_ROW = 88;
+const BLADE_CELL = { w: 512, h: 136 } as const;
 
 /** Product kiosks: a clay design palette (no client colours to borrow), their window a cool screen glow. */
 const KIOSK: ShopColours = { facade: '#3a4250', trim: '#d9d3c8', awning: ['#4f7fa0', '#ece8e0'], door: '#2c3340', window: '#0f1822' };
@@ -76,6 +79,16 @@ interface SignRow {
   ink: string;
   font: 'display' | 'serif';
   glow?: boolean;
+  /** A facade sign (a wide row) or a blade (a cell at the blade's own aspect, so its text is never squeezed). */
+  shape?: 'face' | 'blade';
+}
+
+/** A cell of the atlas, in UV (v runs down the image). */
+interface Cell {
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
 }
 
 function family(font: 'display' | 'serif'): string {
@@ -84,23 +97,51 @@ function family(font: 'display' | 'serif'): string {
   return display || '"Helvetica Neue", Arial, sans-serif';
 }
 
-/** Every sign of the plaza in one canvas, a row each (v runs down the image: flipY off, as the glTF UVs). */
-function signAtlas(rows: readonly SignRow[]): { texture: CanvasTexture; height: number } {
-  const height = 2 ** Math.ceil(Math.log2(Math.max(rows.length * ROW.h, 64)));
+/**
+ * Every sign of the plaza in one canvas: facade signs as full-width rows, then blades two to a row, each
+ * cell at its sign's own aspect (v runs down the image: flipY off, as the glTF UVs).
+ */
+function signAtlas(rows: readonly SignRow[]): { texture: CanvasTexture; cells: Cell[] } {
+  const rects: { x: number; y: number; w: number; h: number }[] = [];
+  let y = 0;
+  rows.forEach((r) => {
+    if (r.shape === 'blade') return;
+    rects.push({ x: 0, y, w: ATLAS_W, h: FACE_ROW });
+    y += FACE_ROW;
+  });
+  let col = 0;
+  const order: number[] = [];
+  rows.forEach((r, i) => {
+    if (r.shape !== 'blade') order.push(i);
+  });
+  const blades = rows.map((r, i) => (r.shape === 'blade' ? i : -1)).filter((i) => i >= 0);
+  const bladeRects = blades.map(() => {
+    const rect = { x: col * BLADE_CELL.w, y, w: BLADE_CELL.w, h: BLADE_CELL.h };
+    col = (col + 1) % 2;
+    if (col === 0) y += BLADE_CELL.h;
+    return rect;
+  });
+  if (col !== 0) y += BLADE_CELL.h;
+  // Every row's rect in the rows' own order.
+  const all: { x: number; y: number; w: number; h: number }[] = new Array(rows.length);
+  order.forEach((i, k) => (all[i] = rects[k]));
+  blades.forEach((i, k) => (all[i] = bladeRects[k]));
+
+  const height = 2 ** Math.ceil(Math.log2(Math.max(y, 64)));
   const el = document.createElement('canvas');
-  el.width = ROW.w;
+  el.width = ATLAS_W;
   el.height = height;
   const ctx = el.getContext('2d')!;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   rows.forEach((r, i) => {
-    const y = i * ROW.h;
+    const c = all[i];
     ctx.fillStyle = r.glow ? '#000000' : r.board;
-    ctx.fillRect(0, y, ROW.w, ROW.h);
-    let size = ROW.h * 0.62;
-    for (let k = 0; k < 14; k++) {
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    let size = c.h * (r.shape === 'blade' ? 0.5 : 0.62);
+    for (let k = 0; k < 18; k++) {
       ctx.font = `${r.font === 'serif' ? 700 : 800} ${size.toFixed(1)}px ${family(r.font)}`;
-      if (ctx.measureText(r.text).width <= ROW.w * 0.9) break;
+      if (ctx.measureText(r.text).width <= c.w * 0.88) break;
       size *= 0.93;
     }
     if (r.glow) {
@@ -108,14 +149,19 @@ function signAtlas(rows: readonly SignRow[]): { texture: CanvasTexture; height: 
       ctx.shadowBlur = size * 0.25;
     }
     ctx.fillStyle = r.ink;
-    ctx.fillText(r.text, ROW.w / 2, y + ROW.h / 2 + size * 0.04);
+    ctx.fillText(r.text, c.x + c.w / 2, c.y + c.h / 2 + size * 0.04);
     ctx.shadowBlur = 0;
   });
   const texture = new CanvasTexture(el);
   texture.colorSpace = SRGBColorSpace;
   texture.flipY = false;
   texture.anisotropy = 4;
-  return { texture, height };
+  // Each cell's UVs inset a few px, so filtering (and the mips) never bleeds a neighbour's edge into it.
+  const INSET = 4;
+  return {
+    texture,
+    cells: all.map((c) => ({ u0: (c.x + INSET) / ATLAS_W, u1: (c.x + c.w - INSET) / ATLAS_W, v0: (c.y + INSET) / height, v1: (c.y + c.h - INSET) / height })),
+  };
 }
 
 /** The signs: the atlas, each face's level by slot (hover brightens one), the fog. */
@@ -132,6 +178,8 @@ const signMaterial = (map: Texture, fog: Color) =>
         vec4 w = modelMatrix * vec4(position, 1.0);
         vWorld = w.xyz;
         gl_Position = projectionMatrix * viewMatrix * w;
+        // A level below 0: its front is culled (lite), so its sign goes too (outside the clip volume).
+        if (vLevel < 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap; uniform vec3 uFog; uniform float uFogDensity;
@@ -155,7 +203,10 @@ const glowMaterial = (map: Texture) =>
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap; uniform float uStrength; varying vec2 vUv;
-      void main(){ gl_FragColor = vec4(texture2D(uMap, vUv).rgb * uStrength, 1.0); ${COLORSPACE} }`,
+      void main(){
+        gl_FragColor = vec4(texture2D(uMap, vUv).rgb * uStrength, 1.0);
+        ${COLORSPACE}
+      }`,
   });
 
 /** The plaza floor: stone paving under the night (or the day: its light is a uniform), warm pools before the lit stalls. */
@@ -244,8 +295,9 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
     group.add(mesh);
     fronts.push({ slot, mesh, material });
     if (d.sign && rows.length < MAX_SIGNS - 1) {
+      // A wing stall is seen edge-on from the arrival axis: its name goes on a blade only (no skewed facade sign).
       signed.push({ slot, row: rows.length });
-      rows.push(d.sign);
+      rows.push({ ...d.sign, shape: slot.rotY !== 0 ? 'blade' : 'face' });
       if (slot.kind === 'dark') {
         darkRow = rows.length;
         rows.push({ ...d.sign, ink: LIVE_TUBE, glow: true });
@@ -290,6 +342,7 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
   const atlas = rows.length ? signAtlas(rows) : null;
   if (atlas) own(owned, atlas.texture);
   const faceGeometry = (slot: HubSlot, row: number, idx: number) => {
+    const cell = atlas!.cells[row];
     const src = node(`street_${slot.variant}_sign`).geometry;
     const pos = src.getAttribute('position');
     const uv = src.getAttribute('uv');
@@ -300,8 +353,8 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
     for (let i = 0; i < pos.count; i++) {
       slotPoint(slot, pos.getX(i), pos.getY(i), pos.getZ(i), out);
       positions.set(out, i * 3);
-      uvs[i * 2] = uv.getX(i);
-      uvs[i * 2 + 1] = ((row + uv.getY(i)) * ROW.h) / atlas!.height;
+      uvs[i * 2] = cell.u0 + uv.getX(i) * (cell.u1 - cell.u0);
+      uvs[i * 2 + 1] = cell.v0 + uv.getY(i) * (cell.v1 - cell.v0);
     }
     const index = src.getIndex() ? Array.from(src.getIndex()!.array) : Array.from({ length: pos.count }, (_, i) => i);
     return { positions, uvs, ids, index };
@@ -321,12 +374,11 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
     const z = a[2];
     const y0 = BLADE.y - BLADE.h / 2;
     const y1 = BLADE.y + BLADE.h / 2;
-    const v0 = (row * ROW.h) / atlas!.height;
-    const v1 = ((row + 1) * ROW.h) / atlas!.height;
+    const { u0, u1, v0, v1 } = atlas!.cells[row];
     // Facing +z (counter-clockwise seen from the entrance), the text reading left to right from there.
     return {
       positions: new Float32Array([x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z]),
-      uvs: new Float32Array([0, v1, 1, v1, 1, v0, 0, v0]),
+      uvs: new Float32Array([u0, v1, u1, v1, u1, v0, u0, v0]),
       ids: new Float32Array(4).fill(idx),
       index: [0, 1, 2, 0, 2, 3],
     };
@@ -360,7 +412,7 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
   let glow: ShaderMaterial | null = null;
   if (atlas && signed.length) {
     signs = own(owned, signMaterial(atlas.texture, fog));
-    const parts = signed.flatMap(({ slot, row }, i) => (slot.rotY !== 0 ? [faceGeometry(slot, row, i), bladeGeometry(slot, row, i)] : [faceGeometry(slot, row, i)]));
+    const parts = signed.map(({ slot, row }, i) => (slot.rotY !== 0 ? bladeGeometry(slot, row, i) : faceGeometry(slot, row, i)));
     const signMesh = new Mesh(merge(parts), signs);
     signMesh.name = 'hub-signs';
     signMesh.renderOrder = 1;
@@ -379,6 +431,7 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
   }
   const signLevel = (slot: HubSlot) => (slot.kind === 'dark' ? 0.32 : slot.kind === 'filler' ? 0 : 0.95);
   const glowMesh = group.getObjectByName('hub-dark-glow');
+  const culled = new Map<HubSlot, boolean>();
 
   return {
     group,
@@ -386,15 +439,16 @@ export function createHubVenue(kit: StreetKit, slots: readonly HubSlot[], locale
       for (const { slot, mesh, material } of fronts) {
         material.uniforms.uAmbient.value.copy(f.ambient).multiplyScalar(f.light);
         material.uniforms.uHover.value = slot.index >= 0 && slot.index === f.hover ? 1 : 0;
-        // Lite (spec §8b cut order): the far fronts go; the dark stall (the call to action) never does.
+        // Lite (spec §8b cut order): the far fronts go (their signs with them); the dark stall (the call to action) never does.
         mesh.visible = !f.lite || slot.kind === 'dark' || Math.hypot(slot.x - f.camera.position.x, 2 - f.camera.position.y, slot.z - f.camera.position.z) < LITE_REACH;
+        culled.set(slot, !mesh.visible);
       }
       paveMaterial.uniforms.uAmbient.value.copy(f.ambient).multiplyScalar(f.light);
       floor.uniforms.uAmbient.value.copy(f.ambient).multiplyScalar(f.light);
       if (signs) {
         const levels = signs.uniforms.uLevels.value as number[];
         signed.forEach(({ slot }, i) => {
-          levels[i] = signLevel(slot) * (0.25 + 0.75 * f.light) * (slot.index >= 0 && slot.index === f.hover ? 1.25 : 1);
+          levels[i] = culled.get(slot) ? -1 : signLevel(slot) * (0.25 + 0.75 * f.light) * (slot.index >= 0 && slot.index === f.hover ? 1.25 : 1);
         });
       }
       if (glow) glow.uniforms.uStrength.value = 1.6 * f.flicker * f.light;

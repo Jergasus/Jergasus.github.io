@@ -56,7 +56,15 @@ export const filmState = {
     flickers: 0,
     /** The last shop a tap or a key asked to enter (Task 5 builds the story; e2e). */
     entered: null as string | null,
+    /** The visitor has panned (a drag, a wheel): the arrival's pan hint is no longer needed. */
+    panned: false,
+    /** The arrival's pan hint, once per visit: `playing` while it drifts, `hinted` once it is over (or skipped); `peek` is its drift as drawn (m). */
+    playing: false,
+    hinted: false,
+    peek: 0,
   },
+  /** Keyboard focus is in the contact block or the footer (shown when focused): the plaza's chrome steps aside. */
+  away: false,
   /** The finale (Task 5b): asked for by a tap on the dark stall. */
   finale: null as 'requested' | null,
   /** False while the tab is hidden. */
@@ -114,6 +122,11 @@ export function resetFilmState(): void {
   filmState.hub.flicker = 0;
   filmState.hub.flickers = 0;
   filmState.hub.entered = null;
+  filmState.hub.panned = false;
+  filmState.hub.playing = false;
+  filmState.hub.hinted = false;
+  filmState.hub.peek = 0;
+  filmState.away = false;
   filmState.finale = null;
   filmState.active = true;
   filmState.pointer.active = false;
