@@ -465,3 +465,30 @@ test.describe('touch, 390', () => {
     expect((await stage(page))!.drawCalls).toBe(calls);
   });
 });
+
+// A phone held sideways (director.ts LANDSCAPE_QUERY): the copy keeps the left half, the shop
+// stands right of it, and the index leaves the dock so it never covers an action.
+test.describe('a phone held sideways (844 x 390)', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  /** The right edge of the section's copy, in CSS px. */
+  const copyRight = (page: Page, selector: string) =>
+    page.locator(selector).evaluate((el) => Math.max(...[...el.querySelectorAll('*')].map((n) => n.getBoundingClientRect().right)));
+
+  for (const [id, copy, action] of [
+    ['hero', '#hero .hero__copy', '#hero .hero__cta'],
+    ['le-tigre-cakes', '#le-tigre-cakes .case-card', '#le-tigre-cakes .case-card .btn'],
+  ] as const) {
+    test(`${id}: the shop stands right of the copy and nothing covers the action`, async ({ page }) => {
+      await page.goto(`/#${id}`);
+      await waitReady(page);
+      await expect(page.locator('[data-section-index]')).toBeHidden();
+      await expect.poll(async () => (await stage(page))?.windowSpot.visible, READY).toBe(true);
+      await expect.poll(async () => (await stage(page))!.windowSpot.x - (await copyRight(page, copy)), READY).toBeGreaterThan(80);
+      const button = page.locator(action).first();
+      const box = (await button.boundingBox())!;
+      const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('a, button')?.outerHTML ?? '', [box.x + box.width / 2, box.y + box.height / 2]);
+      expect(hit).toBe(await button.evaluate((el) => el.outerHTML));
+    });
+  }
+});

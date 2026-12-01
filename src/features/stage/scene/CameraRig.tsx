@@ -4,11 +4,12 @@ import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { CaseSlug } from '@/content/showcase';
-import { CAMERA_RIG, DESKTOP_QUERY, lensFov, type Vec3 } from '../director';
+import { CAMERA_RIG, lensFov, type Vec3 } from '../director';
 import { easeInOut, inspectPose } from '../inspect';
 import { arrived } from '../inspectStore';
 import { stageState } from '../state';
 import { keepRendering } from './frames';
+import { currentLayout } from './layout';
 
 /** Pointer parallax (spec §7): at most 1.5° of yaw and 0.75° of pitch, fine pointers only. */
 const PARALLAX = { yaw: (1.5 * Math.PI) / 180, pitch: (0.75 * Math.PI) / 180, lambda: 2.5 } as const;
@@ -44,7 +45,7 @@ const lerp3 = (out: Vector3, a: Vector3, b: Vec3, k: number) =>
  * case's pose meanwhile.
  */
 export function CameraRig() {
-  const live = useRef({ yaw: 0, pitch: 0, width: 0, height: 0, desktop: null as MediaQueryList | null, layout: '' });
+  const live = useRef({ yaw: 0, pitch: 0, width: 0, height: 0, layout: '' });
   const flight = useRef({
     mode: 'rig' as Mode,
     id: null as CaseSlug | null,
@@ -63,8 +64,7 @@ export function CameraRig() {
   useFrame(({ camera, size }, delta) => {
     const s = live.current;
     const f = flight.current;
-    s.desktop ??= window.matchMedia(DESKTOP_QUERY);
-    const layout = s.desktop.matches ? 'desktop' : 'mobile';
+    const layout = currentLayout();
     if (camera instanceof PerspectiveCamera && (size.width !== s.width || size.height !== s.height || layout !== s.layout)) {
       s.width = size.width;
       s.height = size.height;

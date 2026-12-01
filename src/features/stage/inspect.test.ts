@@ -145,7 +145,7 @@ describe('inspectPose', () => {
   const view = { aspect: 1440 / 900, fov: 16 };
 
   it('stands on the window normal and looks at its centre', () => {
-    for (const layout of ['desktop', 'mobile'] as const) {
+    for (const layout of ['desktop', 'landscape', 'mobile'] as const) {
       for (const slug of ['le-tigre-cakes', 'los-3-toboganes'] as const) {
         const { position, target } = inspectPose(slug, layout, view);
         const { rotationY } = POSES[layout][slug];

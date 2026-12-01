@@ -830,6 +830,86 @@
   }
 
   /*
+   * A phone held sideways (director.ts LANDSCAPE_QUERY: short and wide, under
+   * 64rem). Laid out like a desktop: the copy keeps the left half and the shop
+   * stands on the right (the 'landscape' poses), the statements shrink to the
+   * height, and the index leaves the dock so it never covers an action (the
+   * WhatsApp pill stays). The stills follow the shop to the right.
+   */
+  @media (max-width: 63.99rem) and (orientation: landscape) and (max-height: 32rem) {
+    .hero__copy,
+    .opening__copy,
+    .case-card,
+    .contact__copy {
+      --statement-size: clamp(1.875rem, 10.5svh, 2.75rem);
+      max-width: 50vw;
+    }
+    .lede {
+      font-size: 1rem;
+    }
+    .stop--hero {
+      align-items: center;
+      padding-top: max(4.25rem, calc(env(safe-area-inset-top, 0px) + 3.5rem));
+      padding-bottom: 1.5rem;
+    }
+    .hero__copy,
+    .hero__copy h1 {
+      gap: 0.7rem;
+    }
+    .hero__cta,
+    .contact__copy .btn {
+      margin-top: 0.4rem;
+    }
+    .stop--opening {
+      align-items: center;
+      padding-block: 4rem 2rem;
+    }
+    .case__ui {
+      inset: 0 auto 0 var(--gutter);
+      display: flex;
+      align-items: center;
+      width: 50vw;
+    }
+    .case-card {
+      max-height: none;
+    }
+    .contact__frame {
+      align-items: center;
+      padding-block: 4rem 1.5rem;
+    }
+    .process__stage {
+      aspect-ratio: auto;
+      height: 100svh;
+    }
+    /* The still keeps its own 16:10 at the full height, on the right, melting in from the left. */
+    .stop--hero .stage-still,
+    .stop--opening .stage-still,
+    .stop--contact .stage-still,
+    #le-tigre-cakes .stage-still,
+    #los-3-toboganes .stage-still {
+      inset: 0 0 0 auto;
+      width: min(100%, calc(100svh * 1.6));
+      height: 100%;
+      --still-x: 50%;
+      --still-y: 50%;
+      --fade-top: 6%;
+    }
+    :is(.stop--hero, .stop--opening, .stop--contact, #le-tigre-cakes, #los-3-toboganes) .stage-still img {
+      -webkit-mask-image:
+        linear-gradient(to right, transparent, #000 35%),
+        linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+      -webkit-mask-composite: source-in;
+      mask-image:
+        linear-gradient(to right, transparent, #000 35%),
+        linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
+      mask-composite: intersect;
+    }
+    .section-index {
+      display: none;
+    }
+  }
+
+  /*
    * The section index (SectionIndex.tsx): seven dots in a glass pill. In the
    * phone dock it runs left to right; on a wide screen it stands on the right
    * edge and names each section on hover or focus.

@@ -87,6 +87,7 @@ const FILL = { height: 0.75, width: 0.9 } as const;
 /** The lenses of the reference views, 1440x900 and 390x844 (the camera's own lens, `lensFov`). */
 const REFERENCE_VIEW: Record<Layout, InspectView> = {
   desktop: { aspect: 1440 / 900, fov: lensFov(1440, 900, 'desktop') },
+  landscape: { aspect: 844 / 390, fov: lensFov(844, 390, 'landscape') },
   mobile: { aspect: 390 / 844, fov: lensFov(390, 844, 'mobile') },
 };
 

@@ -15,11 +15,24 @@ export interface ShopPose {
  */
 export const SHOP_CENTRE_Z = 3.41 / 2;
 
-/** 'desktop' is `(min-width: 64rem)` (1024px), where the case card leaves the bottom and sits left. */
-export type Layout = 'mobile' | 'desktop';
+/**
+ * 'desktop' is `(min-width: 64rem)` (1024px), where the case card leaves the
+ * bottom and sits left. 'landscape' is a phone held sideways (short and wide,
+ * below 64rem): the copy keeps the left half and the shop stands on the right,
+ * as on a desktop, on a lens that fits the short view. 'mobile' is the rest.
+ */
+export type Layout = 'mobile' | 'landscape' | 'desktop';
 
 /** Media query that selects the 'desktop' layout. */
 export const DESKTOP_QUERY = '(min-width: 64rem)';
+/** Media query that selects the 'landscape' layout (globals.css repeats it for the copy). */
+export const LANDSCAPE_QUERY = '(max-width: 63.99rem) and (orientation: landscape) and (max-height: 32rem)';
+
+/** The layout for the two media queries' answers. */
+export function pickLayout({ desktop, landscape }: { desktop: boolean; landscape: boolean }): Layout {
+  if (desktop) return 'desktop';
+  return landscape ? 'landscape' : 'mobile';
+}
 
 export interface StageFrame extends Omit<ShopState, 'dressing'> {
   section: SectionId;
@@ -61,6 +74,16 @@ export const POSES: Record<Layout, Record<SectionId, ShopPose>> = {
     process: pose(-0.5, -0.15, 0, 0.74, 0.55),
     products: pose(-0.5, -0.15, 0, 0, 0.55),
     contact: pose(1.95, 0.2, 0),
+  },
+  // The copy holds the left half (globals.css, the short landscape block): the shop stands right of it.
+  landscape: {
+    hero: pose(3.1, 0.7, 0, 0.82),
+    opening: pose(3.1, 0.7, 0, 0.82),
+    'le-tigre-cakes': pose(3.1, 0.7, 0, 0.82),
+    'los-3-toboganes': pose(3.1, 0.7, 0, 0.82),
+    process: pose(-0.2, 0.2, 0, 0.62, 0.55),
+    products: pose(-0.2, 0.2, 0, 0, 0.55),
+    contact: pose(3.1, 0.6, 0, 0.82),
   },
   mobile: {
     hero: pose(0, -2.55, 0),
@@ -231,6 +254,7 @@ export const CAMERA_RIG = { distance: 25, elevation: (6 * Math.PI) / 180, target
 export const STAGE_VIEW = {
   distance: CAMERA_RIG.distance,
   desktop: { width: 11.25, height: 6.6 },
+  landscape: { width: 11.25, height: 6.6 },
   mobile: { width: 7, height: 7 },
 } as const;
 

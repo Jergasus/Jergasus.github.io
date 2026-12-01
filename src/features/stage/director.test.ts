@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { BEATS, SECTION_ORDER } from '@/content/showcase';
-import { POSES, STAGE_VIEW, frameAt, handoff, lensFov, railFrame, sectionProgress, shownDressing, type Layout } from './director';
+import { PerspectiveCamera, Vector3 } from 'three';
+import {
+  CAMERA_RIG,
+  LANDSCAPE_QUERY,
+  POSES,
+  SHOP_CENTRE_Z,
+  STAGE_VIEW,
+  frameAt,
+  handoff,
+  lensFov,
+  pickLayout,
+  railFrame,
+  sectionProgress,
+  shownDressing,
+  type Layout,
+  type Vec3,
+} from './director';
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const VH = 1000;
@@ -111,7 +127,7 @@ describe('frameAt', () => {
     expect(POSES.desktop['los-3-toboganes'].position[0]).toBeGreaterThan(0);
   });
   it('is continuous across every section boundary', () => {
-    for (const l of ['mobile', 'desktop'] as const) {
+    for (const l of ['mobile', 'landscape', 'desktop'] as const) {
       for (let i = 0; i < SECTION_ORDER.length - 1; i++) {
         const a = frameAt(i, 1, l);
         const b = frameAt(i + 1, 0, l);
@@ -137,7 +153,7 @@ describe('frameAt', () => {
     expect(frameAt(1, 0, 'desktop').screen).toBeNull();
   });
   it('has a pose for every section in both layouts', () => {
-    for (const l of ['mobile', 'desktop'] as const)
+    for (const l of ['mobile', 'landscape', 'desktop'] as const)
       for (const b of BEATS) expect(POSES[l][b.id].position).toHaveLength(3);
   });
   it('writes into out without allocating', () => {
@@ -202,7 +218,7 @@ describe('railFrame', () => {
 
 describe('POSES', () => {
   it('turns the shop to show its left side wall, as in the approved renders', () => {
-    for (const l of ['mobile', 'desktop'] as const)
+    for (const l of ['mobile', 'landscape', 'desktop'] as const)
       for (const id of SECTION_ORDER) expect(POSES[l][id].rotationY, `${l} ${id}`).toBeGreaterThan(0.2);
   });
   it('keeps every visible desktop pose inside the right-hand stage on the case beats', () => {
@@ -234,5 +250,71 @@ describe('lensFov', () => {
     const landscape = lensFov(844, 390, 'mobile');
     const visibleH = 2 * STAGE_VIEW.distance * Math.tan(((landscape / 2) * Math.PI) / 180);
     expect(visibleH).toBeCloseTo(STAGE_VIEW.mobile.height, 3);
+  });
+});
+
+describe('pickLayout', () => {
+  it('is desktop from 64rem, landscape on a short sideways phone, mobile otherwise', () => {
+    expect(pickLayout({ desktop: true, landscape: false })).toBe('desktop');
+    expect(pickLayout({ desktop: false, landscape: true })).toBe('landscape');
+    expect(pickLayout({ desktop: false, landscape: false })).toBe('mobile');
+  });
+  it('only calls a viewport landscape below the desktop width and under 32rem tall', () => {
+    expect(LANDSCAPE_QUERY).toContain('max-width: 63.99rem');
+    expect(LANDSCAPE_QUERY).toContain('max-height: 32rem');
+    expect(LANDSCAPE_QUERY).toContain('orientation: landscape');
+  });
+});
+
+describe('landscape layout (a phone held sideways, 844 x 390)', () => {
+  const W = 844;
+  const H = 390;
+  /** The camera as CameraRig sets it up at rest (no parallax). */
+  const camera = new PerspectiveCamera(lensFov(W, H, 'landscape'), W / H, 1, 100);
+  const { distance, elevation, target } = CAMERA_RIG;
+  camera.position.set(target[0], target[1] + distance * Math.sin(elevation), target[2] + distance * Math.cos(elevation));
+  camera.lookAt(target[0], target[1], target[2]);
+  camera.updateMatrixWorld();
+
+  /** The shop's screen box (CSS px) at a pose: the kit is 5.12 x 3.48 x 3.41 m, turned about its footprint centre. */
+  const screenBox = (pose: { position: Vec3; rotationY: number; scale: number }) => {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const c = Math.cos(pose.rotationY);
+    const s = Math.sin(pose.rotationY);
+    for (const lx of [-2.56, 2.56])
+      for (const ly of [0, 3.48])
+        for (const lz of [-SHOP_CENTRE_Z, SHOP_CENTRE_Z]) {
+          const x = pose.position[0] + pose.scale * (lx * c + lz * s);
+          const y = pose.position[1] + pose.scale * ly;
+          const z = pose.position[2] + pose.scale * (-lx * s + lz * c);
+          const p = new Vector3(x, y, z).project(camera);
+          xs.push((p.x * 0.5 + 0.5) * W);
+          ys.push((0.5 - p.y * 0.5) * H);
+        }
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  };
+
+  it('keeps the shop on the right half, clear of the copy, and whole on screen', () => {
+    for (const id of ['hero', 'opening', 'le-tigre-cakes', 'los-3-toboganes', 'contact'] as const) {
+      const box = screenBox(POSES.landscape[id]);
+      expect(box.left, id).toBeGreaterThan(W * 0.5);
+      expect(box.right, id).toBeLessThan(W);
+      expect(box.top, id).toBeGreaterThan(0);
+      expect(box.bottom, id).toBeLessThan(H);
+    }
+  });
+  it('shows the exploded process whole', () => {
+    const box = screenBox(POSES.landscape.process);
+    expect(box.left).toBeGreaterThan(0);
+    expect(box.right).toBeLessThan(W);
+  });
+  it('is continuous across every section boundary', () => {
+    for (let i = 0; i < SECTION_ORDER.length - 1; i++) {
+      const a = frameAt(i, 1, 'landscape');
+      const b = frameAt(i + 1, 0, 'landscape');
+      expect(a.pose.scale, `${i}`).toBeCloseTo(b.pose.scale, 6);
+      if (a.pose.scale > 0) for (let k = 0; k < 3; k++) expect(a.pose.position[k], `${i}`).toBeCloseTo(b.pose.position[k], 6);
+    }
   });
 });

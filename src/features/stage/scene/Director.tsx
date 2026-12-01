@@ -4,9 +4,10 @@ import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MathUtils } from 'three';
 import { SECTION_ORDER } from '@/content/showcase';
-import { DESKTOP_QUERY, railFrame, sectionProgress } from '../director';
+import { railFrame, sectionProgress } from '../director';
 import { stageState } from '../state';
 import { keepRendering } from './frames';
+import { currentLayout } from './layout';
 
 /** Damping (1/s) of the rail: the shop settles ~0.6 s after the scroll stops. */
 const LAMBDA = 4.5;
@@ -38,7 +39,6 @@ export function Director() {
     rects: SECTION_ORDER.map(() => ({ top: 0, height: 0 })),
     at: { index: 0, progress: 0 },
     rail: 0,
-    desktop: null as MediaQueryList | null,
   });
 
   useFrame((_, delta) => {
@@ -63,8 +63,7 @@ export function Director() {
       if (Math.abs(s.rail - target) < SETTLED) s.rail = target;
       else keepRendering();
     }
-    s.desktop ??= window.matchMedia(DESKTOP_QUERY);
-    railFrame(s.rail, s.desktop.matches ? 'desktop' : 'mobile', stageState.frame);
+    railFrame(s.rail, currentLayout(), stageState.frame);
     stageState.t = s.rail;
   }, -2);
 
