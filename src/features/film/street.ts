@@ -2,13 +2,12 @@ import type { ProjectSlug } from '@/content/projects';
 import { FEATURED } from '@/content/story';
 
 /*
- * The night street of beat 5 (spec §6): the camera comes out of the first
- * featured shop's window, glides past a few anonymous shops and dives into
- * the second featured shop's. The featured shops are the shop kit
- * (public/shop), dressed from their project data; the others are the street
- * kit's variants (public/street, art/blender/build_street.py), closed for the
- * night, their signs blank (no client, no copy). Pure numbers: the timeline
- * frames the camera with them, the scene places the meshes.
+ * Task 3's night street segment (spec §6, the linear beat 5): the camera came
+ * out of the first featured shop's window, glided past a few anonymous shops
+ * and dove into the second featured shop's. No longer in the scroll (the hub
+ * replaced it, hub.ts); kept, with timeline `linearNext`, for the shop stories
+ * (Task 5). Also the street kit's numbers (art/blender/STREET_CONTRACT.md),
+ * which the hub's placeholder venue places.
  */
 
 export type StreetVariant = 'a' | 'b' | 'c' | 'd';
@@ -37,13 +36,13 @@ export function streetSegment(featured: readonly ProjectSlug[]): StreetSlot[] {
     const width = widths[i];
     const x = left + width / 2;
     left += width;
-    return typeof v === 'number' ? { kind: 'featured', slug: featured[v], x, width } : { kind: 'variant', variant: v, x, width };
+    return typeof v === 'number' ? { kind: 'featured', slug: featured[v] ?? featured[0], x, width } : { kind: 'variant', variant: v, x, width };
   });
 }
 
 export const STREET: readonly StreetSlot[] = streetSegment(FEATURED);
 
-/** Where the second featured shop stands (its kit origin): beat 5 dives into its window. */
+/** Where the second featured shop stands (its kit origin): the linear beat 5 dives into its window. */
 export const NEXT_SHOP_X: number = STREET.filter((s) => s.kind === 'featured')[1].x;
 
 /** The pavement tiles' centres: under every anonymous shop (a featured one stands on its own plinth). */

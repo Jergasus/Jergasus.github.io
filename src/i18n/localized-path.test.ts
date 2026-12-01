@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localizedPath } from './localized-path';
+import { localizedPath, worksPath } from './localized-path';
 import type { Locale } from './routing';
 
 describe('localizedPath', () => {
@@ -31,6 +31,20 @@ describe('localizedPath', () => {
     expect(localizedPath('/work/questday/', 'es')).toBe('/work/questday/');
     expect(localizedPath('/work/questday/', 'ca')).toBe('/ca/work/questday/');
     expect(localizedPath('/work/questday/', 'en')).toBe('/en/work/questday/');
+  });
+
+  // The work list has its own slug per language (es /trabajos/, ca /ca/treballs/, en /en/work/).
+  it('maps the work list between its localized slugs', () => {
+    for (const from of ['/trabajos/', '/ca/treballs/', '/en/work/']) {
+      expect(localizedPath(from, 'es'), from).toBe('/trabajos/');
+      expect(localizedPath(from, 'ca'), from).toBe('/ca/treballs/');
+      expect(localizedPath(from, 'en'), from).toBe('/en/work/');
+    }
+    expect(worksPath('es')).toBe('/trabajos/');
+    expect(worksPath('ca')).toBe('/ca/treballs/');
+    expect(worksPath('en')).toBe('/en/work/');
+    // A case page keeps its /work/<slug>/ path.
+    expect(localizedPath('/en/work/questday/', 'es')).toBe('/work/questday/');
   });
 
   it('never produces a protocol-relative URL from a double-slash path', () => {

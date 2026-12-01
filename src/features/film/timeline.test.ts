@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BEATS, FILM_HEIGHT_VH, beatMid } from '@/content/story';
+import { HUB, hubPose } from './hub';
 import { NEXT_SHOP_X } from './street';
-import { createFrame, fitFov, frameAt, HUD_COUNT, HUD_LABELS, layoutFor, LAYOUTS, NEXT_PHASES, nextPageCentre, pageCentre, PAPER, PIECE_COUNT, WINDOW, type FilmFrame, type Layout } from './timeline';
+import { createFrame, fitFov, frameAt, HUD_COUNT, HUD_LABELS, layoutFor, LAYOUTS, LINEAR_NEXT, linearNext, nextPageCentre, pageCentre, PAPER, PIECE_COUNT, WINDOW, type FilmFrame, type Layout } from './timeline';
 
 const LAYOUT_NAMES: Layout[] = ['mobile', 'desktop'];
 const STEP = 1e-4;
@@ -36,12 +37,12 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     const f = frameAt((build.from + build.to) / 2, layout);
     expect(f.beat).toBe('build');
     expect(f.local).toBeCloseTo(0.5, 9);
-    expect(frameAt(1, layout).beat).toBe('finale');
+    expect(frameAt(1, layout).beat).toBe('hub');
     expect(frameAt(0, layout).p).toBe(0);
   });
 
   it('keeps the camera continuous at every beat boundary', () => {
-    for (const b of BEATS.slice(1)) {
+    for (const b of BEATS.slice(1, -1)) {
       const gap = cameraGap(frameAt(b.from - STEP, layout), frameAt(b.from + STEP, layout));
       expect(gap, `${b.id} at ${b.from}`).toBeLessThan(1e-3);
     }
@@ -111,19 +112,19 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     expect(cameraGap(night, frameAt(beat('night').to, layout))).toBe(0);
   });
 
-  it('shows the WhatsApp pill only from the contacto beat on (spec: no interruption during the film)', () => {
-    const finale = beat('finale');
+  it('shows the WhatsApp pill only from the plaza on (spec §8f: hidden through act 1 and the exit)', () => {
+    const street = beat('hub');
     for (const p of samples(1e-3)) {
       const { pill } = frameAt(p, layout);
-      if (p < finale.from) expect(pill, `p ${p}`).toBe(0);
-      if (p >= finale.from + 0.012) expect(pill, `p ${p}`).toBe(1);
+      if (p < street.from) expect(pill, `p ${p}`).toBe(0);
+      if (p >= street.from + 0.012) expect(pill, `p ${p}`).toBe(1);
     }
   });
 
-  it('holds the camera still through beat 4 and through the placeholder beats after beat 5', () => {
+  it('holds the camera still through beat 4, and over the plaza from its start to the end of the scroll', () => {
     const alive = beat('alive');
     expect(cameraGap(frameAt(alive.from, layout), frameAt(alive.to - 1e-9, layout))).toBe(0);
-    expect(cameraGap(frameAt(beat('next').to, layout), frameAt(1, layout))).toBe(0);
+    expect(cameraGap(frameAt(beat('hub').from, layout), frameAt(1, layout))).toBe(0);
   });
 
   it('beat 4: once built, the page becomes explorable (its glowing outline and label), only inside the beat', () => {
@@ -157,113 +158,94 @@ describe.each(LAYOUT_NAMES)('frameAt (%s)', (layout) => {
     for (const key of ['alive', 'caption', 'clipNear']) expect(f, key).not.toHaveProperty(key);
   });
 
-  it('beats 4 and 5 are real: the dimmed placeholder starts only after beat 5', () => {
-    const next = beat('next');
-    for (const p of samples(1e-3)) if (p <= next.to) expect(frameAt(p, layout).placeholder, `p ${p}`).toBe(0);
-    expect(frameAt(beatMid(beat('street')), layout).placeholder).toBeGreaterThan(0);
+  it('no beat is a placeholder any more: nothing dims anywhere in the film', () => {
+    for (const p of samples(1e-3)) expect(frameAt(p, layout).placeholder, `p ${p}`).toBe(0);
   });
 
-  it('beat 5: one continuous camera out of the window, down the street and into the next (exit → glide → dive)', () => {
-    const next = beat('next');
+  it('the exit: one continuous camera from Le Tigre\'s hold, out through its glass, up to the arrival frame over the plaza', () => {
+    const exit = beat('exit');
     // It starts exactly where beat 4 holds.
-    expect(cameraGap(frameAt(next.from, layout), frameAt(beat('alive').to - 1e-9, layout))).toBeLessThan(1e-6);
-    let prev = frameAt(next.from, layout);
+    expect(cameraGap(frameAt(exit.from, layout), frameAt(beat('alive').to - 1e-9, layout))).toBeLessThan(1e-6);
+    let prev = frameAt(exit.from, layout);
     let worst = 0;
     const phases: string[] = [];
     for (const p of samples()) {
-      if (p < next.from || p > next.to) continue;
+      if (p < exit.from) continue;
       const f = frameAt(p, layout);
       worst = Math.max(worst, cameraGap(prev, f));
       prev = f;
+      const phase = f.crossed ? 'blueprint' : f.street > 0 ? 'street' : null;
+      if (phase && phases.at(-1) !== phase) phases.push(phase);
+    }
+    expect(worst).toBeLessThan(0.12);
+    // Inside the site's blueprint, then out on the street: never back, never into another shop.
+    expect(phases).toEqual(['blueprint', 'street']);
+    // Out through the first window (the glass at WINDOW.z).
+    const out = samples().find((p) => p > exit.from && !frameAt(p, layout).crossed)!;
+    const at = frameAt(out, layout).camera.position;
+    expect(Math.abs(at[0] - WINDOW.x)).toBeLessThan(0.2);
+    expect(Math.abs(at[2] - WINDOW.z)).toBeLessThan(0.2);
+    // It lands exactly on the arrival frame (pan 0, looking at the dark stall at the head) as the hub beat starts.
+    const pose = hubPose(HUB, layout, { x: 0, z: 0 });
+    const landed = frameAt(exit.to, layout).camera;
+    for (let i = 0; i < 3; i++) {
+      expect(landed.position[i]).toBeCloseTo(pose.position[i], 6);
+      expect(landed.target[i]).toBeCloseTo(pose.target[i], 6);
+    }
+    expect(landed.fov).toBeCloseTo(pose.fov, 6);
+    expect(landed.roll).toBeCloseTo(0, 9);
+  });
+
+  it('the exit plays the lighter passage only around its glass; nothing of the old linear beat 5 shows', () => {
+    const exit = beat('exit');
+    let peak = 0;
+    for (const p of samples()) {
+      const f = frameAt(p, layout);
+      if (p < exit.from || p > exit.to) expect(f.passage, `p ${p}`).toBe(0);
+      peak = Math.max(peak, f.passage);
+      expect(f.paper, `p ${p}`).toBe(false);
+      expect(f.unfold, `p ${p}`).toBe(0);
+      expect(f.nextGlass, `p ${p}`).toBe(0);
+      if (p >= beat('alive').to) expect(f.explore, `p ${p}`).toBe(0);
+    }
+    expect(peak).toBeGreaterThan(0.3);
+    expect(peak).toBeLessThan(0.75);
+  });
+
+  it('the plaza: lit from the exit on, the hub (its taps, its cue) only once the camera has landed', () => {
+    const street = beat('hub');
+    for (const p of samples(1e-3)) {
+      const f = frameAt(p, layout);
+      if (p < street.from) expect(f.hub, `p ${p}`).toBe(0);
+      if (p >= street.from + 0.3 * (street.to - street.from)) expect(f.hub, `p ${p}`).toBe(1);
+      if (p >= street.from) expect(f.street, `p ${p}`).toBe(1);
+    }
+    expect(frameAt(beatMid(street), layout).hub).toBe(1);
+    expect(frameAt(1, layout).hub).toBe(1);
+  });
+
+  it('Task 3\'s linear beat 5 is kept (for the shop stories): out, down the street and into the next, then the paper', () => {
+    const out = createFrame();
+    let prev = structuredClone(linearNext(0, layout, out));
+    let worst = 0;
+    const phases: string[] = [];
+    for (let u = 0; u <= 1 + 1e-9; u += 2e-4) {
+      const f = linearNext(Math.min(u, 1), layout, out);
+      worst = Math.max(worst, cameraGap(prev, f));
+      prev = structuredClone(f);
       const phase = f.crossed ? 'blueprint' : f.paper ? 'paper' : f.street > 0 ? 'street' : null;
       if (phase && phases.at(-1) !== phase) phases.push(phase);
     }
     expect(worst).toBeLessThan(0.12);
-    // Inside the first site's blueprint, out on the street, then inside the next shop: never back.
     expect(phases).toEqual(['blueprint', 'street', 'paper']);
-    // Out through the first window (the glass at WINDOW.z) and in through the next one, 1 m either side of it.
-    const out = samples().find((p) => p > next.from && !frameAt(p, layout).crossed)!;
-    const at = frameAt(out, layout).camera.position;
-    expect(Math.abs(at[0] - WINDOW.x)).toBeLessThan(0.2);
-    expect(Math.abs(at[2] - WINDOW.z)).toBeLessThan(0.2);
-    const into = samples().find((p) => p > next.from && frameAt(p, layout).paper)!;
-    const at2 = frameAt(into, layout).camera.position;
-    expect(Math.abs(at2[0] - (NEXT_SHOP_X + WINDOW.x))).toBeLessThan(0.05);
-    expect(Math.abs(at2[2] - WINDOW.z)).toBeLessThan(0.2);
-    // The glide: the camera stands back on the street, well in front of the facades.
-    const mid = frameAt(next.from + 0.25 * (next.to - next.from), layout).camera.position;
-    expect(mid[2]).toBeGreaterThan(3);
-    // It ends facing the next site's page, as beat 3 ended facing the first.
-    const end = frameAt(next.to, layout).camera;
-    const c = nextPageCentre(layout);
-    expect(end.position[0]).toBeCloseTo(c[0], 6);
-    expect(end.target[0]).toBeCloseTo(c[0], 6);
-    expect(end.target[2]).toBeCloseTo(c[2], 6);
-    expect(end.fov).toBeCloseTo(LAYOUTS[layout].fov, 9);
-    expect(end.roll).toBeCloseTo(0, 9);
-  });
-
-  it('beat 5: the paper unfold is 0 before the beat and 1 after it', () => {
-    const next = beat('next');
+    const into = linearNext(LINEAR_NEXT.cross + 1e-4, layout, createFrame()).camera.position;
+    expect(Math.abs(into[0] - (NEXT_SHOP_X + WINDOW.x))).toBeLessThan(0.05);
+    const end = linearNext(1, layout, createFrame());
+    expect(end.camera.target[0]).toBeCloseTo(nextPageCentre(layout)[0], 6);
+    expect(end.unfold).toBe(1);
     const n = PAPER[layout].folds;
-    let between = 0;
-    for (const p of samples(1e-3)) {
-      const f = frameAt(p, layout);
-      expect(f.unfold).toBeGreaterThanOrEqual(0);
-      expect(f.unfold).toBeLessThanOrEqual(1);
-      if (p <= next.from) {
-        expect(f.unfold, `p ${p}`).toBe(0);
-        expect(f.flaps, `p ${p}`).toBe(0);
-        for (let i = 0; i < n; i++) expect(f.folds[i], `p ${p}`).toBe(0);
-        for (const v of f.pop) expect(v, `p ${p}`).toBe(0);
-        expect(f.paper).toBe(false);
-      }
-      if (p >= next.to) {
-        expect(f.unfold, `p ${p}`).toBe(1);
-        expect(f.flaps, `p ${p}`).toBe(1);
-        for (let i = 0; i < n; i++) expect(f.folds[i], `p ${p}`).toBe(1);
-        for (const v of f.pop) expect(v, `p ${p}`).toBe(1);
-        expect(f.ink, `p ${p}`).toBe(1);
-        expect(f.paper).toBe(true);
-      }
-      if (f.unfold > 0.05 && f.unfold < 0.95) between++;
-    }
-    expect(between).toBeGreaterThan(10);
-    // It unfolds in order: the side flaps first, then the folds top to bottom, then the pieces flop into place.
-    const flapsDone = samples(1e-4).find((p) => frameAt(p, layout).flaps >= 1)!;
-    const foldStarts = Array.from({ length: n }, (_, i) => samples(1e-4).find((p) => frameAt(p, layout).folds[i] > 0)!);
-    expect(foldStarts[0]).toBeGreaterThanOrEqual(flapsDone - 0.01);
-    for (let i = 1; i < n; i++) expect(foldStarts[i]).toBeGreaterThan(foldStarts[i - 1]);
-  });
-
-  it('beat 5: the next site is explorable once unfolded, only inside the beat; the landing is on it', () => {
-    const next = beat('next');
-    for (const p of samples(1e-3)) {
-      const f = frameAt(p, layout);
-      if (f.exploreCase === 1 && f.explore > 0) {
-        expect(p, `p ${p}`).toBeGreaterThan(next.from);
-        expect(p, `p ${p}`).toBeLessThan(next.to);
-        expect(f.unfold, `p ${p}`).toBe(1);
-      }
-      if (p >= next.to) expect(f.explore, `p ${p}`).toBe(0);
-    }
-    const landed = frameAt(beatMid(next), layout);
-    expect(landed.exploreCase).toBe(1);
-    expect(landed.explore).toBe(1);
-    expect(landed.paper).toBe(true);
-    expect(landed.ink).toBe(1);
-  });
-
-  it('beat 5 reuses the dive at a lighter weight: a softer warm passage only around its two glasses', () => {
-    const next = beat('next');
-    let peak = 0;
-    for (const p of samples()) {
-      const f = frameAt(p, layout);
-      if (p < next.from || p > next.to) expect(f.passage, `p ${p}`).toBe(0);
-      peak = Math.max(peak, f.passage);
-    }
-    expect(peak).toBeGreaterThan(0.3);
-    expect(peak).toBeLessThan(0.75);
+    for (let i = 0; i < n; i++) expect(end.folds[i]).toBe(1);
+    expect(linearNext(0, layout, createFrame()).unfold).toBe(0);
   });
 
   it('beat 3: the blueprint HUD labels show only during the build, follow their pieces and decode by the snap', () => {
@@ -311,33 +293,25 @@ describe('pacing (owner, 2026-12-01: each section about the same scroll)', () =>
   const ref = build.to - build.from;
   const within = (value: number, target: number) => Math.abs(value - target) / target;
 
-  it('beat 5: out of the window, down the street and into the next take one build of scroll (±25 %)', () => {
-    expect(within(NEXT_PHASES.cross - beat('next').from, ref)).toBeLessThanOrEqual(0.25);
-    // And the dive into the next window is not rushed: at least a quarter of it.
-    expect(NEXT_PHASES.cross - NEXT_PHASES.dive).toBeGreaterThan(0.2 * ref);
+  it('the exit, out through the glass and up over the plaza, takes one build of scroll (±25 %)', () => {
+    const exit = beat('exit');
+    expect(within(exit.to - exit.from, ref)).toBeLessThanOrEqual(0.25);
+    // The camera is moving through all of it (no dead scroll at its end).
+    const moved = (p: number) => cameraGap(frameAt(p, 'mobile'), frameAt(p + 0.002, 'mobile'));
+    expect(moved(exit.to - 0.05 * (exit.to - exit.from))).toBeGreaterThan(0);
   });
 
-  it('beat 5: the paper unfold takes one build of scroll, like Le Tigre\'s build (±25 %)', () => {
-    expect(within(NEXT_PHASES.settled - NEXT_PHASES.cross, ref)).toBeLessThanOrEqual(0.25);
-    // The unfold itself (folds and pieces), not only the landing.
-    const { from } = beat('next');
-    const started = samples(1e-5).find((p) => p > from && frameAt(p, 'mobile').unfold > 0)!;
-    const done = samples(1e-5).find((p) => p > from && frameAt(p, 'mobile').unfold >= 1)!;
-    expect(within(done - started, ref)).toBeLessThanOrEqual(0.25);
+  it('the scroll ends on the plaza: the last frame is the arrival frame, the hub the last scroll beat', () => {
+    for (const layout of LAYOUT_NAMES) {
+      const end = frameAt(1, layout);
+      expect(end.beat).toBe('hub');
+      expect(cameraGap(end, { ...end, camera: hubPose(HUB, layout, { x: 0, z: 0 }) })).toBeLessThan(1e-9);
+    }
   });
 
-  it('beat 5: the next site stays explorable about as long as Le Tigre\'s (±25 %)', () => {
-    const alive = beat('alive');
-    const hold = (c: number) => {
-      const on = samples(1e-5).filter((p) => frameAt(p, 'mobile').exploreCase === c && frameAt(p, 'mobile').explore >= 0.5);
-      return on.at(-1)! - on[0];
-    };
-    expect(within(hold(1), hold(0))).toBeLessThanOrEqual(0.25);
-    expect(within(beat('next').to - NEXT_PHASES.settled, alive.to - alive.from)).toBeLessThanOrEqual(0.25);
-  });
-
-  it('streets and finale have at least about one build of scroll', () => {
-    for (const id of ['street', 'finale']) expect((beat(id).to - beat(id).from) / ref, id).toBeGreaterThanOrEqual(0.95);
+  it('beats 1-4 are untouched: their p ranges map to the same px as the owner approved', () => {
+    // 2281 px per build section at 390 × 844 (the reference): the build still takes it.
+    expect((build.to - build.from) * (FILM_HEIGHT_VH - 1) * 844).toBeCloseTo(2281, 0);
   });
 });
 

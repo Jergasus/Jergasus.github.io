@@ -97,8 +97,8 @@ export function slotPalette(c: ShopColours): Color[] {
 
 const WARM = new Color('#ffb877');
 
-/** The street's baked clay, dressed by slot (instanced for the pavement). */
-const streetMaterial = (lightMap: Texture, k: number, palette: Color[], fog: Color) =>
+/** The street's baked clay, dressed by slot (instanced for the pavement). `uHover` brightens it (the hub's hover). */
+export const streetMaterial = (lightMap: Texture, k: number, palette: Color[], fog: Color) =>
   new ShaderMaterial({
     vertexColors: true,
     uniforms: {
@@ -112,6 +112,7 @@ const streetMaterial = (lightMap: Texture, k: number, palette: Color[], fog: Col
       uWarm: { value: WARM.clone() },
       uFog: { value: fog },
       uFogDensity: { value: 0.035 },
+      uHover: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec2 uv1;
@@ -130,7 +131,7 @@ const streetMaterial = (lightMap: Texture, k: number, palette: Color[], fog: Col
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uLightMap; uniform float uK; uniform vec3 uPalette[${SLOT_COUNT}]; uniform vec3 uAmbient;
-      uniform float uShopLit, uUpperLit, uSeed, uFogDensity; uniform vec3 uWarm, uFog;
+      uniform float uShopLit, uUpperLit, uSeed, uFogDensity, uHover; uniform vec3 uWarm, uFog;
       varying vec2 vUv1; varying float vSlot; varying float vSeed; varying vec3 vWorld;
       void main(){
         // Rounded: an interpolated 5.0 can arrive as 4.99999 (truncating it speckles the parts).
@@ -142,6 +143,7 @@ const streetMaterial = (lightMap: Texture, k: number, palette: Color[], fog: Col
         // The shops are closed: a faint warm glow deep in their windows; above, a few rooms lit.
         if (slot == 5) col += uWarm * uShopLit * (0.4 + 0.6 * vSeed) * (0.6 + 0.4 * uAmbient.b / 0.2);
         if (slot == 8) col += uWarm * 0.55 * step(fract(vSeed * 7.31 + uSeed), uUpperLit);
+        col *= 1.0 + 0.7 * uHover;
         float d = distance(vWorld, cameraPosition);
         col = mix(uFog, col, exp(-d * uFogDensity));
         gl_FragColor = vec4(col, 1.0);

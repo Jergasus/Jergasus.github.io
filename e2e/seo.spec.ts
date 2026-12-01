@@ -111,7 +111,7 @@ test('case page titles and descriptions are unique across all 15 pages', async (
 
 // ── sitemap.xml ───────────────────────────────────────────────────────────────
 
-test('sitemap.xml lists every home and every case page in 3 locales', async ({ page }) => {
+test('sitemap.xml lists every home, the work list and every case page in 3 locales', async ({ page }) => {
   const response = await page.goto('/sitemap.xml');
   expect(response!.status()).toBe(200);
   const content = await response!.text();
@@ -128,9 +128,12 @@ test('sitemap.xml lists every home and every case page in 3 locales', async ({ p
     expect(content).toContain(`${SITE_URL}/en/work/${slug}/`);
   }
 
-  // Exactly slugs × 3 + 3 <loc> entries
+  // The work list, at its localized slug
+  for (const path of ['/trabajos/', '/ca/treballs/', '/en/work/']) expect(content).toContain(`${SITE_URL}${path}`);
+
+  // Exactly slugs × 3 + 3 homes + 3 work lists <loc> entries
   const locs = content.match(/<loc>/g) ?? [];
-  expect(locs.length, 'sitemap <loc> entries').toBe(CASE_SLUGS.length * 3 + 3);
+  expect(locs.length, 'sitemap <loc> entries').toBe(CASE_SLUGS.length * 3 + 3 + 3);
 });
 
 // ── robots.txt ────────────────────────────────────────────────────────────────

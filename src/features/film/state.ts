@@ -1,6 +1,6 @@
 import type { Tier } from '@/features/stage/tier';
+import { HUB, pickable, type ScreenQuad } from './hub';
 import { HUD_COUNT, createFrame, frameAt, type FilmFrame, type Layout } from './timeline';
-
 
 /**
  * Transient values shared between the page (Film.tsx) and the 3D scene. A
@@ -36,8 +36,29 @@ export const filmState = {
   resumes: 0,
   /** True once the scene drew its first frame. */
   ready: false,
-  /** Beat 5's lazy assets, once in the scene: the street kit and the next case's shot. */
-  loaded: { street: false, next: false },
+  /** Act 2's lazy assets, once in the scene: the hub's venue (the street kit today). */
+  loaded: { street: false },
+  /**
+   * The hub (spec §8f/§8g): interaction state, never story state. The 2D pan
+   * over the plaza (`target` where input asked, `pan` as drawn, damped by the
+   * scene), the hovered slot, each slot's front on screen (written by the
+   * scene for picking and the overlay), when the visitor last did anything
+   * (the idle flicker waits ~4 s), and the dark stall's flicker as drawn.
+   */
+  hub: {
+    target: { x: 0, z: 0 },
+    pan: { x: 0, z: 0 },
+    hover: -1,
+    quads: pickable(HUB).map((s): ScreenQuad => ({ index: s.index, depth: -1, pts: new Array(8).fill(0) })),
+    idleAt: 0,
+    flicker: 0,
+    /** How many times the dead sign has tried to start (e2e). */
+    flickers: 0,
+    /** The last shop a tap or a key asked to enter (Task 5 builds the story; e2e). */
+    entered: null as string | null,
+  },
+  /** The finale (Task 5b): asked for by a tap on the dark stall. */
+  finale: null as 'requested' | null,
   /** False while the tab is hidden. */
   active: true,
   /** The built page's rectangle on screen (CSS px, from the scene's camera): where the live site opens on a desktop. Width 0 when unknown. */
@@ -63,6 +84,10 @@ export const filmState = {
     explore: new Map<number, HTMLElement>(),
     /** Beat 3's blueprint HUD (BuildHud.tsx). */
     hud: null as HTMLElement | null,
+    /** The hub's overlay (HubOverlay.tsx): the dark stall's cue, the hover outline and name. */
+    hub: null as HTMLElement | null,
+    /** The plaza's compact footer bar (HubBar.tsx): shown with the hub, like the pill. */
+    bar: null as HTMLElement | null,
   },
 };
 
@@ -81,7 +106,15 @@ export function resetFilmState(): void {
   filmState.canvas = false;
   filmState.ready = false;
   filmState.loaded.street = false;
-  filmState.loaded.next = false;
+  filmState.hub.target.x = filmState.hub.target.z = 0;
+  filmState.hub.pan.x = filmState.hub.pan.z = 0;
+  filmState.hub.hover = -1;
+  for (const q of filmState.hub.quads) q.depth = -1;
+  filmState.hub.idleAt = 0;
+  filmState.hub.flicker = 0;
+  filmState.hub.flickers = 0;
+  filmState.hub.entered = null;
+  filmState.finale = null;
   filmState.active = true;
   filmState.pointer.active = false;
   filmState.hold = false;
@@ -92,6 +125,8 @@ export function resetFilmState(): void {
   filmState.chrome.cue = null;
   filmState.chrome.pill = null;
   filmState.chrome.explore = new Map();
+  filmState.chrome.hub = null;
+  filmState.chrome.bar = null;
   filmState.hover = false;
   filmState.pageRect.width = 0;
   filmState.pageRect.height = 0;

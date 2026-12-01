@@ -10,6 +10,7 @@ import {
 import { SITE_NAME } from '@/content/site';
 import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import type { Locale } from '@/i18n/routing';
+import { worksPath } from '@/i18n/localized-path';
 import { status } from '@/lib/status';
 
 /** Who runs the studio, every way to reach him, and what he is building now. */
@@ -23,7 +24,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
   const building = status.currentlyBuilding[locale].trim();
 
   return (
-    <footer className="relative bg-[#0e0a15] px-[var(--gutter)] pt-16 pb-[calc(var(--dock-h)+3rem)] text-paper">
+    <footer data-site-footer className="relative bg-[#0e0a15] px-[var(--gutter)] pt-16 pb-[calc(var(--dock-h)+3rem)] text-paper">
       <div className="mx-auto grid max-w-[72rem] gap-12 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-16">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           <picture className="shrink-0">
@@ -75,7 +76,10 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
           )}
         </div>
       </div>
-      <p className="mx-auto mt-12 max-w-[72rem]">
+      <p className="mx-auto mt-12 flex max-w-[72rem] flex-wrap gap-x-6 gap-y-2">
+        <a className="link-quiet text-paper-soft underline" href={worksPath(locale)}>
+          {t('work')}
+        </a>
         <a className="link-quiet text-paper-soft underline" href="#noche">
           {t('back')}
         </a>

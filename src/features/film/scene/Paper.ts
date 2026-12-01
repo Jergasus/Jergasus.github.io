@@ -1,5 +1,4 @@
 import { Color, DataTexture, DoubleSide, Group, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
-import { BEATS } from '@/content/story';
 import { LAYOUTS, MAX_FOLDS, PAPER, PIECE_COUNT, PIECE_NAMES, nextPageCentre, type FilmFrame, type Layout } from '../timeline';
 import type { Rect, Shot } from './Build';
 import { COLORSPACE, own, type Owned } from './common';
@@ -25,7 +24,6 @@ const KEY = new Vector3(-0.45, 0.55, 0.7).normalize();
 /** How far a fold closes (π would stack the strips exactly: a little open, they fan like real paper). */
 const CLOSED = Math.PI * 0.94;
 const STRIPS = MAX_FOLDS + 1;
-const STREET_FROM = BEATS.find((b) => b.id === 'street')!.from;
 
 const NOISE = /* glsl */ `
   float phash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -349,7 +347,7 @@ export function createPaper(): Paper {
         u.uInk.value = f.ink;
         u.uEdge.value = disarm;
       }
-      (backdrop.material as ShaderMaterial).uniforms.uLight.value = (0.4 + 0.6 * f.paperIn) * (f.p >= STREET_FROM ? dim : 1);
+      (backdrop.material as ShaderMaterial).uniforms.uLight.value = (0.4 + 0.6 * f.paperIn) * (f.placeholder > 0 ? dim : 1);
     },
     showAll(on) {
       group.visible = on;

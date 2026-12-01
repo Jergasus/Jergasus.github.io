@@ -6,19 +6,20 @@ import type { FilmFrame } from './timeline';
  * scroll cue (beat 1), the explore cues of beats 4 and 5 (the client's name and "Toca para
  * explorar"; their keyboard buttons stay in the tab order, and focusing one
  * brings the film to its beat, Film.tsx), and the floating WhatsApp pill, hidden through the
- * film so nothing interrupts it and shown from the contacto beat on. All of
+ * film so nothing interrupts it and shown from the plaza on, with the plaza's
+ * compact footer bar (and `html[data-hub]`, which hands drags to the plaza). All of
  * it is a function of the frame (so of p), written only when it changes.
  * Hidden, the pill is also `inert` and `visibility: hidden` (globals.css),
  * so it leaves the tab order; the contact block and the footer after the
  * film keep WhatsApp reachable throughout.
  */
 
-const shown = { name: -1, cue: -1, pill: -1, explore: new Map<number, number>() };
+const shown = { name: -1, cue: -1, pill: -1, hub: -1, explore: new Map<number, number>() };
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
 export function applyChrome(frame: FilmFrame): void {
-  const { name, cue, pill, explore } = filmState.chrome;
+  const { name, cue, pill, explore, bar } = filmState.chrome;
   const n = round(frame.name);
   // Each case's cue: only the explorable page's own (beat 4's or beat 5's).
   for (const [key, el] of explore) {
@@ -39,14 +40,27 @@ export function applyChrome(frame: FilmFrame): void {
     pill.toggleAttribute('data-shown', on);
     pill.inert = !on;
   }
+  // The plaza is live (spec §8f/§8g): the page hands its drags to the plaza (touch-action, globals.css), the
+  // compact footer bar shows. Never while the real site is open over the film.
+  const h = frame.hub >= 0.5 && filmState.live === null ? 1 : 0;
+  if (h !== shown.hub) {
+    const html = document.documentElement;
+    if (h) html.dataset.hub = '';
+    else delete html.dataset.hub;
+    if (bar) {
+      bar.toggleAttribute('data-shown', h === 1);
+      bar.inert = h !== 1;
+    }
+  }
   shown.name = n;
   shown.cue = c;
   shown.pill = w;
+  shown.hub = h;
 }
 
 /** Hands the chrome back to the page (static tier, a failed scene, leaving the home). */
 export function resetChrome(): void {
-  const { name, cue, pill, explore } = filmState.chrome;
+  const { name, cue, pill, explore, bar } = filmState.chrome;
   for (const el of [name, cue, pill]) el?.style.removeProperty('opacity');
   for (const el of explore.values()) {
     el.style.removeProperty('--explore');
@@ -56,6 +70,11 @@ export function resetChrome(): void {
     pill.inert = false;
     pill.setAttribute('data-shown', '');
   }
-  shown.name = shown.cue = shown.pill = -1;
+  delete document.documentElement.dataset.hub;
+  if (bar) {
+    bar.inert = false;
+    bar.setAttribute('data-shown', '');
+  }
+  shown.name = shown.cue = shown.pill = shown.hub = -1;
   shown.explore.clear();
 }

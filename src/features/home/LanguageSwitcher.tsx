@@ -11,12 +11,17 @@ const LOCALES: { code: Locale; label: string }[] = [
   { code: 'en', label: 'EN' },
 ];
 
-/** Plain links to the same page in every language; the current one is lit. */
-export function LanguageSwitcher({ currentLocale }: { currentLocale: Locale }) {
+/**
+ * Plain links to the same page in every language; the current one is lit.
+ * `embedded`: inside another navigation (the plaza's footer bar), it is a list
+ * there, not a landmark of its own (the page's switcher stays the one landmark).
+ */
+export function LanguageSwitcher({ currentLocale, embedded = false }: { currentLocale: Locale; embedded?: boolean }) {
   const t = useTranslations('switcher');
   const pathname = usePathname();
+  const Root = embedded ? 'div' : 'nav';
   return (
-    <nav data-language-switcher aria-label={t('label')}>
+    <Root data-language-switcher={embedded ? undefined : ''} aria-label={embedded ? undefined : t('label')}>
       <ul className="glass flex items-center gap-1 rounded-full p-1">
         {LOCALES.map(({ code, label }) => {
           const current = code === currentLocale;
@@ -37,6 +42,6 @@ export function LanguageSwitcher({ currentLocale }: { currentLocale: Locale }) {
           );
         })}
       </ul>
-    </nav>
+    </Root>
   );
 }

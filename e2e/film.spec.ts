@@ -41,7 +41,7 @@ function cameraGap(a: FilmFrame, b: FilmFrame): number {
 }
 
 for (const { locale, prefix, messages } of LOCALES) {
-  test(`${locale}: the home is the film, with its seven beats as sections in order`, async ({ page }) => {
+  test(`${locale}: the home is the film, with its beats as sections in order`, async ({ page }) => {
     const response = await page.goto(`${prefix}/`);
     expect(response!.status()).toBe(200);
     const ids = await page.locator('[data-film] section[data-beat]').evaluateAll((nodes) => nodes.map((n) => n.id));
@@ -145,12 +145,12 @@ test('the draw calls stay under 60 through the night, the dive and the build', a
   expect(maxDrawCalls).toBeLessThan(60);
 });
 
-// The floating WhatsApp pill never interrupts the film: hidden through it, shown from the contacto beat.
+// The floating WhatsApp pill never interrupts the film: hidden through it, shown from the plaza on.
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
 ]) {
-  test(`the WhatsApp pill hides through the film and shows at contacto (${viewport.width})`, async ({ page }) => {
+  test(`the WhatsApp pill hides through the film and shows on the plaza and at contacto (${viewport.width})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const pill = page.locator('[data-whatsapp-pill]');
     await page.goto('/#construccion');
@@ -164,6 +164,9 @@ for (const viewport of [
     // Back up into the film: it hides again.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await expect(pill).toBeHidden(READY);
+    await page.goto('/#plaza');
+    await waitReady(page);
+    await expect(pill).toBeVisible();
     // WhatsApp stays reachable for screen readers and the keyboard after the film.
     await expect(page.locator('#hablemos a[href^="https://wa.me/"]').first()).toBeAttached();
   });

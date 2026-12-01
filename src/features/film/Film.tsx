@@ -11,6 +11,9 @@ import type { LiveTier } from '@/features/stage/tier';
 import { BuildHud, type HudStrings } from './BuildHud';
 import { applyChrome, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
+import { HUB, hubPanBounds, metresPerPx, panDrag, pickSlot } from './hub';
+import { chooseSlot } from './hubHooks';
+import { bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
@@ -66,9 +69,13 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     filmState.chrome.explore = new Map(cues.map((cue) => [Number(cue.dataset.filmExplore), cue]));
     filmState.chrome.hud = document.querySelector<HTMLElement>('[data-film-hud]');
     bindHud(filmState.chrome.hud);
+    filmState.chrome.hub = document.querySelector<HTMLElement>('[data-hub-overlay]');
+    filmState.chrome.bar = document.querySelector<HTMLElement>('[data-hub-bar]');
+    bindHubOverlay(filmState.chrome.hub);
     const teardown = () => {
       live.current = false;
       bindHud(null);
+      bindHubOverlay(null);
       resetChrome();
       resetFilmState();
       resetStageState();
@@ -142,10 +149,17 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       return true;
     };
     const onHash = () => land(location.hash);
-    // A keyboard visitor tabbing onto an explore button (anywhere in the film) is taken to its beat (4 or 5).
+    // A keyboard visitor tabbing onto an explore button (anywhere in the film) is taken to its beat (4);
+    // onto the plaza's list of stalls, to the plaza.
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
+      if (target instanceof Element && target.closest('[data-hub-list]')) {
+        const stage = document.documentElement.dataset.stage;
+        const hub = beatByAnchor('plaza');
+        if (hub && stage !== 'static' && stage !== 'failed' && filmState.frame.hub < 0.5) jump(hub);
+        return;
+      }
       const cue = [...filmState.chrome.explore.values()].find((c) => c.contains(target));
       if (!cue) return;
       const stage = document.documentElement.dataset.stage;
@@ -310,6 +324,125 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('scroll', onScroll);
       setHover(false);
+    };
+  }, []);
+
+  // The plaza (spec §8f/§8g): a drag (mouse, or one finger: the page hands it drags, globals.css), a
+  // trackpad's two-finger scroll or a shift+wheel pans it in 2D, damped and clamped (the scene damps it).
+  // What the pan cannot take along its length scrolls the page, so a swipe down or a scroll up from the
+  // arrival frame always returns into the film. A tap (short, still) chooses the stall under it; a pan never
+  // does. A mouse over a stall lights it and shows its name. The keyboard's list calls the same hooks.
+  useEffect(() => {
+    const html = document.documentElement;
+    const hub = filmState.hub;
+    const onPlaza = () => html.dataset.stage === 'ready' && html.dataset.hub !== undefined && filmState.live === null;
+    const view = () => ({ w: window.innerWidth, h: window.innerHeight });
+    const pan = (dx: number, dy: number) => {
+      const r = panDrag(hub.target, dx, dy, metresPerPx(filmState.layout, view()), hubPanBounds(HUB, view()));
+      const moved = r.pan.x !== hub.target.x || r.pan.z !== hub.target.z;
+      hub.target.x = r.pan.x;
+      hub.target.z = r.pan.z;
+      return { moved, scroll: r.scroll };
+    };
+    const setHover = (i: number) => {
+      if (hub.hover === i) return;
+      hub.hover = i;
+      if (i >= 0) html.dataset.hubHover = '';
+      else delete html.dataset.hubHover;
+    };
+    const awake = () => {
+      hub.idleAt = performance.now();
+    };
+    awake();
+    let press: { id: number; x: number; y: number; lastX: number; lastY: number; t: number; scroll: number; dragging: boolean } | null = null;
+    const onDown = (e: PointerEvent) => {
+      awake();
+      press =
+        onPlaza() && e.isPrimary && e.button === 0 && isPageTarget(e.target instanceof Element ? e.target : null)
+          ? { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp, scroll: window.scrollY, dragging: false }
+          : null;
+    };
+    const onMove = (e: PointerEvent) => {
+      awake();
+      if (press && press.id === e.pointerId) {
+        if (!press.dragging && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= EXPLORE_TAP.distance) {
+          press.dragging = true;
+          html.dataset.hubDrag = '';
+          setHover(-1);
+        }
+        if (press.dragging) {
+          const { scroll } = pan(e.clientX - press.lastX, e.clientY - press.lastY);
+          if (scroll) window.scrollBy(0, scroll);
+        }
+        press.lastX = e.clientX;
+        press.lastY = e.clientY;
+        return;
+      }
+      if (e.pointerType !== 'mouse') return;
+      setHover(onPlaza() && isPageTarget(e.target instanceof Element ? e.target : null) ? pickSlot({ x: e.clientX, y: e.clientY }, hub.quads) : -1);
+    };
+    const onUp = (e: PointerEvent) => {
+      const p = press;
+      press = null;
+      delete html.dataset.hubDrag;
+      if (!p || p.id !== e.pointerId || p.dragging || !onPlaza()) return;
+      const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll });
+      if (!tap) return;
+      const i = pickSlot({ x: e.clientX, y: e.clientY }, hub.quads);
+      if (i >= 0) chooseSlot(i);
+    };
+    const onCancel = () => {
+      press = null;
+      delete html.dataset.hubDrag;
+    };
+    const LINE = 16;
+    const onWheel = (e: WheelEvent) => {
+      awake();
+      // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza.
+      if (!onPlaza() || e.ctrlKey) return;
+      const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? window.innerHeight : 1;
+      let dx = -e.deltaX * unit;
+      let dy = -e.deltaY * unit;
+      if (e.shiftKey && e.deltaX === 0) {
+        dx = dy;
+        dy = 0;
+      }
+      const { moved, scroll } = pan(dx, dy);
+      // Nothing left to pan that way: the wheel scrolls the page as ever (back up into the film).
+      if (!moved) return;
+      e.preventDefault();
+      if (scroll) window.scrollBy(0, scroll);
+    };
+    const onScroll = () => {
+      awake();
+      if (!onPlaza()) setHover(-1);
+    };
+    // The keyboard's list (and the calm page's): the same hooks a tap calls.
+    const onClick = (e: MouseEvent) => {
+      const button = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-hub-slot]') : null;
+      if (!button) return;
+      chooseSlot(Number(button.dataset.hubSlot));
+    };
+    const opts = { passive: true } as const;
+    window.addEventListener('pointerdown', onDown, opts);
+    window.addEventListener('pointermove', onMove, opts);
+    window.addEventListener('pointerup', onUp, opts);
+    window.addEventListener('pointercancel', onCancel, opts);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('scroll', onScroll, opts);
+    window.addEventListener('keydown', awake, opts);
+    document.addEventListener('click', onClick);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('keydown', awake);
+      document.removeEventListener('click', onClick);
+      setHover(-1);
+      delete html.dataset.hubDrag;
     };
   }, []);
 

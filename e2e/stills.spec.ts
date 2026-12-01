@@ -5,8 +5,8 @@ import { DRESSINGS } from '@/content/dressings';
 import { expect, test } from './fixtures';
 
 // The static tier (spec §8 "Static tier"): the film's beats read as a calm
-// page, with the existing Blender renders where they fit (night, the two
-// sites alive, the finale), the neutral sign in the visitor's language. The
+// page, with the existing Blender renders where they fit (night, the first
+// site alive, a lit client on the plaza, the finale), the neutral sign in the visitor's language. The
 // new per-beat stills come in Task 6.
 const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
 type Messages = { home: { stillAlt: Record<string, string> } };
@@ -17,7 +17,7 @@ const LOCALES = [
   { locale: 'en', prefix: '/en/', messages: readJson('messages/en.json') as Messages },
 ] as const;
 /** Beat anchor → the render it shows. */
-const STILLS = { noche: 'hero', vida: 'le-tigre-cakes', siguiente: 'los-3-toboganes', contacto: 'contact' } as const;
+const STILLS = { noche: 'hero', vida: 'le-tigre-cakes', plaza: 'los-3-toboganes', contacto: 'contact' } as const;
 const WITH_SIGN = new Set(['hero', 'contact']);
 const READY = { timeout: 60_000 };
 

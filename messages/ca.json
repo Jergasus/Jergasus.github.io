@@ -288,7 +288,8 @@
   "footer": {
     "channels": "On em trobes",
     "building": "Construint ara",
-    "back": "Torna a l’entrada"
+    "back": "Torna a l’entrada",
+    "work": "Tots els treballs"
   },
   "film": {
     "label": "La història",
@@ -309,13 +310,13 @@
         "title": "Le Tigre Cakes · El Prat",
         "body": "El web de Le Tigre Cakes, acabat i en línia."
       },
-      "next": {
-        "title": "Los Tres Toboganes · El Prat",
-        "body": "La càmera surt per l’aparador de Le Tigre Cakes, recorre el carrer de nit i entra pel de Los Tres Toboganes, un bar de tapes amb terrassa al costat del parc dels tobogans, al Prat de Llobregat. El seu web es desplega com un full de paper."
+      "exit": {
+        "title": "Fora, a la plaça",
+        "body": "La càmera surt per l’aparador de Le Tigre Cakes i puja fins a veure la plaça des de dalt."
       },
-      "street": {
+      "hub": {
         "title": "I aquest és el teu",
-        "body": "Un carrer de nit: Le Tigre Cakes i Los Tres Toboganes encesos, els meus productes QuestDay, SakurAI i Rally Voley, i una botiga a les fosques amb la persiana abaixada."
+        "body": "Una plaça amb una parada per client: Le Tigre Cakes i Los Tres Toboganes encesos, els meus productes QuestDay, SakurAI i Rally Voley en quioscos, i al fons una parada a les fosques: la teva."
       },
       "finale": {
         "title": "Encén-lo amb mi",
@@ -337,6 +338,30 @@
       "image": "IMATGE",
       "text": "TEXT",
       "buttons": "BOTONS"
+    },
+    "hub": {
+      "label": "Les parades de la plaça",
+      "enter": "Entra a {name}",
+      "lightUp": "Encén el teu negoci",
+      "yours": "El teu negoci",
+      "tap": "Toca per encendre",
+      "click": "Clica per encendre",
+      "allWork": "Mira tots els treballs",
+      "bar": "Contacte i enllaços",
+      "work": "Treballs"
     }
+  },
+  "works": {
+    "title": "Treballs",
+    "metaTitle": "Treballs · Jesús García",
+    "description": "Tots els webs i productes que he fet: webs per a negocis locals i els meus propis productes.",
+    "lede": "Webs per a negocis locals i els meus propis productes.",
+    "business": "Web per a un negoci",
+    "product": "Producte propi",
+    "visit": "Mira el web",
+    "readCase": "Llegeix el cas",
+    "back": "Torna a l’inici",
+    "newTab": "s’obre en una altra pestanya",
+    "imageAlt": "Captura de pantalla de {project}"
   }
 }

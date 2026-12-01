@@ -1,32 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { getProject, projects } from './projects';
-import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, NEXT_CASE, beatAt, beatByAnchor, beatMid } from './story';
+import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, SCROLL_BEATS, beatAt, beatByAnchor, beatMid } from './story';
 
 describe('the film story', () => {
-  it('has the seven beats in order', () => {
-    expect(BEATS.map((b) => b.id)).toEqual(['night', 'dive', 'build', 'alive', 'next', 'street', 'finale']);
+  // Spec §8f (revised): act 1 (night, dive, build, alive), out through the glass, and the scroll ends
+  // on the plaza (the hub). The finale (your business) is reached by a tap on the dark stall, never by scroll.
+  it('has the beats in order: act 1, the exit, the hub, and the tap-only finale', () => {
+    expect(BEATS.map((b) => b.id)).toEqual(['night', 'dive', 'build', 'alive', 'exit', 'hub', 'finale']);
+    expect(SCROLL_BEATS.map((b) => b.id)).toEqual(['night', 'dive', 'build', 'alive', 'exit', 'hub']);
   });
 
-  it('is contiguous from 0 to 1, every beat with a length', () => {
+  it('is contiguous from 0 to 1, every scroll beat with a length; the finale takes no scroll and sits on the plaza at 1', () => {
     expect(BEATS[0].from).toBe(0);
-    expect(BEATS.at(-1)!.to).toBe(1);
-    for (let i = 0; i < BEATS.length; i++) {
-      expect(BEATS[i].to, BEATS[i].id).toBeGreaterThan(BEATS[i].from);
-      if (i > 0) expect(BEATS[i].from, BEATS[i].id).toBe(BEATS[i - 1].to);
+    expect(SCROLL_BEATS.at(-1)!.to).toBe(1);
+    for (let i = 0; i < SCROLL_BEATS.length; i++) {
+      expect(SCROLL_BEATS[i].to, SCROLL_BEATS[i].id).toBeGreaterThan(SCROLL_BEATS[i].from);
+      if (i > 0) expect(SCROLL_BEATS[i].from, SCROLL_BEATS[i].id).toBe(SCROLL_BEATS[i - 1].to);
     }
+    const finale = BEATS.at(-1)!;
+    expect(finale.id).toBe('finale');
+    expect([finale.from, finale.to]).toEqual([1, 1]);
+    expect(BEAT_VH.finale).toBe(0);
   });
 
   it('has unique anchors, the ones the deep links use', () => {
     const anchors = BEATS.map((b) => b.anchor);
     expect(new Set(anchors).size).toBe(anchors.length);
-    expect(anchors).toEqual(['noche', 'cristal', 'construccion', 'vida', 'siguiente', 'calle', 'contacto']);
+    expect(anchors).toEqual(['noche', 'cristal', 'construccion', 'vida', 'salida', 'plaza', 'contacto']);
   });
 
-  // Spec §4 asked for ~12-16 vh; the owner then asked for every section to take about the same scroll
-  // (2026-12-01), and the film grew to fit rather than squeeze beats 6-7.
-  it('is about 19 viewport heights long, every beat its own scroll in vh', () => {
-    expect(FILM_HEIGHT_VH).toBeGreaterThanOrEqual(18);
-    expect(FILM_HEIGHT_VH).toBeLessThanOrEqual(20);
+  // The owner's pacing rule (2026-12-01): each section about the same scroll. Beats 1-4 keep their px,
+  // the exit is one section, the plaza a short settle where the scroll ends: about 10.5 viewport heights.
+  it('is about 10.5 viewport heights long, every beat its own scroll in vh', () => {
+    expect(FILM_HEIGHT_VH).toBeGreaterThanOrEqual(10);
+    expect(FILM_HEIGHT_VH).toBeLessThanOrEqual(11);
     const run = FILM_HEIGHT_VH - 1;
     for (const b of BEATS) expect((b.to - b.from) * run, b.id).toBeCloseTo(BEAT_VH[b.id], 9);
   });
@@ -41,18 +48,17 @@ describe('the film story', () => {
     }
   });
 
-  it('gives every later beat at least about one build of scroll (owner: each section about the same)', () => {
-    const len = (id: string) => BEAT_VH[id as keyof typeof BEAT_VH];
-    for (const id of ['street', 'finale']) expect(len(id), id).toBeGreaterThanOrEqual(0.95 * len('build'));
-    expect(len('next')).toBeCloseTo(2 * len('build') + len('alive'), 9);
+  it('the exit is one section (a build of scroll), the plaza settles over half of beat 4\'s hold', () => {
+    expect(BEAT_VH.exit).toBeCloseTo(BEAT_VH.build, 9);
+    expect(BEAT_VH.hub).toBeCloseTo(0.5 * BEAT_VH.alive, 9);
   });
 
-  it('finds the beat at any progress, the last one at 1', () => {
+  it('finds the beat at any progress: the plaza at 1 (the scroll ends there), never the tap-only finale', () => {
     expect(beatAt(0).id).toBe('night');
     expect(beatAt(BEATS[2].from).id).toBe('build');
-    expect(beatAt(1).id).toBe('finale');
+    expect(beatAt(1).id).toBe('hub');
     expect(beatAt(-1).id).toBe('night');
-    expect(beatAt(2).id).toBe('finale');
+    expect(beatAt(2).id).toBe('hub');
   });
 
   it('finds a beat by its anchor and gives where a deep link lands (the build lands on the finished site, the rest in the middle)', () => {
@@ -62,28 +68,27 @@ describe('the film story', () => {
     expect(beatByAnchor('nope')).toBeUndefined();
   });
 
-  it('names the featured case each case beat shows: Le Tigre comes alive, Los Tres Toboganes is next', () => {
+  it('names the featured case beat 4 shows: Le Tigre comes alive (the only case in the scroll now)', () => {
     const by = Object.fromEntries(BEATS.map((b) => [b.id, b.project]));
     expect(by.alive).toBe('le-tigre-cakes');
-    expect(by.next).toBe('los-3-toboganes');
+    expect(BEATS.filter((b) => b.project).map((b) => b.id)).toEqual(['alive']);
     for (const b of BEATS.filter((x) => x.project)) expect(getProject(b.project!)?.featured, b.id).toBe(true);
   });
 
-  it('takes the featured order from the data: featured[0] is the first dive, featured[1] the second', () => {
+  it('takes the featured order from the data: featured[0] is the guided first story', () => {
     expect(FEATURED).toEqual(projects.filter((p) => p.featured).map((p) => p.slug));
-    expect(FEATURED.length).toBeGreaterThanOrEqual(2);
+    expect(FEATURED.length).toBeGreaterThanOrEqual(1);
     expect(FEATURED.length).toBeLessThanOrEqual(3);
-    const by = Object.fromEntries(BEATS.map((b) => [b.id, b.project]));
-    expect(by.alive).toBe(FEATURED[0]);
-    expect(by.next).toBe(FEATURED[1]);
     expect(FIRST_CASE).toBe(FEATURED[0]);
-    expect(NEXT_CASE).toBe(FEATURED[1]);
   });
 
-  it('beat 5 lands on the second site built and explorable (near the end of the beat)', () => {
-    const next = beatByAnchor('siguiente')!;
-    expect(next.id).toBe('next');
-    expect(next.land).toBeGreaterThan(0.8);
-    expect(next.land).toBeLessThan(0.95);
+  it('#plaza lands on the plaza once the camera has settled there, #contacto on the plaza at the very end', () => {
+    const hub = beatByAnchor('plaza')!;
+    expect(hub.id).toBe('hub');
+    expect(beatMid(hub)).toBeGreaterThan(hub.from);
+    expect(beatMid(hub)).toBeLessThanOrEqual(1);
+    expect(beatMid(beatByAnchor('contacto')!)).toBe(1);
+    expect(beatByAnchor('siguiente')).toBeUndefined();
+    expect(beatByAnchor('calle')).toBeUndefined();
   });
 });

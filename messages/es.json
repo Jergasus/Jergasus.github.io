@@ -288,7 +288,8 @@
   "footer": {
     "channels": "Dónde encontrarme",
     "building": "Construyendo ahora",
-    "back": "Volver a la entrada"
+    "back": "Volver a la entrada",
+    "work": "Todos los trabajos"
   },
   "film": {
     "label": "La historia",
@@ -309,13 +310,13 @@
         "title": "Le Tigre Cakes · El Prat",
         "body": "La web de Le Tigre Cakes, terminada y en línea."
       },
-      "next": {
-        "title": "Los Tres Toboganes · El Prat",
-        "body": "La cámara sale por el escaparate de Le Tigre Cakes, recorre la calle de noche y entra por el de Los Tres Toboganes, un bar de tapas con terraza junto al parque de los toboganes, en El Prat de Llobregat. Su web se despliega como una hoja de papel."
+      "exit": {
+        "title": "Fuera, a la plaza",
+        "body": "La cámara sale por el escaparate de Le Tigre Cakes y sube hasta ver la plaza desde arriba."
       },
-      "street": {
+      "hub": {
         "title": "Y este es el tuyo",
-        "body": "Una calle de noche: Le Tigre Cakes y Los Tres Toboganes encendidos, mis productos QuestDay, SakurAI y Rally Voley, y una tienda a oscuras con la persiana bajada."
+        "body": "Una plaza con un puesto por cliente: Le Tigre Cakes y Los Tres Toboganes encendidos, mis productos QuestDay, SakurAI y Rally Voley en quioscos, y al fondo un puesto a oscuras: el tuyo."
       },
       "finale": {
         "title": "Enciéndelo conmigo",
@@ -337,6 +338,30 @@
       "image": "IMAGEN",
       "text": "TEXTO",
       "buttons": "BOTONES"
+    },
+    "hub": {
+      "label": "Los puestos de la plaza",
+      "enter": "Entrar en {name}",
+      "lightUp": "Encender tu negocio",
+      "yours": "Tu negocio",
+      "tap": "Toca para encender",
+      "click": "Clic para encender",
+      "allWork": "Ver todos los trabajos",
+      "bar": "Contacto y enlaces",
+      "work": "Trabajos"
     }
+  },
+  "works": {
+    "title": "Trabajos",
+    "metaTitle": "Trabajos · Jesús García",
+    "description": "Todas las webs y productos que he hecho: webs para negocios locales y mis propios productos.",
+    "lede": "Webs para negocios locales y mis propios productos.",
+    "business": "Web para un negocio",
+    "product": "Producto propio",
+    "visit": "Ver la web",
+    "readCase": "Leer el caso",
+    "back": "Volver al inicio",
+    "newTab": "se abre en otra pestaña",
+    "imageAlt": "Captura de pantalla de {project}"
   }
 }

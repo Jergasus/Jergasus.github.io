@@ -13,6 +13,7 @@ import { LiveSite, LiveSiteButton, type LiveItem } from '@/features/film/LiveSit
 import { StructuredData } from '@/features/seo/StructuredData';
 import { personJsonLd } from '@/features/seo/jsonld';
 import { FilmContact } from './FilmContact';
+import { HubBar, HubList, HubOverlay } from './HubParts';
 import { SiteFooter } from './SiteFooter';
 import { StageStill } from './StageStill';
 import { WhatsAppPill } from './WhatsAppPill';
@@ -21,7 +22,7 @@ import { WhatsAppPill } from './WhatsAppPill';
 const STILLS: Partial<Record<BeatId, SectionId>> = {
   night: 'hero',
   alive: 'le-tigre-cakes',
-  next: 'los-3-toboganes',
+  hub: 'los-3-toboganes',
   finale: 'contact',
 };
 
@@ -58,9 +59,10 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
       )}
       <p className="beat__body beat__sr">{t('body')}</p>
       {still && <StageStill id={still} locale={locale} priority={beat.id === 'night'} />}
-      {(beat.id === 'alive' || beat.id === 'next') && beat.project && (
+      {beat.id === 'alive' && beat.project && (
         <ExploreCue slug={beat.project} index={FEATURED.indexOf(beat.project)} title={t('title')} locale={locale} />
       )}
+      {beat.id === 'hub' && <HubList locale={locale} />}
     </section>
   );
 }
@@ -105,7 +107,10 @@ async function ExploreCue({ slug, index, title, locale }: { slug: ProjectSlug; i
  * The home: Dentro del escaparate (spec §6), one short film driven by the
  * scroll. The film's wrapper holds one section per beat (the story's text,
  * for screen readers, search and the static tier); the 3D scene is fixed
- * behind it. After the film, the contact form and the footer.
+ * behind it. The scroll ends on the plaza (the hub), the end of the page
+ * while the film plays: its overlay and compact footer bar sit over it. After
+ * the film, the contact form and the footer, for no-JS, the static tier,
+ * screen readers and search (visually hidden while the film plays).
  */
 export async function HomePage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
@@ -134,7 +139,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
       <noscript>
-        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}'}</style>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar{display:none}.hub-list ul{position:static;translate:none;flex-wrap:wrap}.hub-list__key{position:static!important;width:auto!important;height:auto!important;min-height:2.75rem!important;padding:0 1rem!important;clip-path:none!important}'}</style>
       </noscript>
       <main aria-label={tFilm('label')}>
         <Film
@@ -148,6 +153,8 @@ export async function HomePage({ locale }: { locale: Locale }) {
         </Film>
         <FilmContact locale={locale} />
       </main>
+      <HubOverlay locale={locale} />
+      <HubBar locale={locale} />
       <div
         data-dock
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-end gap-2 px-3 pb-[var(--dock-pad)] md:px-6"

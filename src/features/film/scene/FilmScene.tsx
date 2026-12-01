@@ -11,12 +11,13 @@ import {
   SRGBColorSpace,
   Scene,
   TextureLoader,
+  Vector3,
   type Material,
   type PerspectiveCamera,
   type Texture,
 } from 'three';
 import type { ProjectSlug } from '@/content/projects';
-import { BEATS, FIRST_CASE, NEXT_CASE } from '@/content/story';
+import { BEATS, FIRST_CASE } from '@/content/story';
 import type { Locale } from '@/i18n/routing';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { cursorLight } from '@/features/stage/scene/bakedMaterial';
@@ -24,6 +25,8 @@ import { forgetFailedLoads, loadShop, type ShopKit } from '@/features/stage/scen
 import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
 import { applyChrome } from '../chrome';
 import { dampDisarm, disarmTarget } from '../explore';
+import { HUB, frontCorners, pickable } from '../hub';
+import { applyHubOverlay } from '../hubOverlay';
 import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
 import { damp } from '../progress';
@@ -34,9 +37,8 @@ import { createExplore } from './Explore';
 import { createBuild, type Shot } from './Build';
 import { applyCamera } from './Camera';
 import { createDive } from './Dive';
-import { createNext } from './Next';
 import { createNight, nightPrograms } from './Night';
-import { PAPER_BG } from './Paper';
+import { createOutside } from './Outside';
 import { loadStreet } from './Street';
 
 /*
@@ -45,9 +47,12 @@ import { loadStreet } from './Street';
  * register the whole THREE namespace and defeat tree-shaking). Each frame it
  * damps p toward the scroll's exact progress (the only damped value), takes
  * the timeline's frame at p and hands it to the beats: Night, Dive, Build,
- * Explore and the Camera, then Next (beat 5: out of the window, the street,
- * the next shop and its paper build). The featured cases are data (story.ts).
- * Beat 5's street kit and the next case's shot load lazily, as beat 4 plays.
+ * Explore and the Camera, then Outside (act 2: out of the window and over
+ * the plaza, its venue behind `createHubVenue`). The featured cases are data
+ * (story.ts). The venue's kit loads lazily, as beat 4 plays. On the plaza the
+ * scene also damps the 2D pan (interaction state, never story state), writes
+ * each slot's front on screen (picking, the overlay) and runs the dark
+ * stall's idle flicker.
  */
 
 /** How fast p catches up with the scroll (the spike's cinematic lag). */
@@ -55,9 +60,29 @@ const LAG = 4.2;
 const NIGHT_BG = new Color('#03050b');
 const BLUE_BG = new Color('#020714');
 const ALIVE = BEATS.find((b) => b.id === 'alive')!;
-const NEXT_FROM = BEATS.find((b) => b.id === 'next')!.from;
-/** Beat 5's assets load once the film is half way through beat 4 (or a deep link lands past it). */
-const NEXT_LOAD_AT = ALIVE.from + 0.5 * (ALIVE.to - ALIVE.from);
+const EXIT_FROM = BEATS.find((b) => b.id === 'exit')!.from;
+/** Act 2's venue loads once the film is half way through beat 4 (or a deep link lands past it). */
+const OUTSIDE_LOAD_AT = ALIVE.from + 0.5 * (ALIVE.to - ALIVE.from);
+/** How fast the drawn pan catches up with the asked one. */
+const PAN_LAG = 9;
+/** The dark stall's dead sign tries to start after this long idle on the plaza (ms), then every FLICKER_EVERY. */
+export const IDLE_FLICKER_MS = 4000;
+const FLICKER_EVERY = 5.5;
+/** A neon trying to start: a few stutters (0..1 over ~1.4 s), then dark again. */
+function neonTry(t: number): number {
+  if (t < 0 || t > 1.4) return 0;
+  const bursts = [
+    [0.0, 0.07],
+    [0.16, 0.2],
+    [0.32, 0.52],
+    [0.6, 0.64],
+    [0.78, 1.25],
+  ] as const;
+  for (const [a, b] of bursts) if (t >= a && t <= b) return t > 0.78 ? 0.85 * (1 - (t - 0.78) / 0.6) : 0.55 + 0.45 * Math.sin(t * 90) ** 2;
+  return 0;
+}
+const PICKABLE = pickable(HUB);
+const FRONTS = PICKABLE.map((s) => frontCorners(s).map((c) => new Vector3(...c)));
 
 /* ---------------------------------------------------------------- assets */
 
@@ -111,8 +136,8 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   const build = createBuild(layout, shot);
   const dive = createDive(camera);
   const explore = createExplore(layout);
-  const next = createNext(kit, locale);
-  scene.add(night.group, build.group, next.group, explore.mesh, camera);
+  const outside = createOutside(kit, locale);
+  scene.add(night.group, build.group, outside.group, explore.mesh, camera);
 
   // The night's programs now; the dive's and the build's right after the first frame (warm), so
   // the lit shop shows as soon as it can and the blueprint still never compiles mid-dive.
@@ -141,17 +166,20 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
   const tilt = { x: 0, y: 0 };
   let fpsTimer = 0;
   let loadingLayout: Layout | null = null;
-  /** Beat 5's lazy assets: asked for once, and the next case's shot per layout. */
+  /** Act 2's lazy venue: asked for once. */
   let streetAsked = false;
-  let nextShotLayout: Layout | null = null;
   /** Compiles what just arrived (shown once, out of sight of nothing: the renderer only collects programs). */
   const precompile = () => {
-    const shown = next.group.visible;
-    next.showAll(true);
+    const shown = outside.group.visible;
+    outside.showAll(true);
     gl.compileAsync(scene, camera).catch(() => undefined);
-    next.showAll(false);
-    next.group.visible = shown;
+    outside.showAll(false);
+    outside.group.visible = shown;
   };
+  const corner = new Vector3();
+  /** When the current idle flicker cycle started (s, scene clock), -1 while not idle; when the plaza came up (ms). */
+  let idleFrom = -1;
+  let hubSince = -1;
   const fpsBox = new URLSearchParams(location.search).has('fps') ? document.querySelector<HTMLElement>('[data-film-fps]') : null;
 
   return {
@@ -191,38 +219,19 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
           });
       }
 
-      // Beat 5's street and the next case's shot, lazily: as beat 4 plays (or a deep link lands past it).
-      if (Math.max(filmState.p, filmState.target) >= NEXT_LOAD_AT) {
-        if (!streetAsked) {
-          streetAsked = true;
-          loadStreet()
-            .then((kit) => {
-              next.setStreet(kit, NIGHT_BG);
-              filmState.loaded.street = true;
-              precompile();
-            })
-            .catch(() => {
-              // Given up for the session (no retry every frame): the street is dressing, not story,
-              // and without it the two shops stand in the dark, as the night shop does in beat 1.
-            });
-        }
-        if (nextShotLayout !== build.layout) {
-          const want = build.layout;
-          nextShotLayout = want;
-          // Folded blank right away (its pieces are data), printed once the shot arrives.
-          next.setBlank(want, filmMedia(NEXT_CASE, want).slices);
-          loadShot(NEXT_CASE, want)
-            .then((s) => {
-              if (build.layout !== want) return;
-              gl.initTexture(s.texture);
-              next.setShot(want, s);
-              filmState.loaded.next = true;
-              precompile();
-            })
-            .catch(() => {
-              // Given up for this layout (no retry every frame): the paper unfolds blank.
-            });
-        }
+      // Act 2's venue, lazily: as beat 4 plays (or a deep link lands past it).
+      if (!streetAsked && Math.max(filmState.p, filmState.target) >= OUTSIDE_LOAD_AT) {
+        streetAsked = true;
+        loadStreet()
+          .then((kit) => {
+            outside.setVenue(kit, HUB, NIGHT_BG);
+            filmState.loaded.street = true;
+            precompile();
+          })
+          .catch(() => {
+            // Given up for the session (no retry every frame): the venue is dressing, not story,
+            // and without it the plaza is the lead shop in the dark, its slots still chosen by tap.
+          });
       }
 
       // p, the only damped value: a deep link or the first frame snaps.
@@ -234,14 +243,49 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       }
       const frame = frameAt(filmState.p, build.layout, filmState.frame);
 
-      (scene.background as Color).copy(frame.crossed ? BLUE_BG : frame.paper ? PAPER_BG : NIGHT_BG);
-      // The night shop is beats 1-2's; from beat 5 on, its place on the street is the first client's shop (Next).
-      const nightOn = !frame.crossed && frame.p < NEXT_FROM;
+      (scene.background as Color).copy(frame.crossed ? BLUE_BG : NIGHT_BG);
+      // The night shop is beats 1-2's; from the exit on, its place is the lead client's shop (Outside).
+      const nightOn = !frame.crossed && frame.p < EXIT_FROM;
       night.group.visible = nightOn;
-      applyCamera(camera, frame, build.layout, size.width / size.height, time);
+
+      // The plaza's 2D pan: damped toward what the input asked, laid over the frame's camera as the hub comes in.
+      const hubState = filmState.hub;
+      hubState.pan.x = damp(hubState.pan.x, hubState.target.x, PAN_LAG, dt);
+      hubState.pan.z = damp(hubState.pan.z, hubState.target.z, PAN_LAG, dt);
+      applyCamera(camera, frame, build.layout, size.width / size.height, time, hubState.pan.x * frame.hub, hubState.pan.z * frame.hub);
       camera.updateMatrixWorld();
       if (nightOn) night.update(frame, time, dt, camera, filmState.pointer);
-      else if (frame.p >= NEXT_FROM) cursorLight.color.value.setRGB(0, 0, 0);
+      else if (frame.p >= EXIT_FROM) cursorLight.color.value.setRGB(0, 0, 0);
+
+      // On the plaza: each slot's front on screen (the tap, the hover, the overlay), and the idle flicker.
+      if (frame.hub > 0) {
+        for (let i = 0; i < FRONTS.length; i++) {
+          const q = hubState.quads[i];
+          let depth = 0;
+          for (let c = 0; c < 4; c++) {
+            corner.copy(FRONTS[i][c]);
+            depth += corner.distanceTo(camera.position) / 4;
+            corner.project(camera);
+            q.pts[2 * c] = ((corner.x + 1) / 2) * size.width;
+            q.pts[2 * c + 1] = ((1 - corner.y) / 2) * size.height;
+            if (corner.z > 1) depth = -1e9;
+          }
+          q.depth = depth > 0 ? depth : -1;
+        }
+      } else {
+        for (const q of hubState.quads) q.depth = -1;
+      }
+      // Idle: nothing done since the plaza came up (or since the last input, whichever is later).
+      const now = performance.now();
+      if (frame.hub < 0.5) hubSince = -1;
+      else if (hubSince < 0) hubSince = now;
+      const idle = frame.hub >= 0.5 && filmState.live === null && now - Math.max(hubState.idleAt, hubSince) >= IDLE_FLICKER_MS;
+      if (!idle) idleFrom = -1;
+      else if (idleFrom < 0) idleFrom = time;
+      const cycle = idleFrom < 0 ? -1 : (time - idleFrom) % FLICKER_EVERY;
+      const flicker = cycle < 0 ? 0 : neonTry(cycle);
+      if (flicker > 0 && hubState.flicker === 0) hubState.flickers++;
+      hubState.flicker = flicker;
       dive.update(frame, time, camera, filmState.lite);
 
       // Beat 4's disarm: interaction state, damped on the scene's clock (never story state).
@@ -260,7 +304,7 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       // The disarm parts beat 4's built page into its layers; on beat 5's paper page it lifts the flaps.
       const disarm = filmState.disarm;
       build.update(frame, time, camera, filmState.lite, first ? disarm : 0, tilt);
-      next.update(frame, time, camera, filmState.lite, first ? 0 : disarm);
+      outside.update(frame, time, camera, filmState.lite, frame.hub >= 0.5 ? hubState.hover : -1, flicker);
       explore.update(frame, time, filmState.hover, disarm, camera, size, filmState.pageRect);
 
       // Beat 3's blueprint HUD: where its labels point, then the labels themselves (a DOM overlay).
@@ -271,8 +315,9 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
       else filmState.hudAnchors.fill(Number.NaN);
       applyHud(frame, hudDisarm, build.layout, size, filmState.hudAnchors);
 
-      // The chrome follows the frame (written only when it changes).
+      // The chrome follows the frame (written only when it changes), and the plaza's overlay its fronts.
       applyChrome(frame);
+      applyHubOverlay(frame.hub);
 
       filmState.frames++;
       const calls = gl.info.render.calls;
@@ -291,10 +336,10 @@ function createWorld(kit: ShopKit, shot: LoadedShot, layout: Layout, locale: Loc
     },
     dispose() {
       dive.dispose();
-      scene.remove(night.group, build.group, next.group, explore.mesh, camera);
+      scene.remove(night.group, build.group, outside.group, explore.mesh, camera);
       night.dispose();
       build.dispose();
-      next.dispose();
+      outside.dispose();
       explore.dispose();
     },
   };

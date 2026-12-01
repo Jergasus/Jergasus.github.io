@@ -660,3 +660,51 @@ test('a resize while the site is open: the panel follows the view, grows from th
   await expect.poll(async () => Math.abs((await film(page)).target - before.target), READY).toBeLessThan(1e-4);
   await expect.poll(async () => Math.abs((await film(page)).p - before.p), READY).toBeLessThan(1e-3);
 });
+
+// Parked from the Task 3 review: a phone on its side (844 × 390) is a phone, so the site opens full screen.
+test.describe('on a phone on its side (landscape, touch)', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test('a tap on the page opens the real site full screen, not a panel, with Cerrar on screen', async ({ page }) => {
+    await stubClient(page);
+    await atAlive(page);
+    const c = await pageCentre(page);
+    await page.touchscreen.tap(c.x, c.y);
+    await expect(frame(page)).toBeVisible();
+    await expect(dialog(page)).toHaveAttribute('data-mode', 'full');
+    await expect.poll(async () => (await dialog(page).locator('.live__frame').boundingBox())!.width).toBeCloseTo(844, 0);
+    const box = (await dialog(page).locator('.live__frame').boundingBox())!;
+    expect(box.x).toBeCloseTo(0, 0);
+    expect(box.y).toBeCloseTo(0, 0);
+    expect(box.height).toBeCloseTo(390, 0);
+    const button = (await close(page).boundingBox())!;
+    expect(button.y).toBeGreaterThanOrEqual(0);
+    expect(button.y + button.height).toBeLessThanOrEqual(390);
+    expect(button.x + button.width).toBeLessThanOrEqual(844);
+    await close(page).tap();
+    await expect(dialog(page)).toBeHidden(READY);
+  });
+});
+
+// Parked from the Task 3 review: a resize from a phone's full screen to a desktop's panel while the site is open.
+test('a resize from full screen (a phone) to a panel (a desktop) while the site is open: it becomes the panel, the close lands on the same p', async ({ page }) => {
+  await stubClient(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await atAlive(page);
+  const before = await film(page);
+  await clickPage(page);
+  await expect(dialog(page)).toHaveAttribute('data-mode', 'full');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const want = livePanel({ width: 1280, height: 800 });
+  expect(want.mode).toBe('panel');
+  await expect(dialog(page)).toHaveAttribute('data-mode', 'panel');
+  const panel = dialog(page).locator('.live__frame');
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(want.width, 0);
+  const box = (await panel.boundingBox())!;
+  expect(box.x).toBeCloseTo(want.x, 0);
+  expect(box.y).toBeCloseTo(want.y, 0);
+  expect(box.height).toBeCloseTo(want.height, 0);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden(READY);
+  await expect.poll(async () => Math.abs((await film(page)).target - before.target), READY).toBeLessThan(1e-3);
+});

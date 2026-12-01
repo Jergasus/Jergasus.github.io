@@ -288,7 +288,8 @@
   "footer": {
     "channels": "Find me",
     "building": "Building now",
-    "back": "Back to the entrance"
+    "back": "Back to the entrance",
+    "work": "All my work"
   },
   "film": {
     "label": "The story",
@@ -309,13 +310,13 @@
         "title": "Le Tigre Cakes · El Prat",
         "body": "The Le Tigre Cakes website, finished and online."
       },
-      "next": {
-        "title": "Los Tres Toboganes · El Prat",
-        "body": "The camera leaves through the window of Le Tigre Cakes, glides down the street at night and goes in through the window of Los Tres Toboganes, a tapas bar with a terrace next to the slides park in El Prat de Llobregat. Its website unfolds like a sheet of paper."
+      "exit": {
+        "title": "Out to the plaza",
+        "body": "The camera leaves through the window of Le Tigre Cakes and rises until it sees the plaza from above."
       },
-      "street": {
+      "hub": {
         "title": "And this one is yours",
-        "body": "A street at night: Le Tigre Cakes and Los Tres Toboganes lit up, my products QuestDay, SakurAI and Rally Voley, and a dark shop with its shutter down."
+        "body": "A plaza with a stall for each client: Le Tigre Cakes and Los Tres Toboganes lit up, my products QuestDay, SakurAI and Rally Voley in kiosks, and at its head a dark stall: yours."
       },
       "finale": {
         "title": "Light it up with me",
@@ -337,6 +338,30 @@
       "image": "IMAGE",
       "text": "TEXT",
       "buttons": "BUTTONS"
+    },
+    "hub": {
+      "label": "The stalls on the plaza",
+      "enter": "Step into {name}",
+      "lightUp": "Light up your business",
+      "yours": "Your business",
+      "tap": "Tap to light it up",
+      "click": "Click to light it up",
+      "allWork": "See all my work",
+      "bar": "Contact and links",
+      "work": "Work"
     }
+  },
+  "works": {
+    "title": "Work",
+    "metaTitle": "Work · Jesús García",
+    "description": "Every website and product I have made: websites for local businesses and my own products.",
+    "lede": "Websites for local businesses and my own products.",
+    "business": "Website for a business",
+    "product": "Own product",
+    "visit": "Visit the website",
+    "readCase": "Case study",
+    "back": "Back home",
+    "newTab": "opens in a new tab",
+    "imageAlt": "Screenshot of {project}"
   }
 }
