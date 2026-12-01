@@ -36,8 +36,8 @@ export const filmState = {
   resumes: 0,
   /** True once the scene drew its first frame. */
   ready: false,
-  /** Act 2's lazy assets, once in the scene: the hub's venue (the street kit today). */
-  loaded: { street: false },
+  /** Act 2's lazy assets, once in the scene: the hub's venue (the street kit today), and which story's shot is printed (its slug). */
+  loaded: { street: false, story: null as string | null },
   /**
    * The hub (spec §8f/§8g): interaction state, never story state. The 2D pan
    * over the plaza (`target` where input asked, `pan` as drawn, damped by the
@@ -54,8 +54,6 @@ export const filmState = {
     flicker: 0,
     /** How many times the dead sign has tried to start (e2e). */
     flickers: 0,
-    /** The last shop a tap or a key asked to enter (Task 5 builds the story; e2e). */
-    entered: null as string | null,
     /** The visitor has panned (a drag, a wheel): the arrival's pan hint is no longer needed. */
     panned: false,
     /** The arrival's pan hint, once per visit: `playing` while it drifts, `hinted` once it is over (or skipped); `peek` is its drift as drawn (m). */
@@ -63,6 +61,23 @@ export const filmState = {
     hinted: false,
     peek: 0,
   },
+  /**
+   * A stall's story (shopStore.ts, shopTimeline.ts): the stall whose story the scroll plays (null on
+   * the film), its progress (`target` from the scroll, `q` as drawn, damped by the scene; `snap` jumps
+   * there), the camera's eased fly to it or back to the plaza (`fly` asked of the scene, which clears it;
+   * `flying` while it plays), and a return under way.
+   */
+  shop: {
+    slug: null as string | null,
+    target: 0,
+    q: 0,
+    snap: false,
+    fly: null as 'in' | 'out' | null,
+    flying: false,
+    returning: false,
+  },
+  /** Where the camera is as drawn (world, m), written by the scene each frame (e2e: the fly lands in front of the stall). */
+  eye: [0, 0, 0] as [number, number, number],
   /** Keyboard focus is in the contact block or the footer (shown when focused): the plaza's chrome steps aside. */
   away: false,
   /** The finale (Task 5b): asked for by a tap on the dark stall. */
@@ -88,8 +103,8 @@ export const filmState = {
     name: null as HTMLElement | null,
     cue: null as HTMLElement | null,
     pill: null as HTMLElement | null,
-    /** The explore cues, one per featured case in the film (beat 4's, beat 5's), keyed by their `data-film-explore` value. */
-    explore: new Map<number, HTMLElement>(),
+    /** The explore cues, keyed by their `data-film-explore` value: the film's (`film`, beat 4) and each story's (its slug). */
+    explore: new Map<string, HTMLElement>(),
     /** Beat 3's blueprint HUD (BuildHud.tsx). */
     hud: null as HTMLElement | null,
     /** The hub's overlay (HubOverlay.tsx): the dark stall's cue, the hover outline and name. */
@@ -114,6 +129,7 @@ export function resetFilmState(): void {
   filmState.canvas = false;
   filmState.ready = false;
   filmState.loaded.street = false;
+  filmState.loaded.story = null;
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
   filmState.hub.hover = -1;
@@ -121,11 +137,12 @@ export function resetFilmState(): void {
   filmState.hub.idleAt = 0;
   filmState.hub.flicker = 0;
   filmState.hub.flickers = 0;
-  filmState.hub.entered = null;
   filmState.hub.panned = false;
   filmState.hub.playing = false;
   filmState.hub.hinted = false;
   filmState.hub.peek = 0;
+  Object.assign(filmState.shop, { slug: null, target: 0, q: 0, snap: false, fly: null, flying: false, returning: false });
+  filmState.eye[0] = filmState.eye[1] = filmState.eye[2] = 0;
   filmState.away = false;
   filmState.finale = null;
   filmState.active = true;

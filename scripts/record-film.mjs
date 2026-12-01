@@ -16,8 +16,16 @@
  * page. There it pans across and along (a drag, or a finger: it grabs the
  * world, a free 2D pan), lights the stalls under a moving mouse, taps the dark
  * stall (a stub until Task 5b), waits idle for its sign to flicker, then goes
- * back into the film (the bar's "↑" on a phone, the wheel on a desktop) and
+ * back into the film (the bar's "↑": every wheel pans the plaza now) and
  * down again.
+ *
+ * --shops true: the stall stories (Task 5) on the plaza, from an e2e build
+ * (`NEXT_PUBLIC_E2E=1`, for `window.__film`: --url http://localhost:4173/). A
+ * pan to Los Tres Toboganes and a tap on it (the camera flies to its front),
+ * its story scrolled (the dive, the paper unfold, the hold), a tap on the page
+ * (its real site opens, then closes), on past the story's end (back to the
+ * plaza where it was); then Le Tigre (its fly-in build) left with "← plaza";
+ * then Los Tres Toboganes again, left with the browser's Back.
  */
 import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -42,6 +50,9 @@ const openFor = Number(args.open ?? 3500);
 const url = args.url ?? 'http://localhost:4180/';
 const touch = args.touch ? args.touch !== 'false' : width < 768;
 const out = resolve(args.out ?? `.playwright-mcp/film-${width}.webm`);
+
+/** Where the story's hold sits on its scroll (shopTimeline.ts SHOP_STORY: dive 2.08, build 2.7027, hold 1.0023, out 1.0023 vh). */
+const STORY_HOLD = (2.08 + 2.7027 + 0.5) / (2.08 + 2.7027 + 2 * 1.0023);
 
 const sleep = (t) => new Promise((done) => setTimeout(done, t));
 const tmp = join(tmpdir(), `record-film-${process.pid}`);
@@ -77,7 +88,10 @@ for (let i = 1; i <= steps; i++) {
 }
 await sleep(hold);
 
-if (args.hub && args.hub !== 'false') {
+if (args.shops && args.shops !== 'false') {
+  await shops();
+  await finish();
+} else if (args.hub && args.hub !== 'false') {
   await plaza();
   await finish();
 } else {
@@ -151,19 +165,91 @@ async function plaza() {
   // Idle: the dark sign tries to start after ~4 s.
   if (!touch) await page.mouse.move(width - 4, 4);
   await sleep(7000);
-  // Back into the film (the bar's "↑" on a phone, the wheel on a desktop), then down to the plaza again.
-  if (touch) {
-    await page.locator('[data-hub-bar] [data-hub-top]').tap();
-    await sleep(3500);
-  } else {
-    for (let i = 0; i < 14; i++) {
-      await page.mouse.wheel(0, -160);
-      await sleep(60);
-    }
-  }
+  // Back into the film (the bar's "↑": every wheel pans the plaza now), then down to the plaza again.
+  const top = page.locator('[data-hub-bar] [data-hub-top]');
+  if (touch) await top.tap();
+  else await top.click();
+  await sleep(3500);
   await sleep(1800);
   await scrollTo(1);
   await sleep(2600);
+}
+
+/** A stall's front centre on screen, from the scene's own picking quads (e2e build). */
+async function stallAt(slug) {
+  return page.evaluate((slug) => {
+    const i = Number([...document.querySelectorAll('[data-hub-slot]')].find((a) => a.getAttribute('href')?.includes(slug)).dataset.hubSlot);
+    const q = window.__film.hub.quads[i];
+    return { x: Math.round((q.pts[0] + q.pts[2] + q.pts[4] + q.pts[6]) / 4), y: Math.round((q.pts[1] + q.pts[3] + q.pts[5] + q.pts[7]) / 4) };
+  }, slug);
+}
+
+async function tap(at) {
+  if (touch) await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.click(at.x, at.y);
+}
+
+/** Scrolls the story steadily from one progress to another. */
+async function storyScroll(a, b, ms) {
+  const box = await page.evaluate(() => {
+    const r = document.querySelector('[data-shop-story]').getBoundingClientRect();
+    return { top: r.top + window.scrollY, run: r.height - window.innerHeight };
+  });
+  const n = Math.max(1, Math.round(ms / 16));
+  for (let i = 0; i <= n; i++) {
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), box.top + (a + ((b - a) * i) / n) * box.run);
+    await sleep(16);
+  }
+}
+
+async function enter(slug) {
+  await tap(await stallAt(slug));
+  await page.waitForFunction(() => window.__film.shop.slug !== null);
+  await sleep(1800);
+}
+
+async function exploreAndClose() {
+  const r = await page.evaluate(() => ({ ...window.__film.pageRect }));
+  await tap({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) });
+  await sleep(openFor);
+  const close = page.locator('dialog[data-live-site] .live__close');
+  if (await close.isVisible()) {
+    if (touch) await close.tap();
+    else await close.click();
+  }
+  await sleep(1600);
+}
+
+async function shops() {
+  const c = { x: Math.round(width / 2), y: Math.round(height * 0.55) };
+  // Los Tres Toboganes (paper): a pan toward its wing, a tap, its story, its site, and on past its end.
+  await drag(c, { x: c.x + Math.round(width * (touch ? 0.45 : 0.25)), y: c.y });
+  await sleep(1400);
+  await enter('los-3-toboganes');
+  await storyScroll(0, STORY_HOLD, 10000);
+  await sleep(1800);
+  await exploreAndClose();
+  await storyScroll(STORY_HOLD, 1, 3500);
+  await page.waitForFunction(() => window.__film.shop.slug === null, null, { timeout: 15000 });
+  await sleep(2800);
+  // Le Tigre (its fly-in build), left with "← plaza".
+  await drag(c, { x: c.x - Math.round(width * (touch ? 0.45 : 0.25)), y: c.y });
+  await sleep(1400);
+  await enter('le-tigre-cakes');
+  await storyScroll(0, STORY_HOLD, 9000);
+  await sleep(1800);
+  const back = page.locator('[data-shop-back]');
+  if (touch) await back.tap();
+  else await back.click();
+  await sleep(2800);
+  // Los Tres Toboganes again, left with the browser's Back (the phone's).
+  await drag(c, { x: c.x + Math.round(width * (touch ? 0.45 : 0.25)), y: c.y });
+  await sleep(1400);
+  await enter('los-3-toboganes');
+  await storyScroll(0, 0.3, 3000);
+  await sleep(800);
+  await page.goBack();
+  await sleep(3000);
 }
 
 async function tapPage() {

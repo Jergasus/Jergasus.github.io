@@ -2669,6 +2669,78 @@
   }
 }
 
+/*
+ * A stall's story (spec §8f/§8g, shopStore.ts): while it plays, the film's wrapper steps out of the
+ * document and the story's own takes its place, so the page scrolls the story (its length is
+ * --story-vh viewport heights). Its text is visually hidden like the beats'; the way back to the plaza
+ * is a small icon button, top left, on its own near-opaque chip (it reads on the blueprint, the paper
+ * and a daytime plaza alike). The story's explore cue moves its name aside for it.
+ */
+@layer components {
+  html[data-shop] .film {
+    display: none;
+  }
+
+  .shop-story__run {
+    position: relative;
+    height: calc(var(--story-vh, 8) * 100lvh);
+  }
+
+  html[data-stage="ready"] .shop-story__run {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .shop-back {
+    position: fixed;
+    top: max(0.625rem, env(safe-area-inset-top, 0px));
+    left: max(0.625rem, env(safe-area-inset-left, 0px));
+    z-index: 12;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--hub-chip);
+    box-shadow:
+      inset 0 0 0 1px var(--chrome-line),
+      0 2px 10px rgb(0 0 0 / 0.25);
+    color: var(--hub-chip-ink);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: scale 120ms var(--ease-out);
+  }
+
+  .shop-back:active {
+    scale: 0.94;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .shop-back:hover {
+      background: rgb(30 26 38 / 0.95);
+    }
+  }
+
+  .shop-back:focus-visible {
+    outline: 2px solid var(--glow);
+    outline-offset: 2px;
+  }
+
+  /* The story's name sits beside the back button, on its line. */
+  .shop-story .film-explore__name {
+    top: calc(max(0.625rem, env(safe-area-inset-top, 0px)) + 1.375rem - 5.5px);
+    left: calc(max(0.625rem, env(safe-area-inset-left, 0px)) + 3.5rem);
+  }
+
+  html[data-live] .shop-back {
+    visibility: hidden;
+  }
+}
+
 /* The work list (TrabajosPage.tsx): every project as a card, one column on a phone. */
 @layer components {
   .works-grid {

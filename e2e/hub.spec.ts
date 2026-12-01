@@ -11,8 +11,9 @@ import { expect, test } from './fixtures';
 
 // Act 2, the hub (spec §8f/§8g): out through Le Tigre's glass and up over a
 // plaza where every client is a stall, the dark one (yours) at its head. The
-// scroll ends there and the plaza is the end of the page: a 2D drag or a
-// trackpad pans it, a tap chooses a stall (stub hooks for Tasks 5/5b), the
+// scroll ends there and the plaza is the end of the page: every gesture pans it
+// (a drag, a wheel, a trackpad), a tap chooses a stall (its story, shop.spec.ts;
+// the finale's stub hook for Task 5b), the
 // dark stall wears its cue and flickers when idle, a compact footer bar and
 // the WhatsApp pill sit over it. The venue (the 3D) is a placeholder.
 
@@ -45,7 +46,8 @@ const film = (page: Page) =>
       drawCalls: f.drawCalls,
       maxDrawCalls: f.maxDrawCalls,
       loaded: { ...f.loaded },
-      hub: structuredClone({ target: f.hub.target, pan: f.hub.pan, hover: f.hub.hover, quads: f.hub.quads, flickers: f.hub.flickers, flicker: f.hub.flicker, entered: f.hub.entered, hinted: f.hub.hinted, peek: f.hub.peek }),
+      hub: structuredClone({ target: f.hub.target, pan: f.hub.pan, hover: f.hub.hover, quads: f.hub.quads, flickers: f.hub.flickers, flicker: f.hub.flicker, hinted: f.hub.hinted, peek: f.hub.peek }),
+      shop: f.shop.slug,
       finale: f.finale,
     };
   });
@@ -169,11 +171,11 @@ for (const viewport of [
       const end = await film(page);
       expect(end.hub.target.x).toBeCloseTo(bounds.x[0], 6);
       await expect.poll(async () => (await film(page)).hub.pan.x, READY).toBeCloseTo(bounds.x[0], 2);
-      expect(end.hub.entered).toBeNull();
+      expect(end.shop).toBeNull();
       expect(end.finale).toBeNull();
     });
 
-    test('a tap on the dark stall asks for the finale; on a lit stall, its story (stub hooks)', async ({ page }) => {
+    test('a tap on the dark stall asks for the finale (stub hook); on a lit stall, its story', async ({ page }) => {
       await atPlaza(page);
       const dark = await centreOf(page, DARK);
       await page.mouse.click(dark.x, dark.y);
@@ -187,7 +189,8 @@ for (const viewport of [
       await page.waitForTimeout(900);
       const at = await centreOf(page, TOBOGANES);
       await page.mouse.click(Math.min(Math.max(at.x, 5), viewport.width - 5), at.y);
-      await expect.poll(async () => (await film(page)).hub.entered).toBe('los-3-toboganes');
+      await expect.poll(async () => (await film(page)).shop).toBe('los-3-toboganes');
+      expect(new URL(page.url()).searchParams.get('tienda')).toBe('los-3-toboganes');
     });
 
     test('nothing third-party loads on the plaza, and it stays under 60 draw calls', async ({ page, baseURL }) => {
@@ -218,9 +221,12 @@ test('on a desktop, a mouse over a stall lights it and shows its name; the curso
   await expect(page.locator('[data-hub-name]')).toBeHidden();
 });
 
-test('a sideways trackpad swipe or shift+wheel pans across; a wheel up goes back into the film at once', async ({ page }) => {
+// Owner ruling (after Task 4): every gesture pans the plaza, the vertical wheel and a trackpad's two fingers
+// too; the way back into the film is the bar's "↑" (and the keyboard's Home).
+test('every wheel pans the plaza (sideways across, up and down along) and never scrolls the page; Home and "↑" still go back', async ({ page }) => {
   await atPlaza(page);
   await page.mouse.move(720, 500);
+  const y = await page.evaluate(() => window.scrollY);
   await page.keyboard.down('Shift');
   await page.mouse.wheel(0, 120);
   await page.keyboard.up('Shift');
@@ -228,15 +234,59 @@ test('a sideways trackpad swipe or shift+wheel pans across; a wheel up goes back
   await expect.poll(async () => (await film(page)).hub.target.x).toBeGreaterThan(0);
   await page.mouse.wheel(-200, 0);
   await expect.poll(async () => (await film(page)).hub.target.x).toBeLessThan(0);
-  // Up and down the wheel is the page's: it never pans, and a wheel up scrolls back into the film.
-  const z = (await film(page)).hub.target.z;
-  const y = await page.evaluate(() => window.scrollY);
+  // Up the wheel (or two fingers up a trackpad): the plaza comes with it, the camera toward its head.
   await page.mouse.wheel(0, -200);
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(y);
-  expect((await film(page)).hub.target.z).toBe(z);
+  await expect.poll(async () => (await film(page)).hub.target.z).toBeLessThan(0);
+  // Down: back toward the entrance (as far as the pan goes); the page never moves either way.
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 200);
+  await expect.poll(async () => (await film(page)).hub.target.z).toBeGreaterThan(0);
   for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -200);
-  await expect.poll(async () => (await film(page)).target, READY).toBeLessThan(HUB_BEAT.from);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  expect((await film(page)).frame.hub).toBe(1);
+  await expect(page.locator('html')).toHaveAttribute('data-hub', '');
+  // The keyboard's Home (the browser's own scroll, with the focus on the page) still takes it back to the start
+  // of the film. Pressed again on each poll: Chromium can drop a keyboard scroll that lands right after wheels.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('Home');
+      return (await film(page)).target;
+    }, READY)
+    .toBe(0);
   await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/, READY);
+});
+
+for (const [prefix, locale] of [['', 'es'], ['/ca', 'ca'], ['/en', 'en']] as const) {
+  test(`${locale}: the bar's "↑" is labelled "${COPY[locale].top}"`, async ({ page }) => {
+    await atPlaza(page, prefix ? `${prefix.slice(1)}/#plaza` : '#plaza');
+    await expect(page.locator('[data-hub-bar] [data-hub-top]')).toHaveAttribute('aria-label', COPY[locale].top);
+  });
+}
+
+test('the keyboard reaches "↑" from the list of stalls; Enter takes the film to its start and the focus to its first heading', async ({ page }) => {
+  await atPlaza(page);
+  // The list's last link ("all my work"), then the next Tab: the bar, its "↑" first.
+  await page.getByRole('link', { name: COPY.es.allWork }).focus();
+  await page.keyboard.press('Tab');
+  const top = page.locator('[data-hub-bar] [data-hub-top]');
+  await expect(top).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await film(page)).target, READY).toBe(0);
+  await expect(page.locator('#noche h1')).toBeFocused();
+});
+
+test('with reduced motion "↑" jumps at once (no smooth scroll)', async ({ page }) => {
+  await atPlaza(page);
+  // Turned on after the film started (the calm page is chosen on load).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const at = await page.evaluate(() => {
+    const top = document.querySelector<HTMLElement>('[data-film]')!.getBoundingClientRect().top + window.scrollY;
+    document.querySelector<HTMLElement>('[data-hub-bar] [data-hub-top]')!.click();
+    // Read in the same task: a smooth scroll would still be on its way.
+    return { y: window.scrollY, top };
+  });
+  expect(at.y).toBe(at.top);
 });
 
 test.describe('on a phone (touch)', () => {
@@ -273,7 +323,7 @@ test.describe('on a phone (touch)', () => {
     await expect.poll(async () => (await film(page)).hub.target.x).toBeGreaterThan(0);
     await swipe(page, { x: 200, y: 300 }, { x: 200, y: 600 }, 16);
     await expect.poll(async () => (await film(page)).hub.target.z).toBeLessThan(0);
-    expect((await film(page)).hub.entered).toBeNull();
+    expect((await film(page)).shop).toBeNull();
     // Far past every edge, both ways: the page never moves, and the plaza springs back inside its bounds.
     const bounds = hubPanBounds(HUB, { w: 390, h: 844 });
     for (const [a, b] of [
@@ -355,9 +405,13 @@ test('the keyboard: the list of stalls brings the film to the plaza and calls th
   await expect.poll(async () => (await film(page)).frame.hub, READY).toBe(1);
   expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press('Enter');
-  await expect.poll(async () => (await film(page)).hub.entered).toBe(projects[0].slug);
+  await expect.poll(async () => (await film(page)).shop).toBe(projects[0].slug);
   const names = await page.locator('[data-hub-list] [data-hub-slot]').allTextContents();
   expect(names).toEqual([...pickable(HUB).filter((s) => s.slug).map((s) => `Entrar en ${projects.find((p) => p.slug === s.slug)!.name}`), COPY.es.lightUp]);
+  // Back out of its story (Esc): the focus comes back to the list, on the stall it chose.
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await film(page)).shop, READY).toBeNull();
+  await expect(enter).toBeFocused();
   const light = page.getByRole('button', { name: COPY.es.lightUp });
   await light.focus();
   await page.keyboard.press('Enter');
@@ -741,7 +795,7 @@ test('ctrl, cmd, shift or alt on a stall\'s link keep the browser default; a pla
     const fire = (init: MouseEventInit) => {
       const e = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
       link.dispatchEvent(e);
-      return { prevented: e.defaultPrevented, entered: window.__film!.hub.entered };
+      return { prevented: e.defaultPrevented, entered: window.__film!.shop.slug };
     };
     const out = [fire({ ctrlKey: true }), fire({ metaKey: true }), fire({ shiftKey: true }), fire({ altKey: true }), fire({ button: 1 })];
     return [...out, fire({})];

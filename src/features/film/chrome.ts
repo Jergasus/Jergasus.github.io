@@ -14,16 +14,20 @@ import type { FilmFrame } from './timeline';
  * film keep WhatsApp reachable throughout.
  */
 
-const shown = { name: -1, cue: -1, pill: -1, hub: -1, explore: new Map<number, number>() };
+const shown = { name: -1, cue: -1, pill: -1, hub: -1, explore: new Map<string, number>() };
+
+/** The film's own explore cue (beat 4's); each story's is keyed by its stall's slug. */
+export const FILM_CUE = 'film';
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
 export function applyChrome(frame: FilmFrame): void {
   const { name, cue, pill, explore, bar } = filmState.chrome;
   const n = round(frame.name);
-  // Each case's cue: only the explorable page's own (beat 4's or beat 5's).
+  // Each cue: only the explorable page's own (beat 4's, or the story's being played).
+  const active = filmState.shop.slug ?? FILM_CUE;
   for (const [key, el] of explore) {
-    const a = key === frame.exploreCase ? round(frame.explore) : 0;
+    const a = key === active ? round(frame.explore) : 0;
     if (a !== shown.explore.get(key)) {
       el.style.setProperty('--explore', String(a));
       el.toggleAttribute('data-shown', a >= 0.5);

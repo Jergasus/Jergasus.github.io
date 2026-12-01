@@ -163,7 +163,10 @@ export function openLive(slug: ProjectSlug, from: HTMLElement | null = null, at:
   restoration ??= window.history.scrollRestoration;
   window.history.scrollRestoration = 'manual';
   homeKey = navigationApi()?.currentEntry?.key ?? null;
-  window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), live: slug }, '', `?live=${slug}${window.location.hash}`);
+  // Over whatever the entry already says (a stall's story keeps its `?tienda=`, shopStore.ts).
+  const url = new URL(window.location.href);
+  url.searchParams.set('live', slug);
+  window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), live: slug }, '', url.pathname + url.search + url.hash);
   lockScroll();
   set({ slug, phase: 'open' });
 }

@@ -2,14 +2,15 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { FEATURED, FILM_HEIGHT_VH, beatByAnchor, beatMid, type Beat } from '@/content/story';
+import { FILM_HEIGHT_VH, FIRST_CASE, beatByAnchor, beatMid, type Beat } from '@/content/story';
+import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
 import { detectTier } from '@/features/stage/detectTier';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { resetStageState } from '@/features/stage/state';
 import type { LiveTier } from '@/features/stage/tier';
 import { BuildHud, type HudStrings } from './BuildHud';
-import { applyChrome, resetChrome } from './chrome';
+import { FILM_CUE, applyChrome, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
 import { HUB, clampPan, hubPanBounds, metresPerPx, panDrag, pickSlot } from './hub';
 import { chooseSlot, enhanceHubLinks } from './hubHooks';
@@ -17,6 +18,8 @@ import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
+import { cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop } from './shopStore';
+import { SHOP_STORY, shopFrameAt } from './shopTimeline';
 import { ShopWire } from './ShopWire';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
@@ -44,11 +47,12 @@ const pageVisible = () => typeof document === 'undefined' || !document.hidden;
  * the middle of that beat and snaps there, with no damping.
  */
 
-export function Film({ locale, signText, hud, children }: { locale: Locale; signText: string; hud: HudStrings; children: ReactNode }) {
+export function Film({ locale, signText, hud, stories, children }: { locale: Locale; signText: string; hud: HudStrings; stories?: ReactNode; children: ReactNode }) {
   const [stage, setStage] = useState<{ status: Status; tier: LiveTier }>({ status: 'off', tier: 'full' });
   const [active, setActive] = useState(pageVisible);
   const wrapper = useRef<HTMLDivElement>(null);
   const cue = useRef<HTMLDivElement>(null);
+  const storyRef = useRef<HTMLDivElement>(null);
   /** False once unmounted: a late ready or error from the scene must not touch the page. */
   const live = useRef(false);
 
@@ -64,9 +68,9 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     filmState.chrome.name = wrapper.current?.querySelector<HTMLElement>('[data-film-name]') ?? null;
     filmState.chrome.cue = cue.current;
     filmState.chrome.pill = document.querySelector<HTMLElement>('[data-dock]');
-    // One explore cue per featured case in the film, by its index (0: beat 4, 1: beat 5).
-    const cues = Array.from(wrapper.current?.querySelectorAll<HTMLElement>('[data-film-explore]') ?? []);
-    filmState.chrome.explore = new Map(cues.map((cue) => [Number(cue.dataset.filmExplore), cue]));
+    // The explore cues: the film's (beat 4) and each stall story's, by their key (chrome.ts).
+    const cues = Array.from(document.querySelectorAll<HTMLElement>('[data-film-explore]'));
+    filmState.chrome.explore = new Map(cues.map((cue) => [cue.dataset.filmExplore ?? FILM_CUE, cue]));
     filmState.chrome.hud = document.querySelector<HTMLElement>('[data-film-hud]');
     bindHud(filmState.chrome.hud);
     filmState.chrome.hub = document.querySelector<HTMLElement>('[data-hub-overlay]');
@@ -85,9 +89,13 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     if (tier === 'static') {
       html.dataset.stage = 'static';
       resetChrome();
+      // The calm page has no stories: a link to one lands on the page as it is.
+      cleanShopUrl();
       return teardown;
     }
     html.dataset.stage = 'pending';
+    // Shop mode (shopStore.ts): its history entry, Esc and "← plaza".
+    const disconnectShop = connectShop();
     // While the film plays, the plaza's links (the calm page's way) act as buttons that call its hooks.
     enhanceHubLinks(true);
     let pendingStart: { kind: 'idle' | 'timeout'; handle: number } | null = null;
@@ -111,6 +119,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       INTENT.forEach((type) => window.removeEventListener(type, start));
       if (pendingStart?.kind === 'idle') window.cancelIdleCallback(pendingStart.handle);
       else if (pendingStart?.kind === 'timeout') window.clearTimeout(pendingStart.handle);
+      disconnectShop();
       teardown();
     };
   }, []);
@@ -122,6 +131,18 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     const read = () => {
       const vh = window.innerHeight;
       filmState.layout = layoutFor(window.innerWidth / Math.max(vh, 1));
+      // In a stall's story the document scrolls the story's wrapper, not the film's (the film keeps its place).
+      const shop = filmState.shop;
+      if (shop.slug) {
+        const story = storyRef.current;
+        if (story) shop.target = filmProgress(story.getBoundingClientRect(), vh);
+        if (!filmState.ready) {
+          shop.q = shop.target;
+          shopFrameAt(shop.slug, shop.q, filmState.layout, filmState.frame);
+          if (document.documentElement.dataset.stage === 'pending') applyChrome(filmState.frame);
+        }
+        return;
+      }
       filmState.target = filmProgress(film.getBoundingClientRect(), vh);
       // Before the scene runs there is nothing to damp: the frame follows the scroll.
       if (!filmState.ready) {
@@ -174,26 +195,56 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       if (beat) jump(beat);
     };
     film.addEventListener('focusin', onFocusIn);
+    // A story's explore keys (visually hidden until focused) take the story to its hold, as beat 4's do.
+    const story = storyRef.current;
+    const onStoryFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest('[data-film-explore]') || !filmState.shop.slug) return;
+      if (target.closest('[data-film-explore]')?.hasAttribute('data-shown') || !story) return;
+      const rect = story.getBoundingClientRect();
+      const q = (SHOP_STORY.hold[0] + SHOP_STORY.hold[1]) / 2;
+      window.scrollTo({ top: scrollForProgress(q, rect.top + window.scrollY, rect.height, window.innerHeight), behavior: 'instant' });
+      filmState.shop.target = filmState.shop.q = q;
+      filmState.shop.snap = true;
+      shopFrameAt(filmState.shop.slug, q, filmState.layout, filmState.frame);
+      applyChrome(filmState.frame);
+    };
+    story?.addEventListener('focusin', onStoryFocus);
     read();
-    land(location.hash);
+    // A link to a stall's story (`?tienda=`): the plaza under it, then the story. One that names none lands on the plaza.
+    const linked = linkedShop();
+    const plaza = beatByAnchor('plaza');
+    if (linked !== undefined && document.documentElement.dataset.stage !== 'static' && plaza) {
+      if (linked === null) cleanShopUrl();
+      jump(plaza);
+      if (linked) openLinkedShop(linked);
+    } else land(location.hash);
     window.addEventListener('scroll', read, { passive: true });
     window.addEventListener('resize', read);
     window.addEventListener('hashchange', onHash);
     return () => {
       film.removeEventListener('focusin', onFocusIn);
+      story?.removeEventListener('focusin', onStoryFocus);
       window.removeEventListener('scroll', read);
       window.removeEventListener('resize', read);
       window.removeEventListener('hashchange', onHash);
     };
   }, []);
 
-  // Past the film (the contact block and the footer cover the view), the scene stops drawing.
+  // Past the film (the contact block and the footer cover the view), the scene stops drawing. A stall's
+  // story takes the film's place in the document: in view while either is.
   const [inView, setInView] = useState(true);
   useEffect(() => {
     const film = wrapper.current;
     if (!film || typeof IntersectionObserver !== 'function') return;
-    const observer = new IntersectionObserver(([entry]) => setInView(() => entry.isIntersecting));
+    const seen = new Map<Element, boolean>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) seen.set(entry.target, entry.isIntersecting);
+      const any = [...seen.values()].some(Boolean);
+      setInView(() => any);
+    });
     observer.observe(film);
+    if (storyRef.current) observer.observe(storyRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -278,9 +329,8 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       const held = wasHeld({ holding, pointerType: e.pointerType, ms: e.timeStamp - p.t });
       const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll, held });
       if (!tap || !explorable(e.clientX, e.clientY, e.target)) return;
-      // The explorable page's own case: beat 4's or beat 5's (data, story.ts).
-      const slug = FEATURED[filmState.frame.exploreCase];
-      if (!slug) return;
+      // The explorable page's own case: the story's stall, or the film's first case (beat 4).
+      const slug = (filmState.shop.slug ?? FIRST_CASE) as ProjectSlug;
       setHover(false);
       openLive(slug, null, { x: e.clientX, y: e.clientY });
       // A finger's tap still has its compatibility mouse events and click to come (after touchend), and they
@@ -333,11 +383,11 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
     };
   }, []);
 
-  // The plaza (spec §8f/§8g): a drag (mouse, or one finger: the page hands it drags, globals.css), a
-  // trackpad's two-finger scroll or a shift+wheel pans it in 2D, damped and clamped (the scene damps it).
-  // What the pan cannot take along its length scrolls the page, so a swipe down or a scroll up from the
-  // arrival frame always returns into the film. A tap (short, still) chooses the stall under it; a pan never
-  // does. A mouse over a stall lights it and shows its name. The keyboard's list calls the same hooks.
+  // The plaza (spec §8f/§8g): every gesture pans it (owner): a drag (mouse, or one finger: the page hands it
+  // drags, globals.css), a wheel or a trackpad's two-finger scroll, either axis, damped and clamped (the scene
+  // damps it); none scrolls the page. The way back into the film is the bar's "↑" (and the keyboard's Home).
+  // A tap (short, still) chooses the stall under it; a pan never does. A mouse over a stall lights it and shows
+  // its name. The keyboard's list calls the same hooks.
   useEffect(() => {
     const html = document.documentElement;
     const hub = filmState.hub;
@@ -416,14 +466,14 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza.
       if (!onPlaza() || e.ctrlKey) return;
       const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? window.innerHeight : 1;
+      // Shift turns a plain wheel sideways (as a page does).
       const sideways = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
-      // Up and down the wheel (or two fingers on a trackpad) is the page's: it scrolls back into the film.
-      if (!e.shiftKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return;
-      // Sideways (or shift+wheel) pans across, the content moving with the fingers as a drag does; it is
-      // always the plaza's, even at its edge, so a trackpad swipe never becomes the browser's back or forward
-      // (with html[data-hub] { overscroll-behavior-x: none }).
+      const along = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY;
+      // Owner: every gesture pans the plaza, either axis, the content moving with the fingers as a drag does.
+      // It is always the plaza's, even at its edge: never the page's scroll, never the browser's back or
+      // forward (with html[data-hub] { overscroll-behavior-x: none }).
       e.preventDefault();
-      drag(hub.target, -sideways * unit, 0);
+      drag(hub.target, -sideways * unit, -along * unit);
       settle();
     };
     const onScroll = () => {
@@ -442,13 +492,16 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
         const y = film ? film.getBoundingClientRect().top + window.scrollY : 0;
         const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
         window.scrollTo({ top: y, behavior: calm ? 'instant' : 'smooth' });
+        // The focus goes with it, to the film's first heading (never lost on the body), so the next Tab starts there.
+        film?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
         return;
       }
       const button = slotOf(e.target);
       // Only a plain primary click is the plaza's: ctrl, cmd, shift or alt keep the link's own (a new tab).
       if (!button || !filmPlays() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      chooseSlot(Number(button.dataset.hubSlot));
+      // A click from the keyboard (Enter: detail 0) gets the focus back on return; a mouse's does not need it.
+      chooseSlot(Number(button.dataset.hubSlot), e.detail === 0 ? button : null);
     };
     const onKey = (e: KeyboardEvent) => {
       awake();
@@ -456,7 +509,7 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
       const button = e.key === ' ' ? slotOf(e.target) : null;
       if (!button || !filmPlays()) return;
       e.preventDefault();
-      chooseSlot(Number(button.dataset.hubSlot));
+      chooseSlot(Number(button.dataset.hubSlot), button);
     };
     // A resize changes the bounds: the asked pan comes back inside them.
     const onResize = () => {
@@ -512,6 +565,8 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
 
   const onError = useCallback(() => {
     if (!live.current) return;
+    // A story cannot play without the scene: back to the page, at the plaza's place.
+    finishReturn();
     filmState.ready = false;
     filmState.canvas = false;
     document.documentElement.dataset.stage = 'failed';
@@ -549,6 +604,10 @@ export function Film({ locale, signText, hud, children }: { locale: Locale; sign
         style={{ '--film-vh': FILM_HEIGHT_VH } as CSSProperties}
       >
         {children}
+      </div>
+      {/* A stall's story (shopStore.ts): its own scroll, taking the film's place in the document while it plays. */}
+      <div ref={storyRef} data-shop-story className="shop-story" hidden>
+        {stories}
       </div>
       {/* The night's first screen while the 3D loads: the shopfront draws itself where the shop will light up. */}
       <div className="film-loader" aria-hidden="true">

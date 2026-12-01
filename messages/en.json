@@ -352,6 +352,12 @@
       "linkedin": "LinkedIn (opens in a new tab)",
       "github": "GitHub (opens in a new tab)",
       "top": "Back to the start"
+    },
+    "shop": {
+      "back": "Back to the plaza",
+      "title": "Inside {name}",
+      "fly": "You go in through the {name} window and its website builds itself, piece by piece, on a blue blueprint.",
+      "paper": "You go in through the {name} window and its website arrives folded like a sheet of paper, then unfolds."
     }
   },
   "works": {

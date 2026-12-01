@@ -1,0 +1,381 @@
+import type { Page } from '@playwright/test';
+import { getProject } from '@/content/projects';
+import { HUB, darkSlot, hubPanBounds, hubPose } from '@/features/film/hub';
+import { SHOP_STORY, facingPose, storyOf } from '@/features/film/shopTimeline';
+import type { Layout } from '@/features/film/timeline';
+import { expect, test } from './fixtures';
+
+// Task 5, stall stories on tap (spec §8f/§8g): a tap (or the keyboard's list) on a
+// lit stall flies the camera to face it and the scroll plays its own story: the
+// dive through its window, its site building in its own style (Le Tigre flies in,
+// Los Tres Toboganes unfolds as paper), the explorable hold (its real site opens),
+// and back out. Past its end, "← plaza", Esc or Back return to the plaza where it
+// was left, never leaving the site (the @history tests also run on WebKit). A link
+// to `?tienda=<slug>` opens the story. Nothing third-party loads before a tap on
+// the built page. The client sites are stubbed (no network).
+
+test.describe.configure({ timeout: 150_000 });
+const READY = { timeout: 60_000 };
+const SITES = { 'le-tigre-cakes': getProject('le-tigre-cakes')!.liveUrl!, 'los-3-toboganes': getProject('los-3-toboganes')!.liveUrl! } as const;
+type Slug = keyof typeof SITES;
+const SIZES = [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+] as const;
+
+/** Every request to a client's domain is answered by a stub site (and recorded). */
+async function stubClients(page: Page) {
+  const hits: string[] = [];
+  for (const url of Object.values(SITES)) {
+    await page.route(`${url}/**`, (route) => {
+      hits.push(route.request().url());
+      const path = new URL(route.request().url()).pathname;
+      const title = path === '/carta/' ? 'La carta' : 'Inicio';
+      const body = `<!doctype html><meta charset="utf-8"><title>${title}</title><h1>${title}</h1><a id="go" href="/carta/">Ver la carta</a>`;
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+    });
+  }
+  return hits;
+}
+
+const waitReady = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-stage', 'ready', READY);
+const state = (page: Page) =>
+  page.evaluate(() => {
+    const f = window.__film!;
+    return {
+      p: f.p,
+      target: f.target,
+      layout: f.layout,
+      eye: [...f.eye],
+      shop: { ...f.shop },
+      frame: { hub: f.frame.hub, explore: f.frame.explore, crossed: f.frame.crossed, paper: f.frame.paper, build: f.frame.build, unfold: f.frame.unfold, shop: f.frame.shop },
+      hub: { target: { ...f.hub.target }, pan: { ...f.hub.pan } },
+      pageRect: { ...f.pageRect },
+      maxDrawCalls: f.maxDrawCalls,
+      loaded: { ...f.loaded },
+    };
+  });
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+const dialog = (page: Page) => page.locator('dialog[data-live-site]');
+const back = (page: Page) => page.locator('[data-shop-back]');
+
+async function atPlaza(page: Page, path = '/#plaza') {
+  await page.goto(path);
+  await waitReady(page);
+  await expect.poll(async () => (await state(page)).loaded.street, READY).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
+  await expect.poll(() => page.evaluate(() => window.__film!.hub.hinted && window.__film!.hub.peek === 0), READY).toBe(true);
+}
+
+/** Pans the plaza so a stall is on screen (and `z` along), then returns its front's centre (CSS px). */
+async function bringOnScreen(page: Page, slug: Slug, z = 0) {
+  const slot = HUB.find((s) => s.slug === slug)!;
+  const view = page.viewportSize()!;
+  const bounds = hubPanBounds(HUB, { w: view.width, h: view.height });
+  const x = Math.min(Math.max(slot.x - darkSlot(HUB).x, bounds.x[0]), bounds.x[1]);
+  const px = slot.rotY === 0 ? 0 : x;
+  await page.evaluate(([x, z]) => {
+    window.__film!.hub.target.x = x;
+    window.__film!.hub.target.z = z;
+  }, [px, z]);
+  await expect.poll(async () => {
+    const { pan } = (await state(page)).hub;
+    return Math.abs(pan.x - px) + Math.abs(pan.z - z);
+  }, READY).toBeLessThan(0.01);
+  const q = await page.evaluate((i) => window.__film!.hub.quads[i], slot.index);
+  expect(q.depth).toBeGreaterThan(0);
+  const c = { x: (q.pts[0] + q.pts[2] + q.pts[4] + q.pts[6]) / 4, y: (q.pts[1] + q.pts[3] + q.pts[5] + q.pts[7]) / 4 };
+  return { x: Math.min(Math.max(c.x, 6), view.width - 6), y: Math.min(Math.max(c.y, 6), view.height - 6) };
+}
+
+/** Taps (or clicks) a stall on the plaza; resolves, with the pan it was tapped at, once its story is on and the camera's fly has landed. */
+async function tapStall(page: Page, slug: Slug, { touch = false, z = 0 } = {}) {
+  const at = await bringOnScreen(page, slug, z);
+  const pan = (await state(page)).hub.target;
+  if (touch) await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await state(page)).shop.slug).toBe(slug);
+  await expect.poll(async () => (await state(page)).shop.flying, READY).toBe(false);
+  return pan;
+}
+
+/** Scrolls the story to q and waits for its drawn progress to arrive. */
+async function storyTo(page: Page, q: number) {
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-shop-story]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, q);
+  await expect.poll(async () => Math.abs((await state(page)).shop.q - q), READY).toBeLessThan(0.002);
+}
+
+const HOLD = (SHOP_STORY.hold[0] + SHOP_STORY.hold[1]) / 2;
+const near = (a: number[], b: readonly number[], tolerance = 0.05) => a.every((v, i) => Math.abs(v - b[i]) < tolerance);
+
+/** Back on the plaza, on the portfolio's home, where it was left: the scroll, the film, the pan. */
+async function expectPlaza(page: Page, before: { y: number; target: number; pan: { x: number; z: number } }) {
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
+  await expect.poll(() => new URL(page.url()).searchParams.has('tienda'), READY).toBe(false);
+  await expect(page.locator('html')).not.toHaveAttribute('data-shop', /.*/);
+  await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
+  // Long enough for any stray extra Back to have landed.
+  await page.waitForTimeout(1200);
+  const url = new URL(page.url());
+  expect(url.hostname).toBe('localhost');
+  expect(url.pathname).toBe('/');
+  expect(url.search).toBe('');
+  await expect(page.locator('[data-film]')).toBeVisible();
+  expect(await scrollY(page)).toBe(before.y);
+  const at = await state(page);
+  expect(at.target).toBeCloseTo(before.target, 3);
+  expect(at.hub.target).toEqual(before.pan);
+  expect(at.frame.hub).toBe(1);
+  // The camera flew back over the plaza, to the pan it left.
+  await expect.poll(async () => (await state(page)).shop.flying, READY).toBe(false);
+  const layout = at.layout as Layout;
+  const pose = hubPose(HUB, layout, before.pan);
+  await expect.poll(async () => near((await state(page)).eye, pose.position, 0.05), READY).toBe(true);
+}
+
+for (const viewport of SIZES) {
+  test.describe(`at ${viewport.width}`, () => {
+    test.use({ viewport });
+
+    test('a tap on Los Tres Toboganes: ?tienda=, the camera flies to face it, its story unfolds as paper, explore opens its site; past the end, back to the plaza where it was', async ({ page }) => {
+      const hits = await stubClients(page);
+      const urls: string[] = [];
+      page.on('request', (r) => urls.push(r.url()));
+      await atPlaza(page);
+      const story = storyOf('los-3-toboganes')!;
+      // The fly: about a second, eased, from the plaza to the stall's front (sampled in the page on every frame).
+      await page.evaluate(() => {
+        const w = window as unknown as { __fly: { start: number; end: number } };
+        w.__fly = { start: 0, end: 0 };
+        const tick = () => {
+          const flying = window.__film!.shop.flying;
+          if (flying && !w.__fly.start) w.__fly.start = performance.now();
+          if (!flying && w.__fly.start && !w.__fly.end) w.__fly.end = performance.now();
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      const before = { y: await scrollY(page), target: (await state(page)).target, pan: { x: 0, z: 0 } };
+      // Panned along a little first: the return must come back to that pan.
+      before.pan = await tapStall(page, 'los-3-toboganes', { z: -1 });
+      const fly = await page.evaluate(() => (window as unknown as { __fly: { start: number; end: number } }).__fly);
+      expect(fly.end - fly.start).toBeGreaterThan(700);
+      expect(fly.end - fly.start).toBeLessThan(2200);
+      expect(new URL(page.url()).searchParams.get('tienda')).toBe('los-3-toboganes');
+      await expect(page.locator('html')).toHaveAttribute('data-shop', 'los-3-toboganes');
+      await expect(page.locator('[data-film]')).toBeHidden();
+      await expect(back(page)).toBeVisible();
+      // Landed facing the stall.
+      const layout = (await state(page)).layout as Layout;
+      expect(near((await state(page)).eye, facingPose(story.slot, layout).position)).toBe(true);
+      // The scroll is the story's now: through the window, the paper unfolds.
+      await storyTo(page, (SHOP_STORY.build[0] + SHOP_STORY.build[1]) / 2);
+      let at = await state(page);
+      expect(at.frame.paper).toBe(true);
+      expect(at.frame.crossed).toBe(false);
+      expect(at.frame.unfold).toBeGreaterThan(0);
+      await expect.poll(async () => (await state(page)).loaded.story, READY).toBe('los-3-toboganes');
+      // The hold: explorable, its cue shown; nothing from anywhere else so far.
+      await storyTo(page, HOLD);
+      at = await state(page);
+      expect(at.frame.explore).toBe(1);
+      await expect(page.locator('[data-film-explore="los-3-toboganes"]')).toHaveAttribute('data-shown', '');
+      await expect(page.locator('[data-film-explore="los-3-toboganes"] .film-explore__name')).toBeVisible();
+      expect(urls.filter((u) => new URL(u).hostname !== 'localhost')).toEqual([]);
+      expect(at.maxDrawCalls).toBeLessThan(60);
+      // A tap on the page opens its real site.
+      const r = at.pageRect;
+      await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+      await expect(dialog(page).locator('iframe')).toHaveAttribute('src', SITES['los-3-toboganes']);
+      await expect.poll(() => hits.length).toBeGreaterThan(0);
+      expect(new URL(page.url()).searchParams.get('tienda')).toBe('los-3-toboganes');
+      await dialog(page).getByRole('button', { name: 'Cerrar' }).click();
+      await expect(dialog(page)).toBeHidden(READY);
+      await expect.poll(() => new URL(page.url()).searchParams.get('live'), READY).toBeNull();
+      expect(new URL(page.url()).searchParams.get('tienda')).toBe('los-3-toboganes');
+      expect((await state(page)).shop.slug).toBe('los-3-toboganes');
+      // Scrolling past the end: out through its window, then back to the plaza where it was left.
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+      await expectPlaza(page, before);
+    });
+
+    test('a tap on Le Tigre replays its story: it flies in over the blueprint and holds explorable', async ({ page }) => {
+      await stubClients(page);
+      await atPlaza(page);
+      await tapStall(page, 'le-tigre-cakes');
+      const story = storyOf('le-tigre-cakes')!;
+      const layout = (await state(page)).layout as Layout;
+      expect(near((await state(page)).eye, facingPose(story.slot, layout).position)).toBe(true);
+      await storyTo(page, (SHOP_STORY.build[0] + SHOP_STORY.build[1]) / 2);
+      const at = await state(page);
+      expect(at.frame.crossed).toBe(true);
+      expect(at.frame.paper).toBe(false);
+      expect(at.frame.build).toBeGreaterThan(0);
+      await storyTo(page, HOLD);
+      expect((await state(page)).frame.explore).toBe(1);
+      await expect(page.locator('[data-film-explore="le-tigre-cakes"]')).toHaveAttribute('data-shown', '');
+      const r = (await state(page)).pageRect;
+      await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+      await expect(dialog(page).locator('iframe')).toHaveAttribute('src', SITES['le-tigre-cakes']);
+    });
+  });
+}
+
+for (const how of ['← plaza', 'Escape', 'Back'] as const) {
+  test(`@history ${how} returns from a story to the plaza where it was, never leaving the site`, async ({ page }) => {
+    await atPlaza(page);
+    const before = { y: await scrollY(page), target: (await state(page)).target, pan: { x: 0, z: 0 } };
+    before.pan = await tapStall(page, 'le-tigre-cakes');
+    await storyTo(page, 0.3);
+    if (how === '← plaza') {
+      await expect(back(page)).toHaveAttribute('aria-label', 'Volver a la plaza');
+      await back(page).click();
+    }
+    if (how === 'Escape') await page.keyboard.press('Escape');
+    if (how === 'Back') await page.goBack();
+    await expectPlaza(page, before);
+  });
+}
+
+test('@history without the Navigation API, "← plaza" and Back still land on the plaza, never off the site', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'navigation', { configurable: true, value: undefined });
+  });
+  await stubClients(page);
+  await atPlaza(page);
+  const before = { y: await scrollY(page), target: (await state(page)).target, pan: { x: 0, z: 0 } };
+  before.pan = await tapStall(page, 'le-tigre-cakes');
+  // The real site opened and navigated inside, closed: its entries are behind ours.
+  await storyTo(page, HOLD);
+  const r = (await state(page)).pageRect;
+  await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+  const site = page.frameLocator('dialog[data-live-site] iframe');
+  await expect(site.locator('h1')).toHaveText('Inicio');
+  await site.locator('#go').click();
+  await expect(site.locator('h1')).toHaveText('La carta');
+  await dialog(page).getByRole('button', { name: 'Cerrar' }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('live'), READY).toBeNull();
+  await page.waitForTimeout(800);
+  await back(page).click();
+  await expectPlaza(page, before);
+  // And once more, with the phone's Back.
+  before.pan = await tapStall(page, 'le-tigre-cakes');
+  await page.goBack();
+  await expectPlaza(page, before);
+});
+
+test('@history the real site opened in a story, a navigation inside it, closed, then Back: the plaza, still the portfolio', async ({ page }) => {
+  await stubClients(page);
+  await atPlaza(page);
+  const before = { y: await scrollY(page), target: (await state(page)).target, pan: { x: 0, z: 0 } };
+  before.pan = await tapStall(page, 'le-tigre-cakes');
+  await storyTo(page, HOLD);
+  const r = (await state(page)).pageRect;
+  await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+  const site = page.frameLocator('dialog[data-live-site] iframe');
+  await expect(site.locator('h1')).toHaveText('Inicio');
+  await site.locator('#go').click();
+  await expect(site.locator('h1')).toHaveText('La carta');
+  await dialog(page).getByRole('button', { name: 'Cerrar' }).click();
+  await expect(dialog(page)).toBeHidden(READY);
+  await expect.poll(() => new URL(page.url()).searchParams.get('live'), READY).toBeNull();
+  await page.waitForTimeout(1200);
+  expect((await state(page)).shop.slug).toBe('le-tigre-cakes');
+  await page.goBack();
+  await expectPlaza(page, before);
+});
+
+test('@history a link to ?tienda= opens that story straight; Back lands on the plaza, never off the site', async ({ page }) => {
+  await page.goto('/?tienda=los-3-toboganes');
+  await waitReady(page);
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBe('los-3-toboganes');
+  expect(new URL(page.url()).searchParams.get('tienda')).toBe('los-3-toboganes');
+  await expect(page.locator('[data-film]')).toBeHidden();
+  // Straight onto its first frame (no fly from anywhere), facing the stall.
+  const at = await state(page);
+  expect(at.shop.q).toBe(0);
+  await expect.poll(async () => near((await state(page)).eye, facingPose(storyOf('los-3-toboganes')!.slot, at.layout as Layout).position), READY).toBe(true);
+  await page.goBack();
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
+  await page.waitForTimeout(1000);
+  const url = new URL(page.url());
+  expect(url.hostname).toBe('localhost');
+  expect(url.search).toBe('');
+  expect((await state(page)).frame.hub).toBe(1);
+  await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
+});
+
+for (const slug of ['no-such-stall', 'questday'] as const) {
+  test(`@history a link to ?tienda=${slug} (no story) lands on the plaza and cleans the URL`, async ({ page }) => {
+    await page.goto(`/?tienda=${slug}`);
+    await waitReady(page);
+    await expect.poll(() => new URL(page.url()).search).toBe('');
+    await expect.poll(async () => (await state(page)).frame.hub, READY).toBe(1);
+    expect((await state(page)).shop.slug).toBeNull();
+    await expect(page.locator('html')).not.toHaveAttribute('data-shop', /.*/);
+  });
+}
+
+test('the keyboard: the list enters a story (its heading focused), Tab reaches its explore button (the story comes to its hold) and the real site; Esc twice, back on the list', async ({ page }) => {
+  await stubClients(page);
+  await atPlaza(page);
+  const enter = page.getByRole('button', { name: 'Entrar en Los Tres Toboganes' });
+  await enter.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await state(page)).shop.slug).toBe('los-3-toboganes');
+  await expect(page.locator('[data-story="los-3-toboganes"] h2')).toBeFocused();
+  await page.keyboard.press('Tab');
+  const explore = page.getByRole('button', { name: 'Explorar la web de Los Tres Toboganes' });
+  await expect(explore).toBeFocused();
+  await expect.poll(async () => (await state(page)).frame.explore, READY).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect(dialog(page).locator('iframe')).toHaveAttribute('src', SITES['los-3-toboganes']);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden(READY);
+  await expect.poll(() => new URL(page.url()).searchParams.get('live'), READY).toBeNull();
+  await expect(explore).toBeFocused();
+  // Still in the story; the next Esc returns to the plaza, the focus back on the stall it chose.
+  expect((await state(page)).shop.slug).toBe('los-3-toboganes');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
+  await expect(enter).toBeFocused();
+});
+
+test('"← plaza" is labelled in each language and sits clear of the story\'s name', async ({ page }) => {
+  for (const [path, label] of [
+    ['/?tienda=le-tigre-cakes', 'Volver a la plaza'],
+    ['/ca/?tienda=le-tigre-cakes', 'Torna a la plaça'],
+    ['/en/?tienda=le-tigre-cakes', 'Back to the plaza'],
+  ] as const) {
+    await page.goto(path);
+    await waitReady(page);
+    await expect(back(page)).toBeVisible(READY);
+    await expect(back(page)).toHaveAttribute('aria-label', label);
+    const box = (await back(page).boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  await storyTo(page, HOLD);
+  const name = (await page.locator('[data-film-explore="le-tigre-cakes"] .film-explore__name').boundingBox())!;
+  const button = (await back(page).boundingBox())!;
+  expect(name.x).toBeGreaterThan(button.x + button.width);
+});
+
+test.describe('on a phone (touch)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('a finger taps a stall into its story, and the story scrolls natively (no plaza pan)', async ({ page }) => {
+    await atPlaza(page);
+    await tapStall(page, 'los-3-toboganes', { touch: true });
+    await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
+    expect(await page.locator('body').evaluate((el) => getComputedStyle(el).touchAction)).toBe('auto');
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.synthesizeScrollGesture', { x: 200, y: 600, yDistance: -500, speed: 1500 });
+    await cdp.detach();
+    await expect.poll(async () => (await state(page)).shop.target).toBeGreaterThan(0.01);
+  });
+});

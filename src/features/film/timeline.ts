@@ -132,6 +132,8 @@ export interface FilmFrame {
   /** Beat 3's blueprint HUD (HUD_LABELS): each label's strength and its decode progress, 0..1 (hud.ts). */
   hud: number[];
   decode: number[];
+  /** A stall's story (shopTimeline.ts `shopFrameAt`), not the film: no night, no plaza. */
+  shop: boolean;
 }
 
 /** Beat 3's HUD labels: three pieces, both buttons as one, and the page's size. */
@@ -151,6 +153,8 @@ const SHOP_CENTRE: Vec3 = [0, 1.75, -1.6];
 /* ---------------------------------------------------------------- the spike's clock */
 
 const T = { p0: 0.025, pc: 0.3, pl: 0.44, settleA: 0.84, settleB: 0.95, end: 0.98 } as const;
+/** The spike clock's marks (the shop stories map their dive and build onto it): start, crossing, landing, end. */
+export const SPIKE_CLOCK = T;
 /** The site is complete once the last piece is in (its window's end). */
 const BUILT = 0.835;
 /** Each beat's stretch of the spike clock. */
@@ -285,8 +289,8 @@ const N = {
   explore: [SETTLED, SETTLED + 0.06 * HOLD],
   out: [1 - 0.18 * HOLD, 1],
 } as const;
-/** The linear beat 5's sections on its own clock u: the next glass, the paper settled. */
-export const LINEAR_NEXT = { dive: N.dive, cross: CROSS, settled: SETTLED } as const;
+/** The linear beat 5's sections on its own clock u: the next glass, the landing past it, the paper settled. */
+export const LINEAR_NEXT = { dive: N.dive, cross: CROSS, land: N.land, settled: SETTLED } as const;
 /** Eye height on the street (m). */
 const EYE = 1.75;
 /** Where the camera looks on the street: the facades' middle. */
@@ -446,8 +450,29 @@ export function createFrame(): FilmFrame {
     pill: 0,
     hud: new Array(HUD_COUNT).fill(0),
     decode: new Array(HUD_COUNT).fill(0),
+    shop: false,
   };
 }
+
+/** Puts a frame back to createFrame's state, in place (no allocation). */
+export function clearFrame(out: FilmFrame): FilmFrame {
+  const fresh = CLEAR;
+  for (const key of Object.keys(fresh) as (keyof FilmFrame)[]) {
+    const v = fresh[key];
+    if (Array.isArray(v)) {
+      const arr = out[key] as number[];
+      for (let i = 0; i < v.length; i++) arr[i] = (v as number[])[i];
+    } else if (key === 'camera') {
+      const c = out.camera;
+      c.position[0] = c.position[1] = c.position[2] = 0;
+      c.target[0] = c.target[1] = c.target[2] = 0;
+      c.fov = 40;
+      c.roll = 0;
+    } else (out as unknown as Record<string, unknown>)[key] = v;
+  }
+  return out;
+}
+const CLEAR = createFrame();
 
 /** The spike clock at film progress p. */
 function clockAt(p: number): number {
@@ -578,6 +603,7 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   const hubLen = HUB_BEAT.to - HUB_BEAT.from;
   out.hub = smooth(HUB_BEAT.from + HUB_LIVE[0] * hubLen, HUB_BEAT.from + HUB_LIVE[1] * hubLen, p);
   out.pill = smooth(HUB_BEAT.from, HUB_BEAT.from + 0.01, p);
+  out.shop = false;
   return out;
 }
 

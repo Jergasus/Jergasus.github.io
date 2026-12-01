@@ -352,6 +352,12 @@
       "linkedin": "LinkedIn (se abre en otra pestaña)",
       "github": "GitHub (se abre en otra pestaña)",
       "top": "Volver al inicio"
+    },
+    "shop": {
+      "back": "Volver a la plaza",
+      "title": "{name}, por dentro",
+      "fly": "Entras por el escaparate de {name} y su web se construye sola, pieza a pieza, sobre un plano azul.",
+      "paper": "Entras por el escaparate de {name} y su web llega doblada como una hoja de papel y se despliega."
     }
   },
   "works": {

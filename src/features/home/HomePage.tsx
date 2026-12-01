@@ -1,14 +1,17 @@
 import type { CSSProperties } from 'react';
+import { ArrowLeftIcon } from '@phosphor-icons/react/ssr';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { DRESSINGS } from '@/content/dressings';
 import { getProject } from '@/content/projects';
 import { SITE_NAME } from '@/content/site';
 import type { ProjectSlug } from '@/content/projects';
 import type { SectionId } from '@/content/showcase';
-import { BEATS, FEATURED, beatMid, beatValues, type Beat, type BeatId } from '@/content/story';
+import { BEATS, beatMid, beatValues, type Beat, type BeatId } from '@/content/story';
 import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
+import { FILM_CUE } from '@/features/film/chrome';
 import { Film } from '@/features/film/Film';
+import { STORY_HEIGHT_VH, STORY_STORIES, type Story } from '@/features/film/shopTimeline';
 import { LiveSite, LiveSiteButton, type LiveItem } from '@/features/film/LiveSite';
 import { StructuredData } from '@/features/seo/StructuredData';
 import { personJsonLd } from '@/features/seo/jsonld';
@@ -60,7 +63,7 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
       <p className="beat__body beat__sr">{t('body', beatValues(beat.id, locale))}</p>
       {still && <StageStill id={still} locale={locale} priority={beat.id === 'night'} />}
       {beat.id === 'alive' && beat.project && (
-        <ExploreCue slug={beat.project} index={FEATURED.indexOf(beat.project)} title={t('title')} locale={locale} />
+        <ExploreCue slug={beat.project} cueKey={FILM_CUE} title={t('title')} locale={locale} />
       )}
       {beat.id === 'hub' && <HubList locale={locale} />}
     </section>
@@ -76,12 +79,12 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
  * link, visually hidden until focused. Its strength follows the film
  * (chrome.ts); on the static tier it is part of the calm page.
  */
-async function ExploreCue({ slug, index, title, locale }: { slug: ProjectSlug; index: number; title: string; locale: Locale }) {
+async function ExploreCue({ slug, cueKey, title, locale }: { slug: ProjectSlug; cueKey: string; title: string; locale: Locale }) {
   const project = getProject(slug);
   if (!project?.liveUrl) return null;
   const t = await getTranslations({ locale, namespace: 'film.live' });
   return (
-    <div data-film-explore={index} className="film-explore">
+    <div data-film-explore={cueKey} className="film-explore">
       {/* The section's h2 already says this to screen readers. */}
       <span className="film-explore__name" aria-hidden="true">
         {title}
@@ -104,6 +107,42 @@ async function ExploreCue({ slug, index, title, locale }: { slug: ProjectSlug; i
 }
 
 /**
+ * A stall's story as HTML (spec §8f/§8g, shopStore.ts): shown while the scroll plays it, its text
+ * visually hidden like the film's beats (its heading takes the focus as it opens, for screen readers),
+ * and its explore cue: the stall's name, "Toca para explorar", the keyboard's way to its real site.
+ */
+async function StorySection({ story, locale }: { story: Story; locale: Locale }) {
+  const project = getProject(story.slug);
+  if (!project) return null;
+  const t = await getTranslations({ locale, namespace: 'film.shop' });
+  const heading = `tienda-${story.slug}-heading`;
+  return (
+    <section data-story={story.slug} aria-labelledby={heading} className="shop-story__section" hidden>
+      <h2 id={heading} tabIndex={-1} className="beat__title beat__sr">
+        {t('title', { name: project.name })}
+      </h2>
+      <p className="beat__body beat__sr">{t(story.build === 'paper' ? 'paper' : 'fly', { name: project.name })}</p>
+      <ExploreCue slug={story.slug} cueKey={story.slug} title={project.name} locale={locale} />
+    </section>
+  );
+}
+
+/** Every stall's story, and the way back to the plaza (an icon button, its label in the visitor's language). */
+async function Stories({ locale }: { locale: Locale }) {
+  const t = await getTranslations({ locale, namespace: 'film.shop' });
+  return (
+    <div className="shop-story__run" style={{ '--story-vh': STORY_HEIGHT_VH } as CSSProperties}>
+      <button type="button" data-shop-back className="shop-back" aria-label={t('back')} title={t('back')}>
+        <ArrowLeftIcon aria-hidden="true" size={20} weight="bold" />
+      </button>
+      {STORY_STORIES.map((story) => (
+        <StorySection key={story.slug} story={story} locale={locale} />
+      ))}
+    </div>
+  );
+}
+
+/**
  * The home: Dentro del escaparate (spec §6), one short film driven by the
  * scroll. The film's wrapper holds one section per beat (the story's text,
  * for screen readers, search and the static tier); the 3D scene is fixed
@@ -120,9 +159,10 @@ export async function HomePage({ locale }: { locale: Locale }) {
     getTranslations({ locale, namespace: 'film.live' }),
     getTranslations({ locale, namespace: 'film.hud' }),
   ]);
-  // The featured cases whose real site can open over the film (spec §8d).
-  const liveItems: LiveItem[] = BEATS.flatMap((beat) => {
-    const project = beat.project ? getProject(beat.project) : undefined;
+  // The cases whose real site can open over the film (spec §8d): beat 4's and every stall story's.
+  const liveSlugs = [...new Set([...BEATS.flatMap((beat) => (beat.project ? [beat.project] : [])), ...STORY_STORIES.map((s) => s.slug)])];
+  const liveItems: LiveItem[] = liveSlugs.flatMap((slug) => {
+    const project = getProject(slug);
     if (!project?.liveUrl) return [];
     return [
       {
@@ -146,15 +186,17 @@ export async function HomePage({ locale }: { locale: Locale }) {
           locale={locale}
           signText={DRESSINGS.neutral.sign.text[locale]}
           hud={{ header: tHud('header'), image: tHud('image'), text: tHud('text'), buttons: tHud('buttons') }}
+          stories={<Stories locale={locale} />}
         >
           {BEATS.map((beat) => (
             <BeatSection key={beat.id} beat={beat} locale={locale} />
           ))}
         </Film>
+        {/* Right after the film in the tab order: from the plaza's list of stalls, the next Tab is its bar ("↑"). */}
+        <HubBar locale={locale} />
         <FilmContact locale={locale} />
       </main>
       <HubOverlay locale={locale} />
-      <HubBar locale={locale} />
       <div
         data-dock
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-end gap-2 px-3 pb-[var(--dock-pad)] md:px-6"

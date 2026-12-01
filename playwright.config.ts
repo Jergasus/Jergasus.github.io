@@ -20,8 +20,8 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, grepInvert: /@perf/ },
     // Every iOS browser is WebKit, and its session history differs: the live site's
-    // history tests (tagged @history) run there too.
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /alive\.spec\.ts$/, grep: /@history/ },
+    // history tests (tagged @history: the live site's and the stall stories') run there too.
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /(alive|shop)\.spec\.ts$/, grep: /@history/ },
     ...perf,
   ],
 });
