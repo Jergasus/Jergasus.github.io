@@ -289,5 +289,38 @@
     "channels": "On em trobes",
     "building": "Construint ara",
     "back": "Torna a l’entrada"
+  },
+  "film": {
+    "label": "La història",
+    "beats": {
+      "night": {
+        "title": "webs a mida per a negocis locals",
+        "body": "Una botiga tancada, de nit. Només el seu aparador continua encès."
+      },
+      "dive": {
+        "title": "A través del vidre",
+        "body": "La càmera entra per l’aparador de Le Tigre Cakes, una cafeteria i pastisseria del Prat de Llobregat."
+      },
+      "build": {
+        "title": "Un web que es construeix sol",
+        "body": "El web de Le Tigre Cakes es munta peça a peça: la capçalera, el rètol de neó, el text i els botons."
+      },
+      "alive": {
+        "title": "Le Tigre Cakes · El Prat",
+        "body": "El web acabat, publicat i funcionant."
+      },
+      "next": {
+        "title": "Los Tres Toboganes · El Prat",
+        "body": "Un bar de tapes amb terrassa al costat del parc dels tobogans, al Prat de Llobregat."
+      },
+      "street": {
+        "title": "I aquest és el teu",
+        "body": "Un carrer de nit: Le Tigre Cakes i Los Tres Toboganes encesos, els meus productes QuestDay, SakurAI i Rally Voley, i una botiga a les fosques amb la persiana abaixada."
+      },
+      "finale": {
+        "title": "Encén-lo amb mi",
+        "body": "Escriu-me per WhatsApp i parlem del web del teu negoci."
+      }
+    }
   }
 }

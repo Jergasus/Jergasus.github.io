@@ -1,0 +1,282 @@
+'use client';
+
+import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createRoot, useFrame, useThree, type ReconcilerRoot, type RootState } from '@react-three/fiber';
+import { Color, NeutralToneMapping, SRGBColorSpace, TextureLoader, type PerspectiveCamera, type Texture } from 'three';
+import shots from '@/content/shots/le-tigre-cakes.json';
+import type { Locale } from '@/i18n/routing';
+import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
+import { forgetFailedLoads, loadShop, type ShopKit } from '@/features/stage/scene/kit';
+import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
+import { createPerfMonitor } from '../perfMonitor';
+import { damp } from '../progress';
+import { filmState } from '../state';
+import { PIECE_NAMES, SHOT_LAYOUT, frameAt, type Layout, type PieceName } from '../timeline';
+import { createBuild, type Rect, type Shot } from './Build';
+import { applyCamera } from './Camera';
+import { createDive } from './Dive';
+import { createNight } from './Night';
+
+/*
+ * The film's one 3D scene (spec §6), fixed behind the page and lazy-loaded by
+ * Film.tsx. It drives an R3F root directly (as the stage did: <Canvas> would
+ * register the whole THREE namespace and defeat tree-shaking). Each frame it
+ * damps p toward the scroll's exact progress (the only damped value), takes
+ * the timeline's frame at p and hands it to the beats: Night, Dive, Build and
+ * the Camera.
+ */
+
+/** How fast p catches up with the scroll (the spike's cinematic lag). */
+const LAG = 4.2;
+const NIGHT_BG = new Color('#03050b');
+const BLUE_BG = new Color('#020714');
+
+/* ---------------------------------------------------------------- assets */
+
+const shotPromises = new Map<Layout, Promise<Shot>>();
+const failedShots = new Set<Layout>();
+
+/** The client site's shot for a layout (scripts/capture-shots.ts), once per session. */
+function loadShot(layout: Layout): Promise<Shot> {
+  let promise = shotPromises.get(layout);
+  if (!promise) {
+    const data = shots[SHOT_LAYOUT[layout]];
+    promise = new TextureLoader().loadAsync(data.image).then((texture: Texture) => {
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = 4;
+      const slices = Object.fromEntries(PIECE_NAMES.map((n) => [n, data.slices[n] as Rect])) as Record<PieceName, Rect>;
+      return { texture, slices };
+    });
+    promise.catch(() => failedShots.add(layout));
+    shotPromises.set(layout, promise);
+  }
+  return promise;
+}
+
+function forgetFailedShots() {
+  for (const layout of failedShots) shotPromises.delete(layout);
+  failedShots.clear();
+}
+
+/* ---------------------------------------------------------------- the world */
+
+interface World {
+  update(state: RootState, dt: number): void;
+  resize(width: number, height: number, dpr: number): void;
+  dispose(): void;
+}
+
+function createWorld(kit: ShopKit, shot: Shot, layout: Layout, locale: Locale, state: RootState): World {
+  const { scene, gl } = state;
+  const camera = state.camera as PerspectiveCamera;
+  scene.background = NIGHT_BG.clone();
+  const night = createNight(kit, locale);
+  const build = createBuild(layout, shot);
+  const dive = createDive(camera);
+  scene.add(night.group, build.group, camera);
+
+  // Compile every program now (one long task at load), not mid-dive when the blueprint first shows.
+  build.showAll(true);
+  const overlay = camera.getObjectByName('passage');
+  if (overlay) overlay.visible = true;
+  gl.compile(scene, camera);
+  build.showAll(false);
+
+  const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
+  const size = { width: 1, height: 1 };
+  let fpsTimer = 0;
+  let loadingLayout: Layout | null = null;
+  const shown = { name: -1, cue: -1 };
+  const fpsBox = new URLSearchParams(location.search).has('fps') ? document.querySelector<HTMLElement>('[data-film-fps]') : null;
+
+  return {
+    update(root, rawDt) {
+      const dt = Math.min(rawDt, 0.1);
+      const time = root.clock.elapsedTime;
+
+      // The runtime monitor: ~2 s under 40 fps drops to lite (fewer effects, DPR 1).
+      monitor.sample(rawDt * 1000);
+      filmState.fps = monitor.fps();
+      if (!filmState.lite && monitor.shouldDowngrade()) {
+        filmState.lite = true;
+        root.setDpr(1);
+      }
+
+      // A rotated phone: build the other layout's page once its shot is in.
+      const wanted = filmState.layout;
+      if (wanted !== build.layout && loadingLayout !== wanted) {
+        loadingLayout = wanted;
+        loadShot(wanted)
+          .then((s) => {
+            if (filmState.layout === wanted) build.setLayout(wanted, s);
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            loadingLayout = null;
+          });
+      }
+
+      // p, the only damped value: a deep link or the first frame snaps.
+      if (filmState.snap) {
+        filmState.p = filmState.target;
+        filmState.snap = false;
+      } else {
+        filmState.p = damp(filmState.p, filmState.target, LAG, dt);
+      }
+      const frame = frameAt(filmState.p, build.layout, filmState.frame);
+
+      (scene.background as Color).copy(frame.crossed ? BLUE_BG : NIGHT_BG);
+      night.group.visible = !frame.crossed;
+      applyCamera(camera, frame, build.layout, size.width / size.height, time);
+      night.update(frame, time, dt, camera, filmState.pointer);
+      dive.update(frame, time, camera, filmState.lite);
+      build.update(frame, time, camera, filmState.lite);
+
+      // The beat-1 chrome follows the frame (written only when it changes).
+      const { name, cue } = filmState.chrome;
+      const n = Math.round(frame.name * 100) / 100;
+      const c = Math.round(frame.cue * 100) / 100;
+      if (name && n !== shown.name) name.style.opacity = String(n);
+      if (cue && c !== shown.cue) cue.style.opacity = String(c);
+      shown.name = n;
+      shown.cue = c;
+
+      const calls = gl.info.render.calls;
+      filmState.drawCalls = calls;
+      filmState.maxDrawCalls = Math.max(filmState.maxDrawCalls, calls);
+      fpsTimer += rawDt;
+      if (fpsBox && fpsTimer > 0.5) {
+        fpsTimer = 0;
+        fpsBox.textContent = `${Math.round(filmState.fps)} fps · ${calls} dc · p ${filmState.p.toFixed(3)} · ${filmState.lite ? 'lite' : filmState.tier}`;
+      }
+    },
+    resize(width, height, dpr) {
+      size.width = width;
+      size.height = height;
+      build.resize(height, dpr, width / height);
+    },
+    dispose() {
+      dive.dispose();
+      scene.remove(night.group, build.group, camera);
+      night.dispose();
+      build.dispose();
+    },
+  };
+}
+
+/** Inside the Suspense boundary: its first frame is the first frame with the shop in it. */
+function FilmWorld({ locale, onReady }: { locale: Locale; onReady: () => void }) {
+  const [layout] = useState(() => filmState.layout);
+  const kit = use(loadShop());
+  const shot = use(loadShot(layout));
+  const get = useThree((s) => s.get);
+  const size = useThree((s) => s.size);
+  const dpr = useThree((s) => s.viewport.dpr);
+  const world = useRef<World | null>(null);
+  const announced = useRef(false);
+  const readyFrame = useRef(0);
+
+  useLayoutEffect(() => {
+    const w = createWorld(kit, shot, layout, locale, get());
+    world.current = w;
+    return () => {
+      world.current = null;
+      w.dispose();
+    };
+  }, [kit, shot, layout, locale, get]);
+
+  useLayoutEffect(() => {
+    world.current?.resize(size.width, size.height, dpr);
+  }, [size.width, size.height, dpr]);
+
+  useEffect(() => () => cancelAnimationFrame(readyFrame.current), []);
+
+  useFrame((state, dt) => {
+    world.current?.update(state, dt);
+    if (!announced.current) {
+      announced.current = true;
+      readyFrame.current = requestAnimationFrame(onReady);
+    }
+  });
+  return null;
+}
+
+export interface FilmSceneProps {
+  tier: LiveTier;
+  locale: Locale;
+  active: boolean;
+  onReady: () => void;
+  onError: () => void;
+}
+
+type Size = RootState['size'];
+
+function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: FilmSceneProps) {
+  const { tier, locale, active, onReady, onError } = props;
+  const settings = TIER_SETTINGS[tier];
+  root
+    .configure({
+      size,
+      dpr: filmState.lite ? 1 : settings.dpr,
+      frameloop: active ? 'always' : 'never',
+      gl: { antialias: settings.antialias, alpha: false, powerPreference: 'high-performance', toneMapping: NeutralToneMapping },
+      camera: { fov: 45, near: 0.03, far: 420, position: [0, 2, 20] },
+    })
+    .catch(onError);
+  try {
+    root.render(
+      <ErrorBoundary onError={onError}>
+        <Suspense fallback={null}>
+          <FilmWorld locale={locale} onReady={onReady} />
+        </Suspense>
+      </ErrorBoundary>,
+    );
+  } catch {
+    onError();
+  }
+}
+
+/** The film's canvas (Film.tsx mounts it lazily); `active` false stops the frame loop (hidden tab). */
+export default function FilmScene(props: FilmSceneProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rootRef = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
+  const sizeRef = useRef<Size | null>(null);
+  const propsRef = useRef(props);
+
+  useEffect(() => {
+    propsRef.current = props;
+    if (rootRef.current && sizeRef.current) present(rootRef.current, sizeRef.current, props);
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const host = canvas?.parentElement;
+    if (!canvas || !host) return;
+    const root = createRoot(canvas);
+    rootRef.current = root;
+    filmState.canvas = true;
+    // A lost GL context leaves a frozen frame: hand the page back to the calm version.
+    const onContextLost = () => propsRef.current.onError();
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    const measure = () => {
+      const rect = host.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      sizeRef.current = { width: rect.width, height: rect.height, top: 0, left: 0 };
+      present(root, sizeRef.current, propsRef.current);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    measure();
+    return () => {
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      observer.disconnect();
+      rootRef.current = null;
+      filmState.canvas = false;
+      root.unmount();
+      forgetFailedLoads();
+      forgetFailedShots();
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />;
+}

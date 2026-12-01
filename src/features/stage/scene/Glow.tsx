@@ -7,7 +7,7 @@ import { stageState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { radialMaterial, glowSprite, type RadialMaterial } from './glowMaterial';
 import type { ShopRig } from './shopRig';
-import { SIGN_GLOW, SIGN_STYLE } from './Sign';
+import { SIGN_GLOW, SIGN_STYLE } from './signArt';
 
 /*
  * The light that is not baked (spec §7): emissive cards and additive sprites,

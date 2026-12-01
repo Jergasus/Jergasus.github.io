@@ -1,0 +1,276 @@
+import {
+  AdditiveBlending,
+  Color,
+  DataTexture,
+  Group,
+  LinearFilter,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  RGBAFormat,
+  SRGBColorSpace,
+  ShaderMaterial,
+  Vector3,
+  type PerspectiveCamera,
+} from 'three';
+import { DRESSINGS } from '@/content/dressings';
+import type { Locale } from '@/i18n/routing';
+import { bakedMaterial, cursorLight, type BakedMaterial } from '@/features/stage/scene/bakedMaterial';
+import { additive } from '@/features/stage/scene/glowMaterial';
+import type { ShopKit } from '@/features/stage/scene/kit';
+import { HALO_PLANE, LIT_CORE, SIGN_GLOW, signArt } from '@/features/stage/scene/signArt';
+import { FACADE_Z, WINDOW, type FilmFrame } from '../timeline';
+import { COLORSPACE, WARM_LINEAR, own, type Owned } from './common';
+
+/*
+ * Beat 1, night (spec §6): the neutral shop closed for the night, its window
+ * lit, floating in the dark, with its sign readable in the visitor's language.
+ * A warm light follows the finger or the cursor and is drawn to the window as
+ * the camera dives (from the spike's world.ts). The glass itself reflects a
+ * band that sweeps across as you approach, and turns into rippling light as
+ * the camera touches it.
+ */
+
+const NIGHT_AMBIENT = new Color(0.016, 0.022, 0.05);
+const ROOM_ON = new Color(1.25, 1.04, 0.82);
+const WARM = new Color('#ffb877');
+/** How lit the night sign is: its letters read, softly (spec §8 "the sign in the night beat"). */
+const SIGN_LEVEL = 0.62;
+
+const glassMaterial = () =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: { uGlow: { value: 0 }, uSheen: { value: -1 }, uTime: { value: 0 }, uAspect: { value: 5 / 3 }, uWarm: { value: WARM_LINEAR.clone() } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uGlow; uniform float uSheen; uniform float uTime; uniform float uAspect; uniform vec3 uWarm;
+      varying vec2 vUv;
+      void main(){
+        vec2 c = (vUv - 0.5) * vec2(uAspect, 1.0);
+        float r = length(c);
+        vec3 col = vec3(0.07, 0.05, 0.035);
+        float a = 0.18;
+        // a reflection band sweeping across the pane as you approach
+        float s = vUv.x * 0.72 + vUv.y * 0.42;
+        float band = exp(-pow((s - uSheen) * 6.0, 2.0)) * 0.7 + exp(-pow((s - uSheen + 0.2) * 18.0, 2.0)) * 0.5;
+        col += vec3(1.0, 0.93, 0.84) * band * 0.45;
+        a = max(a, band * 0.4);
+        // the pane turns into warm light, rippling like a membrane, as the camera touches it
+        float ripple = 0.5 + 0.5 * sin(r * 46.0 - uTime * 5.0 - uGlow * 26.0);
+        ripple *= exp(-r * 1.8) * uGlow;
+        col = mix(col, uWarm * (0.7 + 0.28 * ripple), uGlow);
+        a = mix(a, 1.0, smoothstep(0.0, 0.85, uGlow));
+        gl_FragColor = vec4(col, a);
+        ${COLORSPACE}
+      }`,
+  });
+
+/** Additive glow around a rectangle (bloom-like halo, no post pass). */
+const haloMaterial = (half: [number, number]) =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    uniforms: { uHalf: { value: half }, uStrength: { value: 0.3 }, uColor: { value: WARM.clone() } },
+    vertexShader: /* glsl */ `
+      varying vec2 vPos;
+      void main(){ vPos = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform vec2 uHalf; uniform float uStrength; uniform vec3 uColor;
+      varying vec2 vPos;
+      void main(){
+        vec2 q = abs(vPos) - uHalf;
+        float d = length(max(q, 0.0));
+        float inside = step(max(q.x, q.y), 0.0);
+        float g = exp(-d * 2.2) * 0.8 + exp(-d * 0.7) * 0.25;
+        g *= mix(1.0, 0.12, inside) * (1.0 - smoothstep(0.9, 1.95, d));
+        gl_FragColor = vec4(uColor * g * uStrength, 1.0);
+        ${COLORSPACE}
+      }`,
+  });
+
+/** Radial additive pool (the window's light on the pavement). */
+const poolMaterial = () =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    uniforms: { uStrength: { value: 0.35 }, uColor: { value: WARM.clone() } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uStrength; uniform vec3 uColor; varying vec2 vUv;
+      void main(){
+        vec2 c = (vUv - vec2(0.5, 1.0)) * vec2(1.0, 1.6);
+        float g = pow(max(1.0 - length(c), 0.0), 2.2);
+        gl_FragColor = vec4(uColor * g * uStrength, 1.0);
+        ${COLORSPACE}
+      }`,
+  });
+
+/** The awning's 11 stripes, as a 1-px-high strip (SHOP_CONTRACT: stripe i is floor(u × 11)). */
+function stripes(a: string, b: string): DataTexture {
+  const N = 11;
+  const PX = 8;
+  const data = new Uint8Array(N * PX * 4);
+  const ca = new Color(a);
+  const cb = new Color(b);
+  const rgb = { r: 0, g: 0, b: 0 };
+  for (let i = 0; i < N * PX; i++) {
+    (Math.floor(i / PX) % 2 === 0 ? ca : cb).getRGB(rgb, SRGBColorSpace);
+    data.set([rgb.r * 255, rgb.g * 255, rgb.b * 255, 255].map(Math.round), i * 4);
+  }
+  const t = new DataTexture(data, N * PX, 1, RGBAFormat);
+  t.colorSpace = SRGBColorSpace;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+export interface Night {
+  group: Group;
+  update(frame: FilmFrame, time: number, dt: number, camera: PerspectiveCamera, pointer: { x: number; y: number; active: boolean }): void;
+  dispose(): void;
+}
+
+export function createNight(kit: ShopKit, locale: Locale): Night {
+  const owned: Owned = [];
+  const node = (n: string) => {
+    const m = kit.nodes.get(n);
+    if (!m) throw new Error(`The shop kit has no ${n}`);
+    return m;
+  };
+  const group = new Group();
+  group.name = 'night';
+  const neutral = DRESSINGS.neutral;
+
+  const make = (name: string, color: string): BakedMaterial => {
+    const src = node(name);
+    const material = own(owned, bakedMaterial(color, kit.lightMap, kit.k));
+    const mesh = new Mesh(src.geometry, material);
+    mesh.position.copy(src.position);
+    mesh.quaternion.copy(src.quaternion);
+    mesh.name = name;
+    group.add(mesh);
+    return material;
+  };
+  for (const [name, color] of [
+    ['plinth', neutral.trim],
+    ['shell', neutral.facade],
+    ['facade', neutral.facade],
+    ['sign_board', neutral.facade],
+    ['pilasters', neutral.trim],
+    ['cornice', neutral.trim],
+    ['window_frame', neutral.trim],
+    ['door', neutral.trim],
+    ['door_frame', neutral.trim],
+    ['shutter_door', neutral.trim],
+  ] as const)
+    make(name, color).userData.ambient.value.copy(NIGHT_AMBIENT);
+  const awning = make('awning', '#ffffff');
+  awning.map = own(owned, stripes(neutral.awning[0], neutral.awning[1]));
+  awning.userData.ambient.value.copy(NIGHT_AMBIENT);
+  const interior = make('interior', '#ffffff');
+  interior.vertexColors = true;
+  interior.userData.ambient.value.copy(ROOM_ON);
+  // Closed for the night, but the window is lit: its shutter is rolled up (hidden in its box), the door's is down.
+
+  /* The sign, in the visitor's language: the painted board, its softly lit letters and their halo. */
+  const art = signArt('neutral', locale);
+  const face = node('sign_face');
+  const paint = own(owned, bakedMaterial('#ffffff', kit.lightMap, kit.k));
+  paint.map = art.paint;
+  paint.transparent = true;
+  paint.userData.ambient.value.copy(NIGHT_AMBIENT).multiplyScalar(2.5);
+  const paintMesh = new Mesh(face.geometry, paint);
+  paintMesh.renderOrder = 1;
+  const core = own(owned, additive(new MeshBasicMaterial({ map: art.core, color: new Color(LIT_CORE).multiplyScalar(SIGN_LEVEL) })));
+  const coreMesh = new Mesh(face.geometry, core);
+  coreMesh.renderOrder = 2;
+  face.geometry.computeBoundingBox();
+  const box = face.geometry.boundingBox!;
+  const haloGeo = own(owned, new PlaneGeometry(HALO_PLANE.w, HALO_PLANE.h));
+  // PlaneGeometry's v runs up; the canvas texture is not flipped, so flip the plane's v.
+  const uv = haloGeo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  const signHalo = own(
+    owned,
+    additive(new MeshBasicMaterial({ map: art.halo, color: new Color(neutral.sign.glow).multiplyScalar(SIGN_GLOW.lit.halo * 6 * SIGN_LEVEL) })),
+  );
+  const signHaloMesh = new Mesh(haloGeo, signHalo);
+  signHaloMesh.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.004);
+  signHaloMesh.renderOrder = 3;
+  group.add(paintMesh, coreMesh, signHaloMesh);
+
+  /* The window: glass, a halo around it and its light on the pavement. */
+  const glass = own(owned, glassMaterial());
+  glass.uniforms.uAspect.value = WINDOW.w / WINDOW.h;
+  const pane = new Mesh(node('window_screen').geometry, glass);
+  pane.renderOrder = 2;
+  group.add(pane);
+
+  const haloGeom = own(owned, new PlaneGeometry(WINDOW.w + 4, WINDOW.h + 4));
+  const halo = own(owned, haloMaterial([WINDOW.w / 2, WINDOW.h / 2]));
+  const haloMesh = new Mesh(haloGeom, halo);
+  haloMesh.position.set(WINDOW.x, WINDOW.y, WINDOW.z + 0.05);
+  haloMesh.renderOrder = 3;
+  group.add(haloMesh);
+
+  const plinth = node('plinth').geometry;
+  plinth.computeBoundingBox();
+  const plinthBox = plinth.boundingBox!;
+  const spillDepth = Math.max(plinthBox.max.z - FACADE_Z, 0.4);
+  const spillGeo = own(owned, new PlaneGeometry(WINDOW.w * 1.9, spillDepth * 2));
+  const spill = new Mesh(spillGeo, own(owned, poolMaterial()));
+  spill.rotation.x = -Math.PI / 2;
+  spill.position.set(WINDOW.x, plinthBox.max.y + 0.004, FACADE_Z + spillDepth);
+  group.add(spill);
+
+  /* The warm light (ambient interaction, not story state: it eases on its own clock). */
+  const light = { point: new Vector3(WINDOW.x, WINDOW.y + 0.6, FACADE_Z), strength: 0 };
+  const target = new Vector3();
+  const ray = new Vector3();
+
+  return {
+    group,
+    update(frame, time, dt, camera, pointer) {
+      if (frame.crossed) return;
+      glass.uniforms.uTime.value = time;
+      glass.uniforms.uSheen.value = frame.sheen;
+      glass.uniforms.uGlow.value = frame.glass;
+      halo.uniforms.uStrength.value = frame.halo;
+
+      if (pointer.active) {
+        // A ray from the camera through the finger or cursor, onto the facade plane.
+        ray.set(pointer.x, pointer.y, 0.5).unproject(camera).sub(camera.position).normalize();
+        const t = (FACADE_Z - camera.position.z) / (ray.z || -1e-3);
+        if (t > 0) target.copy(camera.position).addScaledVector(ray, t);
+        target.x = MathUtils.clamp(target.x, -3.2, 3.2);
+        target.y = MathUtils.clamp(target.y, -0.4, 3.8);
+        target.z = FACADE_Z;
+      } else {
+        target.set(Math.sin(time * 0.33) * 1.8, 1.7 + Math.sin(time * 0.47) * 0.7, FACADE_Z);
+      }
+      target.lerp(ray.set(WINDOW.x, WINDOW.y, FACADE_Z), frame.pull);
+      light.point.lerp(target, 1 - Math.exp(-dt * 5));
+      light.strength = MathUtils.lerp(light.strength, MathUtils.lerp(1.25, 2.0, frame.pull), 1 - Math.exp(-dt * 2));
+      cursorLight.point.value.copy(light.point);
+      cursorLight.radius.value = MathUtils.lerp(1.7, 2.8, frame.pull);
+      cursorLight.source.value.copy(light.point).add(ray.set(0, 1.4, 3.2));
+      cursorLight.color.value.copy(WARM).multiplyScalar(light.strength);
+    },
+    dispose() {
+      cursorLight.color.value.setRGB(0, 0, 0);
+      for (const d of owned) d.dispose();
+    },
+  };
+}

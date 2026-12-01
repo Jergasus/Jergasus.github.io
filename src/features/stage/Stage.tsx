@@ -6,30 +6,12 @@ import type { Locale } from '@/i18n/routing';
 import { ErrorBoundary } from './ErrorBoundary';
 import { closedSnapshot, inspectSnapshot, subscribeInspect } from './inspectStore';
 import { exposeDebug, resetStageState, stageState } from './state';
-import { pickTier, type LiveTier, type Tier } from './tier';
+import { detectTier } from './detectTier';
+import type { LiveTier } from './tier';
 
 const StageScene = dynamic(() => import('./scene/StageScene'), { ssr: false });
 
 type Status = 'off' | 'loading' | 'ready' | 'failed';
-
-/** WebGL probe on a throwaway canvas; its context is released straight away. */
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return Boolean(gl);
-  } catch {
-    return false;
-  }
-}
-
-/** Never reads hardwareConcurrency (iOS always reports 2): reduced motion, WebGL and memory only. */
-function detectTier(): Tier {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return pickTier({ reducedMotion, webgl: reducedMotion ? false : hasWebGL(), deviceMemory });
-}
 
 const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as const;
 /** Milliseconds after `load` before the scene loads on idle when the visitor has not scrolled, touched or typed yet. */

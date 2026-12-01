@@ -1,0 +1,483 @@
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  PlaneGeometry,
+  Points,
+  ShaderMaterial,
+  Vector3,
+  Vector4,
+  type Texture,
+} from 'three';
+import { BEATS } from '@/content/story';
+import { LAYOUTS, PIECE_COUNT, fitFov, PIECE_NAMES, landing, pageCentre, type FilmFrame, type Layout, type PieceName } from '../timeline';
+import { COLORSPACE, own, seeded, type Owned } from './common';
+
+/*
+ * Beat 3, a website builds itself (spec §6): past the glass, an endless blue
+ * blueprint. The outlines of the client's site draw themselves, its pieces
+ * (sliced from a real screenshot of the live site) fly in blueprint-mono,
+ * click into place with a little overshoot and flood with colour, and the
+ * page turns to face you and settles. On a portrait phone the page is the
+ * site's phone layout (the 390 px shot), filling most of the screen; on a
+ * desktop, its desktop layout (spec §8d). All of it is driven by the frame.
+ */
+
+const BLUE = [0.247, 0.525, 1.0] as const;
+
+/** A rectangle of the shot as a share of it: [x0, y0, x1, y1], y down. */
+export type Rect = [number, number, number, number];
+export interface Shot {
+  texture: Texture;
+  slices: Record<PieceName, Rect>;
+}
+
+/** Where each piece flies in from (offset from its slot) and how it is turned, per layout. */
+interface Flight {
+  z: number;
+  from: [number, number, number];
+  rot: [number, number, number];
+}
+const FLIGHTS: Record<Layout, Record<PieceName, Flight>> = {
+  desktop: {
+    header: { z: 0.38, from: [0.5, 3.6, 3.0], rot: [-1.0, 0.1, 0.12] },
+    hero: { z: 0.2, from: [7.5, -0.4, 2.0], rot: [0.05, -1.2, 0.18] },
+    text: { z: 0.55, from: [-7.0, -1.2, 2.6], rot: [0.2, 1.0, -0.25] },
+    btn1: { z: 0.75, from: [-1.2, -4.8, 3.4], rot: [1.3, 0.1, 0.5] },
+    btn2: { z: 0.75, from: [2.2, -4.6, 4.2], rot: [1.1, 0.35, -0.6] },
+  },
+  // A phone sees a narrow page: the pieces come in from just outside its sides.
+  mobile: {
+    header: { z: 0.38, from: [0.3, 3.2, 2.4], rot: [-1.0, 0.1, 0.12] },
+    hero: { z: 0.2, from: [3.4, -0.3, 2.0], rot: [0.05, -1.2, 0.18] },
+    text: { z: 0.55, from: [-3.2, -1.0, 2.2], rot: [0.2, 1.0, -0.25] },
+    btn1: { z: 0.75, from: [-1.1, -3.6, 2.6], rot: [1.3, 0.1, 0.5] },
+    btn2: { z: 0.75, from: [1.5, -3.4, 3.0], rot: [1.1, 0.35, -0.6] },
+  },
+};
+
+/** Infinite-feeling blueprint grid: anti-aliased lines, fog, a reveal wave from the landing point. */
+const gridMaterial = (wall: boolean) =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    uniforms: {
+      uColor: { value: new Vector3(...BLUE) },
+      uCam: { value: new Vector3() },
+      uOrigin: { value: new Vector3() },
+      uReveal: { value: 0 },
+      uOpacity: { value: wall ? 0.17 : 1 },
+      uFog: { value: wall ? 0.012 : 0.03 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      void main(){ vec4 w = modelMatrix * vec4(position,1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor, uCam, uOrigin; uniform float uReveal, uOpacity, uFog;
+      varying vec3 vWorld;
+      float grid(vec2 p, float s, float w){
+        vec2 q = p / s;
+        vec2 fw = fwidth(q);
+        vec2 g = abs(fract(q - 0.5) - 0.5) / (fw * w);
+        float l = 1.0 - min(min(g.x, g.y), 1.0);
+        return l * clamp(1.0 - max(fw.x, fw.y) * 1.6, 0.0, 1.0);
+      }
+      void main(){
+        vec2 p = ${wall ? 'vWorld.xy' : 'vWorld.xz'};
+        float minor = grid(p, 1.0, 1.0);
+        float major = grid(p, 5.0, 1.6);
+        float d = distance(vWorld, uCam);
+        float fog = exp(-pow(d * uFog, 1.5));
+        float rd = ${wall ? 'distance(vWorld.xy, uOrigin.xy) * 0.6 + 14.0' : 'distance(vWorld.xz, uOrigin.xz)'};
+        float reveal = 1.0 - smoothstep(uReveal - 8.0, uReveal, rd);
+        float edge = exp(-pow((rd - uReveal) * 0.35, 2.0)) * step(0.01, uReveal) * (1.0 - smoothstep(90.0, 140.0, uReveal));
+        float lines = minor * 0.16 + major * 0.55;
+        vec3 col = uColor * (lines * reveal + (lines + 0.06) * edge * 1.6);
+        gl_FragColor = vec4(col * fog * uOpacity, 1.0);
+        ${COLORSPACE}
+      }`,
+  });
+
+const dustMaterial = () =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    uniforms: { uScale: { value: 300 }, uOpacity: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uScale, uTime; attribute float aSeed; varying float vSeed;
+      void main(){
+        vec3 p = position + vec3(sin(uTime * 0.3 + aSeed * 6.0), cos(uTime * 0.25 + aSeed * 4.0), 0.0) * 0.15;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = uScale * (0.025 + 0.035 * aSeed) / -mv.z;
+        vSeed = aSeed;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity; varying float vSeed;
+      void main(){
+        float d = length(gl_PointCoord - 0.5);
+        float a = smoothstep(0.5, 0.0, d);
+        gl_FragColor = vec4(vec3(0.45, 0.68, 1.0) * a * uOpacity * (0.35 + 0.65 * vSeed), 1.0);
+        ${COLORSPACE}
+      }`,
+  });
+
+const OUTLINES = PIECE_COUNT + 1;
+
+/** Stroke-drawn outline ribbons: one draw call for every rectangle, each with its own draw progress. */
+const outlineMaterial = () =>
+  new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: {
+      uDraw: { value: new Array(OUTLINES).fill(0) },
+      uGlow: { value: new Array(OUTLINES).fill(0) },
+      uZ: { value: new Array(OUTLINES).fill(0) },
+      uThick: { value: 0.03 },
+      uFade: { value: 1 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uDraw[${OUTLINES}]; uniform float uGlow[${OUTLINES}]; uniform float uZ[${OUTLINES}]; uniform float uThick;
+      attribute vec2 aOff; attribute float aT; attribute float aId;
+      varying float vT; varying float vDraw; varying float vGlow;
+      void main(){
+        int i = int(aId + 0.5);
+        vec3 p = position + vec3(aOff * uThick, uZ[i]);
+        vT = aT; vDraw = uDraw[i]; vGlow = uGlow[i];
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uFade; varying float vT; varying float vDraw; varying float vGlow;
+      void main(){
+        if (vT > vDraw || vDraw <= 0.0) discard;
+        float head = smoothstep(vDraw - 0.05, vDraw, vT) * step(vDraw, 0.999);
+        vec3 col = mix(vec3(0.28, 0.56, 1.0), vec3(0.85, 0.94, 1.0), max(head, vGlow));
+        float a = uFade * (0.9 + head) + vGlow;
+        gl_FragColor = vec4(col * (1.0 + head * 1.5 + vGlow * 2.0), clamp(a, 0.0, 1.0));
+        ${COLORSPACE}
+      }`,
+  });
+
+/** A slice of the real site. Blueprint-mono while flying, colour floods out from the centre when it clicks in. */
+const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
+  new ShaderMaterial({
+    transparent: true,
+    toneMapped: false,
+    uniforms: {
+      uMap: { value: map },
+      uRect: { value: new Vector4(...rect) },
+      uHoles: { value: Array.from({ length: PIECE_COUNT }, (_, i) => new Vector4(...(holes[i] ?? [2, 2, 2, 2]))) },
+      uFlood: { value: 0 },
+      uFlash: { value: 0 },
+      uOpacity: { value: 0 },
+      uScan: { value: 1 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap; uniform vec4 uRect; uniform vec4 uHoles[${PIECE_COUNT}];
+      uniform float uFlood, uFlash, uOpacity, uScan;
+      varying vec2 vUv;
+      void main(){
+        vec2 img = vec2(mix(uRect.x, uRect.z, vUv.x), mix(uRect.w, uRect.y, vUv.y));
+        vec3 c = texture2D(uMap, vec2(img.x, 1.0 - img.y)).rgb;
+        bool hole = false;
+        for (int i = 0; i < ${PIECE_COUNT}; i++) {
+          vec4 h = uHoles[i];
+          if (img.x > h.x && img.x < h.z && img.y > h.y && img.y < h.w) hole = true;
+        }
+        if (hole) c = vec3(0.004, 0.006, 0.016);
+        float lum = dot(c, vec3(0.299, 0.587, 0.114));
+        vec3 mono = (vec3(0.01, 0.025, 0.07) + vec3(0.25, 0.5, 1.0) * pow(lum, 0.7) * 0.9) * (0.82 + 0.18 * sin(vUv.y * 260.0));
+        // flood: a circle of colour growing from the centre, with a bright front
+        float r = length((vUv - 0.5) * vec2(1.6, 1.0));
+        float R = uFlood * 1.15;
+        float inside = 1.0 - smoothstep(R - 0.08, R, r);
+        float front = exp(-pow((r - R) * 18.0, 2.0)) * step(0.001, uFlood) * (1.0 - uFlood);
+        vec3 col = mix(mono, c, inside) + vec3(0.7, 0.85, 1.0) * front * 0.9;
+        // edge glow on the click
+        vec2 e = min(vUv, 1.0 - vUv);
+        float edge = exp(-min(e.x * 1.6, e.y) * 40.0);
+        col += vec3(0.75, 0.88, 1.0) * edge * uFlash * 1.4 + vec3(0.12, 0.2, 0.4) * uFlash;
+        // scan reveal (the frame): top to bottom with a bright line
+        float y = 1.0 - vUv.y;
+        if (y > uScan) discard;
+        col += vec3(0.5, 0.75, 1.0) * exp(-pow((y - uScan) * 90.0, 2.0)) * step(uScan, 0.999) * 1.6;
+        gl_FragColor = vec4(col, uOpacity);
+        ${COLORSPACE}
+      }`,
+  });
+
+interface Box {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** A slice's rectangle on the page (page-local units, y up). */
+const boxOf = (r: Rect, w: number, h: number): Box => ({
+  x0: (r[0] - 0.5) * w,
+  x1: (r[2] - 0.5) * w,
+  y0: (0.5 - r[3]) * h,
+  y1: (0.5 - r[1]) * h,
+});
+
+function outlineGeometry(rects: Box[], over: number): BufferGeometry {
+  const pos: number[] = [];
+  const off: number[] = [];
+  const ts: number[] = [];
+  const ids: number[] = [];
+  const index: number[] = [];
+  rects.forEach((r, id) => {
+    const pts = [
+      [r.x0, r.y1],
+      [r.x1, r.y1],
+      [r.x1, r.y0],
+      [r.x0, r.y0],
+      [r.x0, r.y1],
+    ];
+    const lens = [0, 1, 2, 3].map((i) => Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) + 2 * over);
+    const total = lens.reduce((a, b) => a + b, 0);
+    let acc = 0;
+    for (let i = 0; i < 4; i++) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[i + 1];
+      const len = Math.hypot(bx - ax, by - ay);
+      const dx = (bx - ax) / len;
+      const dy = (by - ay) / len;
+      const nx = -dy;
+      const ny = dx;
+      const t0 = acc / total;
+      const t1 = (acc + lens[i]) / total;
+      acc += lens[i];
+      const base = pos.length / 3;
+      for (const [x, y, t, side] of [
+        [ax - dx * over, ay - dy * over, t0, 1],
+        [ax - dx * over, ay - dy * over, t0, -1],
+        [bx + dx * over, by + dy * over, t1, 1],
+        [bx + dx * over, by + dy * over, t1, -1],
+      ]) {
+        pos.push(x, y, 0);
+        off.push(nx * side * 0.5, ny * side * 0.5);
+        ts.push(t);
+        ids.push(id);
+      }
+      index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('aOff', new BufferAttribute(new Float32Array(off), 2));
+  g.setAttribute('aT', new BufferAttribute(new Float32Array(ts), 1));
+  g.setAttribute('aId', new BufferAttribute(new Float32Array(ids), 1));
+  g.setIndex(index);
+  return g;
+}
+
+const DUST = 420;
+const BUILD_FROM = BEATS.find((b) => b.id === 'build')!.from;
+
+interface Page {
+  group: Group;
+  outline: Mesh<BufferGeometry, ShaderMaterial>;
+  frame: Mesh<PlaneGeometry, ShaderMaterial>;
+  pieces: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; flight: Flight; centre: Vector3 }[];
+  owned: Owned;
+}
+
+export interface Build {
+  group: Group;
+  layout: Layout;
+  /** (Re)builds the page for a layout from its shot. */
+  setLayout(layout: Layout, shot: Shot): void;
+  /** The view's height (CSS px), device pixel ratio and aspect, for the outline's and the dust's sizes. */
+  resize(heightPx: number, dpr: number, aspect: number): void;
+  update(frame: FilmFrame, time: number, camera: { position: Vector3 }, lite: boolean): void;
+  /** Shows everything once, so the renderer can compile it before the dive. */
+  showAll(on: boolean): void;
+  dispose(): void;
+}
+
+export function createBuild(initial: Layout, shot: Shot): Build {
+  const owned: Owned = [];
+  const group = new Group();
+  group.name = 'blueprint';
+  group.visible = false;
+
+  const ground = new Mesh(own(owned, new PlaneGeometry(700, 700)), own(owned, gridMaterial(false)));
+  ground.rotation.x = -Math.PI / 2;
+  ground.renderOrder = -2;
+  const wall = new Mesh(own(owned, new PlaneGeometry(400, 160)), own(owned, gridMaterial(true)));
+  wall.renderOrder = -2;
+  group.add(ground, wall);
+
+  const random = seeded(20261201);
+  const dustGeo = own(owned, new BufferGeometry());
+  const dustPos = new Float32Array(DUST * 3);
+  const dustSeed = new Float32Array(DUST);
+  const dustSpot = new Float32Array(DUST * 3);
+  for (let i = 0; i < DUST; i++) {
+    dustSeed[i] = random();
+    dustSpot[i * 3] = random() - 0.5;
+    dustSpot[i * 3 + 1] = random();
+    dustSpot[i * 3 + 2] = random();
+  }
+  dustGeo.setAttribute('position', new BufferAttribute(dustPos, 3));
+  dustGeo.setAttribute('aSeed', new BufferAttribute(dustSeed, 1));
+  const dustMat = own(owned, dustMaterial());
+  const dust = new Points(dustGeo, dustMat);
+  dust.frustumCulled = false;
+  group.add(dust);
+
+  let page: Page | null = null;
+  const view = { heightPx: 800, dpr: 1, aspect: 1 };
+  const centre = new Vector3();
+  const origin = new Vector3();
+  const tmp: [number, number, number] = [0, 0, 0];
+
+  const makePage = (layout: Layout, s: Shot): Page => {
+    const L = LAYOUTS[layout];
+    const { w, h } = L.page;
+    const pageOwned: Owned = [];
+    const g = new Group();
+    const slices = PIECE_NAMES.map((n) => s.slices[n]);
+    const outline = new Mesh(
+      own(pageOwned, outlineGeometry([boxOf([0, 0, 1, 1], w, h), ...slices.map((r) => boxOf(r, w, h))], 0.22 * (h / 5))),
+      own(pageOwned, outlineMaterial()),
+    );
+    outline.renderOrder = 20;
+    outline.frustumCulled = false;
+    const frame = new Mesh(own(pageOwned, new PlaneGeometry(w, h)), own(pageOwned, pieceMaterial(s.texture, [0, 0, 1, 1], slices)));
+    frame.material.depthWrite = false;
+    frame.renderOrder = 5;
+    g.add(outline, frame);
+    const pieces = PIECE_NAMES.map((name, i) => {
+      const b = boxOf(s.slices[name], w, h);
+      const mesh = new Mesh(own(pageOwned, new PlaneGeometry(b.x1 - b.x0, b.y1 - b.y0)), own(pageOwned, pieceMaterial(s.texture, s.slices[name])));
+      mesh.renderOrder = 6 + i;
+      g.add(mesh);
+      return { mesh, flight: FLIGHTS[layout][name], centre: new Vector3((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0) };
+    });
+    return { group: g, outline, frame, pieces, owned: pageOwned };
+  };
+
+  const placeWorld = (layout: Layout) => {
+    const L = LAYOUTS[layout];
+    landing(layout, tmp);
+    origin.set(tmp[0], tmp[1], tmp[2]);
+    pageCentre(layout, tmp);
+    centre.set(tmp[0], tmp[1], tmp[2]);
+    ground.position.set(origin.x, origin.y - 2.6, origin.z);
+    wall.position.set(origin.x, origin.y - 2.6 + 80, centre.z - 26);
+    for (const m of [ground.material, wall.material]) m.uniforms.uOrigin.value.copy(origin);
+    // Dust between the glass and the page.
+    const depth = L.d2 + L.page.dist + 10;
+    for (let i = 0; i < DUST; i++) {
+      dustPos[i * 3] = origin.x + dustSpot[i * 3] * 26;
+      dustPos[i * 3 + 1] = origin.y - 2.4 + dustSpot[i * 3 + 1] * 9;
+      dustPos[i * 3 + 2] = origin.z + L.d2 - dustSpot[i * 3 + 2] * depth;
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+  };
+
+  const sizeOutline = () => {
+    if (!page) return;
+    const L = LAYOUTS[api.layout];
+    const tanV = Math.tan(((fitFov(L.fov, api.layout, view.aspect) / 2) * Math.PI) / 180);
+    // About 1.6 css px wide at the page.
+    const worldPerPx = (2 * L.page.dist * tanV) / Math.max(view.heightPx, 1);
+    page.outline.material.uniforms.uThick.value = Math.max(worldPerPx * 1.7, 0.008);
+    dustMat.uniforms.uScale.value = view.heightPx * view.dpr;
+  };
+
+  const api: Build = {
+    group,
+    layout: initial,
+    setLayout(layout, s) {
+      if (page) {
+        group.remove(page.group);
+        for (const d of page.owned) d.dispose();
+      }
+      api.layout = layout;
+      page = makePage(layout, s);
+      group.add(page.group);
+      placeWorld(layout);
+      sizeOutline();
+    },
+    resize(heightPx, dpr, aspect) {
+      view.heightPx = heightPx;
+      view.dpr = dpr;
+      view.aspect = aspect;
+      sizeOutline();
+    },
+    update(f, time, camera, lite) {
+      group.visible = f.crossed;
+      if (!f.crossed || !page) return;
+      for (const m of [ground.material, wall.material]) {
+        m.uniforms.uCam.value.copy(camera.position);
+        m.uniforms.uReveal.value = f.grid;
+      }
+      // Lite: the grid fades out at half the distance (fewer lit fragments) and half the dust.
+      ground.material.uniforms.uFog.value = lite ? 0.06 : 0.03;
+      wall.material.uniforms.uFog.value = lite ? 0.024 : 0.012;
+      dustGeo.setDrawRange(0, lite ? DUST / 2 : DUST);
+      dustMat.uniforms.uOpacity.value = f.dust;
+      dustMat.uniforms.uTime.value = time;
+
+      // Beats 4-7 are not built yet: the finished page dims while the camera holds.
+      const dim = 1 - 0.65 * f.placeholder;
+      const g = page.group;
+      g.position.set(centre.x, centre.y, centre.z - 0.18 * f.kick);
+      g.rotation.set(f.pageRot[0], f.pageRot[1], 0);
+
+      const om = page.outline.material.uniforms;
+      page.outline.visible = f.p >= BUILD_FROM - 0.02;
+      for (let i = 0; i < OUTLINES; i++) {
+        om.uDraw.value[i] = f.draw[i];
+        om.uGlow.value[i] = f.glow[i];
+        om.uZ.value[i] = i === 0 ? 0.035 : page.pieces[i - 1].flight.z * f.depth + 0.035;
+      }
+      om.uFade.value = f.outline * dim;
+
+      const fu = page.frame.material.uniforms;
+      page.frame.visible = f.scan > 0;
+      fu.uScan.value = f.scan;
+      fu.uOpacity.value = dim;
+      fu.uFlood.value = 2;
+
+      for (let i = 0; i < PIECE_COUNT; i++) {
+        const { mesh, flight, centre: c } = page.pieces[i];
+        const e = f.snap[i];
+        const u = mesh.material.uniforms;
+        mesh.visible = f.appear[i] > 0;
+        mesh.position.set(c.x + flight.from[0] * (1 - e), c.y + flight.from[1] * (1 - e), flight.z * f.depth + 0.02 + flight.from[2] * (1 - e));
+        mesh.rotation.set(flight.rot[0] * (1 - e), flight.rot[1] * (1 - e), flight.rot[2] * (1 - e));
+        u.uOpacity.value = f.appear[i] * dim;
+        u.uFlood.value = f.flood[i];
+        u.uFlash.value = f.pieceFlash[i];
+      }
+    },
+    showAll(on) {
+      group.visible = on;
+      if (!page) return;
+      page.frame.visible = on;
+      page.outline.visible = on;
+      for (const { mesh } of page.pieces) mesh.visible = on;
+    },
+    dispose() {
+      if (page) for (const d of page.owned) d.dispose();
+      for (const d of owned) d.dispose();
+    },
+  };
+  api.setLayout(initial, shot);
+  return api;
+}

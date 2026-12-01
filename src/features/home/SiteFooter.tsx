@@ -76,7 +76,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
         </div>
       </div>
       <p className="mx-auto mt-12 max-w-[72rem]">
-        <a className="link-quiet text-paper-soft underline" href="#hero">
+        <a className="link-quiet text-paper-soft underline" href="#noche">
           {t('back')}
         </a>
       </p>

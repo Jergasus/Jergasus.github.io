@@ -1619,3 +1619,216 @@
     }
   }
 }
+
+/*
+ * Dentro del escaparate (spec §6): the home is one film. A tall wrapper
+ * (--film-vh viewport heights) gives the scroll its length; the 3D canvas is
+ * fixed behind it. Each beat is a section placed at the middle of its beat
+ * (--mid), so an anchor lands there; its text is visually hidden while the
+ * film plays (spec §8d) and becomes a calm vertical page on the static tier
+ * (reduced motion, no WebGL, a failure).
+ */
+@layer components {
+  html:has(.film) {
+    /* The film damps its own progress: native smooth scrolling would lag it twice. */
+    scroll-behavior: auto;
+  }
+
+  .film {
+    --night: #03050b;
+    position: relative;
+    height: calc(var(--film-vh, 14) * 100lvh);
+    background: var(--night);
+  }
+
+  .beat {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--mid, 0) * (100% - 100lvh));
+    height: 1px;
+  }
+
+  .beat__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .beat__title {
+    margin: 0;
+  }
+
+  /* Beat 1's one visible word: his name, small, top left (it fades as the camera dives). */
+  .film-name {
+    position: fixed;
+    top: max(1rem, env(safe-area-inset-top, 0px));
+    left: max(1.125rem, env(safe-area-inset-left, 0px));
+    z-index: 10;
+    font: 500 11px/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    color: #9a9286;
+    pointer-events: none;
+  }
+
+  .beat .stage-still {
+    display: block;
+    margin-top: 2rem;
+  }
+
+  .beat .stage-still img {
+    display: block;
+    width: 100%;
+    border-radius: 14px;
+  }
+
+  /* The night's first screen while the scene loads: the localized sign over a faint line drawing. */
+  .film-loader {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .film-loader .sign-loader {
+    place-items: center;
+    padding: 0 var(--gutter);
+  }
+
+  /* The scroll cue: a thin warm line with a drop of light running down it. */
+  .film-cue {
+    position: fixed;
+    left: 50%;
+    bottom: max(1.75rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem));
+    z-index: 2;
+    width: 1px;
+    height: 2.75rem;
+    translate: -50% 0;
+    overflow: hidden;
+    background: linear-gradient(rgb(255 184 119 / 0), rgb(255 184 119 / 0.45));
+    pointer-events: none;
+  }
+
+  .film-cue span {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 0.75rem;
+    background: linear-gradient(rgb(255 214 170 / 0), rgb(255 214 170 / 0.95));
+    translate: 0 -100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .film-cue span {
+      animation: film-cue 2.2s var(--ease-out) infinite;
+    }
+  }
+
+  @keyframes film-cue {
+    to {
+      translate: 0 380%;
+    }
+  }
+
+  .film-canvas {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 500ms var(--ease-out);
+  }
+
+  .film-canvas[data-ready="true"] {
+    opacity: 1;
+  }
+
+  .film-fps {
+    position: fixed;
+    top: 0.625rem;
+    right: 0.625rem;
+    z-index: 40;
+    font: 500 11px/1 ui-monospace, monospace;
+    color: #7fb0ff;
+    pointer-events: none;
+  }
+
+  /* After the film: an opaque block over the canvas. */
+  .film-after {
+    position: relative;
+    z-index: 1;
+    background: #0e0a15;
+    padding: 6rem var(--gutter) 4rem;
+    color: var(--paper);
+  }
+
+  .film-after__statement {
+    font-size: clamp(2.25rem, 7vw, 4rem);
+    letter-spacing: -0.03em;
+  }
+
+  .film-after__statement em {
+    font-style: normal;
+    color: var(--glow);
+  }
+
+  footer {
+    z-index: 1;
+  }
+
+  /* The static tier (and a failed scene): the beats as a calm page, one after the other. */
+  :is(html[data-stage="static"], html[data-stage="failed"]) {
+    & .film {
+      height: auto;
+      padding: 5.5rem 0 3rem;
+    }
+
+    & .beat {
+      position: static;
+      height: auto;
+      max-width: 44rem;
+      margin-inline: auto;
+      padding: 3rem var(--gutter);
+    }
+
+    & .beat__sr {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0;
+      overflow: visible;
+      clip: auto;
+      white-space: normal;
+    }
+
+    & .beat__title {
+      font-size: clamp(1.75rem, 5vw, 2.75rem);
+      letter-spacing: -0.02em;
+    }
+
+    & .beat__body {
+      margin-top: 1rem;
+      font-size: 1.125rem;
+      color: var(--paper-soft);
+    }
+
+    & .film-name {
+      position: static;
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+    }
+
+    & .film-cue,
+    & .film-loader {
+      display: none;
+    }
+  }
+}

@@ -289,5 +289,38 @@
     "channels": "Find me",
     "building": "Building now",
     "back": "Back to the entrance"
+  },
+  "film": {
+    "label": "The story",
+    "beats": {
+      "night": {
+        "title": "custom websites for local businesses",
+        "body": "A shop closed for the night. Only its window is still lit."
+      },
+      "dive": {
+        "title": "Through the glass",
+        "body": "The camera goes in through the window of Le Tigre Cakes, a café and patisserie in El Prat de Llobregat."
+      },
+      "build": {
+        "title": "A website that builds itself",
+        "body": "The Le Tigre Cakes website comes together piece by piece: the header, the neon sign, the text and the buttons."
+      },
+      "alive": {
+        "title": "Le Tigre Cakes · El Prat",
+        "body": "The finished website, live and working."
+      },
+      "next": {
+        "title": "Los Tres Toboganes · El Prat",
+        "body": "A tapas bar with a terrace next to the slides park in El Prat de Llobregat."
+      },
+      "street": {
+        "title": "And this one is yours",
+        "body": "A street at night: Le Tigre Cakes and Los Tres Toboganes lit up, my products QuestDay, SakurAI and Rally Voley, and a dark shop with its shutter down."
+      },
+      "finale": {
+        "title": "Light it up with me",
+        "body": "Message me on WhatsApp and let’s talk about your business’s website."
+      }
+    }
   }
 }
