@@ -266,34 +266,52 @@ describe('pickLayout', () => {
   });
 });
 
-describe('landscape layout (a phone held sideways, 844 x 390)', () => {
-  const W = 844;
-  const H = 390;
-  /** The camera as CameraRig sets it up at rest (no parallax). */
-  const camera = new PerspectiveCamera(lensFov(W, H, 'landscape'), W / H, 1, 100);
+/** The camera as CameraRig sets it up at rest (no parallax), for a W x H view in a layout. */
+function restCamera(W: number, H: number, layout: Layout): PerspectiveCamera {
+  const camera = new PerspectiveCamera(lensFov(W, H, layout), W / H, 1, 100);
   const { distance, elevation, target } = CAMERA_RIG;
   camera.position.set(target[0], target[1] + distance * Math.sin(elevation), target[2] + distance * Math.cos(elevation));
   camera.lookAt(target[0], target[1], target[2]);
   camera.updateMatrixWorld();
+  return camera;
+}
 
-  /** The shop's screen box (CSS px) at a pose: the kit is 5.12 x 3.48 x 3.41 m, turned about its footprint centre. */
-  const screenBox = (pose: { position: Vec3; rotationY: number; scale: number }) => {
-    const xs: number[] = [];
-    const ys: number[] = [];
-    const c = Math.cos(pose.rotationY);
-    const s = Math.sin(pose.rotationY);
-    for (const lx of [-2.56, 2.56])
-      for (const ly of [0, 3.48])
-        for (const lz of [-SHOP_CENTRE_Z, SHOP_CENTRE_Z]) {
-          const x = pose.position[0] + pose.scale * (lx * c + lz * s);
-          const y = pose.position[1] + pose.scale * ly;
-          const z = pose.position[2] + pose.scale * (-lx * s + lz * c);
-          const p = new Vector3(x, y, z).project(camera);
-          xs.push((p.x * 0.5 + 0.5) * W);
-          ys.push((0.5 - p.y * 0.5) * H);
-        }
-    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-  };
+/** The shop's screen box (CSS px) at a pose: the kit is 5.12 x 3.48 x 3.41 m, turned about its footprint centre. */
+function shopBox(camera: PerspectiveCamera, W: number, H: number, pose: { position: Vec3; rotationY: number; scale: number }) {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const c = Math.cos(pose.rotationY);
+  const s = Math.sin(pose.rotationY);
+  for (const lx of [-2.56, 2.56])
+    for (const ly of [0, 3.48])
+      for (const lz of [-SHOP_CENTRE_Z, SHOP_CENTRE_Z]) {
+        const x = pose.position[0] + pose.scale * (lx * c + lz * s);
+        const y = pose.position[1] + pose.scale * ly;
+        const z = pose.position[2] + pose.scale * (-lx * s + lz * c);
+        const p = new Vector3(x, y, z).project(camera);
+        xs.push((p.x * 0.5 + 0.5) * W);
+        ys.push((0.5 - p.y * 0.5) * H);
+      }
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
+describe('mobile case poses (375 x 812)', () => {
+  // The case card holds the bottom of the view; with a two-line name (Los Tres / Toboganes) its kicker sits at ~444px.
+  it('keep the dressed shop above the card', () => {
+    const camera = restCamera(375, 812, 'mobile');
+    for (const id of ['le-tigre-cakes', 'los-3-toboganes'] as const) {
+      const box = shopBox(camera, 375, 812, POSES.mobile[id]);
+      expect(box.bottom, id).toBeLessThan(436);
+      expect(box.top, id).toBeGreaterThan(120);
+    }
+  });
+});
+
+describe('landscape layout (a phone held sideways, 844 x 390)', () => {
+  const W = 844;
+  const H = 390;
+  const camera = restCamera(W, H, 'landscape');
+  const screenBox = (pose: { position: Vec3; rotationY: number; scale: number }) => shopBox(camera, W, H, pose);
 
   it('keeps the shop on the right half, clear of the copy, and whole on screen', () => {
     for (const id of ['hero', 'opening', 'le-tigre-cakes', 'los-3-toboganes', 'contact'] as const) {

@@ -270,3 +270,22 @@ test.describe('focus stays clear of the dock at 375x812', () => {
     });
   }
 });
+
+// A short phone (375 x 667): the pinned case card grows up from the dock, so none of its actions
+// ends up under the index or the WhatsApp pill.
+test.describe('case cards on a short phone (375 x 667)', () => {
+  test.use({ viewport: { width: 375, height: 667 }, reducedMotion: 'reduce' });
+
+  for (const slug of ['le-tigre-cakes', 'los-3-toboganes'] as const) {
+    test(`${slug}: every action is clear of the dock`, async ({ page }) => {
+      await page.goto(`/#${slug}`);
+      const actions = page.locator(`#${slug} .case-card__actions :is(a, button)`);
+      await expect(actions.first()).toBeVisible();
+      const dockTop = (await page.locator('[data-section-index]').boundingBox())!.y;
+      for (const action of await actions.all()) {
+        const box = (await action.boundingBox())!;
+        expect(box.y + box.height, await action.innerText()).toBeLessThanOrEqual(dockTop);
+      }
+    });
+  }
+});

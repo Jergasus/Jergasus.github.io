@@ -88,8 +88,9 @@ export const POSES: Record<Layout, Record<SectionId, ShopPose>> = {
   mobile: {
     hero: pose(0, -2.55, 0),
     opening: pose(0, -2.65, 0),
-    'le-tigre-cakes': pose(0, 0.3, 0),
-    'los-3-toboganes': pose(0, 0.3, 0),
+    // High enough to clear the card's top even with a two-line name (Los Tres / Toboganes).
+    'le-tigre-cakes': pose(0, 1.5, 0),
+    'los-3-toboganes': pose(0, 1.5, 0),
     process: pose(-0.1, 0.55, 0, 0.6, 0.55),
     products: pose(-0.1, 0.55, 0, 0, 0.55),
     contact: pose(0, -2.3, 0),

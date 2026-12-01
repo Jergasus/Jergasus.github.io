@@ -479,11 +479,23 @@
     bottom: calc(var(--dock-h) + 0.75rem);
   }
 
+  /* Pinned to the dock, it grows upward with its content (a two-line name), never down under the dock. */
   .case-card {
     display: grid;
     gap: 0.7rem;
-    max-height: 40svh;
     --statement-size: clamp(2.5rem, 1.4rem + 5.2vw, 6.25rem);
+  }
+
+  /* A short phone (iPhone SE class): a tighter card, so the shop above keeps its room. */
+  @media (max-width: 47.99rem) and (max-height: 45rem) {
+    .case-card {
+      gap: 0.5rem;
+      --statement-size: 2.25rem;
+    }
+    .case-card__actions {
+      row-gap: 0;
+      margin-top: 0.15rem;
+    }
   }
 
   .case-card__line {
@@ -557,7 +569,6 @@
       width: min(36vw, 34rem);
     }
     .case-card {
-      max-height: none;
       gap: 1rem;
     }
     .case-card__line {
@@ -860,9 +871,6 @@
       display: flex;
       align-items: center;
       width: 50vw;
-    }
-    .case-card {
-      max-height: none;
     }
     .contact__frame {
       align-items: center;
