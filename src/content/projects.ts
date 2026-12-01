@@ -1,4 +1,4 @@
-export type ProjectSlug = 'le-tigre-cakes' | 'los-3-toboganes' | 'questday' | 'sakurai' | 'rally-voley' | 'yokaido';
+export type ProjectSlug = 'le-tigre-cakes' | 'los-3-toboganes' | 'questday' | 'sakurai' | 'rally-voley';
 export type ProjectStatus = 'live' | 'building' | 'wip';
 
 /** A `business` is a site built for a real local business; a `product` is one of his own. */
@@ -78,16 +78,6 @@ export const projects: readonly Project[] = [
     stack: ['Next.js 16', 'GSAP', 'Dexie', 'Cloudflare Workers', 'D1', 'Vitest', 'Playwright'],
     hasCaseStudy: true,
     preview: { avif: '/previews/rally-voley.avif', webp: '/previews/rally-voley.webp' },
-  },
-  {
-    slug: 'yokaido',
-    name: 'Yokaido',
-    status: 'wip',
-    kind: 'product',
-    liveUrl: null,
-    stack: ['Godot 4'],
-    hasCaseStudy: false,
-    preview: null,
   },
 ];
 

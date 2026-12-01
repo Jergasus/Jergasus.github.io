@@ -8,5 +8,4 @@ export const projectMessageKey = {
   questday: 'questday',
   sakurai: 'sakurai',
   'rally-voley': 'rallyVoley',
-  yokaido: 'yokaido',
 } as const satisfies Record<ProjectSlug, string>;

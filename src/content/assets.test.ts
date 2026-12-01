@@ -2,8 +2,7 @@
  * Task 7 — asset coverage tests.
  *
  * Checks that every project with preview !== null has its AVIF and WebP files
- * present under public/ and within the agreed size limits, that Yokaido has
- * preview === null, and that the about-photo files exist.
+ * present under public/ and within the agreed size limits, and that the about-photo files exist.
  */
 import { statSync } from 'node:fs';
 import path from 'node:path';
@@ -22,11 +21,6 @@ const PREVIEW_WEBP_MAX = 400 * 1024; // 400 KB
 const ABOUT_AVIF_MAX = 120 * 1024;   // 120 KB
 
 describe('project preview assets', () => {
-  it('yokaido has preview === null', () => {
-    const yokaido = projects.find((p) => p.slug === 'yokaido');
-    expect(yokaido?.preview).toBeNull();
-  });
-
   for (const project of projects.filter((p) => p.preview !== null)) {
     const { slug, preview } = project;
 

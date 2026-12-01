@@ -9,7 +9,6 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "serve": "serve out -l 4173 --no-clipboard",
-    "activity": "tsx scripts/fetch-activity.ts",
     "images": "node scripts/optimize-images.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "shop": "node scripts/optimize-shop.mjs",

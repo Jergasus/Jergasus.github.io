@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { caseStudySlugs, getProject, isCaseStudySlug, projects } from './projects';
 
 describe('projects', () => {
-  it('order is le-tigre-cakes, los-3-toboganes, questday, sakurai, rally-voley, yokaido', () => {
+  it('order is le-tigre-cakes, los-3-toboganes, questday, sakurai, rally-voley', () => {
     expect(projects.map((p) => p.slug)).toEqual([
       'le-tigre-cakes',
       'los-3-toboganes',
       'questday',
       'sakurai',
       'rally-voley',
-      'yokaido',
     ]);
   });
 
@@ -41,15 +40,7 @@ describe('projects', () => {
       questday: 'product',
       sakurai: 'product',
       'rally-voley': 'product',
-      yokaido: 'product',
     });
-  });
-
-  it('yokaido has hasCaseStudy false, liveUrl null, status wip', () => {
-    const yokaido = projects.find((p) => p.slug === 'yokaido');
-    expect(yokaido?.hasCaseStudy).toBe(false);
-    expect(yokaido?.liveUrl).toBeNull();
-    expect(yokaido?.status).toBe('wip');
   });
 
   it('rally-voley has liveUrl null', () => {
@@ -75,7 +66,6 @@ describe('projects', () => {
 
   it('isCaseStudySlug accepts only the five case studies', () => {
     expect(caseStudySlugs.every(isCaseStudySlug)).toBe(true);
-    expect(isCaseStudySlug('yokaido')).toBe(false);
     expect(isCaseStudySlug('unknown')).toBe(false);
   });
 

@@ -21,9 +21,6 @@ function entries(node: unknown, path = ''): Entry[] {
   return [];
 }
 
-// Yokaido is turning single-player; its copy must never promise otherwise.
-const COOP_CLAIM =
-  /co-?op|cooperativ|online|en l[ií]ne[a]|en l[ií]nia|multiplayer|multijugador|steam/i;
 // Spain Spanish addresses the reader as tú.
 const FORMAL_ADDRESS = /\busted\b|\bvosotros\b/i;
 // No em dash in any visible copy, in any locale.
@@ -49,10 +46,6 @@ function buildForbiddenPattern(filePath: string): RegExp {
 
 const FORBIDDEN_PROJECT = hasForbiddenTerms ? buildForbiddenPattern(FORBIDDEN_TERMS_PATH) : null;
 
-const yokaidoClaims = (messages: unknown) =>
-  entries(messages).filter(
-    ([path, value]) => path.toLowerCase().includes('yokaido') && COOP_CLAIM.test(value),
-  );
 const forbiddenMentions = (messages: unknown, pattern: RegExp | null = FORBIDDEN_PROJECT) =>
   pattern ? entries(messages).filter(([, value]) => pattern.test(value)) : [];
 const formalAddress = (messages: unknown) =>
@@ -66,10 +59,6 @@ const CASE_KEYS = ['leTigre', 'los3Toboganes', 'questday', 'sakurai', 'rallyVole
 
 describe('copy rules', () => {
   it('the guards catch what they guard', () => {
-    expect(yokaidoClaims({ projects: { yokaido: { oneLiner: 'Un juego cooperativo' } } })).toHaveLength(1);
-    expect(yokaidoClaims({ about: { yokaidoNote: 'Coming to Steam' } })).toHaveLength(1);
-    // Other projects may mention Steam (QuestDay's percent game uses its data).
-    expect(yokaidoClaims({ projects: { questday: { oneLiner: 'Steam' } } })).toHaveLength(0);
     // Test the forbidden-mentions matcher with neutral fake terms.
     const fakePattern = /acme corp/i;
     expect(forbiddenMentions({ work: { title: 'Acme Corp' } }, fakePattern)).toHaveLength(1);
@@ -98,12 +87,6 @@ describe('copy rules', () => {
   it('an ellipsis is one character in every locale', () => {
     for (const [locale, messages] of Object.entries(LOCALES)) {
       expect(entries(messages).filter(([, value]) => THREE_DOTS.test(value)), locale).toEqual([]);
-    }
-  });
-
-  it('yokaido copy never claims co-op', () => {
-    for (const [locale, messages] of Object.entries(LOCALES)) {
-      expect(yokaidoClaims(messages), locale).toEqual([]);
     }
   });
 

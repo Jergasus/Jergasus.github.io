@@ -10,8 +10,8 @@ type LocaleText = { es: string; ca: string; en: string };
  *   the hero says the default for the current state (messages
  *   hero.availability.*), so flipping `available` is all it takes. A custom
  *   label replaces that, so it has to change whenever `available` does;
- * - `currentlyBuilding`: one line per locale (empty: the most recently
- *   committed project's name).
+ * - `currentlyBuilding`: one line per locale (empty: the footer hides
+ *   the line).
  */
 export type Status = {
   available: boolean;

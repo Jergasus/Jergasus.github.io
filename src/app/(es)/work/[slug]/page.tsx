@@ -4,7 +4,7 @@ import { caseStudySlugs, isCaseStudySlug } from '@/content/projects';
 import { caseMetadata } from '@/i18n/case-metadata';
 import { CasePage } from '@/features/case/CasePage';
 
-// Only the three case studies exist; anything else (Yokaido included) 404s.
+// Only the five case studies exist; anything else 404s.
 export const dynamicParams = false;
 
 export function generateStaticParams() {
