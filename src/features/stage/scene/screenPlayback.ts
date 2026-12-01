@@ -28,3 +28,17 @@ export function screenLevel(f: Pick<StageFrame, 'lights' | 'dressingMix' | 'scre
   const fade = f.dressingMix > 0 ? Math.abs(1 - 2 * f.dressingMix) : 1;
   return f.lights * fade;
 }
+
+/** The site the exploded view's floating screen shows: a still, never a clip. */
+export const EXPLODED_POSTER = 'le-tigre-cakes' as const;
+
+/**
+ * How bright the floating screen of the exploded view is, 0..1: the poster
+ * comes up with the explode (the glass turns opaque over the same range) and
+ * scales with the shop's lights. 0 whenever a case's own site is on the glass.
+ */
+export function explodedScreenLevel(f: Pick<StageFrame, 'lights' | 'explode' | 'screen'>): number {
+  if (f.screen) return 0;
+  const t = Math.min(1, Math.max(0, f.explode / 0.5));
+  return f.lights * t * t * (3 - 2 * t);
+}

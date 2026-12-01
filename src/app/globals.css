@@ -616,6 +616,8 @@
     gap: 0.4rem;
     padding-top: 1rem;
     border-top: 1px solid color-mix(in oklab, var(--fg) 22%, transparent);
+    /* Scrolled to the bottom edge, a step stops above the fixed dock. */
+    scroll-margin-bottom: calc(var(--dock-h) + 1.5rem);
   }
 
   .process__num {
@@ -805,6 +807,11 @@
     display: grid;
     gap: 3rem;
     padding-inline: var(--gutter);
+  }
+
+  /* Scrolled to the bottom edge, a field stops above the fixed dock. */
+  .contact__body :is(input, textarea, select, button, a, label) {
+    scroll-margin-bottom: calc(var(--dock-h) + 1.5rem);
   }
 
   .contact__direct h3 {

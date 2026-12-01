@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyPlayError, screenLevel } from './screenPlayback';
+import { classifyPlayError, explodedScreenLevel, screenLevel } from './screenPlayback';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
 
@@ -33,5 +33,20 @@ describe('screenLevel', () => {
     expect(at(0.25)).toBeCloseTo(0.5, 9);
     expect(at(0.75)).toBeCloseTo(0.5, 9);
     expect(at(1)).toBe(1);
+  });
+});
+
+describe('explodedScreenLevel', () => {
+  it('is dark while the shop is whole, and when a case site is on the glass', () => {
+    expect(explodedScreenLevel({ screen: null, lights: 1, explode: 0 })).toBe(0);
+    expect(explodedScreenLevel({ screen: 'le-tigre-cakes', lights: 1, explode: 1 })).toBe(0);
+  });
+  it('comes up with the explode and scales with the lights', () => {
+    expect(explodedScreenLevel({ screen: null, lights: 1, explode: 0.5 })).toBe(1);
+    expect(explodedScreenLevel({ screen: null, lights: 1, explode: 1 })).toBe(1);
+    expect(explodedScreenLevel({ screen: null, lights: 0.4, explode: 1 })).toBeCloseTo(0.4, 9);
+    const mid = explodedScreenLevel({ screen: null, lights: 1, explode: 0.25 });
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
   });
 });

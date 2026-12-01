@@ -8,7 +8,7 @@ import { inspectSnapshot, subscribeInspect } from '../inspectStore';
 import { stageState } from '../state';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { keepRendering } from './frames';
-import { classifyPlayError, CLIP_TYPE, screenLevel } from './screenPlayback';
+import { classifyPlayError, CLIP_TYPE, EXPLODED_POSTER, explodedScreenLevel, screenLevel } from './screenPlayback';
 import type { ShopRig } from './shopRig';
 
 /** A case's clip gets its `src` once the rail is this close to its section (index space), so it is ready when shown. */
@@ -221,7 +221,8 @@ export function Screens({ rig, tier }: { rig: RefObject<ShopRig | null>; tier: L
     const shop = rig.current;
     if (!set || !shop) return;
     const f = stageState.frame;
-    const level = shop.root.visible ? screenLevel(f) : 0;
+    const exploded = shop.root.visible ? explodedScreenLevel(f) : 0;
+    const level = shop.root.visible ? screenLevel(f) || exploded : 0;
     const on = level > 0.002;
     let playing = false;
     for (const clip of set.clips) {
@@ -234,6 +235,14 @@ export function Screens({ rig, tier }: { rig: RefObject<ShopRig | null>; tier: L
       const map = decoded ? videoTexture : clip.poster;
       if (set.mesh.material.map !== map) {
         set.mesh.material.map = map;
+        set.mesh.material.needsUpdate = true;
+      }
+    }
+    if (exploded > 0.002) {
+      // The exploded view floats the screen with Le Tigre's poster on it: a still, no clip plays.
+      const poster = set.clips.find((c) => c.id === EXPLODED_POSTER)?.poster;
+      if (poster && set.mesh.material.map !== poster) {
+        set.mesh.material.map = poster;
         set.mesh.material.needsUpdate = true;
       }
     }

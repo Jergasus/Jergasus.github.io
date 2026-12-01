@@ -271,6 +271,27 @@ test.describe('focus stays clear of the dock at 375x812', () => {
   }
 });
 
+// Scrolled until it sits at the bottom edge of the viewport, content is never under the fixed dock.
+test.describe('content scrolled to the bottom edge clears the dock at 375x812', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  const targets = {
+    'the last process step': '.process__step >> nth=-1',
+    'the last contact form field': '#contact form :is(input, textarea) >> nth=-1',
+  };
+
+  for (const [name, selector] of Object.entries(targets)) {
+    test(name, async ({ page }) => {
+      await page.goto('/');
+      const target = page.locator(selector);
+      await target.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+      const box = (await target.boundingBox())!;
+      const dock = (await page.locator('[data-dock]').boundingBox())!;
+      expect(box.y + box.height, `${name} ends at ${box.y + box.height}, dock from y=${dock.y}`).toBeLessThanOrEqual(dock.y);
+    });
+  }
+});
+
 // A short phone (375 x 667): the pinned case card grows up from the dock, so none of its actions
 // ends up under the index or the WhatsApp pill.
 test.describe('case cards on a short phone (375 x 667)', () => {
