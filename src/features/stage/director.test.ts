@@ -98,6 +98,34 @@ describe('frameAt', () => {
     expect(last.section).toBe(SECTION_ORDER[SECTION_ORDER.length - 1]);
     expect(last.progress).toBe(1);
   });
+  it('puts both desktop case poses opposite the left-hand cards', () => {
+    expect(POSES.desktop['le-tigre-cakes'].position[0]).toBeGreaterThan(0);
+    expect(POSES.desktop['los-3-toboganes'].position[0]).toBeGreaterThan(0);
+  });
+  it('is continuous across every section boundary', () => {
+    for (const l of ['mobile', 'desktop'] as const) {
+      for (let i = 0; i < SECTION_ORDER.length - 1; i++) {
+        const a = frameAt(i, 1, l);
+        const b = frameAt(i + 1, 0, l);
+        const tag = `${l} ${i}`;
+        for (const k of ['shutter', 'door', 'explode', 'lights'] as const) expect(a[k], `${tag} ${k}`).toBeCloseTo(b[k], 6);
+        // The look on screen: `dressingTo` once the cross-fade is complete.
+        const look = (f: typeof a) => (f.dressingMix >= 1 ? f.dressingTo : f.dressing);
+        expect(look(a), tag).toBe(look(b));
+        expect(b.dressingMix, tag).toBe(0);
+        expect(a.screen, tag).toBe(b.screen);
+        expect(a.visible, tag).toBe(b.visible);
+        expect(a.pose.scale, tag).toBeCloseTo(b.pose.scale, 6);
+        expect(a.pose.rotationY, tag).toBeCloseTo(b.pose.rotationY, 6);
+        if (a.pose.scale > 0) for (let k = 0; k < 3; k++) expect(a.pose.position[k], tag).toBeCloseTo(b.pose.position[k], 6);
+      }
+    }
+  });
+  it('reads from-state screen and visible at the start of a section', () => {
+    expect(frameAt(5, 0, 'desktop').visible).toBe(false);
+    expect(frameAt(6, 0, 'desktop').visible).toBe(true);
+    expect(frameAt(1, 0, 'desktop').screen).toBeNull();
+  });
   it('has a pose for every section in both layouts', () => {
     for (const l of ['mobile', 'desktop'] as const)
       for (const b of BEATS) expect(POSES[l][b.id].position).toHaveLength(3);

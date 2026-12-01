@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { easeInOut, isSceneTarget, isTap, leanToward, rayBox } from './inspect';
-import type { Vec3 } from './rail';
+import type { Vec3 } from './director';
 
 const deg = (d: number) => (d * Math.PI) / 180;
 

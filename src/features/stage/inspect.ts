@@ -1,4 +1,4 @@
-import type { Vec3 } from './rail';
+import type { Vec3 } from './director';
 
 /*
  * Inspect (spec §8.2): the pure half. The hit-test and gesture helpers shared

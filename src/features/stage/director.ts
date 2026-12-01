@@ -1,5 +1,6 @@
 import { BEATS, type Dressing, type SectionId, type ShopState } from '@/content/showcase';
-import type { Vec3 } from './rail';
+/** Plain tuple vector, three.js axes: +x right, +y up. */
+export type Vec3 = [number, number, number];
 
 /** The shop's place in the scene (metres, three.js axes). The camera is fixed. */
 export interface ShopPose {
@@ -8,8 +9,11 @@ export interface ShopPose {
   scale: number;
 }
 
-/** `(min-width: 768px)` is desktop. */
+/** 'desktop' is `(min-width: 64rem)` (1024px), where the case card leaves the bottom and sits left. */
 export type Layout = 'mobile' | 'desktop';
+
+/** Media query that selects the 'desktop' layout. */
+export const DESKTOP_QUERY = '(min-width: 64rem)';
 
 export interface StageFrame extends Omit<ShopState, 'dressing'> {
   section: SectionId;
@@ -28,8 +32,8 @@ const TURN = -0.35;
 const pose = (x: number, y: number, z: number, scale = 1): ShopPose => ({ position: [x, y, z], rotationY: TURN, scale });
 
 /*
- * The shop is ~4 m wide. Desktop: card left -> shop right in the cases, the
- * toboganes card sits right so the shop goes left. `products` keeps the
+ * The shop is ~4 m wide. Desktop: both case cards sit on the left, so the
+ * shop goes right in both. `products` keeps the
  * process position and shrinks to 0 in place. Task 6 tunes these by eye.
  */
 export const POSES: Record<Layout, Record<SectionId, ShopPose>> = {
@@ -37,7 +41,7 @@ export const POSES: Record<Layout, Record<SectionId, ShopPose>> = {
     hero: pose(1.6, 0, 0),
     opening: pose(0, 0, 0),
     'le-tigre-cakes': pose(1.8, 0, 0),
-    'los-3-toboganes': pose(-1.8, 0, 0),
+    'los-3-toboganes': pose(1.8, 0, 0),
     process: pose(0, 0, 0),
     products: pose(0, 0, 0, 0),
     contact: pose(0, 0, 0.8),
@@ -122,12 +126,13 @@ export function frameAt(index: number, progress: number, layout: Layout, out: St
   out.lights = lerp(lerp(from.lights, to.lights, s), nf.lights, w);
 
   out.dressing = from.dressing;
-  out.dressingTo = nf.dressing !== from.dressing ? nf.dressing : from.dressing;
+  out.dressingTo = w > 0 ? nf.dressing : from.dressing;
   out.dressingMix = out.dressingTo !== out.dressing ? w : 0;
 
   const flip = w >= 0.5;
-  out.screen = flip ? nf.screen : to.screen;
-  out.visible = flip ? nf.visible : to.visible;
+  const late = s >= 0.5;
+  out.screen = flip ? nf.screen : late ? to.screen : from.screen;
+  out.visible = flip ? nf.visible : late ? to.visible : from.visible;
 
   const poses = POSES[layout];
   const a = poses[beat.id];
