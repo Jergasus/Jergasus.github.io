@@ -30,6 +30,7 @@ export const shared = {
   uRes: { value: new THREE.Vector2(1, 1) },     // CSS px (strokes keep a px width)
   uBuf: { value: new THREE.Vector2(1, 1) },     // drawing-buffer px (screen-space cloud mask)
   uRise: { value: 0 },                          // 1 while the clouds roll in from below
+  uFogUp: { value: new THREE.Vector3(1e4, 10, 0) }, // the path climbs into cloud: from y, over m, amount
 };
 
 const NOISE = /* glsl */ `
@@ -67,9 +68,20 @@ const COMMON = /* glsl */ `
 uniform vec3 uSun, uInk, uPaperCol, uRevealC;
 uniform sampler2D uPaper;
 uniform float uPaperPx, uRevealR, uPx;
-uniform vec2 uMist;
+uniform vec2 uMist; uniform vec3 uFogUp;
 ${NOISE}
 ${CLOUD_GLSL}
+// inside the cloud sea: everything further than uFogUp.x .. .y (m) sinks into the cloud's paper
+// white, the cloud cards included, so nothing meets anything with a hard edge (amount uFogUp.z)
+float fogUp(vec3 w, float dist){
+  return uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, dist + (vn(w * 0.15) - 0.5) * 2.5);
+}
+// a dissolve that reads as dry brush on washi: a fine screen hash, clumped by the paper's grain
+float grainHash(){
+  vec2 f = floor(gl_FragCoord.xy);
+  float h = fract(sin(dot(f, vec2(12.9898, 78.233))) * 43758.5453);
+  return mix(h, vn(vec3(gl_FragCoord.xy * 0.08, 0.0)), 0.5);
+}
 vec3 paper(){ return texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb; }
 // the drawing-in front: 1 painted, 0 blank paper
 float reveal(vec3 w){
@@ -77,9 +89,11 @@ float reveal(vec3 w){
   float n = vn(w * 0.18) * 0.65 + vn(w * 0.9) * 0.25 + vn(w * 4.0) * 0.1;
   return smoothstep(uRevealR + 1.5, uRevealR - 1.5, d + (n - 0.5) * 9.0);
 }
-// layered mist: distance falls into three wash bands with ragged edges
+// layered mist: distance falls into three wash bands with ragged edges; above uFogUp.x the world
+// sinks into the cloud sea (whatever climbs higher fades to paper)
 float mist(vec3 w, float dist){
   float m = smoothstep(uMist.x, uMist.y, dist);
+
   float x = m * 3.0 + (vn(w * 0.07) - 0.5) * 0.9;
   return clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
 }`;
@@ -175,6 +189,9 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         col = mix(P, uGlow, r * (1.0 - 0.6 * m));
         #endif
         col = clouded(col, P);
+        // sunk into the cloud: gone to paper by fog 0.55, then not drawn at all, so it stops
+        // occluding the cloud masses behind it (no hard edge where a card meets a faded gate)
+        col = mix(col, P, fogUp(vW, vDist));
         gl_FragColor = vec4(col, 1.0);
       }`,
     side,
@@ -211,6 +228,7 @@ export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0 } = {}) {
         float m = mist(vW, vDist);
         float dry = smoothstep(0.2, 0.55, vn(vW * vec3(2.0, 14.0, 2.0)));
         float a = r * (1.0 - m) * uDark * (0.7 + 0.3 * dry) * (1.0 - cloudAmt());
+        a *= 1.0 - fogUp(vW, vDist);
         if (a < 0.02) discard;
         gl_FragColor = vec4(mix(paper(), uInk, a), 1.0);
       }`,
@@ -254,7 +272,7 @@ export function strokeMaterial(brushTex, { px = 5 } = {}) {
         float a = texture2D(uBrush, vec2(vU, vSide * 0.5 + 0.5)).a;
         float r = reveal(vW);
         float m = mist(vW, vDist);
-        a *= r * (1.0 - m) * (1.0 - cloudAmt());
+        a *= r * (1.0 - m) * (1.0 - cloudAmt()) * (1.0 - fogUp(vW, vDist));
         if (a < 0.03) discard;
         gl_FragColor = vec4(uInk, a);
       }`,

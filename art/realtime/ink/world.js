@@ -262,8 +262,9 @@ export function buildWorld(scene, { data, world, torii, noren }) {
   };
   // the cloud sea: camera-facing ink-wash blots in a slab above the hill (layered, not a flat disc)
   const cloudTex = wash(512, 41, 14);
-  const clouds = [cloudSprites(data, cloudTex)];
-  g.add(clouds[0]);
+  const climbClouds = cloudCards(pathClouds(data), cloudTex, { near: [0.6, 3.2] });
+  g.add(climbClouds);
+  const clouds = [climbClouds];
   const pc = data.plazaCentre;
   // ink drops on the ground
   const sp = splat();
@@ -276,7 +277,13 @@ export function buildWorld(scene, { data, world, torii, noren }) {
   g.traverse((o) => {
     if (o.isMesh) counts.meshes = (counts.meshes || 0) + 1;
   });
-  return { group: g, pond, clouds, mists, background: bg, counts };
+  // the plaza's cloud layer needs the descent's start (main.js knows the camera): built on demand
+  const addPlazaClouds = (start) => {
+    const m = cloudCards(plazaClouds(data, start), cloudTex, { near: [2.0, 10.0] });
+    g.add(m);
+    clouds[1] = m;
+  };
+  return { group: g, pond, clouds, mists, background: bg, counts, addPlazaClouds };
 }
 
 /* ------------------------------------------------------------ the koi pond */
@@ -439,7 +446,7 @@ function treeSprites(rows, atlas) {
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR;
-      uniform vec2 uMist;
+      uniform vec2 uMist; uniform vec3 uFogUp;
       ${CLOUD_GLSL}
       varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -450,6 +457,7 @@ function treeSprites(rows, atlas) {
         float a = texture2D(uAtlas, vUv).a;
         a = smoothstep(0.03, 0.9, a) * smoothstep(0.42, 0.55, vCanopy);   // the camphor's blots: canopy only, its own trunk is 3D
         float m = smoothstep(uMist.x, uMist.y, vDist);
+        m = max(m, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist));
         float x = m * 3.0 + (vn(vW * 0.07) - 0.5) * 0.9;
         m = clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC) + (vn(vW * 0.18) - 0.5) * 9.0);
@@ -470,26 +478,28 @@ function treeSprites(rows, atlas) {
   return m;
 }
 
-function cloudSprites(data, tex) {
+/**
+ * Clouds that live in the world: camera-facing ink-wash cards (paper-white masses with a dried
+ * grey rim and shaded bellies), each [x, y, z, width, height]. Soft everywhere: the card's own
+ * edge fades out, and it fades away as the camera comes within a few metres, so nothing clips
+ * hard against the lens.
+ */
+export function cloudCards(cards, tex, { near = [1.5, 8.0], density = 0.95 } = {}) {
   reseed(61);
-  const n = 70;
+  const n = cards.length;
   const geo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
   const P = new Float32Array(n * 3), S = new Float32Array(n * 2), K = new Float32Array(n);
-  const pc = data.plazaCentre, top = data.top;
-  for (let i = 0; i < n; i++) {
-    const t = rnd();
-    const x = (rnd() - 0.5) * 140 + pc[0] * t, z = -20 + (pc[2] - 20) * t + (rnd() - 0.5) * 70;
-    P.set([x, top + 20 + rnd() * 9, z], i * 3);
-    const w = 30 + rnd() * 40;
-    S.set([w, w * (0.35 + rnd() * 0.2)], i * 2);
+  cards.forEach(([x, y, z, w, h], i) => {
+    P.set([x, y, z], i * 3);
+    S.set([w, h], i * 2);
     K[i] = rnd();
-  }
+  });
   geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 3));
   geo.setAttribute('iSize', new THREE.InstancedBufferAttribute(S, 2));
   geo.setAttribute('iK', new THREE.InstancedBufferAttribute(K, 1));
   geo.instanceCount = n;
   const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    uniforms: { ...shared, uMap: { value: tex }, uVis: { value: 0 } },
+    uniforms: { ...shared, uMap: { value: tex }, uVis: { value: 1 }, uNear: { value: new THREE.Vector2(...near) }, uDens: { value: density } },
     vertexShader: /* glsl */ `
       attribute vec3 iPos; attribute vec2 iSize; attribute float iK;
       varying vec2 vUv; varying float vK, vDist;
@@ -498,21 +508,22 @@ function cloudSprites(data, tex) {
         vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
         vec3 up = normalize(cross(toCam, right));
         vec3 w = iPos + right * position.x * iSize.x + up * position.y * iSize.y;
-        vUv = uv; vK = iK; vDist = length(toCam);
+        vUv = uv; vK = iK; vDist = distance(w, cameraPosition);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uMap, uPaper; uniform vec3 uInk; uniform float uPaperPx, uVis;
+      uniform sampler2D uMap, uPaper; uniform vec3 uInk, uFogUp; uniform float uPaperPx, uVis, uDens; uniform vec2 uNear;
       varying vec2 vUv; varying float vK, vDist;
       void main(){
         float a = texture2D(uMap, vec2(vK > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y)).a;   // flipped, never wrapped (no seam)
+        vec2 e = (vUv - 0.5) * 2.0;
+        a *= smoothstep(1.0, 0.55, length(e * vec2(0.9, 1.0)));               // never a straight edge
         float rim = smoothstep(0.12, 0.3, a) * (1.0 - smoothstep(0.3, 0.6, a));     // the dried edge of the wash
         float lower = smoothstep(0.65, 0.2, vUv.y);                                   // shaded bellies
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
-        vec3 col = mix(P * 1.02, uInk, 0.08 + 0.32 * rim + 0.26 * lower * a);
-        vec2 e = (vUv - 0.5) * 2.0;
-        a *= smoothstep(1.0, 0.6, length(e * vec2(0.9, 1.0)));               // never a straight edge
-        float alpha = smoothstep(0.05, 0.5, a) * 0.95 * smoothstep(4.0, 18.0, vDist) * uVis;
+        vec3 col = mix(P * 1.02, uInk, 0.04 + 0.34 * rim + 0.26 * lower * a);   // ink-wash masses: a grey body, darker rim and belly
+        col = mix(col, P, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist) * 0.85);   // the sea swallows the far ones too
+        float alpha = smoothstep(0.04, 0.45, a) * uDens * smoothstep(uNear.x, uNear.y, vDist) * uVis;
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(col, alpha);
       }`,
@@ -522,4 +533,56 @@ function cloudSprites(data, tex) {
   m.frustumCulled = false;
   m.renderOrder = 6;
   return m;
+}
+
+/** The sea of clouds the upper stairs climb into: sparse at first, dense and high further up. */
+function pathClouds(data) {
+  reseed(71);
+  const V = (a) => new THREE.Vector3(...a);
+  const g = data.torii.filter((t) => !t.gate).map((t) => V(t.p)).sort((a, b) => b.z - a.z);
+  const out = [];
+  const START = 22;
+  for (let i = START; i < g.length; i++) {
+    const f = (i - START) / (g.length - 1 - START);          // 0 .. 1 up the path
+    const n = f < 0.08 ? (rnd() < 0.5 ? 1 : 0) : Math.round(1 + f * 4);
+    for (let k = 0; k < n; k++) {
+      const side = rnd() < 0.5 ? -1 : 1;
+      const lat = f < 0.35 ? side * (2.5 + rnd() * 6) : (rnd() - 0.5) * 2 * (1 + 7 * rnd());   // first beside the path, then on it
+      const w = 5 + f * 9 + rnd() * 5;
+      const p = g[i];
+      out.push([p.x + lat, p.y + 0.6 + rnd() * (1.0 + f * 2.5), p.z + (rnd() - 0.5) * 2, w, w * (0.45 + rnd() * 0.25)]);
+    }
+    // in the tunnel itself, low masses rolling over the steps, thickening with height
+    if (f > 0.15 && rnd() < 0.35 + f) {
+      const w = 2.5 + f * 4 + rnd() * 2;
+      const p = g[i];
+      out.push([p.x + (rnd() - 0.5) * 1.6, p.y + 0.5 + rnd() * 1.4, p.z, w, w * 0.5]);
+    }
+  }
+  // beyond the last exported gate the path continues into solid cloud
+  const a = g[g.length - 1], b = g[g.length - 12];
+  const dir = a.clone().sub(b).normalize();
+  for (let k = 0; k < 40; k++) {
+    const t = 2 + rnd() * 40;
+    const c = a.clone().addScaledVector(dir, t);
+    const w = 12 + rnd() * 14;
+    out.push([c.x + (rnd() - 0.5) * 24, c.y + rnd() * 10 - 1, c.z + (rnd() - 0.5) * 8, w, w * 0.55]);
+  }
+  return out;
+}
+
+/** The cloud layer over the plaza that the descent sinks through, densest where it starts. */
+function plazaClouds(data, start) {
+  reseed(81);
+  const out = [];
+  const pc = data.plazaCentre, top = data.top;
+  for (let i = 0; i < 70; i++) {
+    const w = 26 + rnd() * 30;
+    out.push([pc[0] + (rnd() - 0.5) * 120, top + 16 + rnd() * 9, pc[2] + (rnd() - 0.5) * 110, w, w * (0.35 + rnd() * 0.2)]);
+  }
+  for (let i = 0; i < 26; i++) {                // a dense knot around the descent's start (the hidden cut)
+    const w = 8 + rnd() * 10;
+    out.push([start.x + (rnd() - 0.5) * 18, start.y - 3 + (rnd() - 0.5) * 8, start.z + (rnd() - 0.5) * 18, w, w * 0.6]);
+  }
+  return out;
 }

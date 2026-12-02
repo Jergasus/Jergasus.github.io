@@ -49,7 +49,7 @@ function climbCurve(data) {
   const eye = (v) => v.clone().add(V([0, 1.55, 0]));
   const pos = [V([0, 1.6, 3.4]), V([0, 1.6, -2]), V([0, 1.6, -9])];
   const tgt = [V([0, 3.0, -8.5]), V([0, 2.4, -16]), eye(gates[10]).add(V([0, -0.2, 0]))];
-  const last = Math.min(gates.length - 16, 56);                     // a short climb: ~30 m of stairs
+  const last = Math.min(gates.length - 16, 64);                     // a short climb: ~35 m of stairs, into the clouds
   for (let i = 0; i <= last; i += 8) {
     pos.push(eye(gates[i]));
     tgt.push(eye(gates[Math.min(gates.length - 1, i + 14)]).add(V([0, -0.15, 0])));
@@ -105,9 +105,14 @@ function applyJourney(u) {
   // mist: tight in the tunnel, open over the plaza
   shared.uMist.value.set(u < CUT ? 14 : 26, u < CUT ? 55 : 63);
   // the clouds roll in halfway up (rising from below), white out across the cut, and part on the way down
-  shared.uCloud.value = u < CUT ? ss(u, 0.38, 0.57) : 1 - ss(u, CUT + 0.02, 0.82);
-  shared.uRise.value = u < CUT ? 1 : 0.35;
-  J.world.clouds[0].material.uniforms.uVis.value = u < CUT ? 0 : 1 - ss(u, 0.88, 0.97);   // wisps we sink through
+  // the clouds live in the world: the upper path climbs into a sea of cloud cards, and everything
+  // above ~4 m up the stairs sinks into paper; over the plaza we sink through a cloud layer
+  shared.uCloud.value = 0;
+  // inside the sea the visible distance closes in as we climb: 40 m when it starts, ~2 m at the cut
+  const inSea = u < CUT ? ss(u, 0.34, 0.585) : 0;
+  shared.uFogUp.value.set(THREE.MathUtils.lerp(22, 0.4, inSea), THREE.MathUtils.lerp(60, 3.5, inSea), u < CUT ? ss(u, 0.3, 0.4) : 0);
+  J.world.clouds[0].material.uniforms.uVis.value = u < CUT ? 1 : 0;
+  if (J.world.clouds[1]) J.world.clouds[1].material.uniforms.uVis.value = u < CUT ? 0 : 1 - ss(u, 0.9, 0.98);
   J.world.background.material.uniforms.uSky.value = u < CUT ? 0.4 : 0.7;
   shared.uPx.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight;   // per CSS px
   shared.uRes.value.set(innerWidth, innerHeight);
@@ -133,6 +138,7 @@ const hud = document.getElementById('hud');
   const assets = await loadWorld((f) => opening.progress(f));
   const world = buildWorld(scene, assets);
   journey = { ...makeJourney(assets.data), world };
+  world.addPlazaClouds(journey.above);
   // the painting on the scroll is the live view at the foot, wider, with the brush front at PAINT_R
   applyJourney(SWAP);
   opening.paint(scene, camera, PAINT_R);
