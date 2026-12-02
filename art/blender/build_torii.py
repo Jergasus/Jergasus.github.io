@@ -363,23 +363,45 @@ def collection(name, parent=None):
 
 
 def use_gpu(sc):
+    """The best GPU backend get_devices() reports: OPTIX > CUDA > METAL (> HIP, ONEAPI), else CPU.
+    On Metal, MetalRT stays OFF and OIDN runs on the CPU (both crashed the Apple GPU driver in
+    headless runs). Prints the choice."""
     sc.render.engine = "CYCLES"
     try:
         prefs = bpy.context.preferences.addons["cycles"].preferences
-        prefs.compute_device_type = "METAL"
-        prefs.get_devices()
-        for d in prefs.devices:
-            d.use = d.type == "METAL"
+        chosen = None
+        for kind in ("OPTIX", "CUDA", "METAL", "HIP", "ONEAPI"):
+            try:                                 # the enum is dynamic (empty in -b): just try each
+                prefs.compute_device_type = kind
+            except TypeError:
+                continue
+            prefs.get_devices()
+            devs = [d for d in prefs.devices if d.type == kind]
+            if devs:
+                for d in prefs.devices:
+                    d.use = d.type == kind
+                chosen = (kind, [d.name for d in devs])
+                break
+        if chosen is None:
+            prefs.compute_device_type = "NONE"
+            sc.cycles.device = "CPU"
+            print("DEVICE CPU (no GPU backend reported)")
+            return
         sc.cycles.device = "GPU"
-        # MetalRT (hardware ray tracing) crashed the Apple GPU driver repeatedly (SIGTRAP in AGX
-        # UserIntersectionFunctionTable / BVHMetal::build_TLAS): use Cycles' own BVH instead
-        if hasattr(prefs, "metalrt"):
-            ids = [i.identifier for i in prefs.bl_rna.properties["metalrt"].enum_items]
-            if "OFF" in ids:
-                prefs.metalrt = "OFF"
-            print("METALRT", prefs.metalrt, "of", ids)
-        sc.cycles.denoising_use_gpu = False   # OIDN on Metal (MPSGraph) crashed beside kernel compiles
+        if chosen[0] == "METAL":
+            # MetalRT crashed the Apple GPU driver (SIGTRAP in AGX UserIntersectionFunctionTable /
+            # BVHMetal::build_TLAS); OIDN on Metal (MPSGraph) crashed beside kernel compiles
+            if hasattr(prefs, "metalrt"):
+                ids = [i.identifier for i in prefs.bl_rna.properties["metalrt"].enum_items]
+                if "OFF" in ids:
+                    prefs.metalrt = "OFF"
+                print("METALRT", prefs.metalrt, "of", ids)
+            sc.cycles.denoising_use_gpu = False
+        else:
+            sc.cycles.denoising_use_gpu = True
+        print("DEVICE", chosen[0], chosen[1], "denoise_gpu", sc.cycles.denoising_use_gpu)
     except Exception as ex:
+        sc.cycles.device = "CPU"
         print("GPU unavailable, rendering on CPU:", ex)
 
 
@@ -2161,6 +2183,151 @@ def build_plaza(coll, meshes, projects, masks, M):
     fr = P.plaza_frame(*BENCHES[0], T)
     cb.add_bm(box_bm(0.42, 0.3, 0.05, 0.02, 3, rng), fr @ tm(0.35, 0.0, 0.5, rz=radians(8)), 0)
     cb.build("bench_cloth", [mat_fabric("furoshiki", "#2b3a5c", "#e9e1d0", MASK_BLANK, 0.42, 0.3)], coll)
+    enclosure(coll, meshes, M, random.Random(31))
+
+
+# ---------------------------------------------------------------- the enclosure
+FENCE_H = 1.05        # tamagaki height above the wall top
+ENTRANCE_HALF = 1.9   # the gap on the arrival axis (the wall's own cut is 3.4 m)
+
+
+def perimeter(step, out=0.0, skip_entrance=True):
+    """Points along the plaza's edge (a, b, outward normal (na, nb), side index), `out` metres past
+    the wall's centre line, every `step` metres; the entrance gap is left open."""
+    hw, hd = PW / 2 + 0.3 + out, PD / 2 + 0.3 + out
+    sides = (((-hw, -hd), (hw, -hd), (0, -1)), ((hw, -hd), (hw, hd), (1, 0)),
+             ((hw, hd), (-hw, hd), (0, 1)), ((-hw, hd), (-hw, -hd), (-1, 0)))
+    pts = []
+    for si, ((a0, b0), (a1, b1), nrm) in enumerate(sides):
+        L = math.hypot(a1 - a0, b1 - b0)
+        n = max(1, int(round(L / step)))
+        for k in range(n):
+            t = (k + 0.5) / n
+            a, b = a0 + (a1 - a0) * t, b0 + (b1 - b0) * t
+            if skip_entrance and si == 0 and abs(a) < ENTRANCE_HALF + 0.4:
+                continue
+            pts.append((a, b, nrm, si))
+    return pts
+
+
+def enclosure(coll, meshes, M, rng):
+    """A low tamagaki on the retaining wall all round (open at the entrance), and a dense ring of
+    clipped shrubs and small trees on the slope just outside it, so the hill's fall never shows
+    from the plaza camera at any pan. On the sun side (the golden-hour sun rakes in from the SW)
+    the ring stays low: its tops stop ~1.3 m above the paving, so no long new shadow crosses the
+    square; on the other sides small trees rise behind the shrubs."""
+    T = P.TOP
+    top = T + 0.05                                       # the wall's top
+    fb = MB()
+    hw, hd = PW / 2 + 0.3, PD / 2 + 0.3
+    sides = (((-hw, -hd), (hw, -hd)), ((hw, -hd), (hw, hd)), ((hw, hd), (-hw, hd)), ((-hw, hd), (-hw, -hd)))
+    for si, ((a0, b0), (a1, b1)) in enumerate(sides):
+        L = math.hypot(a1 - a0, b1 - b0)
+        yaw = math.degrees(math.atan2(b1 - b0, a1 - a0))
+        runs = [(0.0, L)]
+        if si == 0:                                      # the entrance: two runs either side of the gap
+            runs = [(0.0, L / 2 - ENTRANCE_HALF), (L / 2 + ENTRANCE_HALF, L)]
+        for (s0, s1) in runs:
+            n_bays = max(1, int(round((s1 - s0) / 1.8)))
+            bay = (s1 - s0) / n_bays
+            for k in range(n_bays + 1):                  # posts (hashira), slightly proud of the rails
+                t = (s0 + k * bay) / L
+                fr = P.plaza_frame(a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, yaw, top)
+                fb.add_bm(box_bm(0.1, 0.1, FENCE_H + 0.06, 0.008, 1, rng), fr @ tm(0, 0, (FENCE_H + 0.06) / 2), 0,
+                          rng.random())
+            ln = s1 - s0
+            tm_ = (s0 + ln / 2) / L
+            fr = P.plaza_frame(a0 + (a1 - a0) * tm_, b0 + (b1 - b0) * tm_, yaw, top)
+            fb.add_bm(box_bm(ln + 0.16, 0.13, 0.07, 0.01, 2, rng), fr @ tm(0, 0, FENCE_H + 0.02), 0, rng.random())  # kasagi
+            fb.add_bm(box_bm(ln, 0.05, 0.06, 0.005, 1, rng), fr @ tm(0, 0, FENCE_H - 0.12), 0, rng.random())        # nuki
+            fb.add_bm(box_bm(ln, 0.05, 0.06, 0.005, 1, rng), fr @ tm(0, 0, 0.16), 0, rng.random())
+            n_sl = int(ln / 0.15)
+            for k in range(n_sl):                        # the boards, a hand's gap between them
+                x = -ln / 2 + (k + 0.5) * ln / n_sl
+                if min(abs(x - (-ln / 2 + j * ln / max(1, int(round(ln / 1.8))))) for j in range(int(round(ln / 1.8)) + 1)) < 0.08:
+                    continue                             # not through a post
+                fb.add_bm(box_bm(0.075, 0.02, FENCE_H - 0.2, 0.003, 1, rng), fr @ tm(x, 0.0, 0.1 + (FENCE_H - 0.2) / 2),
+                          0, rng.random())
+    fb.build("fence", [M["cedar"]], coll)
+
+    # the ring: rows of clipped shrubs on the slope, their tops near the paving's level
+    sun = sun_dir_h()
+    smb = MB()
+    shrub_bm = _ring_shrub_bm()
+    small = meshes["tree_small_02_LOD1"]
+    n_shrub = n_tree = 0
+    # rows outward from the wall: their tops a little above the paving near the fence and falling
+    # away with the slope, so from above they read as one leafy canopy past the fence
+    for row, (out, step, lift) in enumerate(((0.9, 1.25, 0.55), (2.3, 1.45, 0.45), (3.8, 1.6, 0.2), (5.4, 1.8, -0.15))):
+        for (a, b, (na, nb), si) in perimeter(step, out):
+            a += rng.uniform(-0.25, 0.25) * abs(nb)
+            b += rng.uniform(-0.25, 0.25) * abs(na)
+            a += na * rng.uniform(-0.2, 0.25)
+            b += nb * rng.uniform(-0.2, 0.25)
+            q = P.plaza(a, b)
+            zg = float(ground_height(np.array([q.x]), np.array([q.y]))[0])
+            nw = P.right * na + P.fwd * nb
+            sunny = nw.dot(sun) > 0.25
+            peak = T + (lift if sunny else lift + 0.35) + rng.uniform(-0.3, 0.3)
+            w = rng.uniform(1.8, 2.6)
+            cap = 0.55 * w                               # the visible crown: a flattened dome
+            h = peak - zg
+            if h < 0.5:
+                continue
+            # a stem mass from the ground up to the crown (hidden by the neighbours), the dome on top
+            m = Matrix.Translation((q.x, q.y, zg - 0.1)) @ Matrix.Rotation(rng.uniform(0, 6.3), 4, "Z") @ \
+                Matrix.Diagonal((w, w * rng.uniform(0.8, 1.1), h + 0.1, 1.0))
+            if h > cap * 1.6:
+                bm = shrub_bm.copy()
+                smb.add_bm(bm, Matrix.Translation((q.x, q.y, zg - 0.1)) @ Matrix.Diagonal((w * 0.8, w * 0.8, h - cap + 0.1, 1.0)),
+                           0, rng.random())
+                m = Matrix.Translation((q.x, q.y, peak - cap)) @ Matrix.Rotation(rng.uniform(0, 6.3), 4, "Z") @ \
+                    Matrix.Diagonal((w, w * rng.uniform(0.8, 1.1), cap, 1.0))
+            bm = shrub_bm.copy()
+            smb.add_bm(bm, m, 0, rng.random())
+            n_shrub += 1
+            # small trees rising from the ring, off the sun side
+            if row >= 2 and not sunny and rng.random() < 0.3:
+                p2 = P.plaza(a + na * rng.uniform(1.0, 2.5), b + nb * rng.uniform(1.0, 2.5))
+                z2 = float(ground_height(np.array([p2.x]), np.array([p2.y]))[0])
+                inst(coll, small, (p2.x, p2.y, z2 - 0.1), rng.uniform(0, 6.3), rng.uniform(1.4, 2.0), "ring_tree")
+                n_tree += 1
+    shrub_bm.free()
+    smb.build("ring_shrubs", [mat_ring_shrub("ring_shrub")], coll)
+    print(f"enclosure: fence, {n_shrub} ring shrubs, {n_tree} ring trees")
+
+
+def mat_ring_shrub(name):
+    """The ring's evergreen masses: the clipped-shrub recipe, darker and varied per mass (face
+    attribute `rnd`: hue from deep green to olive, value), with bigger leaf cells."""
+    m = new_mat(name)
+    g = G(m)
+    o = g.coords()["Object"]
+    vor = g.n("ShaderNodeTexVoronoi", {"Scale": 22.0})
+    g.link(o, vor.inputs["Vector"])
+    cell = vor.outputs["Distance"]
+    r = g.attr("rnd")
+    tint = g.ramp(r, [(0.0, (0.022, 0.05, 0.012)), (0.35, (0.035, 0.07, 0.015)), (0.6, (0.05, 0.075, 0.018)),
+                      (0.8, (0.03, 0.058, 0.02)), (1.0, (0.06, 0.07, 0.022))])
+    base = g.mix(g.mapr(g.noise(o, 1.6, 3, 0.5), 0.3, 0.7, 0.0, 0.6), tint, (0.012, 0.025, 0.006))
+    col = g.mix(0.4, base, vor.outputs["Color"], "OVERLAY")
+    nor = g.bump(g.math("SUBTRACT", 1.0, cell), 1.0, 0.04)
+    g.out(g.bsdf(color=col, rough=0.6, normal=nor, sss=0.12, sss_radius=(0.05, 0.1, 0.02)))
+    return m
+
+
+def _ring_shrub_bm():
+    """A clipped-shrub mass, unit height (z 0..1) and ~1 m across: lumpy, low-poly (320 faces)."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.5)
+    for v in bm.verts:
+        n = mnoise.fractal(v.co * 3.1, 0.6, 2.0, 3)
+        c = v.co + v.co.normalized() * n * 0.07
+        v.co = Vector((c.x, c.y, c.z + 0.5))
+    for f in bm.faces:
+        f.smooth = True
+    uv_box(bm, (1.0, 1.0, 1.0))
+    return bm
 
 
 MASK_BLANK = None
@@ -2614,7 +2781,7 @@ def setup_world(sc):
         print("fast gi:", ex)
     try:
         c.denoiser = "OPENIMAGEDENOISE"
-        c.denoising_use_gpu = False   # CPU OIDN: the Metal one crashed beside kernel compiles
+        pass                          # the denoise device is chosen in use_gpu()
     except Exception as ex:
         print("denoiser:", ex)
     sc.render.use_persistent_data = False
