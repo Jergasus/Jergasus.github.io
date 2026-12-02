@@ -226,96 +226,261 @@ def depth_grid(sc, cam, lay, TX, TY, nx, ny):
 
 
 # ---------------------------------------------------------------- layer 2: stall bake + GLB
-def bake():
+def prepare_bake():
+    """Everything the bakes share (and must repeat exactly: smart_project is deterministic)."""
     sc, cam = open_scene()
     cam.data.sensor_fit = "HORIZONTAL"
     cam.data.lens = LAYOUTS["desktop"]["lens"]
     os.makedirs(OUT, exist_ok=True)
-    size = int(A.get("size", "4096"))
+    size = int(A.get("size", "3072"))
+    psize = int(A.get("props_size", "2048"))
     stalls = [o for o in bpy.data.objects if is_stall(o)]
-    print("stalls:", [o.name for o in stalls])
-    # the noren: one sheet (no thickness, so front and back never share texels), facing out
+    props = [o for o in bpy.data.objects if is_prop(o)]
+    print("stalls:", len(stalls), "props:", len(props))
+    dg = bpy.context.evaluated_depsgraph_get()
+    # the noren keep their 4 mm cloth (as in the stills): apply the solidify; only the front shell
+    # gets the lettering band (sheet_bands), so translucency and saturation match the stills
     for o in stalls:
-        for m in list(o.modifiers):
-            if m.type == "SOLIDIFY":
+        if any(m.type == "SOLIDIFY" for m in o.modifiers):
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+            for m in list(o.modifiers):
                 o.modifiers.remove(m)
-        if o.name.endswith("_noren"):
-            out_dir = o.matrix_world.to_3x3() @ Vector((0, -1, 0))
-            me = o.data
-            n = sum((o.matrix_world.to_3x3() @ p.normal).dot(out_dir) for p in me.polygons)
-            if n < 0:
-                me.flip_normals()
-    # the bodies and the chochin share one atlas (smart project, uniform texel density); the noren
-    # and the sign keep their own 0..1 layout, stacked in bands of a "sheet" at a far higher density
-    # so the lettering stays crisp. The materials keep evaluating "UVMap".
+            o.data = me
+    # props: single-user meshes (instances share one) and their own material copies (a material can
+    # target one image per bake, and the stalls use the same cedar and granite)
+    copies = {}
+    for o in props:
+        if o.data.users > 1:
+            o.data = o.data.copy()
+        for slot in o.material_slots:
+            m = slot.material
+            if m is not None:
+                copies.setdefault(m.name, m.copy())
+                slot.link = "OBJECT"
+                slot.material = copies[m.name]
     sheet_objs = [o for o in stalls if o.name.endswith(("_noren", "_sign"))]
     atlas_objs = [o for o in stalls if o not in sheet_objs]
-    for o in stalls:
+    for o in stalls + props:
         uvl = o.data.uv_layers
+        if "UVMap" not in uvl:
+            uvl.new(name="UVMap")
         if "bake" not in uvl:
             uvl.new(name="bake")
         uvl["UVMap"].active_render = True
         uvl.active = uvl["bake"]
     sheet_w = int(A.get("sheet", "1024"))
     sheet_h = sheet_bands(sheet_objs, sheet_w)
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in atlas_objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = atlas_objs[0]
     t = time.time()
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=radians(60), island_margin=float(A.get("margin", "0.0015")),
-                             area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    for group in (atlas_objs, props):
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in group:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=radians(60), island_margin=float(A.get("margin", "0.0015")),
+                                 area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
     print(f"UV in {time.time() - t:.1f}s")
-    # the bake targets: the atlas in every body material, the sheet in the noren and sign ones
-    img = bpy.data.images.new("stall_atlas", size, size, alpha=False, float_buffer=True)
-    sheet = bpy.data.images.new("stall_sheet", sheet_w, sheet_h, alpha=False, float_buffer=True)
-    for objs, target in ((atlas_objs, img), (sheet_objs, sheet)):
-        for m in {m for o in objs for m in o.data.materials if m}:
+    return dict(sc=sc, cam=cam, size=size, psize=psize, stalls=stalls, props=props, sheet_objs=sheet_objs,
+                atlas_objs=atlas_objs, sheet_w=sheet_w, sheet_h=sheet_h)
+
+
+def bake():
+    """Layer 2 and the props: COMBINED bakes (direct, indirect, emission; glossy seen from the
+    hand-off camera) into three targets - the stall atlas, the lettering sheet (noren + sign) and
+    the props atlas - then an albedo bake of the same UVs, OpenImageDenoise (RT filter, albedo
+    guided) on each, and the save through the stills' AgX view. Then the two GLBs."""
+    S = prepare_bake()
+    sc, cam, size, psize = S["sc"], S["cam"], S["size"], S["psize"]
+    stalls, props, sheet_objs, atlas_objs = S["stalls"], S["props"], S["sheet_objs"], S["atlas_objs"]
+    sheet_w, sheet_h = S["sheet_w"], S["sheet_h"]
+    targets = {"atlas": (atlas_objs, size, size), "sheet": (sheet_objs, sheet_w, sheet_h),
+               "props": (props, psize, psize)}
+    imgs, nodes = {}, {}
+    for key, (objs, w, h) in targets.items():
+        imgs[key] = bpy.data.images.new(f"rt_{key}", w, h, alpha=False, float_buffer=True)
+        for m in {s.material for o in objs for s in o.material_slots if s.material}:   # what each object renders with
             node = m.node_tree.nodes.new("ShaderNodeTexImage")
-            node.image = target
+            node.image = imgs[key]
             m.node_tree.nodes.active = node
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in stalls:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = stalls[0]
-    # air behind the stalls plays no part; the plaza air stays (it thins the sun on its way in)
-    for vn in BT.VOLUMES:
+            nodes[m.name] = (node, key)
+    for vn in BT.VOLUMES:            # the plaza air would double the cost; ~5% of sun attenuation lost
         ob = bpy.data.objects.get(vn)
         if ob:
-            ob.hide_render = vn != "air_plaza" or A.get("bake_air", "1") != "1"
-    sc.cycles.samples = int(A.get("samples", "48"))
+            ob.hide_render = vn != "air_plaza" or A.get("bake_air", "0") != "1"
     bk = sc.render.bake
     bk.view_from = "ACTIVE_CAMERA"                         # glossy as the hand-off camera sees it
-    bk.margin = 12
-    bk.margin_type = "EXTEND"
-    bk.use_clear = True
-    bk.target = "IMAGE_TEXTURES"
+    bk.margin, bk.margin_type, bk.use_clear, bk.target = 12, "EXTEND", True, "IMAGE_TEXTURES"
     if A.get("bake", "1") != "1":                         # smart_project is deterministic: re-export only
-        export_glb(stalls)
+        export_glb(stalls, "stalls", "rt_atlas")
+        export_glb(props, "props", "rt_props")
         return
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in stalls + props:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = stalls[0]
+    sc.cycles.samples = int(A.get("samples", "40"))
     t = time.time()
     bpy.ops.object.bake(type="COMBINED", uv_layer="bake", margin=12, use_clear=True)
     tb = time.time() - t
-    print(f"BAKED {size}px {sc.cycles.samples}spp in {tb:.0f}s")
+    print(f"BAKED combined {sc.cycles.samples}spp in {tb:.0f}s")
+    for key, img in imgs.items():
+        write_pfm(img, os.path.join(OUT, f"_{key}.color.pfm"))
+    # the albedo of the same texels guides the denoiser (keeps grain, tiles and lettering crisp)
+    albs = {key: bpy.data.images.new(f"rt_{key}_alb", img.size[0], img.size[1], alpha=False, float_buffer=True)
+            for key, img in imgs.items()}
+    for node, key in nodes.values():
+        node.image = albs[key]
+    sc.cycles.samples = int(A.get("samples_alb", "8"))
+    t = time.time()
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, uv_layer="bake", margin=12, use_clear=True)
+    print(f"BAKED albedo in {time.time() - t:.0f}s")
     sc.render.image_settings.file_format = "PNG"
     sc.render.image_settings.color_mode = "RGB"
     sc.render.image_settings.color_depth = "8"
-    path = os.path.join(OUT, f"atlas.{size}.png")
-    img.save_render(path, scene=sc)                        # through AgX + look + exposure, like the stills
-    sheet.save_render(os.path.join(OUT, f"sheet.{sheet_w}.png"), scene=sc)
-    print("atlas:", path)
-    export_glb(stalls)
-    meta_p = os.path.join(OUT, "camera.json")
-    meta = json.load(open(meta_p)) if os.path.exists(meta_p) else {}
-    g = list(bpy.context.scene.get("lantern_glows", []))
-    meta["glows"] = [to_yup(Vector(g[i:i + 3]) - origin()) for i in range(0, len(g), 3)]
-    meta["bake"] = dict(size=size, sheet=[sheet_w, sheet_h], samples=sc.cycles.samples, seconds=round(tb),
-                        objects=[o.name for o in stalls],
-                        projects={o.name: o.get("project") for o in stalls if o.get("project")})
-    json.dump(meta, open(meta_p, "w"), indent=1)
+    names = {"atlas": f"atlas.{size}.png", "sheet": f"sheet.{sheet_w}.png", "props": f"props.{psize}.png"}
+    for key, img in imgs.items():
+        c, a_, o_ = (os.path.join(OUT, f"_{key}.{x}.pfm") for x in ("color", "alb", "out"))
+        write_pfm(albs[key], a_)
+        t = time.time()
+        if A.get("denoise", "1") == "1":
+            import subprocess
+            subprocess.run(["oidnDenoise", "-d", "cpu", "-f", "RT", "--hdr", c, "--alb", a_, "-o", o_, "-q", "high"],
+                           check=True, capture_output=True)
+            img.pixels.foreach_set(read_pfm(o_).ravel())
+            print(f"DENOISED {key} in {time.time() - t:.0f}s")
+        img.save_render(os.path.join(OUT, names[key]), scene=sc)   # through AgX + look, like the stills
+        for f in (c, a_, o_):
+            if os.path.exists(f):
+                os.remove(f)
+    export_glb(stalls, "stalls", "rt_atlas")
+    export_glb(props, "props", "rt_props")
+    write_meta(bake=dict(size=size, sheet=[sheet_w, sheet_h], props=psize, samples=int(A.get("samples", "40")),
+                         seconds=round(tb), objects=[o.name for o in stalls], props_objects=[o.name for o in props],
+                         projects={o.name: o.get("project") for o in stalls if o.get("project")}),
+               glows=[to_yup(Vector(g[i:i + 3]) - origin())
+                      for g in [list(bpy.context.scene.get("lantern_glows", []))] for i in range(0, len(g), 3)])
+
+
+def reproject():
+    """The glossy fix: bakes see glossy from a fixed direction and come out undenoised-darker on the
+    kawara; the hand-off frame is the truth. Render the plaza (stalls visible) from the desktop
+    hand-off camera at 2x, bake every texel's world position, and wherever a texel of the stalls
+    or props is visible in that frame (depth test, no silhouettes) take its colour from the frame.
+    Texels it cannot see keep the bake. Overwrites atlas/sheet/props PNGs (originals -> *.bake.png)."""
+    S = prepare_bake()
+    sc, cam = S["sc"], S["cam"]
+    loc, tgt = BT.cam04("land")
+    BT.look(cam, loc, tgt)
+    W, H = int(A.get("rp_w", "2880")), int(A.get("rp_h", "1800"))
+    sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = W, H, 100
+    cam.data.sensor_fit, cam.data.lens = "HORIZONTAL", LAYOUTS["desktop"]["lens"]
+    tan_h = 18.0 / cam.data.lens
+    tan_v = tan_h * H / W
+    sc.cycles.samples = int(A.get("rp_samples", "48"))
+    sc.cycles.use_denoising = True
+    sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "RGB"
+    sc.render.image_settings.color_depth = "8"
+    beauty_p = os.path.join(OUT, "_rp_beauty.png")
+    sc.render.filepath = beauty_p
+    t = time.time()
+    bpy.ops.render.render(write_still=True)
+    print(f"RP beauty {W}x{H} in {time.time() - t:.0f}s")
+    lay = dict(fit="HORIZONTAL")
+    depth, _ = depth_grid(sc, cam, lay, tan_h * (W - 1) / W, tan_v * (H - 1) / H, W, H)   # pixel centres
+    depth = depth[::-1]                                     # back to bottom-up rows, like pixels
+    im = bpy.data.images.load(beauty_p)
+    im.colorspace_settings.name = "Non-Color"
+    beauty = np.array(im.pixels[:], dtype=np.float32).reshape(H, W, 4)
+    bpy.data.images.remove(im)
+    dmin = depth.copy()
+    dmax = depth.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            r = np.roll(depth, (dy, dx), (0, 1))
+            dmin, dmax = np.minimum(dmin, r), np.maximum(dmax, r)
+    flat = dmax / np.maximum(dmin, 1e-3) < 1.04            # no silhouette within a pixel
+    # texel positions: EMIT bake of Geometry > Position into float images, one per target
+    targets = {"atlas": (S["atlas_objs"], S["size"], S["size"]), "sheet": (S["sheet_objs"], S["sheet_w"], S["sheet_h"]),
+               "props": (S["props"], S["psize"], S["psize"])}
+    pos = {}
+    for key, (objs, w, h) in targets.items():
+        pos[key] = bpy.data.images.new(f"rp_{key}", w, h, alpha=False, float_buffer=True)
+        for m in {sl.material for o in objs for sl in o.material_slots if sl.material}:
+            nt = m.node_tree
+            geo = nt.nodes.new("ShaderNodeNewGeometry")
+            em = nt.nodes.new("ShaderNodeEmission")
+            nt.links.new(geo.outputs["Position"], em.inputs["Color"])
+            for out in [n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"]:
+                nt.links.new(em.outputs[0], out.inputs["Surface"])
+            node = nt.nodes.new("ShaderNodeTexImage")
+            node.image = pos[key]
+            nt.nodes.active = node
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in S["stalls"] + S["props"]:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = S["stalls"][0]
+    sc.cycles.samples = 1
+    bk = sc.render.bake
+    bk.margin, bk.use_clear, bk.target = 0, True, "IMAGE_TEXTURES"
+    t = time.time()
+    bpy.ops.object.bake(type="EMIT", uv_layer="bake", margin=0, use_clear=True)
+    print(f"RP positions in {time.time() - t:.0f}s")
+    R = np.array(cam.rotation_euler.to_matrix())
+    L = np.array(loc)
+    names = {"atlas": f"atlas.{S['size']}.png", "sheet": f"sheet.{S['sheet_w']}.png", "props": f"props.{S['psize']}.png"}
+    for key, img in pos.items():
+        w, h = img.size
+        P = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., :3].reshape(-1, 3)
+        has = np.abs(P).sum(1) > 1e-6
+        rel = P - L
+        c = rel @ R                                          # camera space (R columns = camera axes)
+        z = -c[:, 2]
+        ok = has & (z > 0.1)
+        xn = np.where(ok, c[:, 0] / np.maximum(z, 1e-3) / tan_h, 9)
+        yn = np.where(ok, c[:, 1] / np.maximum(z, 1e-3) / tan_v, 9)
+        px = np.round((xn + 1) * 0.5 * W - 0.5).astype(np.int64)
+        py = np.round((yn + 1) * 0.5 * H - 0.5).astype(np.int64)
+        ok &= (px >= 1) & (px < W - 1) & (py >= 1) & (py < H - 1)
+        pxc, pyc = np.clip(px, 0, W - 1), np.clip(py, 0, H - 1)
+        dist = np.linalg.norm(rel, axis=1)
+        ok &= dist <= depth[pyc, pxc] * 1.006 + 0.015      # nothing in front of it
+        ok &= flat[pyc, pxc]
+        src = os.path.join(OUT, names[key])
+        keep = os.path.join(OUT, names[key].replace(".png", ".bake.png"))
+        if not os.path.exists(keep):
+            os.replace(src, keep)
+        tex = bpy.data.images.load(keep)
+        tex.colorspace_settings.name = "Non-Color"
+        T = np.array(tex.pixels[:], dtype=np.float32).reshape(-1, 4)
+        T[ok, :3] = beauty[pyc[ok], pxc[ok], :3]
+        out = bpy.data.images.new(f"rp_out_{key}", w, h, alpha=False)
+        out.colorspace_settings.name = "Non-Color"
+        out.pixels.foreach_set(T.ravel())
+        out.filepath_raw = src
+        out.file_format = "PNG"
+        out.save()
+        print(f"RP {key}: {ok.sum()} of {has.sum()} texels from the frame ({100 * ok.sum() / max(has.sum(), 1):.0f}%)")
+    os.remove(beauty_p)
+
+
+def write_pfm(img, path):
+    w, h = img.size
+    a = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[:, :, :3]
+    with open(path, "wb") as f:
+        f.write(f"PF\n{w} {h}\n-1.0\n".encode())
+        f.write(np.ascontiguousarray(a).astype("<f4").tobytes())
+
+
+def read_pfm(path):
+    """-> RGBA float32 (h, w, 4), rows bottom to top like Blender's pixels."""
+    with open(path, "rb") as f:
+        assert f.readline().strip() == b"PF"
+        w, h = map(int, f.readline().split())
+        scale = float(f.readline())
+        a = np.frombuffer(f.read(), dtype="<f4" if scale < 0 else ">f4").reshape(h, w, 3)
+    return np.concatenate([a, np.ones((h, w, 1), dtype=np.float32)], axis=2)
 
 
 def sheet_bands(objs, width):
@@ -336,13 +501,13 @@ def sheet_bands(objs, width):
     for o, h in bands:
         me = o.data
         src, dst = me.uv_layers["UVMap"].data, me.uv_layers["bake"].data
-        front = None
-        if o.name.endswith("_sign"):
-            front = {p.index for p in me.polygons if p.normal.y < -0.5}
+        # the sign is a box and the noren a 4 mm shell: only faces looking out of the front (-Y,
+        # stall-local) carry the band; the rest go to a thin strip at the top
+        front = {p.index for p in me.polygons if p.normal.y < (-0.5 if o.name.endswith("_sign") else -0.25)}
         for p in me.polygons:
             for li in p.loop_indices:
                 u, v = src[li].uv
-                if front is not None and p.index not in front:
+                if p.index not in front:
                     dst[li].uv = (min(max(u, 0.0), 1.0) * 0.01, (H - 4 + min(max(v, 0.0), 1.0) * 2) / H)
                 else:
                     dst[li].uv = (u, (y + v * h) / H)
@@ -351,17 +516,17 @@ def sheet_bands(objs, width):
     return H
 
 
-def export_glb(stalls):
-    """Copies of the stalls with modifiers applied, recentred on the plaza, only the atlas UV."""
+def export_glb(stalls, name="stalls", image="rt_atlas"):
+    """Copies of the objects with modifiers applied, recentred on the plaza, only the atlas UV."""
     dg = bpy.context.evaluated_depsgraph_get()
-    coll = bpy.data.collections.new("rt_export")
+    coll = bpy.data.collections.new(f"rt_export_{name}")
     bpy.context.scene.collection.children.link(coll)
     shift = Matrix.Translation(-origin())
     # one stand-in material that reads the atlas through the "bake" UV: the glTF exporter only
     # writes the UV sets a material uses (the image itself is not embedded; the page loads it)
-    am = bpy.data.materials.new("atlas")
+    am = bpy.data.materials.new(f"rt_{name}")
     g = BT.G(am)
-    tex = g.n("ShaderNodeTexImage", image=bpy.data.images.get("stall_atlas"))
+    tex = g.n("ShaderNodeTexImage", image=bpy.data.images.get(image))
     g.link(g.n("ShaderNodeUVMap", uv_map="bake").outputs["UV"], tex.inputs["Vector"])
     g.out(g.bsdf(color=tex.outputs["Color"]))
     copies = []
@@ -374,10 +539,10 @@ def export_glb(stalls):
         me.materials.clear()
         me.materials.append(am)
         keep = {"position", "bake"} | {uv.name for uv in me.uv_layers}
-        for name in [a.name for a in me.attributes
+        for attr in [a.name for a in me.attributes
                      if not a.name.startswith(".") and a.name not in keep]:
             try:
-                me.attributes.remove(me.attributes[name])
+                me.attributes.remove(me.attributes[attr])
             except Exception:
                 pass
         c = bpy.data.objects.new(o.name, me) if o.name not in bpy.data.objects else bpy.data.objects.new(o.name + "_rt", me)
@@ -392,17 +557,360 @@ def export_glb(stalls):
     for c in copies:
         c.select_set(True)
     bpy.context.view_layer.objects.active = copies[0]
-    path = os.path.join(OUT, "stalls.raw.glb")
+    path = os.path.join(OUT, f"{name}.raw.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                               export_texcoords=True, export_normals=False, export_materials="EXPORT",
                               export_image_format="NONE",
                               export_yup=True, export_extras=True, export_cameras=False, export_lights=False)
     print(f"GLB {path} {os.path.getsize(path) / 1e6:.2f} MB, {tris} triangles")
 
+# ---------------------------------------------------------------- the 3D environment (the pan)
+# A projected plate only holds near the camera that made it. Across the hub's pan range the plaza
+# needs real depth, so the environment is layered by distance from the plaza centre:
+#   ground  - two top-down orthographic Cycles renders (the plaza at high density, a ring of forest
+#             floor out to NEAR_R) draped on the paving plane and a terrain height field;
+#   trees   - every tree within NEAR_R (and the plaza's ferns, and the sacred camphor) as camera-facing
+#             impostor cards: 8 azimuths of each model rendered by Cycles with the scene's sun and sky;
+#   far     - beyond NEAR_R: 8 perspective "far views" from above the plaza centre with depth grids
+#             (the plate machinery, 360 degrees), so hills and outer forest keep their parallax;
+#   props   - lanterns, benches, basin, crates... baked like the stalls (bake mode).
+NEAR_R = float(A.get("near_r", "110"))   # 46 m left the 46-110 m forest in the far views: it smeared at the pans
+TREE_KINDS = ("fir", "broadleaf", "dapple", "understorey", "plaza_small_tree", "camphor")
+PLAZA_FERNS = ("bed_fern", "fern", "pot_fern", "garden_fern")
+PROPS = ("plaza_lanterns", "wing_lanterns", "slot_lanterns", "lantern_glow", "benches", "garden_benches",
+         "bench_cloth", "chozubachi", "chozu_water", "bamboo", "crates", "baskets", "stand_signs", "pot",
+         "tamamono", "dark_platform", "wing_walls")
+FAR_H = 13.4               # far views: height above the paving (the hand-off camera's)
+
+
+def base(name):
+    return name.rsplit(".", 1)[0] if name[-4:-3] == "." and name[-3:].isdigit() else name
+
+
+def hdist(ob):
+    d = ob.matrix_world.translation - origin()
+    return math.hypot(d.x, d.y)
+
+
+def in_plaza(ob):
+    return any(c.name == "plaza" for c in ob.users_collection)
+
+
+def is_prop(ob):
+    return ob.type == "MESH" and in_plaza(ob) and base(ob.name) in PROPS
+
+
+def is_impostor(ob):
+    if ob.type != "MESH":
+        return False
+    b = base(ob.name)
+    if b in TREE_KINDS:
+        return hdist(ob) < NEAR_R
+    return in_plaza(ob) and b in PLAZA_FERNS
+
+
+def plaza_axes():
+    return BT.P.right.copy(), BT.P.fwd.copy()
+
+
+def set_camera_visibility(pred):
+    """visible_camera = pred(ob) for every mesh; returns the previous values to restore."""
+    keep = {}
+    for ob in bpy.data.objects:
+        if ob.type == "MESH":
+            keep[ob.name] = ob.visible_camera
+            ob.visible_camera = bool(pred(ob))
+    return keep
+
+
+def env_scene():
+    sc, cam = open_scene()
+    sc.render.use_persistent_data = True          # many renders of one scene: sync once
+    sc.cycles.use_denoising = True
+    sc.cycles.denoising_use_gpu = False           # OIDN on Metal crashed (MPSGraph) on size changes
+    os.makedirs(OUT, exist_ok=True)
+    return sc, cam
+
+
+def ground():
+    """Top-down orthographic renders of the ground (paving, moss, kerbs, leaves, forest floor, ferns
+    outside the plaza) with everything standing up hidden from the camera but still casting shadows."""
+    sc, cam = env_scene()
+    for vn in BT.VOLUMES:
+        ob = bpy.data.objects.get(vn)
+        if ob:
+            ob.hide_render = True                   # straight-down rays would bake haze into the floor
+    standing = lambda ob: is_stall(ob) or is_prop(ob) or is_impostor(ob) or base(ob.name) in TREE_KINDS \
+        or base(ob.name) in ("shimenawa", "lanterns", "wall_cut")
+    set_camera_visibility(lambda ob: not standing(ob))
+    o = origin()
+    right, fwd = plaza_axes()
+    cam.data.type = "ORTHO"
+    cam.location = o + Vector((0, 0, 150.0))
+    cam.rotation_euler = (0.0, 0.0, -BT.P.end_theta)   # image right = plaza right, image up = plaza fwd
+    cam.data.clip_start, cam.data.clip_end = 1.0, 400.0
+    sc.cycles.samples = int(A.get("samples", "32"))
+    meta = {}
+    for name, extent, res in (("plaza", 32.0, int(A.get("res_plaza", "3072"))),
+                              ("ring", 2 * NEAR_R + 2, int(A.get("res_ring", "2048")))):
+        cam.data.ortho_scale = extent
+        sc.render.resolution_x = sc.render.resolution_y = res
+        sc.render.resolution_percentage = 100
+        sc.render.filepath = os.path.join(OUT, f"ground.{name}.png")
+        t = time.time()
+        bpy.ops.render.render(write_still=True)
+        print(f"GROUND {name} {res}px {extent} m in {time.time() - t:.0f}s")
+        meta[name] = dict(extent=extent, res=res)
+    # the ring's height field (plaza-local grid, metres above the paving), uint16 = (h + 20) * 1000
+    n = int(A.get("ring_grid", "93"))
+    half = NEAR_R + 1
+    a = np.linspace(-half, half, n)
+    A2, B2 = np.meshgrid(a, a)                      # rows along fwd (b), columns along right (a)
+    X = o.x + right.x * A2 + fwd.x * B2
+    Y = o.y + right.y * A2 + fwd.y * B2
+    Z = BT.ground_height(X.ravel(), Y.ravel()).reshape(X.shape) - BT.P.TOP
+    inside = (np.abs(A2) <= BT.PW / 2 + 0.6) & (np.abs(B2) <= BT.PD / 2 + 0.6)
+    Z = np.where(inside, 0.0, Z)                       # the paving is flat at the plaza
+    np.round((np.clip(Z, -20, 45) + 20) * 1000).astype("<u2").tofile(os.path.join(OUT, "ground.ring.bin"))
+    meta["ring"].update(grid=n, half=half)
+    write_meta(env=dict(ground=meta, right=to_yup(right), fwd=to_yup(fwd), near_r=NEAR_R))
+
+
+def far():
+    """Eight perspective views (45 degrees each) from above the plaza centre, everything within
+    NEAR_R hidden from the camera, each with a depth grid: the 360-degree far layer. All colour
+    views first, then all depth grids under one material override (each switch re-syncs the scene)."""
+    sc, cam = env_scene()
+    keep_far = ("terrain", "stairs", "outer_hills", "ranges")
+    near = lambda ob: in_plaza(ob) or (hdist(ob) < NEAR_R and base(ob.name) not in keep_far
+                                       and not any(c.name == "torii" for c in ob.users_collection))
+    set_camera_visibility(lambda ob: not near(ob))
+    o = origin()
+    right, fwd = plaza_axes()
+    c = o + Vector((0, 0, FAR_H))
+    half_h, half_v, pitch = radians(22.5 + 0.4), radians(33.0), radians(-28.0)  # +5 .. -61 degrees
+    res_w = int(A.get("far_w", "1024"))
+    res_h = round(res_w * math.tan(half_v) / math.tan(half_h))
+    cell = int(A.get("far_cell", "8"))
+    nx, ny = res_w // cell + 1, res_h // cell + 1
+    cam.data.type = "PERSP"
+    cam.data.sensor_fit = "HORIZONTAL"
+    cam.data.clip_start, cam.data.clip_end = 0.5, 30000.0
+    sc.cycles.samples = int(A.get("samples", "32"))
+    sc.render.resolution_percentage = 100
+
+    def aim(k):
+        yaw = radians(45.0 * k)                     # from the plaza's fwd, clockwise toward right
+        d = (fwd * math.cos(yaw) + right * math.sin(yaw)) * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
+        BT.look(cam, c, c + d)
+
+    views = []
+    for k in range(8):
+        aim(k)
+        cam.data.lens = 18.0 / math.tan(half_h)
+        sc.render.resolution_x, sc.render.resolution_y = res_w, res_h
+        sc.render.filepath = os.path.join(OUT, f"far.{k}.png")
+        t = time.time()
+        if A.get("far_color", "1") == "1":            # far_color=0: depth grids only (own process)
+            bpy.ops.render.render(write_still=True)
+        rot = cam.rotation_euler.to_matrix()
+        views.append(dict(k=k, position=to_yup(c - o), target=to_yup(c - o + (rot @ Vector((0, 0, -1))) * 10.0),
+                          up=to_yup(rot @ Vector((0, 1, 0))), tan=[math.tan(half_h), math.tan(half_v)],
+                          grid=[nx, ny], size=[res_w, res_h]))
+        print(f"FAR {k} {res_w}x{res_h} in {time.time() - t:.0f}s")
+    if A.get("far_depth", "1") != "1":                # Blender 5.3 crashed (exit 133) switching from the
+        write_meta(far=dict(views=views, near_r=NEAR_R))   # full colour views to the override in one run
+        return
+    sc.render.use_persistent_data = False
+    # depth grids: pixel centres on the grid points (frustum widened by n/(n-1)), ray length emitted
+    m = bpy.data.materials.new("ray_length")
+    g = BT.G(m)
+    em = g.n("ShaderNodeEmission", {"Strength": 1.0})
+    g.link(g.n("ShaderNodeLightPath").outputs["Ray Length"], em.inputs["Color"])
+    g.out(em.outputs[0])
+    sc.view_layers[0].material_override = m
+    for vn in BT.VOLUMES:
+        ob = bpy.data.objects.get(vn)
+        if ob:
+            ob.hide_render = True
+    next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND").inputs["Strength"].default_value = 0.0
+    sc.cycles.samples, sc.cycles.filter_width = 1, 0.01
+    sc.cycles.use_denoising = sc.cycles.use_adaptive_sampling = False
+    st = sc.render.image_settings
+    st.file_format, st.color_depth, st.color_mode = "OPEN_EXR", "32", "RGB"
+    t_ = math.tan(half_h) * nx / (nx - 1)
+    for v in views:
+        aim(v["k"])
+        cam.data.lens = 18.0 / t_
+        sc.render.resolution_x, sc.render.resolution_y = nx, ny
+        path = os.path.join(OUT, "_depth.exr")
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(path)
+        img.colorspace_settings.name = "Non-Color"
+        px = np.array(img.pixels[:], dtype=np.float64).reshape(ny, nx, 4)[::-1, :, 0]
+        bpy.data.images.remove(img)
+        os.remove(path)
+        dgrid = np.where(px > 0.01, px, DMAX)
+        q = np.round((np.log(np.clip(dgrid, DMIN, DMAX)) - math.log(DMIN)) / (math.log(DMAX) - math.log(DMIN)) * 65535)
+        q.astype("<u2").tofile(os.path.join(OUT, f"far.{v['k']}.bin"))
+        v["grid_tan"] = [t_ * (nx - 1) / nx, t_ * ny / nx * (ny - 1) / ny]
+        print(f"FAR depth {v['k']} min {dgrid.min():.1f}")
+    write_meta(far=dict(views=views, near_r=NEAR_R))
+
+
+def impostors():
+    """Impostor cards: for each distinct model among the near trees and the plaza ferns, 8 ortho
+    views at 30 degrees down, lit by the scene's sun and sky, alpha on. The sacred camphor is
+    rendered in place (with its shimenawa) since it is one of a kind. Plus the instance table."""
+    sc, cam = env_scene()
+    for vn in BT.VOLUMES:
+        ob = bpy.data.objects.get(vn)
+        if ob:
+            ob.hide_render = True
+    sc.render.film_transparent = True
+    sc.render.image_settings.color_mode = "RGBA"
+    o = origin()
+    sun = bpy.data.objects["sun"]
+    sun_dir = (sun.rotation_euler.to_matrix() @ Vector((0, 0, 1))).normalized()
+    inst = [ob for ob in bpy.data.objects if is_impostor(ob)]
+    print("impostor instances:", len(inst))
+    # one type per mesh, except the camphor (in place)
+    types = {}
+    for ob in inst:
+        key = "camphor" if base(ob.name) == "camphor" else ob.data.name
+        types.setdefault(key, []).append(ob)
+    # sun visibility per instance (direct-light tint for the isolated renders)
+    dg = bpy.context.evaluated_depsgraph_get()
+    vis = {}
+    for ob in inst:
+        if base(ob.name) == "camphor":
+            vis[ob.name] = 1.0
+            continue
+        bb = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+        ctr = sum(bb, Vector()) / 8
+        r = max((v - ctr).length for v in bb)
+        hits = 0
+        for f in (-0.35, 0.1, 0.45):              # three heights through the crown
+            p = ctr + Vector((0, 0, f * r)) + sun_dir * r * 1.05
+            hit, *_ = sc.ray_cast(dg, p, sun_dir, distance=400.0)
+            hits += hit
+        vis[ob.name] = 1.0 - hits / 3.0
+    camphor_parts = {"camphor", "shimenawa"}
+    out_types, rows = [], []
+    cam.data.type = "ORTHO"
+    for ti, (key, obs) in enumerate(sorted(types.items())):
+        if key == "camphor":
+            src = obs[0]
+            show = lambda ob: base(ob.name) in camphor_parts
+            mw = src.matrix_world.copy()
+            local = [Vector(c) for c in src.bound_box]
+            centre_w = mw @ (sum(local, Vector()) / 8)
+            rad = max((mw @ v - centre_w).length for v in local) * 1.02
+            res = int(A.get("imp_camphor", "1024"))
+            tmp = None
+        else:
+            me = obs[0].data
+            tmp = bpy.data.objects.new("_imp", me)
+            bpy.context.scene.collection.objects.link(tmp)
+            tmp.location = o + Vector((0, 0, 90.0))
+            tmp.rotation_euler = (0, 0, 0)
+            tmp.scale = (1, 1, 1)
+            show = lambda ob, t=tmp: ob == t
+            bpy.context.view_layer.update()
+            centre_l = sum((Vector(c) for c in tmp.bound_box), Vector()) / 8
+            centre_w = tmp.matrix_world @ centre_l
+            rad = max((Vector(c) - centre_l).length for c in tmp.bound_box) * 1.02
+            res = int(A.get("imp_tree", "384")) if base(obs[0].name) in TREE_KINDS else int(A.get("imp_fern", "192"))
+        set_camera_visibility(show)
+        if tmp is not None:
+            tmp.visible_camera = True
+        cam.data.ortho_scale = 2 * rad
+        cam.data.clip_start, cam.data.clip_end = 0.1, 4 * rad + 200
+        sc.render.resolution_x = sc.render.resolution_y = res
+        sc.render.resolution_percentage = 100
+        sc.cycles.samples = int(A.get("samples_imp", "48"))
+        files = []
+        for k in range(8):
+            az = radians(45.0 * k)                  # world azimuth from +Y (north), clockwise
+            d = Vector((math.sin(az) * math.cos(radians(30)), math.cos(az) * math.cos(radians(30)), math.sin(radians(30))))
+            BT.look(cam, centre_w + d * (2 * rad + 50), centre_w)
+            f = f"imp.{ti}.{k}.png"
+            sc.render.filepath = os.path.join(OUT, f)
+            bpy.ops.render.render(write_still=True)
+            files.append(f)
+        # the 8 views side by side in one strip (numpy over the saved PNGs)
+        strip = None
+        for k, f in enumerate(files):
+            im = bpy.data.images.load(os.path.join(OUT, f))
+            a = np.array(im.pixels[:], dtype=np.float32).reshape(res, res, 4)
+            bpy.data.images.remove(im)
+            os.remove(os.path.join(OUT, f))
+            strip = a if strip is None else np.concatenate([strip, a], axis=1)
+        strip = bleed(strip)
+        img = bpy.data.images.new(f"imp{ti}", 8 * res, res, alpha=True)
+        img.pixels.foreach_set(strip.ravel())
+        img.filepath_raw = os.path.join(OUT, f"imp.{ti}.png")
+        img.file_format = "PNG"
+        img.save()
+        # instances: card centre (base + scaled centre offset), card size, sun visibility
+        items = []
+        for ob in obs:
+            if key == "camphor":
+                cw, size = centre_w, 2 * rad
+            else:
+                s_ = ob.scale.x
+                cw = ob.matrix_world.translation + centre_l * s_
+                size = 2 * rad * s_
+            items.append([*[round(v, 3) for v in to_yup(cw - o)], round(size, 3), round(vis[ob.name], 2)])
+        out_types.append(dict(key=key, kind=base(obs[0].name), res=res, file=f"imp.{ti}.png", instances=items))
+        print(f"IMPOSTOR {ti} {key} x{len(obs)} {res}px r={rad:.2f}")
+        if tmp is not None:
+            bpy.data.objects.remove(tmp)
+    write_meta(impostors=dict(types=out_types, elevation=30.0, sun=to_yup(sun_dir)))
+
+
+def bleed(a, passes=24):
+    """Spread the colour of opaque texels into the transparent ones (alpha unchanged), so mipmaps
+    and filtering never pull in the transparent background's white: thin trunks stayed white."""
+    rgb, al = a[..., :3].copy(), a[..., 3]
+    known = al > 0.02
+    rgb[~known] = 0.0
+    for _ in range(passes):
+        if known.all():
+            break
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros(al.shape, dtype=np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            k = np.roll(known, (dy, dx), (0, 1))
+            acc += np.roll(rgb, (dy, dx), (0, 1)) * k[..., None]
+            cnt += k
+        grow = (~known) & (cnt > 0)
+        rgb[grow] = acc[grow] / cnt[grow][:, None]
+        known = known | grow
+    rgb[~known] = rgb[known].mean(axis=0) if known.any() else 0.0
+    return np.concatenate([rgb, al[..., None]], axis=2)
+
+
+def write_meta(**kw):
+    p = os.path.join(OUT, "camera.json")
+    meta = json.load(open(p)) if os.path.exists(p) else {}
+    meta.update(kw)
+    json.dump(meta, open(p, "w"), indent=1)
+
+
 
 if MODE == "plate":
     plate()
 elif MODE == "bake":
     bake()
+elif MODE == "ground":
+    ground()
+elif MODE == "far":
+    far()
+elif MODE == "impostors":
+    impostors()
+elif MODE == "reproject":
+    reproject()
 else:
     raise SystemExit(f"unknown --mode {MODE}")

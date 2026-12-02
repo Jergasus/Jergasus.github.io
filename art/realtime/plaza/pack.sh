@@ -1,36 +1,76 @@
 #!/usr/bin/env bash
-# Encode the Blender outputs in ./build for the web: plates and the stall atlas as WebP and AVIF
-# (desktop / phone tiers), the GLB through gltfpack (quantised + meshopt). Then print the sizes.
-#   art/realtime/plaza/pack.sh [atlas-png]   (default: the largest build/atlas.*.png)
+# Encode the Blender outputs in ./build for the web, in two tiers (desktop / phone):
+#  - baked maps (stall atlas, lettering sheet, props atlas) and impostor cards: KTX2/Basis ETC1S
+#    (desktop full size at the top quality level, phone at half size), plus WebP/AVIF fallbacks.
+#    UASTC + zstd was tried for desktop: 3-8x bigger (3.5 MB for the props atlas alone);
+#  - photographic layers (plate, ground, far views): AVIF and WebP;
+#  - GLBs through gltfpack (quantised + meshopt; UVs kept as floats).
+# Needs KTX-Software's `ktx` (art/realtime/tools, see the report) and cwebp, ffmpeg.
+#   art/realtime/plaza/pack.sh
 set -euo pipefail
-cd "$(dirname "$0")/build"
-ATLAS="${1:-$(eza -1 atlas.*.png | sort -t. -k2 -n | tail -1)}"
-SIZE=$(echo "$ATLAS" | rg -o '[0-9]+')
+HERE="$(cd "$(dirname "$0")" && pwd)"
+KTX="${KTX:-$HERE/../tools/bin/ktx}"
+export DYLD_LIBRARY_PATH="$HERE/../tools/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+cd "$HERE/build"
 
-webp() { cwebp -quiet -q "$3" -m 6 -sharp_yuv ${4:+-resize $4 $4} "$1" -o "$2"; }
+webp() { cwebp -quiet -q "$3" -m 6 -sharp_yuv -alpha_q 90 ${4:+-resize $4 0} "$1" -o "$2"; }
 avif() { # full-range BT.709 + sRGB transfer tags, so browsers decode the colours unchanged
-  ffmpeg -loglevel error -y -i "$1" -vf "${4:+scale=$4:$4:flags=lanczos,}scale=out_color_matrix=bt709:out_range=full,format=yuv444p" \
+  ffmpeg -loglevel error -y -i "$1" -vf "${4:+scale=$4:-2:flags=lanczos,}scale=out_color_matrix=bt709:out_range=full,format=yuv444p" \
     -c:v libaom-av1 -crf "$3" -cpu-used 4 -still-picture 1 \
     -colorspace bt709 -color_primaries bt709 -color_trc iec61966-2-1 -color_range pc "$2"
 }
+width() { ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$1"; }
+ktx_desk() { "$KTX" create --assign-tf srgb --assign-primaries bt709 --format "$3" --encode basis-lz --clevel 4 --qlevel 255 --generate-mipmap "$1" "$2"; }
+ktx_phone() { "$KTX" create --assign-tf srgb --assign-primaries bt709 --format "$3" --encode basis-lz --clevel 4 --qlevel 200 --scale 0.5 --generate-mipmap "$1" "$2"; }
+half() { echo $(( $(width "$1") / 2 )); }
 
+# photographic layers
 for l in desktop mobile; do
   webp "plate.$l.png" "plate.$l.webp" 80
   avif "plate.$l.png" "plate.$l.avif" 30
 done
-DESK=$(( SIZE > 4096 ? 4096 : SIZE ))
-PHONE=$(( SIZE / 2 > 2048 ? 2048 : SIZE / 2 ))
-webp "$ATLAS" atlas.desktop.webp 82 $([ "$DESK" != "$SIZE" ] && echo "$DESK")
-webp "$ATLAS" atlas.phone.webp 80 "$PHONE"
-avif "$ATLAS" atlas.desktop.avif 28 $([ "$DESK" != "$SIZE" ] && echo "$DESK")
-avif "$ATLAS" atlas.phone.avif 30 "$PHONE"
-SHEET="$(eza -1 sheet.*.png | tail -1)"
-SW=$(echo "$SHEET" | rg -o '[0-9]+')
-webp "$SHEET" sheet.desktop.webp 85
-cwebp -quiet -q 82 -m 6 -sharp_yuv -resize $((SW / 2)) 0 "$SHEET" -o sheet.phone.webp
-avif "$SHEET" sheet.desktop.avif 26
-ffmpeg -loglevel error -y -i "$SHEET" -vf "scale=iw/2:ih/2:flags=lanczos,scale=out_color_matrix=bt709:out_range=full,format=yuv444p" \
-  -c:v libaom-av1 -crf 28 -cpu-used 4 -still-picture 1 -colorspace bt709 -color_primaries bt709 \
-  -color_trc iec61966-2-1 -color_range pc sheet.phone.avif
-npx --yes gltfpack -i stalls.raw.glb -o stalls.glb -cc -kn -ke -kv -vtf >/dev/null
-eza -l --no-user --no-time plate.* atlas.* sheet.* depth.* stalls*.glb
+for g in plaza ring; do
+  avif "ground.$g.png" "ground.$g.desktop.avif" 30
+  avif "ground.$g.png" "ground.$g.phone.avif" 32 "$(half "ground.$g.png")"
+  webp "ground.$g.png" "ground.$g.desktop.webp" 80
+  webp "ground.$g.png" "ground.$g.phone.webp" 80 "$(half "ground.$g.png")"
+done
+for f in far.?.png; do
+  k="${f#far.}"; k="${k%.png}"
+  avif "$f" "far.$k.desktop.avif" 32
+  avif "$f" "far.$k.phone.avif" 34 "$(half "$f")"
+  webp "$f" "far.$k.desktop.webp" 78
+  webp "$f" "far.$k.phone.webp" 78 "$(half "$f")"
+done
+# baked maps: KTX2 + fallbacks
+for m in atlas sheet props; do
+  src="$(eza -1 $m.*.png | rg "^$m\.[0-9]+\.png$" | tail -1)"
+  ktx_desk "$src" "$m.desktop.ktx2" R8G8B8_SRGB
+  ktx_phone "$src" "$m.phone.ktx2" R8G8B8_SRGB
+  webp "$src" "$m.desktop.webp" 82
+  webp "$src" "$m.phone.webp" 80 "$(half "$src")"
+  avif "$src" "$m.desktop.avif" 28
+  avif "$src" "$m.phone.avif" 30 "$(half "$src")"
+done
+# impostor cards (RGBA): KTX2 ETC1S both tiers, WebP fallback (alpha)
+for f in imp.?.png imp.??.png; do
+  [ -e "$f" ] || continue
+  k="${f#imp.}"; k="${k%.png}"
+  "$KTX" create --assign-tf srgb --assign-primaries bt709 --format R8G8B8A8_SRGB --encode basis-lz --clevel 4 --qlevel 192 --generate-mipmap "$f" "imp.$k.desktop.ktx2"
+  "$KTX" create --assign-tf srgb --assign-primaries bt709 --format R8G8B8A8_SRGB --encode basis-lz --clevel 4 --qlevel 192 --scale 0.5 --generate-mipmap "$f" "imp.$k.phone.ktx2"
+  webp "$f" "imp.$k.desktop.webp" 82
+  webp "$f" "imp.$k.phone.webp" 80 "$(half "$f")"
+done
+# the far views' depth grids at half density for the phone (outer samples stay on the edges)
+python3 - <<'PY'
+import array, json
+meta = json.load(open("camera.json"))
+for v in meta["far"]["views"]:
+    nx, ny = v["grid"]
+    a = array.array("H"); a.frombytes(open(f"far.{v['k']}.bin", "rb").read())
+    out = array.array("H", (a[j * nx + i] for j in range(0, ny, 2) for i in range(0, nx, 2)))
+    open(f"far.{v['k']}.phone.bin", "wb").write(out.tobytes())
+PY
+npx --yes gltfpack -i stalls.raw.glb -o stalls.glb -cc -kn -ke -kv -vtf >/dev/null   # noren stay apart (sway)
+npx --yes gltfpack -i props.raw.glb -o props.glb -cc -kv -vtf >/dev/null           # one material: one merged mesh
+eza -l --no-user --no-time --sort=name -- *.ktx2 *.avif *.webp *.bin *.glb | rg -v "raw"

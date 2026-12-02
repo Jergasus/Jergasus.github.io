@@ -1,7 +1,7 @@
 // Screenshots of the real-time plaza next to the Cycles hand-off frame (Task 4b side-by-side).
 //   node art/realtime/plaza/shoot.mjs <out-dir> [fmt=webp]
 // Serves art/realtime/ on :4190 for the run only, shoots the prototype at the hand-off camera
-// (390 x 844, 1440 x 900) and at the hub's desktop pan bounds (+-0.6 x 6.4 m), then lays each
+// (390 x 844, 1440 x 900) and at the hub's pan bounds (both layouts), then lays each
 // Cycles still (<out-dir>/04-plaza.cycles.<w>.png) beside its real-time twin, labelled.
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(process.argv[2] ?? '.');
-const fmt = process.argv[3] ?? 'webp';
+const fmt = process.argv[3] ?? 'ktx2';
 // playwright comes from the main checkout's node_modules (worktrees have none)
 const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: here }).toString().trim();
 const { chromium } = await import(join(dirname(common), 'node_modules', 'playwright', 'index.mjs'));
@@ -21,13 +21,14 @@ const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '1
 });
 await new Promise((r) => setTimeout(r, 800));
 
-const PAN = 0.6 * 6.4; // hubPanBounds() across, desktop (src/features/film/hub.ts)
-const shots = [
-  { file: '04-plaza.realtime.1440.png', w: 1440, h: 900, layout: 'desktop', pan: 0 },
-  { file: '04-plaza.realtime.390.png', w: 390, h: 844, layout: 'mobile', pan: 0 },
-  { file: '04-plaza.realtime.pan-left.1440.png', w: 1440, h: 900, layout: 'desktop', pan: -PAN },
-  { file: '04-plaza.realtime.pan-right.1440.png', w: 1440, h: 900, layout: 'desktop', pan: PAN },
-];
+// pans at the hub's bounds for this plaza (main.js computes them like hub.ts hubPanBounds); extra
+// shots at the along-axis extremes (head, back) for the report
+const shots = [];
+for (const [w, h, layout] of [[1440, 900, 'desktop'], [390, 844, 'mobile']]) {
+  shots.push({ file: `04-plaza.realtime.${w}.png`, w, h, layout, q: '' });
+  for (const at of ['left', 'right', 'head', 'back']) shots.push({ file: `04-plaza.realtime.pan-${at}.${w}.png`, w, h, layout, q: `&at=${at}` });
+}
+const extra = process.argv[4] ?? '';
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stats = {};
 try {
@@ -35,7 +36,7 @@ try {
     const page = await browser.newPage({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: 1 });
     page.on('console', (m) => m.type() === 'error' && console.error(s.file, m.text()));
     page.on('pageerror', (e) => console.error(s.file, e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/plaza/index.html?layout=${s.layout}&pan=${s.pan}&fmt=${fmt}&still=1`);
+    await page.goto(`http://127.0.0.1:${PORT}/plaza/index.html?layout=${s.layout}&fmt=${fmt}&still=1${s.q}${extra}`);
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(out, s.file) });
