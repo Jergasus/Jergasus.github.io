@@ -163,7 +163,10 @@ def read_projects():
             dye, ink = pair[0], pair[-1]
         else:
             dye, ink = DYES[len(out) % len(DYES)]
-        out.append(dict(name=name.group(1).upper(), dye=dye, ink=ink))
+        slug = re.search(r"\bslug: '([^']+)'", block)
+        kind = re.search(r"\bkind: '([^']+)'", block)
+        out.append(dict(name=name.group(1).upper(), dye=dye, ink=ink, slug=slug.group(1) if slug else None,
+                        kind=kind.group(1) if kind else "business"))
     return out
 
 
@@ -186,16 +189,26 @@ WALK = 0.9        # half-width of the stair stones
 PILLAR = 1.08     # half-spacing of the tunnel torii pillars
 FORE = 14.0       # forecourt length before the first flight
 GATE_S = 8.5      # the big first torii
-PW, PD = 23.0, 19.0
+PW, PD = 28.0, 26.0
 NOREN_DROP = 0.95  # plaza width (across) and depth (along the arrival axis)
-# the plaza layout: the stalls stand on a gentle arc (centre ARC_O on the axis, radius ARC_R) with
-# the dark stall at its head; 34-39 degrees between neighbours leave 1-1.6 m between roof edges (the
-# last gap is the widest so RALLY VOLEY's roof clears QUESTDAY's noren from the camera).
-# Each stall turns to face ARC_FACE, a point on the axis toward the entrance, so its noren meets
-# the arrival camera. The empty slot on the front left holds the water basin and a bench.
-ARC_O, ARC_R, ARC_FACE = -2.6, 9.4, -11.0
-ARC_SLOTS = [(35.0, "kawara"), (-35.0, "kawara"), (69.0, "bark"), (-69.0, "bark"), (108.0, "kawara")]  # client i
+# the plaza layout (data): two wings of slots on an arc around the dark stall at the head.
+# The CLIENT BUSINESSES (projects.ts kind 'business') fill the left wing, the OWN PRODUCTS (kind
+# 'product') the right one, in projects.ts order from the head outward; a slot with no project
+# is an empty, dressed plot (paving pad, a small lantern, a potted fern) ready for the next stall.
+# Each slot is (degrees from the axis on the arc, roof). 36-40 degrees between neighbours leave
+# ~2 m between roof edges and keep each roof out of the sight line to the next stall's noren; the 44-degree start leaves a wide gap at the head, where a low stone
+# wall with a lantern divides each wing from the dark stall. Each stall turns to face ARC_FACE, a
+# point on the axis toward the entrance, so its noren meets the arrival camera.
+ARC_O, ARC_R, ARC_FACE = -1.3, 11.0, -13.0
+WINGS = {
+    "business": dict(side=-1, slots=[(44.0, "kawara"), (84.0, "kawara"), (124.0, "bark")]),
+    "product": dict(side=1, slots=[(44.0, "bark"), (84.0, "kawara"), (124.0, "bark"), (157.0, "kawara")]),
+}
+DIVIDER_DEG = 22.0
 DARK_B = ARC_O + ARC_R
+# the cosy lights (golden hour stays): lantern paper (W/m2), chochin paper (W/m2), stall area light (W)
+STALL_GLOW = dict(lantern=float(A.get("glow_lantern", "26")), chochin=float(A.get("glow_chochin", "3.5")),
+                  stall=float(A.get("glow_stall", "240")))
 STALL_OVER = 0.34  # client stalls: a short eave so the 26-degree plaza camera sees the whole noren
 NOREN_ROD = 2.24   # and the noren hang a little lower
 
@@ -1302,7 +1315,12 @@ def place_torii(coll, variants):
 
 
 # ---------------------------------------------------------------- stone lantern (kasuga-doro)
-def lantern(mb, m, matrix, h=2.1, rng=random):
+GLOWS = []   # world centres of the lit fireboxes (exported for the real-time glow term)
+
+
+def lantern(mb, m, matrix, h=2.1, rng=random, glow=None):
+    """A kasuga-doro. With `glow` (an MB), the firebox opens: six stone posts around a warm paper
+    core that goes into `glow` (an emissive mesh, so Cycles lights the paving with it)."""
     k = h / 2.1
 
     def hexa(r1, r2, hh, z):
@@ -1316,7 +1334,18 @@ def lantern(mb, m, matrix, h=2.1, rng=random):
     bm = cyl_bm(0.13 * k, 0.15 * k, 0.78 * k, 20, rng)
     mb.add_bm(bm, matrix @ tm(0, 0, (0.26 + 0.39) * k), 0)  # sao
     hexa(0.24, 0.32, 0.16, 1.04)         # chudai
-    hexa(0.24, 0.24, 0.34, 1.20)         # hibukuro
+    if glow is None:
+        hexa(0.24, 0.24, 0.34, 1.20)     # hibukuro
+    else:
+        for i in range(6):               # its posts, the paper core between them
+            a = 2 * pi * (i + 0.5) / 6
+            mb.add_bm(box_bm(0.07 * k, 0.07 * k, 0.34 * k, 0.006, 1, rng),
+                      matrix @ tm(0.21 * k * cos(a), 0.21 * k * sin(a), 1.37 * k, rz=a), 0)
+        bm = cyl_bm(0.19 * k, 0.19 * k, 0.32 * k, 6, rng)
+        for f in bm.faces:
+            f.smooth = False
+        glow.add_bm(bm, matrix @ tm(0, 0, 1.37 * k), 0)
+        GLOWS.append(tuple(matrix @ Vector((0, 0, 1.37 * k))))
     hexa(0.50, 0.12, 0.30, 1.54)         # kasa
     bm = cyl_bm(0.13 * k, 0.03 * k, 0.16 * k, 16, rng)
     mb.add_bm(bm, matrix @ tm(0, 0, 1.92 * k), 0)  # hoju
@@ -1373,9 +1402,9 @@ def sun_dir_h():
 CAM04_LENS = (float(A.get("lens_l", "26.0")), float(A.get("lens_p", "23.0")))  # landscape h-fit, portrait v-fit
 # the hand-off camera per orientation: aim point (across, along the axis, 1.5 m up) and distance back
 # along the axis, always ~26 deg down. The phone frame is narrow: it aims between the dark stall and
-# LE TIGRE CAKES so both stand whole in it (the pan carries it to the others).
-CAM04_VIEW = {"land": (float(A.get("aim_la", "1.3")), float(A.get("aim_lb", "2.0")), float(A.get("back_l", "20.5"))),
-              "port": (float(A.get("aim_pa", "2.6")), float(A.get("aim_pb", "5.4")), float(A.get("back_p", "21.0")))}
+# LE TIGRE CAKES (the clients' wing, left) so both stand whole in it; the pan carries it to the rest.
+CAM04_VIEW = {"land": (float(A.get("aim_la", "0.0")), float(A.get("aim_lb", "1.6")), float(A.get("back_l", "24.5"))),
+              "port": (float(A.get("aim_pa", "-3.7")), float(A.get("aim_pb", "7.0")), float(A.get("back_p", "23.0")))}
 
 
 def cam04(kind="land"):
@@ -1900,6 +1929,23 @@ def build():
     print(f"built {BLEND} in {time.time() - t0:.0f}s")
 
 
+def plaza_slots(projects):
+    """Every slot of both wings: wing, index in the wing, arc angle, plaza (a, b), yaw, roof and the
+    project index in `projects` standing there (None = an empty, dressed plot)."""
+    out = []
+    for wing, spec in WINGS.items():
+        members = [i for i, p in enumerate(projects) if p["kind"] == wing]
+        if len(members) > len(spec["slots"]):
+            raise SystemExit(f"wing {wing}: {len(members)} projects, {len(spec['slots'])} slots; add a slot to WINGS")
+        for k, (deg, roof) in enumerate(spec["slots"]):
+            th = radians(deg * spec["side"])
+            a, b = ARC_R * sin(th), ARC_O + ARC_R * cos(th)
+            yaw = math.degrees(math.atan2(-a, b - ARC_FACE))   # front (sin yaw, -cos yaw) toward ARC_FACE
+            out.append(dict(wing=wing, k=k, deg=deg * spec["side"], a=a, b=b, yaw=yaw, roof=roof,
+                            project=members[k] if k < len(members) else None))
+    return out
+
+
 def build_plaza(coll, meshes, projects, masks, M):
     """A tight, enclosed square (17 x 15 m): the dark stall at the head on the arrival axis with
     the sacred camphor beside it, the stalls close around, old irregular paving with mossy
@@ -2004,18 +2050,28 @@ def build_plaza(coll, meshes, projects, masks, M):
                             rng=random.Random(5), sign=sign)
     for o in [ob] + extra:
         o.matrix_world = P.plaza_frame(0, DARK_B, 0, T + 0.34)
-    # the client stalls on the arc, LE TIGRE CAKES and LOS TRES TOBOGANES beside the head
-    slots = []
-    for deg, roof in ARC_SLOTS:
-        th = radians(deg)
-        a, b = ARC_R * sin(th), ARC_O + ARC_R * cos(th)
-        yaw = math.degrees(math.atan2(-a, b - ARC_FACE))   # front (sin yaw, -cos yaw) toward ARC_FACE
-        slots.append((a, b, yaw, roof))
-    paper = mat_paper("chochin_paper")
+    # the wings: a stall on every slot that has a project, an empty dressed plot on the rest
+    gmb = MB()                                   # every lit lantern's paper core, one emissive mesh
+    GLOWS.clear()
+    paper = mat_paper("chochin_paper", glow=STALL_GLOW["chochin"])
     lmb = MB()
-    dmb, bmb, smb = MB(), MB(), MB()
-    for i, (pj, slot) in enumerate(zip(projects, slots)):
-        a, b, yaw, roof = slot
+    dmb, bmb, smb, pad, emb = MB(), MB(), MB(), MB(), MB()
+    for sl in plaza_slots(projects):
+        fr = P.plaza_frame(sl["a"], sl["b"], sl["yaw"], T)
+        slot_pad(pad, fr, rng)
+        marker = bpy.data.objects.new(f"slot_{sl['wing']}_{sl['k']}", None)   # the slot, for later stalls
+        coll.objects.link(marker)
+        marker.matrix_world = fr
+        for key in ("wing", "k", "deg", "roof"):
+            marker[key] = sl[key]
+        if sl["project"] is None:
+            lantern(emb, M["granite"], fr @ tm(1.3, 0.7, 0.04), 1.45, rng, glow=gmb)  # an empty plot, dressed
+            pot(coll, meshes, fr @ tm(-1.2, -0.6, 0.04), M, rng)
+            continue
+        i = sl["project"]
+        pj = projects[i]
+        a, b, yaw, roof = sl["a"], sl["b"], sl["yaw"], sl["roof"]
+        marker["project"] = pj["slug"] or pj["name"]
         fab = mat_fabric(f"noren_{i}", pj["dye"], pj["ink"], masks[f"noren_{i}"], 3.6 - 0.16, NOREN_DROP)
         ob, extra = build_stall(coll, f"stall_{i}", 3.6, 2.4, mats_bark if roof == "bark" else mats, roof,
                                 rng=random.Random(100 + i), noren=fab, over=STALL_OVER, rod_z=NOREN_ROD)
@@ -2023,6 +2079,15 @@ def build_plaza(coll, meshes, projects, masks, M):
         for o in [ob] + extra:
             o.matrix_world = fr
         ob["project"] = pj["name"]
+        ob["slug"], ob["wing"] = pj["slug"] or "", sl["wing"]
+        # a soft warm light under the eave, over the counter (one small area light per stall)
+        ld = bpy.data.lights.new(f"stall_lamp_{i}", "AREA")
+        ld.shape, ld.size, ld.size_y = "RECTANGLE", 2.9, 0.5
+        ld.energy, ld.color = STALL_GLOW["stall"], LAMP_COLOR
+        lo = bpy.data.objects.new(f"stall_lamp_{i}", ld)
+        coll.objects.link(lo)
+        lo.matrix_world = fr @ tm(0, -0.75, 2.12)        # faces down (-Z): the counter and the shelves
+        lo.visible_camera = False
         # one unlit paper lantern under the eave, a pot by the counter
         side = -1 if i % 2 else 1
         for sx in (-1, 1):                       # paper lanterns along the eave, unlit by day
@@ -2037,10 +2102,25 @@ def build_plaza(coll, meshes, projects, masks, M):
     dmb.build("crates", [M["cedar"]], coll)
     bmb.build("baskets", [mat_weave("bamboo_weave")], coll)
     smb.build("stand_signs", [M["cedar"], M["lacq"]], coll)
+    pad.build("slot_pads", [M["granite"], M["pave"]], coll)
+    emb.build("slot_lanterns", [M["granite"]], coll)
+    # the dividers: a low stone wall with a lantern between the head and each wing
+    wmb, wl = MB(), MB()
+    for sx in (-1, 1):
+        th = radians(sx * DIVIDER_DEG)
+        d = Vector((sin(th), cos(th), 0.0))
+        for r0, r1 in ((6.2, 9.6),):
+            rm = (r0 + r1) / 2
+            fr = P.plaza_frame(rm * d.x, ARC_O + rm * d.y, -math.degrees(th), T)
+            wmb.add_bm(box_bm(0.42, r1 - r0, 0.62, 0.04, 2, rng), fr @ tm(0, 0, 0.31), 0, rng.random())
+            wmb.add_bm(box_bm(0.52, r1 - r0 + 0.1, 0.08, 0.02, 2, rng), fr @ tm(0, 0, 0.66), 0, rng.random())
+        lantern(wl, M["granite"], P.plaza_frame(5.6 * d.x, ARC_O + 5.6 * d.y, 0, T - 0.02), 1.9, rng, glow=gmb)
+    wmb.build("wing_walls", [M["wall"]], coll)
+    wl.build("wing_lanterns", [M["granite"]], coll)
     leaves(coll, rng)
     # the sacred camphor beside the head, with its shimenawa
     island = meshes["island_tree_02_LOD0"]
-    tp = P.plaza(-8.9, 7.6)                    # behind the arc's head-left, rising over it
+    tp = P.plaza(-5.6, 11.2)                   # behind the left divider, between the head and the clients
     ts = 3.3
     inst(coll, island, (tp.x, tp.y, T - 0.02), 2.4, ts, "camphor")
     rr = trunk_radius(island, 0.36) * ts
@@ -2058,11 +2138,13 @@ def build_plaza(coll, meshes, projects, masks, M):
     # stone lanterns: the entrance pair and a pair before the dark stall
     mb = MB()
     for sx in (-1, 1):
-        lantern(mb, M["granite"], P.plaza_frame(sx * 1.75, -PD / 2 - 0.7, 0, T - 0.02), 2.2, rng)
-        lantern(mb, M["granite"], P.plaza_frame(sx * 2.2, DARK_B - 3.4, 0, T - 0.02), 1.9, rng)
+        lantern(mb, M["granite"], P.plaza_frame(sx * 1.75, -PD / 2 - 0.7, 0, T - 0.02), 2.2, rng, glow=gmb)
+        lantern(mb, M["granite"], P.plaza_frame(sx * 2.2, DARK_B - 3.4, 0, T - 0.02), 1.9, rng, glow=gmb)
     mb.build("plaza_lanterns", [M["granite"]], coll)
+    gmb.build("lantern_glow", [mat_lamp("lantern_lamp", STALL_GLOW["lantern"])], coll)
+    bpy.context.scene["lantern_glows"] = [c for p in GLOWS for c in p]
     # chozubachi: a stone water basin by the entrance, bamboo spout and ladles
-    chozuya(coll, P.plaza_frame(-7.6, -5.0, 40.0, T), M, rng)        # in the arc's empty front-left slot
+    chozuya(coll, P.plaza_frame(-3.8, -PD / 2 + 1.8, 25.0, T), M, rng)
     # benches facing the gravel
     mb = MB()
     for (a, b, yaw) in BENCHES:
@@ -2094,7 +2176,15 @@ def build_plaza(coll, meshes, projects, masks, M):
 
 MASK_BLANK = None
 PROP_SCALE = 1.3
-BENCHES = ((-5.2, -7.2, 30.0), (-9.4, -2.9, 75.0))   # the open front-left of the arc
+BENCHES = ((-5.0, -6.0, 90.0), (5.0, -6.4, -90.0))   # in the court, facing the sando
+
+
+def slot_pad(mb, fr, rng):
+    """A slot's plot: a granite kerb around a pad of the plaza's own stone, a hand's height up."""
+    w, d, c = 5.2, 5.0, -0.6           # deep enough in front for the props cluster
+    for (x, y, sx, sy) in ((0, -d / 2, w + 0.22, 0.22), (0, d / 2, w + 0.22, 0.22), (-w / 2, 0, 0.22, d), (w / 2, 0, 0.22, d)):
+        mb.add_bm(box_bm(sx, sy, 0.1, 0.02, 2, rng), fr @ tm(x, y + c, 0.03), 0, rng.random())
+    mb.add_bm(box_bm(w - 0.1, d - 0.1, 0.06, 0.01, 1, rng), fr @ tm(0, c, 0.01), 1, rng.random())
 
 
 def crates(mb, fr, rng):
@@ -2290,8 +2380,22 @@ def mat_gravel(name):
     return m
 
 
-def mat_paper(name):
-    """Washi: warm white, fibrous, light passing through."""
+LAMP_COLOR = (1.0, 0.42, 0.12)  # ~1900 K, candle-warm (AgX desaturates bright warm light; start deep)
+
+
+def mat_lamp(name, strength):
+    """Lit washi in a lantern firebox: warm emission over the paper's own fibre."""
+    m = new_mat(name)
+    g = G(m)
+    fib = g.noise(g.coords()["Object"], 60.0, 3, 0.6)
+    em = g.n("ShaderNodeEmission", {"Color": LAMP_COLOR})
+    g.link(g.mapr(fib, 0.3, 0.7, strength * 0.8, strength * 1.15), em.inputs["Strength"])
+    g.out(em.outputs[0])
+    return m
+
+
+def mat_paper(name, glow=0.0):
+    """Washi: warm white, fibrous, light passing through. glow > 0: lit from inside (emission)."""
     m = new_mat(name)
     g = G(m)
     o = g.coords()["Object"]
@@ -2302,7 +2406,13 @@ def mat_paper(name):
     mix = g.n("ShaderNodeMixShader", {0: 0.35})
     g.link(sh, mix.inputs[1])
     g.link(tr, mix.inputs[2])
-    g.out(mix.outputs[0])
+    if glow > 0:
+        add = g.n("ShaderNodeAddShader")
+        g.link(mix.outputs[0], add.inputs[0])
+        g.link(g.n("ShaderNodeEmission", {"Color": LAMP_COLOR, "Strength": glow}).outputs[0], add.inputs[1])
+        g.out(add.outputs[0])
+    else:
+        g.out(mix.outputs[0])
     return m
 
 
