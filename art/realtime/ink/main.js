@@ -1,7 +1,7 @@
 /*
  * The ink spike: a hanging scroll opens; scrolling pushes into its painting, which becomes the
- * live 3D torii; then a short climb, a gentle rise into ink-wash clouds and a descent onto the
- * plaza. One continuous native scroll (wheel and touch) drives everything, smoothed per frame.
+ * live 3D torii; then a short climb up the stairs into rolling clouds, a hidden cut, and a descent
+ * out of the clouds onto the plaza, where drag/wheel pans and a tap flies to a stall. One continuous native scroll (wheel and touch) drives everything, smoothed per frame.
  *
  * URL: ?p=<0..1> jumps to a scroll position (for screenshots) · ?hud=1 shows fps and draw calls.
  */
@@ -34,77 +34,84 @@ const opening = new Opening(renderer, paperCanvas, { reduced });
 const SWAP = 0.12;                    // the scroll's painting becomes the live view
 let journey = null;
 
-function cameraKeys(data) {
-  const portrait = innerWidth / innerHeight < 1;
-  const c = data.cameras;
-  const hand = portrait ? c.port : c.land;
+/*
+ * The journey (owner, round 2): the camera never leaves the stairs. It climbs through the torii;
+ * halfway up the clouds roll in around it until the page is almost blank paper; inside that
+ * white-out it cuts to above the plaza; the mist parts and thins as it sinks onto the hand-off
+ * view. No roll anywhere (up is always +Y).
+ */
+const CUT = 0.6;                      // the hidden cut, inside the white-out
+
+function climbCurve(data) {
   const V = (a) => new THREE.Vector3(...a);
-  const top = data.top;
-  const pc = V(data.plazaCentre);
-  // [u, position, target]: no roll anywhere (up is always +Y)
-  return [
-    [SWAP, V([0, 1.6, 3.4]), V([0, 3.0, -8.5])],                       // the foot: the first torii dead centre
-    [0.2, V([0, 1.62, 0.6]), V([0, 2.6, -10])],
-    [0.28, V([0, 1.58, -9.5]), V(c.climb.p).add(V([0, -0.6, -2]))],   // under the first gates of the tunnel
-    [0.36, V(c.climb.p), V(c.climb.t)],                                 // a short climb up the first flight
-    [0.46, V([0, 9.5, -24]), V([0.5, 17, -40])],                     // lifting off, looking up and ahead
-    [0.58, V([1, top + 14, -48]), V([2, top + 21, -80])],             // rising into the clouds
-    [0.7, V([3, top + 42, -86]), V([4, top + 33, -125])],             // above the sea, drifting toward the plaza
-    [0.84, V([pc.x - 0.5, top + 26, pc.z + 30]), V([pc.x, top + 2, pc.z - 4])],   // descending through
-    [1.0, V(hand.p), V(hand.t)],                                       // the hand-off
-  ];
+  // the stair line, from the torii themselves (each stands on it), in walking order
+  const gates = data.torii.filter((t) => !t.gate).map((t) => V(t.p)).sort((a, b) => b.z - a.z);
+  const eye = (v) => v.clone().add(V([0, 1.55, 0]));
+  const pos = [V([0, 1.6, 3.4]), V([0, 1.6, -2]), V([0, 1.6, -9])];
+  const tgt = [V([0, 3.0, -8.5]), V([0, 2.4, -16]), eye(gates[10]).add(V([0, -0.2, 0]))];
+  const last = Math.min(gates.length - 16, 56);                     // a short climb: ~30 m of stairs
+  for (let i = 0; i <= last; i += 8) {
+    pos.push(eye(gates[i]));
+    tgt.push(eye(gates[Math.min(gates.length - 1, i + 14)]).add(V([0, -0.15, 0])));
+  }
+  return { pos: new THREE.CatmullRomCurve3(pos, false, 'centripetal'), tgt: new THREE.CatmullRomCurve3(tgt, false, 'centripetal') };
 }
 
-function fovAt(u, data) {
-  const portrait = innerWidth / innerHeight < 1;
-  const a = innerWidth / innerHeight;
-  const vOf = (cam) => (portrait ? cam.vfov ?? 2 * Math.atan(Math.tan((cam.hfov * Math.PI) / 360) / a) * (180 / Math.PI)
-    : 2 * Math.atan(Math.tan(((cam.hfov ?? 60) * Math.PI) / 360) / a) * (180 / Math.PI));
-  const foot = vOf(data.cameras.foot);
-  const hand = vOf(portrait ? data.cameras.port : data.cameras.land);
-  return foot + (hand - foot) * THREE.MathUtils.smoothstep(u, 0.5, 1.0);
+function vfov(cam, portrait, a) {
+  if (portrait && cam.vfov) return cam.vfov;
+  const h = cam.hfov ?? 60;
+  return (2 * Math.atan(Math.tan((h * Math.PI) / 360) / a) * 180) / Math.PI;
 }
 
 function makeJourney(data) {
-  const keys = cameraKeys(data);
-  const pc = new THREE.CatmullRomCurve3(keys.map((k) => k[1]), false, 'centripetal');
-  const tc = new THREE.CatmullRomCurve3(keys.map((k) => k[2]), false, 'centripetal');
-  const us = keys.map((k) => k[0]);
-  const param = (u) => {                       // u -> curve parameter (keys evenly spaced on the curve)
-    u = THREE.MathUtils.clamp(u, us[0], us[us.length - 1]);
-    let i = 0;
-    while (i < us.length - 2 && u > us[i + 1]) i++;
-    const f = (u - us[i]) / (us[i + 1] - us[i]);
-    const e = f * f * (3 - 2 * f) * 0.35 + f * 0.65;      // a soft ease inside each beat, never a stop
-    return (i + e) / (us.length - 1);
+  const portrait = innerWidth / innerHeight < 1;
+  const a = innerWidth / innerHeight;
+  const hand = portrait ? data.cameras.port : data.cameras.land;
+  const hp = new THREE.Vector3(...hand.p), ht = new THREE.Vector3(...hand.t);
+  const fwd = ht.clone().sub(hp).setY(0).normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  return {
+    data, climb: climbCurve(data), hp, ht, fwd, right, portrait,
+    fovFoot: vfov(data.cameras.foot, portrait, a), fovHand: vfov(hand, portrait, a),
+    // the descent starts high above and a little behind the hand-off camera, looking at its target
+    above: hp.clone().add(new THREE.Vector3(0, 22, 0)).addScaledVector(fwd, -8),
   };
-  return { pc, tc, param, data };
 }
 
+const ss = THREE.MathUtils.smoothstep;
 function applyJourney(u) {
-  const { pc, tc, param, data } = journey;
-  const t = param(u);
-  camera.position.copy(pc.getPoint(t));
-  camera.up.set(0, 1, 0);
-  camera.lookAt(tc.getPoint(t));
-  camera.fov = fovAt(u, data);
+  const J = journey;
+  if (u < CUT) {
+    // the climb: SWAP .. CUT, eased a touch at the start
+    const f = (u - SWAP) / (CUT - SWAP);
+    const t = Math.max(0, f * 0.9 + 0.1 * f * f);
+    camera.position.copy(J.climb.pos.getPoint(t));
+    camera.up.set(0, 1, 0);
+    camera.lookAt(J.climb.tgt.getPoint(t));
+    camera.fov = J.fovFoot;
+  } else {
+    // the descent: from high above, sinking gently onto the hand-off view (eased out at the end)
+    const f = (u - CUT) / (1 - CUT);
+    const e = 1 - Math.pow(1 - f, 2.2);
+    camera.position.lerpVectors(J.above, J.hp, e);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(J.ht);
+    camera.fov = J.fovHand;
+  }
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  // the drawing-in front: from the painting's radius out to the world, then it travels with you
-  const ss = THREE.MathUtils.smoothstep;
   shared.uRevealC.value.copy(camera.position);
-  shared.uRevealR.value = u < SWAP ? PAINT_R : PAINT_R + (46 - PAINT_R) * ss(u, SWAP, 0.22) + 34 * ss(u, 0.82, 1.0);
+  shared.uRevealR.value = u < SWAP ? PAINT_R : u < CUT ? PAINT_R + (46 - PAINT_R) * ss(u, SWAP, 0.24) : 90;
   // mist: tight in the tunnel, open over the plaza
-  const near = 14 + 6 * ss(u, 0.4, 0.5) + 12 * ss(u, 0.82, 1.0);
-  const far = 55 + 30 * ss(u, 0.4, 0.55) - 22 * ss(u, 0.82, 1.0);     // over the plaza the forest behind recedes
-  shared.uMist.value.set(near, far);
-  // inside the clouds the world dissolves into the paper
-  const bump = (a, b, c) => ss(u, a, b) * (1 - ss(u, b, c));
-  shared.uCloud.value = 0.75 * Math.max(bump(0.58, 0.625, 0.67), bump(0.76, 0.8, 0.84));   // passing through the sea
-  journey.world.clouds[0].material.uniforms.uVis.value = ss(u, 0.42, 0.52) * (1 - ss(u, 0.86, 0.93));
-  journey.world.background.material.uniforms.uSky.value = 0.4 + 0.6 * ss(u, 0.45, 0.6);
+  shared.uMist.value.set(u < CUT ? 14 : 26, u < CUT ? 55 : 63);
+  // the clouds roll in halfway up (rising from below), white out across the cut, and part on the way down
+  shared.uCloud.value = u < CUT ? ss(u, 0.38, 0.57) : 1 - ss(u, CUT + 0.02, 0.82);
+  shared.uRise.value = u < CUT ? 1 : 0.35;
+  J.world.clouds[0].material.uniforms.uVis.value = u < CUT ? 0 : 1 - ss(u, 0.88, 0.97);   // wisps we sink through
+  J.world.background.material.uniforms.uSky.value = u < CUT ? 0.4 : 0.7;
   shared.uPx.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight;   // per CSS px
   shared.uRes.value.set(innerWidth, innerHeight);
+  renderer.getDrawingBufferSize(shared.uBuf.value);
 }
 const PAINT_R = 17;
 
@@ -139,6 +146,130 @@ const hud = document.getElementById('hud');
   }
 })();
 
+/* ------------------------------------------------------------ the plaza (a JS port of hub.ts) */
+const HALF_WIDTH = 9.64;              // the wings' fronts (task-4b report)
+const PULL_BACK = 3, RUBBER = 0.15;
+const hub = { active: false, pan: { x: 0, z: 0 }, raw: { x: 0, z: 0 }, stall: -1, dragging: false,
+  pos: new THREE.Vector3(), tgt: new THREE.Vector3(), lastInput: 0 };
+const upBtn = document.getElementById('up');
+function hubPanBounds() {
+  const portrait = innerWidth / innerHeight < 1;
+  const across = portrait ? HALF_WIDTH + 0.8 : 0.6 * HALF_WIDTH;
+  return { x: portrait ? [-4.6, Math.min(across, 8.2)] : [-across, across], z: [-13.4, PULL_BACK] };   // as tightened in task 4b
+}
+const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
+function rubber(v, [min, max]) {
+  const limit = RUBBER * (max - min);
+  if (v > max) return max + limit * (1 - Math.exp(-(v - max) / limit));
+  if (v < min) return min - limit * (1 - Math.exp(-(min - v) / limit));
+  return v;
+}
+function panDrag(dx, dy, k) {
+  const b = hubPanBounds();
+  hub.raw = { x: hub.raw.x - dx * k, z: hub.raw.z - dy * k };     // grab the world
+  hub.pan = { x: rubber(hub.raw.x, b.x), z: rubber(hub.raw.z, b.z) };
+}
+function release() {
+  const b = hubPanBounds();
+  hub.raw = { x: clamp(hub.pan.x, b.x), z: clamp(hub.pan.z, b.z) };   // springs back (damped below)
+}
+function metresPerPx() {
+  const J = journey;
+  const d = J.ht.clone().sub(J.hp);
+  const dist = (J.hp.y - J.data.top) / (-d.y / d.length());
+  return (2 * dist * Math.tan((J.fovHand * Math.PI) / 360)) / innerHeight;
+}
+function stalls() {
+  const L = journey.data.lines.filter((l) => l.k === 'ridge' || l.k === 'eave' || l.k === 'verge');
+  const out = [];
+  for (let i = 0; i + 4 < L.length; i += 5) {
+    const ridge = L[i].p, eave = L[i + 1].p[1];
+    const mid = [(ridge[0][0] + ridge[1][0]) / 2, (ridge[0][2] + ridge[1][2]) / 2];
+    const dir = new THREE.Vector3(eave[0] - mid[0], 0, eave[2] - mid[1]).normalize();
+    const noren = new THREE.Vector3(eave[0], journey.data.top + 1.75, eave[2]);
+    out.push({ noren, dir });
+  }
+  return out;
+}
+function hubGoal() {
+  const J = journey;
+  if (hub.stall >= 0) {
+    const s = J.stalls[hub.stall];
+    return [s.noren.clone().addScaledVector(s.dir, J.portrait ? 6.5 : 5.0).add(new THREE.Vector3(0, 0.55, 0)), s.noren.clone().add(new THREE.Vector3(0, -0.1, 0))];
+  }
+  const off = J.right.clone().multiplyScalar(hub.pan.x).addScaledVector(J.fwd, -hub.pan.z);
+  return [J.hp.clone().add(off), J.ht.clone().add(off)];
+}
+function enterHub() {
+  hub.active = true;
+  hub.pos.copy(journey.hp);
+  hub.tgt.copy(journey.ht);
+  journey.stalls = stalls();
+  document.body.classList.add('hub');
+}
+function leaveHub() {
+  hub.active = false;
+  hub.stall = -1;
+  upBtn.hidden = true;
+  document.body.classList.remove('hub');
+}
+function pick(x, y) {
+  let best = -1, bd = 1e9;
+  journey.stalls.forEach((s, i) => {
+    const v = s.noren.clone().project(camera);
+    if (v.z > 1) return;
+    const sx = ((v.x + 1) / 2) * innerWidth, sy = ((1 - v.y) / 2) * innerHeight;
+    const d = Math.hypot(sx - x, sy - y);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return bd < Math.max(90, innerWidth * 0.12) ? best : -1;
+}
+let down = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (!hub.active) return;
+  down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, id: e.pointerId };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!hub.active || !down || e.pointerId !== down.id) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  down.moved += Math.hypot(dx, dy);
+  down.x = e.clientX;
+  down.y = e.clientY;
+  if (hub.stall < 0 && down.moved > 6) panDrag(dx, dy, metresPerPx());
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!hub.active || !down) return;
+  const tap = down.moved < 8 && performance.now() - down.t < 400;
+  down = null;
+  release();
+  if (tap && hub.stall < 0) {
+    const i = pick(e.clientX, e.clientY);
+    if (i >= 0) {
+      hub.stall = i;
+      upBtn.hidden = false;
+    }
+  }
+});
+canvas.addEventListener('pointercancel', () => { down = null; release(); });
+addEventListener('wheel', (e) => {
+  if (!hub.active) return;
+  // wheel up at the back of the plaza: hand the scroll back to the journey
+  if (hub.stall < 0 && e.deltaY < 0 && hub.pan.z >= hubPanBounds().z[1] - 0.05 && Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
+    leaveHub();
+    return;
+  }
+  e.preventDefault();
+  if (hub.stall >= 0) return;
+  const k = metresPerPx();
+  panDrag(-e.deltaX, -e.deltaY, k);   // a wheel / trackpad swipe moves like a drag of the content
+  hub.lastInput = performance.now();
+}, { passive: false });
+upBtn.addEventListener('click', () => {
+  hub.stall = -1;
+  upBtn.hidden = true;
+});
+
 /* ------------------------------------------------------------ loop */
 let last = performance.now(), frames = 0, fpsT = last, fps = 0;
 function tick(now) {
@@ -147,8 +278,20 @@ function tick(now) {
   p += (target - p) * (1 - Math.exp(-dt * (reduced ? 30 : 7)));
   shared.uTime.value = now / 1000;
   renderer.info.reset();
+  if (opened && !hub.active && target > 0.999 && p > 0.996) enterHub();
   if (!opened || p < SWAP) {
     opening.render(opened ? p / SWAP : 0, dt);
+  } else if (hub.active) {
+    applyJourney(1);
+    if (!down && now - hub.lastInput > 140) release();
+    const [gp, gt] = hubGoal();
+    const k = 1 - Math.exp(-dt * (hub.stall >= 0 ? 3.2 : 9));
+    hub.pos.lerp(gp, k);
+    hub.tgt.lerp(gt, k);
+    camera.position.copy(hub.pos);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(hub.tgt);
+    renderer.render(scene, camera);
   } else {
     applyJourney(p);
     renderer.render(scene, camera);
@@ -167,6 +310,9 @@ requestAnimationFrame(tick);
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight, false);
   opening.resize();
-  if (journey) journey = { ...makeJourney(journey.data), world: journey.world };
+  if (journey) journey = { ...makeJourney(journey.data), world: journey.world, stalls: journey.stalls };
 });
 window.__ready = () => document.body.classList.contains('ready');
+window.__hub = hub;
+window.__pick = (i) => { hub.stall = i; upBtn.hidden = false; };
+window.__stallsOnScreen = () => journey.stalls.map((s) => { const v = s.noren.clone().project(camera); return [Math.round(((v.x + 1) / 2) * innerWidth), Math.round(((1 - v.y) / 2) * innerHeight)]; });

@@ -27,7 +27,9 @@ export const shared = {
   uCloud: { value: 0 },
   uPx: { value: 0.001 },
   uTime: { value: 0 },
-  uRes: { value: new THREE.Vector2(1, 1) },     // drawing-buffer px (strokes keep a px width)
+  uRes: { value: new THREE.Vector2(1, 1) },     // CSS px (strokes keep a px width)
+  uBuf: { value: new THREE.Vector2(1, 1) },     // drawing-buffer px (screen-space cloud mask)
+  uRise: { value: 0 },                          // 1 while the clouds roll in from below
 };
 
 const NOISE = /* glsl */ `
@@ -38,12 +40,36 @@ float vn(vec3 x){
              mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`;
 
+/**
+ * The cloud white-out, shared by every material: rolling ink-wash mist in screen space that
+ * covers the page as uCloud goes 0 -> 1, rising from the bottom and the sides while uRise is on,
+ * with a faint grey where its edge meets the drawing (the dried rim of a wash).
+ */
+export const CLOUD_GLSL = /* glsl */ `
+uniform float uCloud, uRise, uTime; uniform vec2 uBuf;
+float cl_h(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cl_n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(cl_h(i), cl_h(i + vec3(1,0,0)), f.x), mix(cl_h(i + vec3(0,1,0)), cl_h(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(cl_h(i + vec3(0,0,1)), cl_h(i + vec3(1,0,1)), f.x), mix(cl_h(i + vec3(0,1,1)), cl_h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float cloudAmt(){
+  vec2 sp = gl_FragCoord.xy / uBuf;
+  vec2 q = sp * vec2(uBuf.x / uBuf.y, 1.0);
+  float n = cl_n(vec3(q * 2.6 + vec2(0.0, -uTime * 0.05), uTime * 0.03)) * 0.65 + cl_n(vec3(q * 8.0, uTime * 0.06)) * 0.35;
+  float bias = uRise * (0.6 * (1.0 - sp.y) + 0.5 * abs(sp.x - 0.5) * 2.0 - 0.45);
+  return smoothstep(n - 0.12, n + 0.12, uCloud * 1.3 - 0.12 + bias * 0.55);
+}
+vec3 clouded(vec3 col, vec3 P){
+  float a = cloudAmt();
+  return mix(col, P, a) * (1.0 - 0.16 * a * (1.0 - a) * 4.0);
+}`;
+
 const COMMON = /* glsl */ `
 uniform vec3 uSun, uInk, uPaperCol, uRevealC;
 uniform sampler2D uPaper;
-uniform float uPaperPx, uRevealR, uCloud, uTime, uPx;
+uniform float uPaperPx, uRevealR, uPx;
 uniform vec2 uMist;
 ${NOISE}
+${CLOUD_GLSL}
 vec3 paper(){ return texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb; }
 // the drawing-in front: 1 painted, 0 blank paper
 float reveal(vec3 w){
@@ -148,7 +174,7 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         #ifdef USE_GLOW
         col = mix(P, uGlow, r * (1.0 - 0.6 * m));
         #endif
-        col = mix(col, P, uCloud);
+        col = clouded(col, P);
         gl_FragColor = vec4(col, 1.0);
       }`,
     side,
@@ -184,7 +210,7 @@ export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0 } = {}) {
         float r = reveal(vW);
         float m = mist(vW, vDist);
         float dry = smoothstep(0.2, 0.55, vn(vW * vec3(2.0, 14.0, 2.0)));
-        float a = r * (1.0 - m) * uDark * (0.7 + 0.3 * dry) * (1.0 - uCloud);
+        float a = r * (1.0 - m) * uDark * (0.7 + 0.3 * dry) * (1.0 - cloudAmt());
         if (a < 0.02) discard;
         gl_FragColor = vec4(mix(paper(), uInk, a), 1.0);
       }`,
@@ -228,7 +254,7 @@ export function strokeMaterial(brushTex, { px = 5 } = {}) {
         float a = texture2D(uBrush, vec2(vU, vSide * 0.5 + 0.5)).a;
         float r = reveal(vW);
         float m = mist(vW, vDist);
-        a *= r * (1.0 - m) * (1.0 - uCloud);
+        a *= r * (1.0 - m) * (1.0 - cloudAmt());
         if (a < 0.03) discard;
         gl_FragColor = vec4(uInk, a);
       }`,

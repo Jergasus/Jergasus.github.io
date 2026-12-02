@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { backgroundMaterial, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './ink.js';
+import { backgroundMaterial, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './ink.js';
 import { brush, reseed, rnd, splat, treeAtlas, wash } from './textures.js';
 
 const VERMILION = [0.83, 0.25, 0.13];
@@ -300,7 +300,8 @@ function buildPond(group, pond) {
     vertexShader: /* glsl */ `attribute float rim; varying float vRim; varying vec3 vW;
       void main(){ vRim = rim; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uTime, uRevealR, uCloud;
+      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR;
+      ${CLOUD_GLSL}
       varying float vRim; varying vec3 vW;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -315,7 +316,7 @@ function buildPond(group, pond) {
         float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vn(vW * 0.8) * 3.0)) * 0.22 * deep;
         d = max(0.0, d - ring);
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
-        gl_FragColor = vec4(mix(P, uInk, d * r * (1.0 - uCloud)), 1.0);
+        gl_FragColor = vec4(clouded(mix(P, uInk, d * r), P), 1.0);
       }`,
     side: THREE.DoubleSide,                  // the fan winds downward in Y-up
   }));
@@ -375,7 +376,8 @@ function buildPond(group, pond) {
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uInk, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR, uCloud;
+      uniform vec3 uInk, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR;
+      ${CLOUD_GLSL}
       varying vec3 vL; varying float vPart, vKind; varying vec3 vW;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -390,7 +392,7 @@ function buildPond(group, pond) {
         if (vPart > 0.5) col = mix(col, white, 0.55);
         col = mix(col, vec3(0.2, 0.24, 0.22), 0.08);                                // a breath of water above them
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
-        gl_FragColor = vec4(mix(P, col, r * (1.0 - uCloud)), 1.0);
+        gl_FragColor = vec4(clouded(mix(P, col, r), P), 1.0);
       }`,
     side: THREE.DoubleSide,
   }));
@@ -436,8 +438,9 @@ function treeSprites(rows, atlas) {
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR, uCloud;
+      uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR;
       uniform vec2 uMist;
+      ${CLOUD_GLSL}
       varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -450,7 +453,7 @@ function treeSprites(rows, atlas) {
         float x = m * 3.0 + (vn(vW * 0.07) - 0.5) * 0.9;
         m = clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC) + (vn(vW * 0.18) - 0.5) * 9.0);
-        float d = a * vTone * (1.0 - m) * r * (1.0 - uCloud);
+        float d = a * vTone * (1.0 - m) * r * (1.0 - cloudAmt());
         if (d < 0.01) discard;
         // ink is layered, never covered: the wash MULTIPLIES what is already on the paper
         gl_FragColor = vec4(mix(vec3(1.0), uInk / vec3(0.95, 0.915, 0.835), d), 1.0);

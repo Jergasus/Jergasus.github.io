@@ -221,103 +221,104 @@ export function seal(g, x, y, s) {
 }
 
 /**
- * Sumi-e trees, painted with the brush, in one 2048 x 1024 atlas (row 0 cedars, row 1 broadleaves,
- * four of each). Mokkotsu ("boneless") painting: a pale wash for the mass first, then clusters of
- * small, irregular, darker dabs on top, and a dry-brush trunk. Ink density in alpha.
+ * One brush stroke painted bristle by bristle from (x0, y0) to (x1, y1): w wide at the press,
+ * tapering, ink pooling where the brush lands (or where it lifts, pool = 1), the bristles drying
+ * out along the stroke (dry 0..1). Density in alpha (white).
+ */
+export function brushStroke(g, x0, y0, x1, y1, w, { dry = 0.4, pool = 0, a = 0.9, bend = 0 } = {}) {
+  const L = Math.hypot(x1 - x0, y1 - y0);
+  if (L < 1) return;
+  const ux = (x1 - x0) / L, uy = (y1 - y0) / L, nx = -uy, ny = ux;
+  const bristles = Math.max(4, Math.round(w * 1.4));
+  const steps = Math.max(6, Math.round(L / 1.2));
+  for (let b = 0; b < bristles; b++) {
+    const off = (b / (bristles - 1) - 0.5) * 2;
+    let on = true;
+    const ba = a * (0.75 + 0.25 * rnd());
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const tp = pool ? 1 - t : t;                                  // 0 where the ink pools
+      const width = w * (0.35 + 0.65 * Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) ** 0.7) * (1 + 0.35 * Math.exp(-tp * 9));
+      if (Math.abs(off) > width / w) continue;                        // this bristle is outside the taper here
+      const dryness = dry * (tp * 0.9 + Math.abs(off) * 0.6);
+      if (rnd() < 0.08) on = rnd() > dryness;
+      if (!on) continue;
+      const cx = x0 + ux * L * t + nx * (bend * Math.sin(t * Math.PI));
+      const cy = y0 + uy * L * t + ny * (bend * Math.sin(t * Math.PI));
+      const px = cx + nx * off * w * 0.5, py = cy + ny * off * w * 0.5;
+      g.fillStyle = `rgba(255,255,255,${ba * (1 - 0.35 * dryness)})`;
+      g.fillRect(px - 0.9, py - 0.9, 1.8, 1.8);
+    }
+  }
+}
+
+/**
+ * Sumi-e trees, painted stroke by stroke, in one 2048 x 1024 atlas (row 0 cedars, row 1
+ * broadleaves, four of each): cedars as tiers of horizontal needle sprays (layered dry strokes
+ * fanning down from each bough), broadleaves as clusters of elongated leaf dabs at varied sizes
+ * and angles, ink pooling at one end, some dry; trunks in a few dry vertical strokes.
  */
 export function treeAtlas(s = 51) {
   reseed(s);
   const W = 2048, H = 1024, cw = W / 4, ch = H / 2;
   const [c, g] = canvas(W, H);
-  // a small dab: a ragged blob, solid in the middle, its density varied per dab
-  const dab = (x, y, r, a, squash = 0.6, rot = 0) => {
-    g.save();
-    g.translate(x, y);
-    g.rotate(rot);
-    g.scale(1, squash);
-    g.fillStyle = `rgba(255,255,255,${a})`;
-    g.beginPath();
-    const n = 9;
-    for (let k = 0; k <= n; k++) {
-      const t = (k / n) * Math.PI * 2;
-      const rr = r * (0.75 + 0.45 * rnd());
-      g.lineTo(Math.cos(t) * rr, Math.sin(t) * rr);
-    }
-    g.fill();
-    g.restore();
-  };
-  const massWash = (x, y, rx, ry, a) => {          // the pale wash under a cluster, blurred
-    g.save();
-    g.filter = 'blur(14px)';
-    g.fillStyle = `rgba(255,255,255,${a})`;
-    g.beginPath();
-    g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-  };
   const trunk = (x0, y0, y1, w, lean = 0) => {
-    for (let k = 0; k < 6; k++) {
-      g.strokeStyle = `rgba(255,255,255,${0.45 + rnd() * 0.45})`;
-      g.lineWidth = w * (0.14 + rnd() * 0.22);
-      const ox = (rnd() - 0.5) * w * 0.7;
-      g.beginPath();
-      g.moveTo(x0 + ox, y0);
-      for (let y = y0; y > y1; y -= 10) {
-        const f = (y0 - y) / (y0 - y1);
-        if (rnd() < 0.05) { g.stroke(); g.beginPath(); g.moveTo(x0 + ox + lean * f, y - 8); }
-        g.lineTo(x0 + ox + lean * f + (rnd() - 0.5) * 1.5, y);
-      }
-      g.stroke();
+    for (let k = 0; k < 3; k++) {
+      const ox = (k - 1) * w * 0.28;
+      brushStroke(g, x0 + ox, y0, x0 + ox + lean, y1, w * (0.45 + rnd() * 0.25), { dry: 0.55, pool: 1, a: 0.85, bend: (rnd() - 0.5) * 6 });
     }
+  };
+  const leaf = (x, y, len, ang, wid, a) => {
+    brushStroke(g, x, y, x + Math.cos(ang) * len, y + Math.sin(ang) * len, wid, { dry: 0.2 + rnd() * 0.5, pool: rnd() < 0.5 ? 1 : 0, a, bend: (rnd() - 0.5) * len * 0.25 });
   };
   for (let v = 0; v < 4; v++) {
-    // cedar: tiers of drooping needle masses down a straight trunk
+    // ---- cedar: tiers of needle sprays down a straight trunk
     const x0 = v * cw + cw / 2;
-    trunk(x0, ch - 4, ch * 0.1, cw * 0.045);
-    const tiers = 8 + Math.floor(rnd() * 3);
+    trunk(x0, ch - 4, ch * 0.08, cw * 0.05);
+    const tiers = 7 + Math.floor(rnd() * 3);
     for (let t = 0; t < tiers; t++) {
       const f = t / (tiers - 1);
-      const y = ch * (0.05 + 0.75 * f);
+      const y = ch * (0.06 + 0.74 * f);
       for (const side of [-1, 1]) {
-        const reach = cw * (0.05 + 0.36 * f) * (0.8 + 0.4 * rnd());
-        const cx = x0 + side * reach * 0.55;
-        massWash(cx, y + 6, reach * 0.65, 10 + f * 10, 0.3);
-        const n = 10 + Math.floor(f * 24);
+        const reach = cw * (0.06 + 0.34 * f) * (0.8 + 0.4 * rnd());
+        // the bough: one long, slightly drooping dry stroke out from the trunk
+        brushStroke(g, x0, y - 2, x0 + side * reach, y + reach * 0.12, 5 + f * 4, { dry: 0.6, a: 0.8, bend: side * 4 });
+        // the needle sprays: short strokes hanging off it, layered, darker near the trunk
+        const n = 5 + Math.floor(f * 12);
         for (let k = 0; k < n; k++) {
           const u = rnd();
-          const xx = x0 + side * reach * u;
-          const yy = y + u * u * 14 + (rnd() - 0.5) * (6 + f * 10);     // the bough droops toward its tip
-          dab(xx, yy, 4 + rnd() * 5, 0.45 + rnd() * 0.5, 0.45, side * 0.25);
+          const bx = x0 + side * reach * u, by = y + reach * 0.12 * u;
+          const len = 10 + rnd() * (14 + f * 22);
+          const ang = Math.PI / 2 + side * (0.6 + rnd() * 0.5);       // fanning down and out
+          brushStroke(g, bx, by, bx + Math.cos(ang) * len * 0.35 * side * side, by + Math.sin(ang) * len * 0.45 + 2, 4 + rnd() * 6,
+            { dry: 0.35 + rnd() * 0.4, pool: 0, a: 0.55 + (1 - u) * 0.35 });
+          brushStroke(g, bx - side * len * 0.4, by + rnd() * 4, bx + side * len * 0.5, by + 3 + rnd() * 5, 3 + rnd() * 4,
+            { dry: 0.5, a: 0.5 + rnd() * 0.3 });
         }
       }
     }
-    // broadleaf: a leaning trunk, a few limbs, clusters (a pale mass, small dark dabs on top)
+    // ---- broadleaf: a leaning trunk, limbs, clusters of elongated leaf dabs
     const bx = v * cw + cw / 2;
-    const lean = (rnd() - 0.5) * cw * 0.12;
-    trunk(bx, H - 4, ch + ch * 0.42, cw * 0.055, lean);
+    const lean = (rnd() - 0.5) * cw * 0.14;
+    trunk(bx, H - 4, ch + ch * 0.4, cw * 0.06, lean);
     const ends = [];
-    g.strokeStyle = 'rgba(255,255,255,0.8)';
     for (let k = 0; k < 5; k++) {
-      const a = -Math.PI / 2 + (k - 2) * 0.48 + (rnd() - 0.5) * 0.3;
-      const L = ch * (0.2 + rnd() * 0.16);
-      const sx = bx + lean, sy = ch + ch * 0.5;
+      const a = -Math.PI / 2 + (k - 2) * 0.5 + (rnd() - 0.5) * 0.3;
+      const L = ch * (0.18 + rnd() * 0.16);
+      const sx = bx + lean, sy = ch + ch * 0.48;
       const ex = sx + Math.cos(a) * L, ey = sy + Math.sin(a) * L * 0.9;
-      g.lineWidth = 2 + rnd() * 3;
-      g.beginPath();
-      g.moveTo(sx, sy);
-      g.quadraticCurveTo((sx + ex) / 2 + (rnd() - 0.5) * 24, (sy + ey) / 2 + 10, ex, ey);
-      g.stroke();
+      brushStroke(g, sx, sy, ex, ey, 4 + rnd() * 3, { dry: 0.5, pool: 1, a: 0.85, bend: (rnd() - 0.5) * 18 });
       ends.push([ex, ey]);
     }
-    ends.push([bx + lean, ch + ch * 0.18]);
+    ends.push([bx + lean, ch + ch * 0.16]);
     for (const [cx, cy] of ends) {
-      const R = cw * (0.11 + rnd() * 0.08);
-      massWash(cx, cy, R * 1.1, R * 0.7, 0.32);
-      for (let k = 0; k < 70; k++) {
+      const R = cw * (0.1 + rnd() * 0.08);
+      const dir = rnd() * Math.PI * 2;                              // a cluster's leaves share a lean
+      for (let k = 0; k < 34; k++) {
         const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * R;
-        const yy = cy + Math.sin(a) * d * 0.65;
-        const dense = 0.35 + 0.55 * (0.5 + 0.5 * (cy - yy) / R);      // darker toward the top of a cluster
-        dab(cx + Math.cos(a) * d, yy, 3.5 + rnd() * 5, Math.min(0.95, dense * (0.7 + rnd() * 0.5)), 0.55, rnd() * Math.PI);
+        const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.7;
+        const top = 0.5 + 0.5 * (cy - y) / R;                      // darker at the top of a cluster
+        leaf(x, y, 12 + rnd() * 20, dir + (rnd() - 0.5) * 1.6, 6 + rnd() * 7, Math.min(0.95, 0.45 + 0.45 * top));
       }
     }
   }
