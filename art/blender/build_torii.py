@@ -1108,6 +1108,8 @@ def mat_clouds(name, base, top):
     dens = g.math("MULTIPLY", dens, float(A.get("cloud_density", "0.34")))
     # a thin haze over the sea: catches the god rays from the towers, softens the horizon
     dens = g.math("ADD", dens, g.math("MULTIPLY", g.mapr(p[2], top + 220.0, base), float(A.get("cloud_haze", "0.00004"))))
+    dens = g.math("MULTIPLY", dens, 1.0)
+    dens.node.name = "fade"                    # the journey fades the sea in and out (1 = the stills)
     vol = g.n("ShaderNodeVolumePrincipled", {"Color": (0.93, 0.92, 0.9), "Anisotropy": 0.72})
     g.link(dens, vol.inputs["Density"])
     g.out(volume=vol.outputs[0])
@@ -3003,6 +3005,8 @@ def mat_air(name, density, noise_scale=0.08, depth=None, aniso=0.72):
         low = g.mapr(g.math("SUBTRACT", g.xyz(pos)[2], gz), -2.0, 20.0, 1.5, 0.2)
         clump = g.mapr(g.noise(pos, noise_scale * 0.35, 2, 0.5), 0.35, 0.65, 0.6, 1.25)
         dens = g.math("MULTIPLY", g.math("MULTIPLY", dens, far), g.math("MULTIPLY", low, clump))
+    dens = g.math("MULTIPLY", dens, 1.0)
+    dens.node.name = "fade"                    # the journey fades the air in and out (1 = the stills)
     vol = g.n("ShaderNodeVolumePrincipled", {"Color": (1.0, 0.97, 0.92), "Anisotropy": aniso})
     g.link(dens, vol.inputs["Density"])
     g.out(volume=vol.outputs[0])
@@ -3188,6 +3192,255 @@ SHOT_DOF = {}                        # f-stop per shot; the plaza hand-off frame
 SIZES = {"390": (390, 844), "1440": (1440, 900)}
 
 
+# ---------------------------------------------------------------- the journey (spec §8g, Task 4c)
+# One continuous camera from the foot of the torii path to the plaza hand-off, as a function of
+# t in [0, 1], in six beats of equal weight. Each channel (position, yaw, pitch, roll, lens,
+# exposure) is a monotone cubic (PCHIP) through keys: C1-continuous, no overshoot, so the camera
+# never stops dead at a beat and never swings past a key. The on-path part samples the stair line
+# itself (the tunnel curves in an S, a free spline would cut through the pillars).
+JOURNEY = dict(frames=int(A.get("frames", "192")),
+               fmts={"phone": dict(size=(585, 1266), cam="port"), "desktop": dict(size=(2160, 1350), cam="land")})
+
+
+def pchip(xs, ys):
+    """Fritsch-Carlson monotone cubic through (xs, ys); returns f(x)."""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    h = np.diff(xs)
+    d = np.diff(ys) / h
+    m = np.zeros_like(ys)
+    for k in range(1, len(xs) - 1):
+        if d[k - 1] * d[k] > 0:
+            w1, w2 = 2 * h[k] + h[k - 1], h[k] + 2 * h[k - 1]
+            m[k] = (w1 + w2) / (w1 / d[k - 1] + w2 / d[k])
+    m[0], m[-1] = d[0], d[-1]
+
+    def f(x):
+        k = int(np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2))
+        u = (x - xs[k]) / h[k]
+        h00, h10 = (1 + 2 * u) * (1 - u) ** 2, u * (1 - u) ** 2
+        h01, h11 = u * u * (3 - 2 * u), u * u * (u - 1)
+        return h00 * ys[k] + h10 * h[k] * m[k] + h01 * ys[k + 1] + h11 * h[k] * m[k + 1]
+    return f
+
+
+def yaw_pitch(loc, tgt):
+    d = (Vector(tgt) - Vector(loc)).normalized()
+    return math.atan2(d.x, d.y), math.asin(max(-1.0, min(1.0, d.z)))
+
+
+def journey_keys(fmt):
+    """[(t, pos, yaw, pitch, roll, lens)] for one format, Blender world coordinates."""
+    T, L = P.TOP, P.L
+    portrait = fmt == "phone"
+    keys = []
+    # beat 1 starts on the poster: shot 01, the foot at the first torii
+    loc, tgt = P.point(-0.9, 1.55, 0.2), P.point(14.0, 3.1, 0.0)
+    keys.append((0.0, loc, *yaw_pitch(loc, tgt), 0.0, 24.0 if portrait else 22.0))
+    # beats 1-3 on the stair line: through the first torii, up the tunnel, the climb
+    s0, n, z0 = P.flights[5]
+    s_mid = s0 + 5 * T_TREAD + 0.2                     # shot 02
+    s_of = pchip([0.0, 1 / 6, 2 / 6, 3 / 6], [-0.9, GATE_S + 6.5, s_mid, L - 1.6])
+    lens_on = pchip([0.0, 2 / 6, 3 / 6], [24.0, 19.0, 21.0] if portrait else [22.0, 18.0, 20.0])
+    for k in range(1, 25):
+        t = 0.5 * k / 24
+        sc = float(s_of(t))
+        loc = P.point(sc, float(P.zr(sc)) + 1.55, 0.0)
+        tgt = P.point(sc + 12.0, float(P.zr(sc + 12.0)) + 1.4, 0.0)
+        keys.append((t, loc, *yaw_pitch(loc, tgt), 0.0, float(lens_on(t))))
+    # beat 4: up off the top landing, out above the tree line, rising into and above the sea
+    et = P.end_theta
+    sun_yaw = radians(SHOT_SUN["03"][1] + 22.0)
+    sun_yaw -= 2 * pi * round((sun_yaw - et) / (2 * pi))   # the short way round
+    col = P.point(L - 1.8, 0.0, 0.0)
+    cb, ct = T + 95.0, T + 175.0
+
+    def at(dx, dy, z):
+        return Vector((col.x + dx, col.y + dy, z))
+    keys += [(0.53, at(0, 0.5, T + 6.0), et, radians(16), 0.0, 22.0 if portrait else 21.0),
+             (0.59, at(-3, -2, T + 60.0), et + 0.35 * (sun_yaw - et), radians(14), 0.0, 22.0 if portrait else 23.0),
+             (4 / 6, at(-10, -6, ct + 30.0), sun_yaw, radians(-3), 0.0, 22.0 if portrait else 26.0)]
+    # beat 5: the slow descent through the clouds, turning back toward the plaza, a whisper of roll
+    hl, ht = cam04("port" if portrait else "land")
+    hy, hp = yaw_pitch(hl, ht)
+    keys += [(0.72, at(-7, -4, ct - 15.0), sun_yaw + 0.45 * (hy - sun_yaw), radians(-22), radians(2.0), 23.0 if portrait else 26.0),
+             (0.78, at(-4, -3, T + 105.0), sun_yaw + 0.85 * (hy - sun_yaw), radians(-38), radians(-1.2), 23.0 if portrait else 26.0),
+             (5 / 6, Vector((hl.x, hl.y, T + 55.0)) - Vector((sin(hy), cos(hy), 0.0)) * 4.0,
+              hy, radians(-40), 0.0, 23.0 if portrait else 26.0)]
+    # beat 6: the plaza from above, settling onto the hand-off camera
+    keys += [(0.92, Vector((hl.x, hl.y, T + 26.0)), hy, hp - radians(5), 0.0, 23.0 if portrait else 26.0),
+             (1.0, hl, hy, hp, 0.0, 23.0 if portrait else 26.0)]
+    return keys
+
+
+def journey_light(t):
+    """Sun (elevation, azimuth), sky strength, exposure, cloud-light weight and the volume fades."""
+    w = float(smooth(t, 0.55, 0.63)) * (1.0 - float(smooth(t, 0.76, 0.84)))
+    el = SUN_EL + (SHOT_SUN["03"][0] - SUN_EL) * w
+    az = SUN_AZ + (SHOT_SUN["03"][1] - SUN_AZ) * w
+    ev = float(pchip([0.0, 1 / 6, 2 / 6, 3 / 6, 0.59, 4 / 6, 0.76, 0.86, 1.0],
+                     [0.0, 0.25, 0.5, 0.3, -0.7, -1.6, -1.4, -0.2, 0.0])(t))
+    return dict(el=el, az=az, w=w, sky=0.32 + (SHOT_SKY["03"] - 0.32) * w, ev=ev,
+                cloud=float(smooth(t, 0.52, 0.58)) * (1.0 - float(smooth(t, 0.82, 0.88))),
+                air_path=1.0 - float(smooth(t, 0.5, 0.56)),
+                air_plaza=float(smooth(t, 0.84, 0.92)), air_back=float(smooth(t, 0.84, 0.92)))
+
+
+def journey_t(f, n):
+    """Frame -> t: uniform in the middle, a gentle ease out of the poster and into the hand-off."""
+    u = f / (n - 1)
+    a, b = 0.03, 0.08                                   # the share of the scroll spent easing
+    g = lambda x: (np.clip(x / a, 0, 1) ** 2 * a / 2 if x < a else a / 2 + (min(x, 1 - b) - a)
+                   + ((x - (1 - b)) - (x - (1 - b)) ** 2 / (2 * b) if x > 1 - b else 0.0))
+    return float(g(u) / g(1.0))
+
+
+def journey_poses(fmt):
+    keys = journey_keys(fmt)
+    ts = [k[0] for k in keys]
+    ch = [pchip(ts, [k[1][i] for k in keys]) for i in range(3)]
+    yaws = np.unwrap([k[2] for k in keys])
+    fy, fp, fr, fl = (pchip(ts, yaws), pchip(ts, [k[3] for k in keys]), pchip(ts, [k[4] for k in keys]),
+                      pchip(ts, [k[5] for k in keys]))
+    n = JOURNEY["frames"]
+    hl, ht = cam04("port" if fmt == "phone" else "land")
+    out = []
+    for f in range(n):
+        t = journey_t(f, n)
+        if f == n - 1:                                  # exactly the hand-off camera
+            loc, rot, lens = hl.copy(), (Vector(ht) - Vector(hl)).to_track_quat("-Z", "Y").to_matrix(), keys[-1][5]
+        else:
+            loc = Vector((float(ch[0](t)), float(ch[1](t)), float(ch[2](t))))
+            yw, pt = float(fy(t)), float(fp(t))
+            d = Vector((sin(yw) * cos(pt), cos(yw) * cos(pt), sin(pt)))
+            rot = d.to_track_quat("-Z", "Y").to_matrix() @ Matrix.Rotation(float(fr(t)), 3, "Z")
+            lens = float(fl(t))
+        out.append(dict(f=f, t=t, loc=loc, rot=rot, lens=lens, light=journey_light(t)))
+    return out
+
+
+def journey_fov(fmt, lens):
+    """three.js vertical fov (degrees): landscape fits the lens horizontally on 36 mm, portrait
+    vertically on 24 mm (Blender's sensor_height), as the stills."""
+    W, H = JOURNEY["fmts"][fmt]["size"]
+    tv = 12.0 / lens if fmt == "phone" else 18.0 / lens * H / W
+    return math.degrees(2 * math.atan(tv))
+
+
+def three_pose(loc, rot):
+    """Blender world (Z up) -> three.js (Y up), relative to the real-time plaza's origin."""
+    o = Vector((P.C.x, P.C.y, P.TOP))
+    v = loc - o
+    C = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+    q = (C @ rot).to_quaternion()
+    return [round(v.x, 5), round(v.z, 5), round(-v.y, 5)], [round(q.x, 7), round(q.y, 7), round(q.z, 7), round(q.w, 7)]
+
+
+def journey():
+    """--mode journey: write the per-frame cameras for both formats (cameras.<fmt>.json)."""
+    jout = A.get("jout", os.path.join(REPO, "public", "film", "journey"))
+    os.makedirs(jout, exist_ok=True)
+    for fmt in JOURNEY["fmts"]:
+        frames = []
+        for pz in journey_poses(fmt):
+            pos, q = three_pose(pz["loc"], pz["rot"])
+            frames.append(dict(position=pos, quaternion=q, fov=round(journey_fov(fmt, pz["lens"]), 4)))
+        W, H = JOURNEY["fmts"][fmt]["size"]
+        json.dump(dict(version=1, width=W, height=H, count=len(frames), frames=frames),
+                  open(os.path.join(jout, f"cameras.{fmt}.json"), "w"), separators=(",", ":"))
+        print(f"JOURNEY {fmt}: {len(frames)} cameras, hand-off {frames[-1]}")
+
+
+def journey_render():
+    """--mode jrender fmt=phone|desktop start=0 end=N pct=50 samples=12 out=<dir>: frames as PNG
+    (NNNN.png), resumable (existing frames skipped). One process per chunk (the OCIO crash)."""
+    fmt = A.get("fmt", "phone")
+    out_dir = A["out"]
+    os.makedirs(out_dir, exist_ok=True)
+    bpy.ops.wm.open_mainfile(filepath=BLEND)
+    sc = bpy.context.scene
+    use_gpu(sc)
+    sc.render.use_persistent_data = True          # one sync per chunk (the Windows tower)
+    cam = bpy.data.objects.get("cam") or bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    if cam.name not in sc.collection.objects:
+        sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.data.sensor_width, cam.data.sensor_height = 36.0, 24.0
+    cam.data.clip_start, cam.data.clip_end = 0.05, 30000.0
+    cam.data.dof.use_dof = False
+    portrait = fmt == "phone"
+    cam.data.sensor_fit = "VERTICAL" if portrait else "HORIZONTAL"
+    W, H = JOURNEY["fmts"][fmt]["size"]
+    sc.render.resolution_x, sc.render.resolution_y = W, H
+    sc.render.resolution_percentage = int(A.get("pct", "100"))
+    sc.cycles.samples = int(A.get("samples", "64"))
+    split_sun_for_clouds(sc)
+    sky = next(n for n in sc.world.node_tree.nodes if n.type == "TEX_SKY")
+    bg = next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND")
+    suns = [bpy.data.objects["sun"], bpy.data.objects["sun_clouds"]]
+    fades = {vn: bpy.data.objects[vn].data.materials[0].node_tree.nodes.get("fade") for vn in VOLUMES
+             if vn in bpy.data.objects}
+    poses = journey_poses(fmt)
+    f0, f1 = int(A.get("start", "0")), int(A.get("end", str(len(poses))))
+    times = []
+    for pz in poses[f0:f1]:
+        path = os.path.join(out_dir, f"{pz['f']:04d}.png")
+        if os.path.exists(path) and A.get("force", "0") != "1":
+            continue
+        cam.matrix_world = Matrix.Translation(pz["loc"]) @ pz["rot"].to_4x4()
+        cam.data.lens = pz["lens"]
+        lt = pz["light"]
+        d = Vector((sin(radians(lt["az"])) * cos(radians(lt["el"])), cos(radians(lt["az"])) * cos(radians(lt["el"])),
+                    sin(radians(lt["el"]))))
+        for sun in suns:
+            sun.rotation_euler = Vector((0, 0, 1)).rotation_difference(d).to_euler()
+        sky.sun_elevation, sky.sun_rotation = radians(lt["el"]), radians(lt["az"])
+        sky.sun_disc = lt["w"] > 0.001
+        sky.sun_intensity = 0.25 * lt["w"]
+        bg.inputs["Strength"].default_value = lt["sky"]
+        sc.view_settings.exposure = lt["ev"]
+        vis = dict(cloud_sea=lt["cloud"], air_path=lt["air_path"], air_plaza=lt["air_plaza"], air_back=lt["air_back"])
+        for vn, node in fades.items():
+            v = vis.get(vn, 0.0)
+            bpy.data.objects[vn].hide_render = v < 0.002
+            if node is not None:
+                node.inputs[1].default_value = max(v, 0.0)
+        sc.cycles.volume_bounces = 2 if lt["cloud"] > 0.002 else 1
+        sc.render.filepath = path
+        t = time.time()
+        bpy.ops.render.render(write_still=True)
+        times.append(time.time() - t)
+        print(f"JFRAME {fmt} {pz['f']:04d} t={pz['t']:.3f} {times[-1]:.1f}s")
+    if times:
+        print(f"JCHUNK {fmt} {f0}-{f1}: {len(times)} frames, mean {sum(times) / len(times):.1f}s")
+
+
+def split_sun_for_clouds(sc):
+    """Light linking, so the cloud sea never changes how the ground is lit: the scene sun lights and
+    shadows everything but the sea; a twin sun lights the sea alone (its self-shadowing intact).
+    The sea is invisible to the ground's diffuse and glossy rays, so it occludes no sky light."""
+    cl = bpy.data.objects.get("cloud_sea")
+    if cl is None or "sun_clouds" in bpy.data.objects:
+        return
+    sun = bpy.data.objects["sun"]
+    rest = bpy.data.collections.new("lit_not_clouds")
+    for c in bpy.data.collections:
+        if c.name in ("path", "torii", "forest", "plaza", "far"):
+            rest.children.link(c)
+    for o in sc.collection.all_objects:
+        if o.type == "MESH" and o.name != "cloud_sea" and not any(c.name in ("path", "torii", "forest", "plaza", "far")
+                                                                  for c in o.users_collection):
+            rest.objects.link(o)
+    only = bpy.data.collections.new("lit_clouds")
+    only.objects.link(cl)
+    sun.light_linking.receiver_collection = rest
+    sun.light_linking.blocker_collection = rest
+    twin = bpy.data.objects.new("sun_clouds", sun.data)
+    sc.collection.objects.link(twin)
+    twin.matrix_world = sun.matrix_world
+    twin.light_linking.receiver_collection = only
+    cl.visible_diffuse = cl.visible_glossy = cl.visible_transmission = False
+
+
 def render():
     if not os.path.exists(BLEND):
         build()
@@ -3315,5 +3568,9 @@ elif MODE == "render":
     render()
 elif MODE == "sheet":
     contact_sheet()
+elif MODE == "journey":
+    journey()
+elif MODE == "jrender":
+    journey_render()
 else:
     raise SystemExit(f"unknown --mode {MODE}")
