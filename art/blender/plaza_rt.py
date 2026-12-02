@@ -378,6 +378,8 @@ def bake():
         targets["pond"] = (pond, pnsize, pnsize)
     if ring:                                       # the enclosure's shrub ring: its own atlas (seen from afar)
         targets["ring"] = (ring, rsize, rsize)
+    if A.get("only"):                              # e.g. only=pond: re-bake one target, keep the others
+        targets = {k: v for k, v in targets.items() if k in A["only"].split(",")}
     imgs, nodes = {}, {}
     for key, (objs, w, h) in targets.items():
         imgs[key] = bpy.data.images.new(f"rt_{key}", w, h, alpha=False, float_buffer=True)
@@ -402,9 +404,10 @@ def bake():
             export_glb(pond, "pond", "rt_pond")
         return
     bpy.ops.object.select_all(action="DESELECT")
-    for o in stalls + props + ring + pond:
+    chosen = [o for objs, _, _ in targets.values() for o in objs]
+    for o in chosen:
         o.select_set(True)
-    bpy.context.view_layer.objects.active = stalls[0]
+    bpy.context.view_layer.objects.active = chosen[0]
     sc.cycles.samples = int(A.get("samples", "40"))
     t = time.time()
     bpy.ops.object.bake(type="COMBINED", uv_layer="bake", margin=12, use_clear=True)
@@ -794,6 +797,8 @@ def ground():
         t = time.time()
         bpy.ops.render.render(write_still=True)
         fill_holes(sc.render.filepath)
+        if name == "plaza":
+            fill_camphor_bed(sc.render.filepath, extent)
         print(f"GROUND {name} {res}px {extent} m in {time.time() - t:.0f}s")
         meta[name] = dict(extent=extent, res=res)
     # the ring's height field (plaza-local grid, metres above the paving), uint16 = (h + 20) * 1000
@@ -832,6 +837,35 @@ def fill_holes(path, thresh=0.006):   # byte-image pixels are sRGB-encoded: 8-bi
         im.save()
     print(f"HOLES {os.path.basename(path)}: {int(hole.sum())} px filled")
     bpy.data.images.remove(im)
+
+
+def fill_camphor_bed(path, extent=32.0):
+    """The camphor stands on the axis in its moss bed; the model's earth mound (hidden in the top-down
+    render) leaves the ground inside it dark, not black, so fill_holes misses it. Inside the bed,
+    replace every dark pixel by the moss of the bed's own ring at the same angle (a polar remap),
+    so the bed reads whole and textured under the camphor card."""
+    if BT.CENTRE not in ("koi", "lantern"):
+        return
+    im = bpy.data.images.load(path)
+    w, h = im.size
+    a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    ppm = w / extent
+    cx, cy = w / 2, h / 2 + 10.4 * ppm                    # rows run bottom-up: plaza b goes up
+    yy, xx = np.mgrid[0:h, 0:w]
+    dx, dy = xx - cx, yy - cy
+    d = np.hypot(dx, dy)
+    inner = d < 1.02 * ppm                               # the mound's footprint (and a margin)
+    th = np.arctan2(dy[inner], dx[inner])
+    r = 1.1 * ppm + (d[inner] % (0.17 * ppm))            # the moss band between the mound and the kerb
+    sx = np.clip(np.round(cx + r * np.cos(th)).astype(int), 0, w - 1)
+    sy = np.clip(np.round(cy + r * np.sin(th)).astype(int), 0, h - 1)
+    k = np.clip((1.02 * ppm - d[inner]) / (0.12 * ppm), 0.0, 1.0)[:, None]   # soft edge
+    a[inner, :3] = a[inner, :3] * (1 - k) + a[sy, sx, :3] * 0.8 * k           # a little shade
+    hole = inner
+    im.pixels.foreach_set(a.ravel())
+    im.save()
+    bpy.data.images.remove(im)
+    print(f"CAMPHOR BED: {int(hole.sum())} px filled")
 
 
 def far():
@@ -1077,5 +1111,6 @@ elif MODE == "pondenv":
 elif MODE == "holes":                       # re-run the ground hole fill on existing renders
     for n in ("plaza", "ring"):
         fill_holes(os.path.join(OUT, f"ground.{n}.png"))
+    fill_camphor_bed(os.path.join(OUT, "ground.plaza.png"))
 else:
     raise SystemExit(f"unknown --mode {MODE}")

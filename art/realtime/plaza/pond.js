@@ -26,7 +26,9 @@ export function pondR(p, th) {
 export const pondGLSL = (p) => /* glsl */ `
   uniform vec3 uPondC; uniform vec3 uPondRight; uniform vec3 uPondFwd;
   float pondR(float th) {
-    float e = 1.0 / sqrt(pow(cos(th) / ${p.ra.toFixed(3)}, 2.0) + pow(sin(th) / ${p.rb.toFixed(3)}, 2.0));
+    // (not pow(x, 2.0): GLSL pow is undefined for a negative base, which left the pond unmasked)
+    float cx = cos(th) / ${p.ra.toFixed(3)}, sy = sin(th) / ${p.rb.toFixed(3)};
+    float e = 1.0 / sqrt(cx * cx + sy * sy);
     return e * (1.0 ${p.harmonics.map(([n, a, ph]) => `+ ${a.toFixed(3)} * sin(${n.toFixed(1)} * th + ${ph.toFixed(3)})`).join(' ')});
   }
   bool inPond(vec3 w, float margin) {
@@ -68,8 +70,8 @@ export function buildPond({ meta, right, fwd, envTex, sun }) {
         uUpF: { value: faces.map((f) => new THREE.Vector3(...f.up)) },
         uTile: { value: faces.map((f) => new THREE.Vector2(...f.tile)) },
         uSun: { value: sun.clone().normalize() },
-        uShallow: { value: srgb(0.3, 0.33, 0.26) },
-        uDeep: { value: srgb(0.06, 0.09, 0.075) },
+        uShallow: { value: srgb(0.15, 0.22, 0.2) },  // teal-green, as the Cycles pond (sampled: 35 40 31 deep)
+        uDeep: { value: srgb(0.1, 0.14, 0.08) },
         uRight: { value: right },
         uFwd: { value: fwd },
       },
@@ -93,18 +95,19 @@ export function buildPond({ meta, right, fwd, envTex, sun }) {
           vec2 ab = vec2(dot(vW, uRight), dot(vW, uFwd));
           // two travelling ripple trains and a slow swell: the slope of the surface
           // four wave trains at unrelated angles and scales: no lattice, just a breathing surface
-          vec2 g = 0.010 * cos(dot(ab, vec2(5.1, 3.3)) - uTime * 1.7) * normalize(vec2(5.1, 3.3))
-                 + 0.009 * cos(dot(ab, vec2(-3.7, 6.2)) - uTime * 1.3) * normalize(vec2(-3.7, 6.2))
-                 + 0.007 * cos(dot(ab, vec2(9.3, -7.1)) - uTime * 2.3) * normalize(vec2(9.3, -7.1))
-                 + 0.012 * cos(dot(ab, vec2(1.3, -0.9)) - uTime * 0.4) * normalize(vec2(1.3, -0.9));
+          // a faint surface: four trains at unrelated angles, small enough to never draw a lattice
+          vec2 g = 0.0035 * cos(dot(ab, vec2(5.1, 3.3)) - uTime * 1.7) * normalize(vec2(5.1, 3.3))
+                 + 0.0030 * cos(dot(ab, vec2(-3.7, 6.2)) - uTime * 1.3) * normalize(vec2(-3.7, 6.2))
+                 + 0.0025 * cos(dot(ab, vec2(9.3, -7.1)) - uTime * 2.3) * normalize(vec2(9.3, -7.1))
+                 + 0.0060 * cos(dot(ab, vec2(1.3, -0.9)) - uTime * 0.4) * normalize(vec2(1.3, -0.9));
           vec3 nrm = normalize(vec3(0.0, 1.0, 0.0) - uRight * g.x - uFwd * g.y);
           vec3 V = normalize(cameraPosition - vW);
           vec3 R = reflect(-V, nrm);
           float F = 0.02 + 0.98 * pow(1.0 - max(dot(nrm, V), 0.0), 5.0);
-          F = clamp(F * 3.0, 0.0, 0.85);
-          float depth = smoothstep(0.03, 0.45, vRim);               // the shallow shelf, then the deep middle
+          F = clamp(F * 1.3, 0.0, 0.5);                             // the Cycles pond reflects softly at this angle
+          float depth = smoothstep(0.02, 0.3, vRim);               // the shallow shelf, then the deep middle
           vec3 tint = mix(uShallow, uDeep, depth);
-          float a = mix(0.32, 0.72, depth);
+          float a = mix(0.6, 0.93, depth);                          // deep water hides the floor, as in Cycles
           vec3 refl = env(R) + vec3(1.0, 0.85, 0.6) * pow(max(dot(R, uSun), 0.0), 400.0) * 1.5;
           float A = clamp(a + F * (1.0 - a), 0.0, 1.0);
           vec3 col = (tint * a * (1.0 - F) + refl * F) / max(A, 1e-3);
@@ -178,8 +181,8 @@ export function buildPond({ meta, right, fwd, envTex, sun }) {
     new THREE.ShaderMaterial({
       uniforms: {
         uTime, uC: { value: C }, uRight: { value: right }, uFwd: { value: fwd }, uSun: { value: sun.clone().normalize() },
-        uWhite: { value: srgb(0.86, 0.84, 0.78) }, uRed: { value: srgb(0.78, 0.2, 0.05) },
-        uBlack: { value: srgb(0.05, 0.045, 0.04) }, uGold: { value: srgb(0.92, 0.66, 0.2) },
+        uWhite: { value: srgb(0.8, 0.8, 0.74) }, uRed: { value: srgb(0.72, 0.26, 0.1) },
+        uBlack: { value: srgb(0.05, 0.045, 0.04) }, uGold: { value: srgb(0.82, 0.62, 0.26) },
         uUnder: { value: srgb(0.08, 0.12, 0.1) },
       },
       vertexShader: /* glsl */ `
@@ -219,7 +222,7 @@ export function buildPond({ meta, right, fwd, envTex, sun }) {
           if (vPart > 0.5) col = mix(col, uWhite, 0.6);                                        // pale fins
           float lit = 0.62 + 0.5 * max(dot(normalize(vN), uSun), 0.0);
           // drawn after the water (which cannot know they are there): the 8-14 cm of water above them
-          gl_FragColor = vec4(mix(col * lit, uUnder, 0.3), 1.0);
+          gl_FragColor = vec4(mix(col * lit, uUnder, 0.4), 1.0);
           #include <colorspace_fragment>
         }`,
       side: THREE.DoubleSide,

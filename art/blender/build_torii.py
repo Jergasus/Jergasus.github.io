@@ -2263,7 +2263,7 @@ def koi_pond(coll, meshes, M, rng):
             th = 2 * pi * k / nt
             r = (pond_r(th) + 0.1) * (1 - f) ** 0.9
             # the rim drops to a shallow pebble shelf (~8 cm of water), then shelves down to the deep middle
-            z = float(np.interp(f, (0.0, 0.05, 0.22, 0.42, 1.0), (0.01, -0.2, -0.27, POND_FLOOR, POND_FLOOR)))
+            z = float(np.interp(f, (0.0, 0.04, 0.1, 0.3, 1.0), (0.01, -0.2, -0.26, POND_FLOOR, POND_FLOOR)))  # a narrow shelf
             z += 0.04 * mnoise.noise(Vector((cos(th) * 2, sin(th) * 2, f * 3)))
             verts.append((cos(th) * r, POND_B + sin(th) * r, z))
     verts.append((0.0, POND_B, POND_FLOOR))
@@ -2426,7 +2426,7 @@ def mat_pond_floor(name):
     vec = g.vmath("SCALE", o, scale=0.9)
     col, rough, nor, _ = pbr(g, "rock_surface", vec, 1.2)
     shallow = g.mapr(g.xyz(o)[2], P.TOP + POND_FLOOR + 0.05, P.TOP - 0.18, 0.0, 1.0)
-    col = g.mix(shallow, g.mix(0.45, col, (0.1, 0.095, 0.07), "MULTIPLY"), g.mix(0.25, col, (0.55, 0.5, 0.42), "MULTIPLY"))
+    col = g.mix(shallow, g.mix(0.5, col, (0.07, 0.075, 0.065), "MULTIPLY"), g.mix(0.3, col, (0.4, 0.4, 0.38), "MULTIPLY"))
     col = g.mix(g.mapr(g.noise(o, 1.2, 3, 0.6), 0.4, 0.7, 0.0, 0.7), col, (0.02, 0.05, 0.012))
     cs = []
     for sc, off in ((3.2, (0.0, 0.0, 0.0)), (4.1, (1.7, 0.6, 0.3))):
@@ -2447,7 +2447,7 @@ def mat_pond_water(name):
     g = G(m)
     o = g.coords()["Object"]
     rip = g.noise(g.vmath("MULTIPLY", o, (1.0, 1.0, 0.0)), 9.0, 3, 0.55)
-    glass = g.bsdf(color=(1.0, 1.0, 1.0), rough=0.02, trans=1.0, normal=g.bump(rip, 0.06, 0.004))
+    glass = g.bsdf(color=(1.0, 1.0, 1.0), rough=0.0, trans=1.0, spec=1.0, normal=g.bump(rip, 0.025, 0.004))
     nt = m.node_tree
     nt.nodes[-1].inputs["IOR"].default_value = 1.333
     lp = g.n("ShaderNodeLightPath")
@@ -2456,7 +2456,14 @@ def mat_pond_water(name):
     g.link(lp.outputs["Is Shadow Ray"], mix.inputs[0])
     g.link(glass, mix.inputs[1])
     g.link(tr, mix.inputs[2])
-    vol = g.n("ShaderNodeVolumeAbsorption", {"Color": (0.55, 0.7, 0.58), "Density": float(A.get("pond_density", "0.55"))})
+    # clear, deep pond water: teal-green absorption that deepens toward the middle, and a faint
+    # teal in-scatter so the body of water has its own colour instead of the floor's
+    ab = g.n("ShaderNodeVolumeAbsorption", {"Color": (0.3, 0.62, 0.55), "Density": float(A.get("pond_density", "2.0"))})
+    sc_ = g.n("ShaderNodeVolumeScatter", {"Color": (0.16, 0.45, 0.4), "Density": float(A.get("pond_scatter", "0.12")),
+                                         "Anisotropy": 0.3})
+    vol = g.n("ShaderNodeAddShader")
+    g.link(ab.outputs[0], vol.inputs[0])
+    g.link(sc_.outputs[0], vol.inputs[1])
     g.out(mix.outputs[0], vol.outputs[0])
     return m
 
