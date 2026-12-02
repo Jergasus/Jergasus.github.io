@@ -688,11 +688,23 @@ def moss_layer(g, base_col, base_rough, normal, mask, scale=1.0):
     return col, rough, normal
 
 
-def mat_stone(name, aid="rock_surface", tint=(1.0, 1.0, 1.0), moss=0.5, value=1.0, scale=1.0):
+def mat_stone(name, aid="rock_surface", tint=(1.0, 1.0, 1.0), moss=0.5, value=1.0, scale=1.0, worn=False):
     m = new_mat(name)
     g = G(m)
     vec = scaled_uv(g, aid, scale)
     col, rough, nor, disp = pbr(g, aid, vec, 1.0)
+    walk = None
+    if worn:
+        # plaza-local object space (a across, b along): the axis, the lane before the platform
+        # and the lanes to the side stalls are walked darker, polished and free of moss
+        oc = g.xyz(g.coords()["Object"])
+
+        def lane(v, c, w):
+            d = g.math("DIVIDE", g.math("SUBTRACT", v, c), w)
+            return g.math("EXPONENT", g.math("MULTIPLY", g.math("MULTIPLY", d, d), -1.0))
+        walk = g.math("MAXIMUM", lane(oc[0], 0.0, 1.5), lane(oc[1], 1.4, 1.1))
+        walk = g.math("MAXIMUM", walk, lane(g.math("ABSOLUTE", oc[0]), 4.3, 0.9))
+        walk = g.math("MULTIPLY", walk, g.mapr(g.noise(g.coords()["Object"], 0.8, 3, 0.6), 0.3, 0.7, 0.6, 1.0))
     rnd = g.attr("rnd")
     obr = g.n("ShaderNodeObjectInfo").outputs["Random"]
     r = g.math("FRACT", g.math("ADD", rnd, obr))
@@ -710,6 +722,9 @@ def mat_stone(name, aid="rock_surface", tint=(1.0, 1.0, 1.0), moss=0.5, value=1.
         if disp is not None:
             mask = g.math("MULTIPLY", mask, g.mapr(disp, 0.65, 0.3), clamp=True)
         col, rough, nor = moss_layer(g, col, rough, nor, mask)
+    if walk is not None:
+        col = g.mix(g.math("MULTIPLY", walk, 0.55), col, g.mix(1.0, col, (0.42, 0.38, 0.33), "MULTIPLY"))
+        rough = g.mixf(g.math("MULTIPLY", walk, 0.7), rough, 0.42)
     nor = g.bump(disp, 0.25, 0.02, nor) if disp is not None else nor
     g.out(g.bsdf(color=col, rough=rough, normal=nor))
     return m
@@ -1021,7 +1036,7 @@ def mat_clouds(name, base, top):
     dens = g.math("MULTIPLY", dens, float(A.get("cloud_density", "0.34")))
     # a thin haze over the sea: catches the god rays from the towers, softens the horizon
     dens = g.math("ADD", dens, g.math("MULTIPLY", g.mapr(p[2], top + 220.0, base), float(A.get("cloud_haze", "0.00004"))))
-    vol = g.n("ShaderNodeVolumePrincipled", {"Color": (1.0, 1.0, 1.0), "Anisotropy": 0.6})
+    vol = g.n("ShaderNodeVolumePrincipled", {"Color": (0.93, 0.92, 0.9), "Anisotropy": 0.72})
     g.link(dens, vol.inputs["Density"])
     g.out(volume=vol.outputs[0])
     return m
@@ -1345,7 +1360,8 @@ def sun_dir_h():
     return Vector((sin(radians(SUN_AZ)), cos(radians(SUN_AZ)), 0.0))
 
 
-CAM04 = Vector((P.plaza(1.4, -PD / 2 - 5.6).x, P.plaza(1.4, -PD / 2 - 5.6).y, 0.0))
+CAM04_LOC = P.plaza(0.6, 3.4 - 16.0, P.TOP + 1.5 + 16.0 * math.tan(radians(26.0)))
+CAM04 = Vector((CAM04_LOC.x, CAM04_LOC.y, 0.0))
 
 
 def corridors():
@@ -1707,12 +1723,12 @@ def build_noren(coll, name, Wn, drop, ztop, y, mat, rng, panels=4):
         cx = -Wn / 2 + p * (pw + gap) + pw / 2
         ph = rng.uniform(0, 2 * pi)
         lam = rng.uniform(0.2, 0.26)
-        sway = rng.uniform(-0.035, 0.035)
+        sway = rng.uniform(-0.07, 0.07)
         base = len(verts)
         for j in range(nz + 1):
             v = 1.0 - j / nz
             env = 0.3 + 0.7 * (1 - v) ** 0.8
-            a = 0.42 * env
+            a = 0.5 * env
             xs, ys = [0.0], [0.0]
             ds = pw / nx
             for i in range(nx):
@@ -1753,6 +1769,7 @@ def build():
     items = [(f"noren_{i}", p["name"], NW, ND, 0.2, 0.45, FONT_NOREN, 0.0) for i, p in enumerate(projects)]
     items.append(("sign_tu_negocio", "TU NEGOCIO", 2.4, 0.46, 0.22, 0.5, FONT_NOREN, 0.0))
     items.append(("hono", "奉\n納", INS_W, INS_H, 0.15, 0.5, FONT_JP, 0.0))
+    items.append(("blank", " ", 0.4, 0.3, 0.1, 0.5, FONT_NOREN, 0.0))
     masks = render_masks(items)
     global INSCRIPTION
     INSCRIPTION = masks["hono"]
@@ -1773,7 +1790,7 @@ def build():
     m_red = mat_torii_red("torii_vermilion")
     m_black = mat_torii_black("torii_black")
     m_far = mat_far("far_forest")
-    m_pave = mat_stone("plaza_paving", "grey_stone_path", (1.0, 0.94, 0.86), moss=1.0, value=0.72, scale=0.9)
+    m_pave = mat_stone("plaza_paving", "grey_stone_path", (1.0, 0.94, 0.86), moss=1.0, value=0.72, scale=0.9, worn=True)
     m_wall = mat_stone("retaining_wall", "japanese_stone_wall", (1, 1, 1), moss=0.7, value=0.95)
     m_granite = mat_stone("granite", "rock_surface", (0.95, 0.94, 0.92), moss=0.5, value=1.5, scale=0.6)
     m_sando = mat_stone("sando_slab", "rock_surface", (0.98, 0.97, 0.95), moss=0.3, value=1.25, scale=1.2)
@@ -1848,7 +1865,9 @@ def build():
             Vector((max(xs) + 22, max(ys) + 6, float(P.zr(s5)) + 22.0)), float(A.get("air", "0.0022")))
     air_box(c_sky, "air_plaza", P.C + Vector((-24, -24, -4.0)), P.C + Vector((24, 24, 16.0)),
             float(A.get("air_plaza", "0.0014")))
-    motes(c_plaza, P.C - P.fwd * 2.0, 9.0, 6.0, 420, random.Random(3))
+    motes(c_plaza, P.C - P.fwd * 1.0, 8.0, 5.0, 700, random.Random(3))
+    air_box(c_sky, "air_back", P.C + P.fwd * (PD / 2 + 1.0) + Vector((-40, 0, -12.0)),
+            P.C + P.fwd * (PD / 2 + 40.0) + Vector((40, 0, 22.0)), float(A.get("air_back", "0.0045")))
     setup_world(sc)
     sc["path_L"], sc["path_top"] = P.L, P.TOP
     os.makedirs(OUT, exist_ok=True)
@@ -1868,8 +1887,8 @@ def build_plaza(coll, meshes, projects, masks, M):
     for f in bm.faces:
         for l in f.loops:
             l[uvl].uv = (l.vert.co.x, l.vert.co.y)
-    mb.add_bm(bm, P.plaza_frame(0, 0, 0, T - 0.15), 0)
-    mb.build("plaza_paving", [M["pave"]], coll)
+    mb.add_bm(bm, Matrix.Identity(4), 0)
+    mb.build("plaza_paving", [M["pave"]], coll).matrix_world = P.plaza_frame(0, 0, 0, T - 0.15)
     mb = MB()
     for (a, b, w, d) in ((0, -PD / 2 - 0.3, PW + 1.2, 0.6), (0, PD / 2 + 0.3, PW + 1.2, 0.6),
                          (-PW / 2 - 0.3, 0, 0.6, PD), (PW / 2 + 0.3, 0, 0.6, PD)):
@@ -1904,22 +1923,38 @@ def build_plaza(coll, meshes, projects, masks, M):
         b += dep
         row += 1
     mb.build("sando", [M["sando"]], coll)
-    # raked gravel beds flanking the sando, in granite kerbs
-    mb = MB()
+    # moss-and-stone beds flanking the sando: low mossy mounds, a few rocks, ferns, in granite kerbs
     kb = MB()
+    bed = MB()
+    moss_m = mat_moss("moss_mound")
+    rocks = [meshes[f"rock_moss_set_01_rock0{i}"] for i in range(1, 7)]
+    ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
     for sx in (-1, 1):
-        cx, cy, gw, gd = sx * 2.55, -2.4, 2.3, 4.2
-        bm = box_bm(gw, gd, 0.1, 0.0, 1, rng)
-        uvl = bm.loops.layers.uv.active
-        for f in bm.faces:
-            for l in f.loops:
-                l[uvl].uv = (l.vert.co.x, l.vert.co.y)
-        mb.add_bm(bm, P.plaza_frame(cx, cy, 0, T - 0.03), 0)
+        cx, cy, gw, gd = sx * 2.35, -2.2, 1.7, 2.8
+        nx, ny = 14, 22
+        verts, faces, uvs = [], [], []
+        for j in range(ny + 1):
+            for i in range(nx + 1):
+                u, v = i / nx, j / ny
+                hump = 0.16 * sin(pi * u) * sin(pi * v) + 0.04 * mnoise.noise(Vector((u * 4 + sx * 7, v * 5, 0.3)))
+                verts.append(((u - 0.5) * gw, (v - 0.5) * gd, 0.02 + max(hump, 0.0)))
+        for j in range(ny):
+            for i in range(nx):
+                k = j * (nx + 1) + i
+                faces.append((k, k + 1, k + nx + 2, k + nx + 1))
+                uvs.append([(0, 0), (1, 0), (1, 1), (0, 1)])
+        bed.add_raw(verts, faces, uvs, 0, 0.5, True, P.plaza_frame(cx, cy, 0, T))
         for (ka, kb_, kw, kd) in ((cx, cy - gd / 2 - 0.08, gw + 0.32, 0.16), (cx, cy + gd / 2 + 0.08, gw + 0.32, 0.16),
                                   (cx - gw / 2 - 0.08, cy, 0.16, gd), (cx + gw / 2 + 0.08, cy, 0.16, gd)):
             kb.add_bm(box_bm(kw, kd, 0.16, 0.02, 2, rng), P.plaza_frame(ka, kb_, 0, T + 0.02), 0, rng.random())
-    mb.build("raked_gravel", [mat_gravel("raked_gravel")], coll)
-    kb.build("gravel_kerb", [M["granite"]], coll)
+        for (ra, rb, rs) in ((cx - sx * 0.35, cy + 0.6, 0.32), (cx + sx * 0.3, cy - 0.7, 0.22)):
+            q = P.plaza(ra, rb)
+            inst(coll, rng.choice(rocks), (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), rs, "bed_rock")
+        for _ in range(7):
+            q = P.plaza(cx + rng.uniform(-0.65, 0.65), cy + rng.uniform(-1.2, 1.2))
+            inst(coll, rng.choice(ferns), (q.x, q.y, T + 0.06), rng.uniform(0, 6.3), rng.uniform(0.9, 1.4), "bed_fern")
+    bed.build("moss_beds", [moss_m], coll)
+    kb.build("bed_kerb", [M["granite"]], coll)
 
     mats = dict(struct=M["cedar"], boards=M["boards"], lacquer=M["lacq"], roof=M["kawara"], stone=M["granite"],
                 rod=M["rod"], ceramic=M["cer1"], ceramic2=M["cer2"])
@@ -1932,15 +1967,18 @@ def build_plaza(coll, meshes, projects, masks, M):
         mb.add_bm(box_bm(w, d, h, 0.03, 2, rng), P.plaza_frame(0, PD / 2 - 2.9, 0, T - 0.02 + h / 2), 0, rng.random())
     mb.build("dark_platform", [M["granite"]], coll)
     sign = mat_sign("tu_negocio_sign", masks["sign_tu_negocio"])
+    global MASK_BLANK
+    MASK_BLANK = masks["blank"]
     ob, extra = build_stall(coll, "stall_tu_negocio", 4.4, 2.8, dmats, "kawara", dark=True,
                             rng=random.Random(5), sign=sign)
     for o in [ob] + extra:
         o.matrix_world = P.plaza_frame(0, PD / 2 - 2.75, 0, T + 0.34)
     # stalls close around the square; the two shops nearest the head
-    slots = [(5.45, PD / 2 - 1.85, -14.0, "kawara"), (-6.55, 0.9, 90.0, "kawara"),
-             (6.55, 0.4, -90.0, "bark"), (-6.55, -4.3, 90.0, "bark"), (6.55, -4.4, -90.0, "kawara")]
+    slots = [(5.45, PD / 2 - 1.85, -14.0, "kawara"), (-6.5, 0.9, 64.0, "kawara"),
+             (6.5, 0.4, -64.0, "bark"), (-6.5, -4.3, 60.0, "bark"), (6.5, -4.4, -60.0, "kawara")]
     paper = mat_paper("chochin_paper")
     lmb = MB()
+    dmb, bmb, smb = MB(), MB(), MB()
     for i, (pj, slot) in enumerate(zip(projects, slots)):
         a, b, yaw, roof = slot
         fab = mat_fabric(f"noren_{i}", pj["dye"], pj["ink"], masks[f"noren_{i}"], 3.6 - 0.16, NOREN_DROP)
@@ -1952,16 +1990,24 @@ def build_plaza(coll, meshes, projects, masks, M):
         ob["project"] = pj["name"]
         # one unlit paper lantern under the eave, a pot by the counter
         side = -1 if i % 2 else 1
-        chochin(lmb, fr @ tm(side * 1.98, -1.32, 2.02), rng)
+        for sx in (-1, 1):                       # paper lanterns along the eave, unlit by day
+            chochin(lmb, fr @ tm(sx * 1.98, -1.32, 2.02), rng)
         pot(coll, meshes, fr @ tm(-side * 2.2, -1.0, 0.0), M, rng)
+        crates(dmb, fr @ tm(side * 2.3, -0.35, 0.0), rng)
+        basket(bmb, fr @ tm(side * 0.95, -1.62, 0.0), rng)
+        stand_sign(smb, fr @ tm(-side * 1.15, -2.05, 0.0, rz=radians(side * 12)), rng)
     lmb.build("chochin", [paper, M["cer1"]], coll)
+    dmb.build("crates", [M["cedar"]], coll)
+    bmb.build("baskets", [mat_weave("bamboo_weave")], coll)
+    smb.build("stand_signs", [M["cedar"], M["lacq"]], coll)
+    leaves(coll, rng)
     # the sacred camphor beside the head, with its shimenawa
     island = meshes["island_tree_02_LOD0"]
-    tp = P.plaza(-6.4, PD / 2 - 1.6)
-    ts = 2.7
-    inst(coll, island, (tp.x, tp.y, T - 0.02), 0.6, ts, "camphor")
-    rr = trunk_radius(island, 0.45) * ts
-    shimenawa(coll, Vector((tp.x, tp.y, T + 0.45 * ts)), rr, rng)
+    tp = P.plaza(-4.8, PD / 2 - 1.6)
+    ts = 3.3
+    inst(coll, island, (tp.x, tp.y, T - 0.02), 2.4, ts, "camphor")
+    rr = trunk_radius(island, 0.36) * ts
+    shimenawa(coll, Vector((tp.x, tp.y, T + 0.36 * ts)), rr, rng)
     ring = MB()
     for k in range(22):
         ang = 2 * pi * k / 22
@@ -2002,6 +2048,101 @@ def build_plaza(coll, meshes, projects, masks, M):
     for (a, b) in ((PW / 2 - 0.9, PD / 2 - 0.6),):
         q = P.plaza(a, b)
         inst(coll, small, (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), 1.9, "plaza_small_tree")
+    # a folded cloth left on a bench
+    cb = MB()
+    fr = P.plaza_frame(4.35, 3.2, -90.0, T)
+    cb.add_bm(box_bm(0.42, 0.3, 0.05, 0.02, 3, rng), fr @ tm(0.35, 0.0, 0.5, rz=radians(8)), 0)
+    cb.build("bench_cloth", [mat_fabric("furoshiki", "#2b3a5c", "#e9e1d0", MASK_BLANK, 0.42, 0.3)], coll)
+    # foreground framing: leafy sprays hanging into the upper corners, out of focus
+    tgt = P.plaza(0.0, 3.4, T + 1.5)
+    f = (tgt - CAM04_LOC).normalized()
+    r = f.cross(Vector((0, 0, 1))).normalized()
+    u = r.cross(f)
+    for side, fwd_, up_, sc_ in ((-1, 3.2, 0.9, 2.6), (1, 3.6, 1.05, 2.2)):
+        p_ = CAM04_LOC + f * fwd_ + r * (side * 1.75) + u * up_
+        ob = inst(coll, ferns[1 if side < 0 else 2], p_, 0.0, sc_, "fg_spray")
+        ob.rotation_euler = (radians(160), radians(side * 25), radians(side * 40))
+
+
+MASK_BLANK = None
+
+
+def crates(mb, fr, rng):
+    """One or two slatted wooden crates."""
+    n = rng.choice((1, 2, 2))
+    for k in range(n):
+        w, d, h = 0.5, 0.38, 0.3
+        z0 = k * h
+        rz = radians(rng.uniform(-8, 8))
+        f2 = fr @ tm(0, 0, 0, rz=rz)
+        for zz in (z0 + 0.04, z0 + h / 2, z0 + h - 0.04):            # slats
+            for sy in (-1, 1):
+                mb.add_bm(box_bm(w, 0.015, 0.07, 0.003, 1, rng), f2 @ tm(0, sy * d / 2, zz), 0, rng.random())
+            for sx in (-1, 1):
+                mb.add_bm(box_bm(0.015, d, 0.07, 0.003, 1, rng), f2 @ tm(sx * w / 2, 0, zz), 0, rng.random())
+        for sx in (-1, 1):                                             # corner posts
+            for sy in (-1, 1):
+                mb.add_bm(box_bm(0.03, 0.03, h, 0.003, 1, rng), f2 @ tm(sx * (w / 2 - 0.015), sy * (d / 2 - 0.015),
+                                                                         z0 + h / 2), 0, rng.random())
+        mb.add_bm(box_bm(w - 0.02, d - 0.02, 0.012, 0.002, 1, rng), f2 @ tm(0, 0, z0 + 0.01), 0, rng.random())
+
+
+def basket(mb, fr, rng):
+    bm = cyl_bm(0.2, 0.15, 0.2, 28, rng)
+    mb.add_bm(bm, fr @ tm(0, 0, 0.1), 0, rng.random())
+    bm = cyl_bm(0.21, 0.21, 0.025, 28, rng)
+    mb.add_bm(bm, fr @ tm(0, 0, 0.2), 0, rng.random())
+
+
+def stand_sign(mb, fr, rng):
+    """A small A-frame standing board, blank (the noren carries the name)."""
+    for sy, tilt in ((-1, 12), (1, -12)):
+        f2 = fr @ tm(0, sy * 0.1, 0.42, rx=radians(tilt))
+        mb.add_bm(box_bm(0.42, 0.025, 0.8, 0.006, 1, rng), f2, 0, rng.random())
+        mb.add_bm(box_bm(0.34, 0.03, 0.56, 0.004, 1, rng), f2 @ tm(0, sy * 0.008, 0.06), 1, rng.random())
+
+
+def leaves(coll, rng):
+    """Fallen leaves on the paving, drifting toward the walls and the stalls."""
+    mb = MB()
+    n = 0
+    while n < 1500:
+        a, b = rng.uniform(-PW / 2 + 0.2, PW / 2 - 0.2), rng.uniform(-PD / 2 + 0.2, PD / 2 - 0.2)
+        edge = min(PW / 2 - abs(a), PD / 2 - abs(b))
+        if rng.random() > 0.25 + 0.75 * math.exp(-edge / 1.6):
+            continue
+        fr = P.plaza_frame(a, b, rng.uniform(0, 360), P.TOP + 0.012)
+        L_, W_ = rng.uniform(0.04, 0.08), rng.uniform(0.025, 0.045)
+        curl = rng.uniform(0.004, 0.014)
+        v = [(-L_ / 2, 0, curl), (0, -W_ / 2, 0), (L_ / 2, 0, curl), (0, W_ / 2, 0)]
+        mb.add_raw(v, [(0, 1, 2, 3)], [[(0, 0.5), (0.5, 0), (1, 0.5), (0.5, 1)]], 0, rng.random(), False, fr)
+        n += 1
+    m = new_mat("fallen_leaf")
+    g = G(m)
+    r = g.attr("rnd")
+    col = g.ramp(r, [(0.0, (0.30, 0.12, 0.02)), (0.35, (0.45, 0.22, 0.03)), (0.6, (0.22, 0.2, 0.05)),
+                     (0.85, (0.12, 0.1, 0.04)), (1.0, (0.5, 0.3, 0.06))])
+    sh = g.bsdf(color=col, rough=0.6, sss=0.0)
+    tr = g.n("ShaderNodeBsdfTranslucent", {"Color": col}).outputs[0]
+    mix = g.n("ShaderNodeMixShader", {0: 0.25})
+    g.link(sh, mix.inputs[1])
+    g.link(tr, mix.inputs[2])
+    g.out(mix.outputs[0])
+    mb.build("leaves", [m], coll)
+
+
+def mat_weave(name):
+    m = new_mat(name)
+    g = G(m)
+    uv = g.coords()["UV"]
+    w1 = g.n("ShaderNodeTexWave", {"Scale": 60.0}, wave_type="BANDS", bands_direction="X")
+    g.link(uv, w1.inputs["Vector"])
+    w2 = g.n("ShaderNodeTexWave", {"Scale": 60.0}, wave_type="BANDS", bands_direction="Y")
+    g.link(uv, w2.inputs["Vector"])
+    h = g.math("MULTIPLY", w1.outputs["Fac"], w2.outputs["Fac"])
+    col = g.mix(h, (0.24, 0.16, 0.07), (0.5, 0.38, 0.18))
+    g.out(g.bsdf(color=col, rough=0.65, normal=g.bump(h, 0.6, 0.004)))
+    return m
 
 
 def trunk_radius(me, z):
@@ -2234,12 +2375,12 @@ def mat_moss(name):
     g = G(m)
     o = g.coords()["Object"]
     vec = g.vmath("SCALE", o, scale=0.6)
-    col, rough, nor, disp = pbr(g, "mossy_rock", vec, 1.5)
-    hs = g.n("ShaderNodeHueSaturation", {"Hue": 0.53, "Saturation": 1.3, "Value": 0.8})
-    g.link(col, hs.inputs["Color"])
-    col = g.mix(0.45, hs.outputs[0], (0.06, 0.10, 0.02))
+    _, rough, nor, disp = pbr(g, "mossy_rock", vec, 1.5)
+    tone = g.noise(o, 3.0, 4, 0.6)
+    col = g.mix(g.mapr(tone, 0.3, 0.7), (0.03, 0.06, 0.012), (0.09, 0.14, 0.025))
+    col = g.mix(g.mapr(g.noise(o, 70.0, 3, 0.6), 0.3, 0.7, 0.0, 0.4), col, (0.015, 0.03, 0.006))
     nor = g.bump(g.noise(o, 40.0, 6, 0.7), 0.5, 0.01, nor)
-    g.out(g.bsdf(color=col, rough=0.95, normal=nor, sheen=0.4, sheen_rough=0.6))
+    g.out(g.bsdf(color=col, rough=0.95, normal=nor))
     return m
 
 
@@ -2339,19 +2480,21 @@ def shots():
     # 03: above the cloud sea, looking toward the low sun
     cl = bpy.data.objects.get("cloud_sea")
     ct = cl["cloud_top"] if cl else T + 175.0
-    loc = P.point(L * 0.6, ct + 38.0, -10.0)
-    yaw = radians(SUN_AZ + 40.0)   # three-quarter back-light: gilded edges and self-shadowed form
-    tgt = loc + Vector((sin(yaw), cos(yaw), -0.08)) * 100.0
-    out["03-clouds"] = (loc, tgt, 26.0, 22.0, ["cloud_sea"], 20, -1.3)
+    loc = P.point(L * 0.6, ct + 30.0, -10.0)
+    el, az = SHOT_SUN["03"]
+    yaw = radians(az + 22.0)       # the low sun ahead, to the left: gold edges facing it, silver rims
+    tgt = loc + Vector((sin(yaw), cos(yaw), -0.05)) * 100.0
+    out["03-clouds"] = (loc, tgt, 26.0, 22.0, ["cloud_sea"], 20, -1.6)
     # 04: the plaza, high 3/4 and close, the dark stall at the head (the hand-off)
-    loc = P.plaza(1.4, -PD / 2 - 5.6, T + 11.5)
-    tgt = P.plaza(-0.4, 2.4, T + 0.6)
-    out["04-plaza"] = (loc, tgt, 26.0, 24.0, ["air_plaza", "motes"], 64, 0.0)
+    loc, tgt = CAM04_LOC, P.plaza(0.0, 3.4, T + 1.5)   # ~26 deg down: fronts, noren, roofs in profile
+    out["04-plaza"] = (loc, tgt, 36.0, 28.0, ["air_plaza", "air_back", "motes"], 64, 0.0)
     return out
 
 
-VOLUMES = ("cloud_sea", "air_path", "air_plaza", "motes")
+VOLUMES = ("cloud_sea", "air_path", "air_plaza", "air_back", "motes")
 SHOT_SKY = {"03": 0.13}
+SHOT_SUN = {"03": (8.0, 250.0)}      # elevation, azimuth: lower and ahead for the cloud sea
+SHOT_DOF = {"04": 2.4}               # f-stop: the near branch falls out of focus
 
 
 SIZES = {"390": (390, 844), "1440": (1440, 900)}
@@ -2393,6 +2536,18 @@ def render():
             if ob:
                 ob.hide_render = vn not in vols
         clouds = "cloud_sea" in vols
+        if name[:2] in SHOT_SUN:
+            el, az = SHOT_SUN[name[:2]]
+            d = Vector((sin(radians(az)) * cos(radians(el)), cos(radians(az)) * cos(radians(el)), sin(radians(el))))
+            bpy.data.objects["sun"].rotation_euler = Vector((0, 0, 1)).rotation_difference(d).to_euler()
+            sky = next(n for n in sc.world.node_tree.nodes if n.type == "TEX_SKY")
+            sky.sun_elevation, sky.sun_rotation = radians(el), radians(az)
+            sky.sun_disc = True          # the disc itself, glowing low over the sea
+            sky.sun_intensity = 0.25
+        cam.data.dof.use_dof = name[:2] in SHOT_DOF
+        if cam.data.dof.use_dof:
+            cam.data.dof.focus_distance = (Vector(tgt) - Vector(loc)).length
+            cam.data.dof.aperture_fstop = SHOT_DOF[name[:2]]
         if "sky" not in A:   # above the sea the sun must out-shine the sky fill, or the gold washes out
             bg = next(n for n in sc.world.node_tree.nodes if n.type == "BACKGROUND")
             bg.inputs["Strength"].default_value = SHOT_SKY.get(name[:2], 0.32)
