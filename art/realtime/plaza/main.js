@@ -66,6 +66,18 @@ const across = portrait ? HALF_WIDTH + 0.8 : 0.6 * HALF_WIDTH;
 // tightened (TIGHTEN_HEAD, measured from the screenshots; see the report). Across, both layouts hold.
 const TIGHTEN_HEAD = num('tz', 0.6);
 const bounds = { x: [-across, across], z: [-(DEPTH + 1) * TIGHTEN_HEAD, 3] };
+// the phone: the frame's side edge (at the aim point's distance) may pass the plaza's edge by
+// EDGE_OUT at most. The phone camera aims left of the axis (at Le Tigre), so the bound is asymmetric.
+const PLAZA_HALF = 14.0; // build_torii PW / 2
+const EDGE_OUT = num('edge', 1.0);
+if (portrait) {
+  const a0 = v3(L.position).dot(right);
+  const dir = v3(L.target).sub(v3(L.position)).normalize();
+  const reach = -L.position[1] / dir.y; // where the view axis meets the paving (m)
+  const halfW = reach * L.tan[0]; // the frame's half-width there
+  const lim = PLAZA_HALF + EDGE_OUT - halfW;
+  bounds.x = [Math.max(-across, -lim - a0), Math.min(across, lim - a0)];
+}
 const hubBounds = { x: [-across, across], z: [-(DEPTH + 1), 3] }; // hub.ts as is, for the report
 const at = q.get('at');
 const pan = {
@@ -171,18 +183,21 @@ function projected(view, depthBuf, map, opts = {}) {
   const n = 0.5;
   const P = new THREE.Matrix4().makePerspective(-n * tx, n * tx, n * ty, -n * ty, n, 20000);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uVP: { value: P.multiply(cam.matrixWorldInverse) }, uNear: { value: opts.near ?? 0 }, uAlpha: { value: 1 } },
+    uniforms: { uMap: { value: map }, uVP: { value: P.multiply(cam.matrixWorldInverse) }, uNear: { value: opts.near ?? 0 }, uAlpha: { value: 1 }, uFogOn: { value: opts.fog ? 1 : 0 }, ...FOG },
     vertexShader: /* glsl */ `
       varying vec3 vW;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uMap; uniform mat4 uVP; uniform float uNear; uniform float uAlpha; varying vec3 vW;
+      uniform sampler2D uMap; uniform mat4 uVP; uniform float uNear; uniform float uAlpha; uniform float uFogOn; varying vec3 vW;
+      ${FOG_GLSL}
       void main() {
         if (length(vW.xz) < uNear) discard;      // inside NEAR_R the ground ring and the cards take over
         vec4 c = uVP * vec4(vW, 1.0);
         vec2 uv = c.xy / c.w * 0.5 + 0.5;
         if (uv.x < -0.002 || uv.x > 1.002 || uv.y < -0.002 || uv.y > 1.002) discard;
-        gl_FragColor = vec4(texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb, uAlpha);
+        vec3 col = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb;
+        if (uFogOn > 0.5) col = edgeFog(col, vW);
+        gl_FragColor = vec4(col, uAlpha);
         #include <colorspace_fragment>
       }`,
     side: THREE.DoubleSide,
@@ -193,6 +208,29 @@ function projected(view, depthBuf, map, opts = {}) {
   return m;
 }
 
+/* ---------------------------------------------------------------- the edge fog
+ * One haze for every environment layer (far views, ground, cards): it grows with the horizontal
+ * distance past the plaza's walls (a rectangle, so its corners stay clear) and is thickest low down, where the hill falls
+ * away, so the slope below the wall and the projected backdrop dissolve at the pan extremes. The
+ * colour is the hand-off frame's haze (sampled from the Cycles still, top band: 100 109 103).
+ * At the hand-off the plate covers all of it, so the hand-off frame does not change. */
+const FOG = {
+  uFogColor: { value: new THREE.Color().setRGB(num('fr', 0.4), num('fg', 0.43), num('fb', 0.41), THREE.SRGBColorSpace) },
+  uFogR: { value: new THREE.Vector2(num('fr0', 0.5), num('fr1', 45)) }, // metres past the plaza's walls
+  uFogMax: { value: num('fmax', 0.82) },
+  uFogRight: { value: right },
+  uFogFwd: { value: fwd },
+  uFogHalf: { value: new THREE.Vector2(14.0, 13.0) }, // build_torii PW / 2, PD / 2
+};
+const FOG_GLSL = /* glsl */ `
+  uniform vec3 uFogColor; uniform vec2 uFogR; uniform float uFogMax; uniform vec3 uFogRight, uFogFwd; uniform vec2 uFogHalf;
+  vec3 edgeFog(vec3 col, vec3 w) {
+    vec2 ab = abs(vec2(dot(w, uFogRight), dot(w, uFogFwd))) - uFogHalf;
+    float r = length(max(ab, 0.0));                         // distance past the walls (0 inside)
+    float low = 1.0 - 0.45 * smoothstep(4.0, 30.0, w.y);   // thicker below the plaza, thinner up high
+    return mix(col, uFogColor, uFogMax * smoothstep(uFogR.x, uFogR.y, r) * low);
+  }`;
+
 /* ---------------------------------------------------------------- env: far views */
 far.forEach((v, i) => {
   farTex[i].generateMipmaps = true;
@@ -200,8 +238,8 @@ far.forEach((v, i) => {
   const grid = tier === 'phone' ? v.grid.map((n) => (n - 1) / 2 + 1) : v.grid;
   // two copies: in front, the depth jumps are cut (no smear across silhouettes); just behind it, an
   // uncut copy fills what the cut opens with the nearby picture instead of a flat colour
-  scene.add(projected({ ...v, grid }, farBin[i], farTex[i], { near: NEAR_R - 0.5, cut: num('cut', 1.4) }));
-  const back = projected({ ...v, grid }, farBin[i], farTex[i], { near: NEAR_R - 0.5 });
+  scene.add(projected({ ...v, grid }, farBin[i], farTex[i], { near: NEAR_R - 0.5, cut: num('cut', 1.4), fog: true }));
+  const back = projected({ ...v, grid }, farBin[i], farTex[i], { near: NEAR_R - 0.5, fog: true });
   back.position.copy(v3(v.position)).multiplyScalar(-0.04);
   back.scale.setScalar(1.04); // pushed 4% further out from the view's own centre
   scene.add(back);
@@ -240,19 +278,21 @@ far.forEach((v, i) => {
     uniforms: {
       uPlaza: { value: groundPlaza }, uRing: { value: groundRing }, uRight: { value: right }, uFwd: { value: fwd },
       uPlazaHalf: { value: meta.env.ground.plaza.extent / 2 }, uRingHalf: { value: meta.env.ground.ring.extent / 2 }, uNear: { value: NEAR_R },
+      ...FOG,
     },
     vertexShader: /* glsl */ `
       varying vec3 vW;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uPlaza, uRing; uniform vec3 uRight, uFwd; uniform float uPlazaHalf, uRingHalf, uNear; varying vec3 vW;
+      ${FOG_GLSL}
       void main() {
         if (length(vW.xz) > uNear) discard;
         vec2 ab = vec2(dot(vW, uRight), dot(vW, uFwd));
         vec2 pp = ab / (2.0 * uPlazaHalf) + 0.5;
         vec3 c = (all(greaterThan(pp, vec2(0.003))) && all(lessThan(pp, vec2(0.997))))
           ? texture2D(uPlaza, pp).rgb : texture2D(uRing, ab / (2.0 * uRingHalf) + 0.5).rgb;
-        gl_FragColor = vec4(c, 1.0);
+        gl_FragColor = vec4(edgeFog(c, vW), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -288,15 +328,21 @@ meta.impostors.types.forEach((t, ti) => {
       uGain: { value: t.kind === 'camphor' ? 1 : TREE_GAIN }, uHazeMax: { value: HAZE_MAX },
       uTrunk: { value: t.kind === 'camphor' || /fern/.test(t.kind) ? 1 : num('trunk', 0.35) },
       uFlip: { value: map.isCompressedTexture ? 1 : 0 }, // KTX2 is never flipped on upload
+      ...FOG,
     },
     vertexShader: /* glsl */ `
       attribute vec3 iCentre; attribute float iSize; attribute float iVis;
-      varying vec2 vUv; varying float vK0; varying float vKf; varying float vVis; varying float vB;
+      varying vec2 vUv; varying float vK0; varying float vKf; varying float vVis; varying float vB; varying vec3 vW;
       uniform vec3 uFwd;
       void main() {
-        vec3 camR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-        vec3 camU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-        vec3 w = iCentre + (camR * position.x + camU * position.y) * iSize;
+        // A cylindrical card: it turns about the vertical only, so it stands on the ground. The
+        // views were rendered 30 degrees down, which foreshortens a tree's height by cos 30: the
+        // card is stretched back by 1/cos 30 so the trunk base sits on the ground (the old
+        // spherical card leaned back and floated the base about 7% of the tree's height up).
+        vec3 toCam = cameraPosition - iCentre;
+        vec3 camR = normalize(vec3(-toCam.z, 0.0, toCam.x));
+        vec3 w = iCentre + (camR * position.x + vec3(0.0, 1.1547, 0.0) * position.y) * iSize;
+        vW = w;
         vec3 d = cameraPosition - iCentre;              // azimuth in Blender's convention: from +Y, clockwise
         float az = atan(d.x, -d.z);
         float k = az / 0.78539816;
@@ -306,14 +352,18 @@ meta.impostors.types.forEach((t, ti) => {
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap; uniform vec3 uHaze; uniform float uShade; uniform float uFlip; uniform float uGain; uniform float uHazeMax; uniform float uTrunk;
-      varying vec2 vUv; varying float vK0; varying float vKf; varying float vVis; varying float vB;
+      varying vec2 vUv; varying float vK0; varying float vKf; varying float vVis; varying float vB; varying vec3 vW;
+      ${FOG_GLSL}
       vec4 view(float k) { k = mod(k, 8.0); return texture2D(uMap, vec2((k + vUv.x) / 8.0, mix(vUv.y, 1.0 - vUv.y, uFlip))); }
       void main() {
         vec4 c = mix(view(vK0), view(vK0 + 1.0), vKf);
         if (c.a < 0.45) discard;
         vec3 col = c.rgb * uGain * mix(uShade, 1.0, vVis); // shade the cards the canopy keeps out of the sun
         col *= mix(uTrunk, 1.0, smoothstep(0.05, 0.6, vUv.y)); // the forest floor's shade on the trunks (cards are lit in the open)
-        col = mix(col, uHaze, uHazeMax * smoothstep(13.0, 45.0, vB)); // the back haze (air_back) thickens behind the head
+        // the bug: a haze keyed to the card's place along the axis (not to the camera's path) mixed
+        // up to 40% of a pale grey into dark trunks at any distance: pale, floating trunks. Now the
+        // cards share the environment's edge fog (by distance past the walls, thicker low down).
+        col = edgeFog(col, vW);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
