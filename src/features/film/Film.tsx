@@ -57,6 +57,15 @@ const pageVisible = () => typeof document === 'undefined' || !document.hidden;
 export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrings; stories?: ReactNode; children: ReactNode }) {
   const [stage, setStage] = useState<{ status: Status; tier: LiveTier }>({ status: 'off', tier: 'full' });
   const [active, setActive] = useState(pageVisible);
+  /** E2E only (`window.__filmRemount`): a new key mounts the 3D scene anew, so a test can check its unmount. */
+  const [sceneKey, setSceneKey] = useState(0);
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_E2E !== '1') return;
+    window.__filmRemount = () => setSceneKey((k) => k + 1);
+    return () => {
+      delete window.__filmRemount;
+    };
+  }, []);
   const wrapper = useRef<HTMLDivElement>(null);
   const cue = useRef<HTMLDivElement>(null);
   const storyRef = useRef<HTMLDivElement>(null);
@@ -644,7 +653,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       {running && (
         <div data-film-canvas aria-hidden="true" data-ready={status === 'ready'} className="film-canvas">
           <ErrorBoundary onError={onError}>
-            <FilmScene tier={stage.tier} active={active && inView && !covered} onReady={onReady} onError={onError} />
+            <FilmScene key={sceneKey} tier={stage.tier} active={active && inView && !covered} onReady={onReady} onError={onError} />
           </ErrorBoundary>
         </div>
       )}

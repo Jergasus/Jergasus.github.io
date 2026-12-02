@@ -262,36 +262,32 @@ test.describe('budgets', () => {
     expect(total).toBeLessThanOrEqual(1_000_000);
   });
 
-  // Everything the 3D loads (its chunk and any chunk it pulls in with it, such as a shared three.js core) within
-  // 250,000 B gzip; the stories' chunk (scene/stories.ts) comes later, on the first story, and is reported apart.
-  test('the lazy 3D load stays within 250,000 B gzip; the stories\' chunk is apart', async ({ page }) => {
+  // Everything the 3D loads (its chunk and every chunk it pulls in with it) within 250,000 B gzip.
+  test('the lazy 3D load stays within 250,000 B gzip', async ({ page }) => {
     const dir = join(process.cwd(), 'out/_next/static/chunks');
     test.skip(!existsSync(dir), 'no production build in out/');
     const files = readdirSync(dir, { recursive: true })
       .map(String)
       .filter((f) => f.endsWith('.js'));
-    const text = (f: string) => readFileSync(join(dir, f), 'utf8');
     const gz = (f: string) => gzipSync(readFileSync(join(dir, f))).length;
-    const scene = files.filter((f) => text(f).includes('uRevealC'));
-    const stories = files.filter((f) => text(f).includes('uFold') && !scene.includes(f));
+    const scene = files.filter((f) => readFileSync(join(dir, f), 'utf8').includes('uRevealC'));
     expect(scene.length).toBe(1);
-    expect(stories.length).toBe(1);
     await page.goto('/');
     await waitReady(page);
-    // What the page fetched from the scene's chunk on: the 3D's whole load.
+    // What the page fetched from the scene's chunk on: the 3D's whole load (the tree atlas's worker apart: it
+    // is fetched by the worker, and counted here from its own chunk).
     const loaded = await page.evaluate((name) => {
       const js = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((e) => e.name.endsWith('.js'));
       const at = js.find((e) => e.name.endsWith(name))!.startTime;
       return js.filter((e) => e.startTime >= at).map((e) => new URL(e.name).pathname.split('/').pop()!);
     }, scene[0].split('/').pop()!);
-    expect(loaded).not.toContain(stories[0].split('/').pop());
-    const parts = loaded.map((f) => [f, gz(files.find((x) => x.endsWith(f))!)] as const);
+    const worker = files.filter((f) => /turbopack-worker/.test(f) || (readFileSync(join(dir, f), 'utf8').includes('getImageData') && readFileSync(join(dir, f), 'utf8').length < 20_000));
+    const parts = [...new Set([...loaded, ...worker.map((f) => f.split('/').pop()!)])].map((f) => [f, gz(files.find((x) => x.endsWith(f))!)] as const);
     const total = parts.reduce((sum, [, b]) => sum + b, 0);
-    const note = `3D load ${total} B gzip (${parts.map(([f, b]) => `${f} ${b}`).join(', ')}); stories chunk ${gz(stories[0])} B gzip`;
-    test.info().annotations.push({ type: 'chunks', description: note });
+    const note = `3D load ${total} B gzip (${parts.map(([f, b]) => `${f} ${b}`).join(', ')})`;
+    test.info().annotations.push({ type: '3D load', description: note });
     console.log(note);
     expect(total).toBeLessThanOrEqual(250_000);
-    expect(gz(stories[0])).toBeLessThanOrEqual(250_000);
   });
 
   // Sampled on a desktop, on the GPU (playwright.config.ts): the runtime monitor's frame rate over its window.

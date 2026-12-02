@@ -201,6 +201,43 @@ test('an ink world that fails to load leaves the calm page', async ({ page }) =>
   await expect(page.locator('#subida h2')).toBeVisible();
 });
 
+// Review 4d (fix round 2): the film owns its renderer (no R3F): mounting it anew twice leaves exactly one canvas
+// and no extra live WebGL context (each unmount disposes its renderer and gives its context back).
+test('mounting and unmounting the film twice leaks no canvas and no WebGL context', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __gl: { made: number; lost: number } };
+    w.__gl = { made: 0, lost: 0 };
+    const seen = new WeakSet<HTMLCanvasElement>();
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      const ctx = (get as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      if (ctx && /webgl/.test(type) && !seen.has(this)) {
+        seen.add(this);
+        w.__gl.made++;
+        this.addEventListener('webglcontextlost', () => w.__gl.lost++);
+      }
+      return ctx;
+    } as typeof get;
+  });
+  await page.goto('/');
+  await waitReady(page);
+  const count = () => page.evaluate(() => ({ ...(window as unknown as { __gl: { made: number; lost: number } }).__gl }));
+  const before = await count();
+  for (let round = 1; round <= 2; round++) {
+    const at = await page.evaluate(() => performance.now());
+    // The scene unmounts (its renderer disposed, its context given back) and mounts anew, its world painted again.
+    await page.evaluate(() => window.__filmRemount!());
+    await expect.poll(async () => (await count()).made, READY).toBe(before.made + round);
+    await expect.poll(() => page.evaluate(() => window.__film!.opening.paintedAt), READY).toBeGreaterThan(at);
+    await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1);
+  }
+  const after = await count();
+  // Two contexts made, two given back: as many live as before (the film's one, plus any the page held).
+  expect(after.made - after.lost).toBe(before.made - before.lost);
+  expect(after.lost - before.lost).toBe(2);
+  await expect(page.locator('canvas')).toHaveCount(1);
+});
+
 test('low memory gets the lite tier', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });

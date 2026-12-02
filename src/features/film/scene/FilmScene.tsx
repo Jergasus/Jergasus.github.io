@@ -1,11 +1,9 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createRoot, useFrame, useThree, type ReconcilerRoot, type RootState } from '@react-three/fiber';
-import { Color, NeutralToneMapping, SRGBColorSpace, TextureLoader, Vector3, type PerspectiveCamera, type Texture } from 'three';
+import { useEffect, useRef } from 'react';
+import { Color, NeutralToneMapping, PerspectiveCamera, SRGBColorSpace, Scene, TextureLoader, Vector3, WebGLRenderer, type Texture } from 'three';
 import type { ProjectSlug } from '@/content/projects';
 import { FIRST_CASE } from '@/content/story';
-import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
 import { applyChrome } from '../chrome';
 import { dampDisarm, disarmTarget } from '../explore';
@@ -19,7 +17,10 @@ import { requestReturn } from '../shopStore';
 import { SHOP_STORY, facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
 import { filmState } from '../state';
 import { frameAt, type CameraPose, type Layout } from '../timeline';
-import type { Build, Shot } from './Build';
+import { createBuild, type Build, type Shot } from './Build';
+import { createDive } from './Dive';
+import { createExplore } from './Explore';
+import { PAPER_BG, createPaper } from './Paper';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
 import { shared } from '../ink/materials';
@@ -106,7 +107,8 @@ function forgetFailedShots() {
 /* ---------------------------------------------------------------- the world */
 
 interface World {
-  update(state: RootState, dt: number): void;
+  /** One frame: `time` the scene's clock (s), `dt` the frame's interval (s, from the rAF timestamps). */
+  update(time: number, dt: number): void;
   resize(width: number, height: number, dpr: number): void;
   dispose(): void;
 }
@@ -117,18 +119,17 @@ interface WorldHooks {
   onError(): void;
 }
 
-type StoriesModule = typeof import('./stories');
-/** The story-only drawing (stories.ts), once its chunk is in. */
-interface Kit {
-  mod: StoriesModule;
-  dive: ReturnType<StoriesModule['createDive']>;
-  explore: ReturnType<StoriesModule['createExplore']>;
-  paper: ReturnType<StoriesModule['createPaper']>;
+/** What the world draws with (the film's own renderer: FilmScene below). */
+interface Host {
+  scene: Scene;
+  gl: WebGLRenderer;
+  camera: PerspectiveCamera;
+  /** Drops the pixel ratio (the lite tier). */
+  setDpr(dpr: number): void;
 }
 
-function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): World {
-  const { scene, gl } = state;
-  const camera = state.camera as PerspectiveCamera;
+function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
+  const { scene, gl, camera } = host;
   scene.background = null;
   let disposed = false;
   /**
@@ -136,28 +137,12 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
    * only once the plaza's environment is in, or as a fly story starts. The plaza's first frame never waits for it.
    */
   let build: Build | null = null;
+  const dive = createDive(camera);
+  const explore = createExplore(initial);
   const outside = createOutside();
-  scene.add(outside.group, camera);
-  /**
-   * The stories' drawing (the dive, the explore layer, the paper build and the fly build's maker): its own
-   * chunk, asked for on the first story (a tap on a stall, a link to one). The story waits at its start for it.
-   */
-  let kit: Kit | null = null;
-  let kitAsked = false;
-  const askKit = () => {
-    if (kitAsked) return;
-    kitAsked = true;
-    import('./stories')
-      .then((mod) => {
-        if (disposed) return;
-        kit = { mod, dive: mod.createDive(camera), explore: mod.createExplore(layout), paper: mod.createPaper() };
-        scene.add(kit.paper.group, kit.explore.mesh);
-        precompile();
-      })
-      .catch(() => {
-        if (!disposed) hooks.onError();
-      });
-  };
+  // The paper build (Task 3's), for the stories that unfold (their shot comes in as the story starts).
+  const paper = createPaper();
+  scene.add(outside.group, paper.group, explore.mesh, camera);
 
   /* the ink world (spec §8i): washi under everything, the hanging scroll while the world loads */
   const size = { width: 1, height: 1, dpr: 1 };
@@ -248,13 +233,13 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
     const overlay = camera.getObjectByName('passage');
     outside.showAll(true);
     build?.showAll(true);
-    kit?.paper.showAll(true);
+    paper.showAll(true);
     if (overlay) overlay.visible = true;
     // Parallel where the GPU can (KHR_parallel_shader_compile); it collects what to compile right away.
     const done = gl.compileAsync(scene, camera).then(() => undefined, () => undefined);
     outside.showAll(false);
     build?.showAll(false);
-    kit?.paper.showAll(false);
+    paper.showAll(false);
     if (overlay) overlay.visible = false;
     return done;
   };
@@ -301,12 +286,6 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
     const buildKey = `${flySlug}:${wanted}`;
     // A shot that failed is not asked for again this mount (forgetFailedShots on the next): the story plays without its page.
     if ((build && wanted === build.layout && flySlug === buildSlug) || loadingBuild === buildKey || failedShots.has(buildKey)) return;
-    // Before the stories' chunk is in, the shot still loads (and waits, cached): the build is made once both are.
-    if (!kit) {
-      loadShot(flySlug, wanted).catch(() => undefined);
-      return;
-    }
-    const { mod, explore } = kit;
     loadingBuild = buildKey;
     loadShot(flySlug, wanted)
       .then((s) => {
@@ -314,7 +293,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
         gl.initTexture(s.texture);
         if (build) build.setLayout(wanted, s);
         else {
-          build = mod.createBuild(wanted, s);
+          build = createBuild(wanted, s);
           scene.add(build.group);
           build.resize(size.height, size.dpr, size.width / size.height);
           build.showAll(true);
@@ -332,9 +311,8 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
   };
 
   return {
-    update(root, rawDt) {
+    update(time, rawDt) {
       const dt = Math.min(rawDt, 0.1);
-      const time = root.clock.elapsedTime;
 
       // The runtime monitor: ~2 s under 40 fps drops to lite (fewer effects, DPR 1).
       if (resumes !== filmState.resumes) {
@@ -345,7 +323,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       filmState.fps = monitor.fps();
       if (!filmState.lite && !filmState.holdTier && monitor.shouldDowngrade()) {
         filmState.lite = true;
-        root.setDpr(1);
+        host.setDpr(1);
       }
 
       // A stall's story: which, and how its site builds (its data).
@@ -361,9 +339,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       // A story that unfolds as paper: its sheet folded blank at once, its print as soon as its shot is in.
       // The layout a story's build is drawn in: the fly build's page as it is (a rotated phone swaps it once its shot is in).
       const storyLayout = build?.layout ?? layout;
-      if (story) askKit();
-      if (story?.build === 'paper' && kit) {
-        const { paper } = kit;
+      if (story?.build === 'paper') {
         const key = `${story.slug}:${storyLayout}`;
         if (paperKey !== key) {
           paperKey = key;
@@ -391,11 +367,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
         filmState.p = damp(filmState.p, filmState.target, LAG, dt);
       }
       // In a story, its own progress q is the damped one, and the frame is the story's.
-      if (story && !kit) {
-        // Its drawing is still on its way (stories.ts): the story waits at its start (a deep link snaps later).
-        shop.q = 0;
-        shop.held = true;
-      } else if (story) {
+      if (story) {
         if (shop.snap) {
           shop.q = shop.target;
           shop.snap = false;
@@ -408,7 +380,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       const frame = story ? shopFrameAt(story.slug, shop.q, storyLayout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);
 
       // Inside a build's own space its colour; in the ink world, the washi (its own background quad).
-      scene.background = frame.crossed ? BLUE_BG : frame.paper && kit ? kit.mod.PAPER_BG : null;
+      scene.background = frame.crossed ? BLUE_BG : frame.paper ? PAPER_BG : null;
       // The journey: the hanging scroll until the push is done (or while the world is still loading), then
       // the ink path's camera, a pure function of the journey's progress.
       const journey = !story && !frame.plaza;
@@ -525,7 +497,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
         frame.passage = Math.max(frame.passage, 0.95 * Math.pow(cutFlash / CUT_FLASH_S, 1.5));
         cutFlash = Math.max(cutFlash - dt, 0);
       }
-      kit?.dive.update(frame, time, camera, filmState.lite);
+      dive.update(frame, time, camera, filmState.lite);
 
       // The disarm: interaction state, damped on the scene's clock (never story state).
       const target = disarmTarget({ hover: filmState.hover, held: filmState.hold, explore: frame.explore });
@@ -543,9 +515,9 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       // The disarm parts the fly build's page into its layers; on the paper page it lifts the flaps.
       const disarm = filmState.disarm;
       build?.update(frame, time, camera, filmState.lite, first ? disarm : 0, tilt);
-      kit?.paper.update(frame, first ? 0 : disarm, time);
+      paper.update(frame, first ? 0 : disarm, time);
       outside.update(frame, time, camera, filmState.lite, story?.slot ?? null);
-      kit?.explore.update(frame, time, filmState.hover, disarm, camera, size, filmState.pageRect);
+      explore.update(frame, time, filmState.hover, disarm, camera, size, filmState.pageRect);
 
       // The build's blueprint HUD: where its labels point, then the labels themselves (a DOM overlay).
       const hudDisarm = first ? disarm : 0;
@@ -598,62 +570,17 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       disposed = true;
       opening.dispose();
       paperTex.dispose();
-      scene.remove(outside.group, camera);
+      scene.remove(outside.group, paper.group, explore.mesh, camera);
       if (build) {
         scene.remove(build.group);
         build.dispose();
       }
-      if (kit) {
-        kit.dive.dispose();
-        scene.remove(kit.paper.group, kit.explore.mesh);
-        kit.paper.dispose();
-        kit.explore.dispose();
-      }
+      dive.dispose();
+      paper.dispose();
+      explore.dispose();
       outside.dispose();
     },
   };
-}
-
-/** Inside the Suspense boundary: its first frame is the first frame with the plaza in it. */
-/** The world, made at once: the hanging scroll shows while the ink world loads (it is the loader). */
-function FilmWorld({ onReady, onError }: { onReady: () => void; onError: () => void }) {
-  const [layout] = useState(() => filmState.layout);
-  const get = useThree((s) => s.get);
-  const size = useThree((s) => s.size);
-  const dpr = useThree((s) => s.viewport.dpr);
-  const world = useRef<World | null>(null);
-  const readyFrame = useRef(0);
-
-  useLayoutEffect(() => {
-    const w = createWorld(layout, get(), {
-      // Ready on the next frame: the first one drawn with the world in.
-      onLoaded: () => (readyFrame.current = requestAnimationFrame(onReady)),
-      onError,
-    });
-    world.current = w;
-    return () => {
-      cancelAnimationFrame(readyFrame.current);
-      world.current = null;
-      w.dispose();
-    };
-  }, [layout, get, onReady, onError]);
-
-  useLayoutEffect(() => {
-    world.current?.resize(size.width, size.height, dpr);
-  }, [size.width, size.height, dpr]);
-
-  // The frame's interval from the document timeline (the rAF timestamps, vsync-aligned), not R3F's clock (read
-  // whenever its callback happens to run): under load the two drift apart and every damp would stutter.
-  const last = useRef(-1);
-  // Priority 1: the world draws itself (the hanging scroll's scene, or the world's), not R3F's default render.
-  useFrame((state, clockDt) => {
-    const now = document.timeline?.currentTime;
-    const t = typeof now === 'number' ? now : -1;
-    const dt = t >= 0 && last.current >= 0 ? Math.min((t - last.current) / 1000, 0.1) : clockDt;
-    last.current = t;
-    world.current?.update(state, dt);
-  }, 1);
-  return null;
 }
 
 export interface FilmSceneProps {
@@ -663,41 +590,27 @@ export interface FilmSceneProps {
   onError: () => void;
 }
 
-type Size = RootState['size'];
-
-function present(root: ReconcilerRoot<HTMLCanvasElement>, size: Size, props: FilmSceneProps) {
-  const { tier, active, onReady, onError } = props;
-  const settings = TIER_SETTINGS[tier];
-  root
-    .configure({
-      size,
-      dpr: filmState.lite ? 1 : settings.dpr,
-      frameloop: active ? 'always' : 'never',
-      gl: { antialias: settings.antialias, alpha: false, powerPreference: 'high-performance', toneMapping: NeutralToneMapping },
-      camera: { fov: 45, near: 0.1, far: 20000, position: [0, 2, 20] },
-    })
-    .catch(onError);
-  try {
-    root.render(
-      <ErrorBoundary onError={onError}>
-        <FilmWorld onReady={onReady} onError={onError} />
-      </ErrorBoundary>,
-    );
-  } catch {
-    onError();
-  }
+/** The tier's pixel ratio for this screen (the lite tier, or a downgrade, draws at 1). */
+function dprFor(tier: LiveTier): number {
+  if (filmState.lite) return 1;
+  const [min, max] = TIER_SETTINGS[tier].dpr;
+  return Math.min(Math.max(min, window.devicePixelRatio || 1), max);
 }
 
-/** The film's canvas (Film.tsx mounts it lazily); `active` false stops the frame loop (hidden tab). */
+/**
+ * The film's canvas (Film.tsx mounts it lazily): one WebGLRenderer, one frame loop on the document timeline
+ * and a ResizeObserver; the world (createWorld) draws itself each frame (the hanging scroll's scene, or the
+ * world's). `active` false stops the loop (hidden tab). No React renderer in between (review 4d, M3).
+ */
 export default function FilmScene(props: FilmSceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
-  const sizeRef = useRef<Size | null>(null);
   const propsRef = useRef(props);
+  /** Applies new props to the running scene (the loop on or off, the tier's pixel ratio). */
+  const applyRef = useRef<((p: FilmSceneProps) => void) | null>(null);
 
   useEffect(() => {
     propsRef.current = props;
-    if (rootRef.current && sizeRef.current) present(rootRef.current, sizeRef.current, props);
+    applyRef.current?.(props);
   });
 
   // The loop starts drawing again (tab shown, film back in view): the perf monitor warms up anew.
@@ -709,39 +622,149 @@ export default function FilmScene(props: FilmSceneProps) {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    // A fresh canvas per mount (StrictMode mounts twice; an R3F root is created once per canvas).
+    // A fresh canvas per mount (StrictMode mounts twice: each gets its own context, released on unmount).
     const canvas = document.createElement('canvas');
     // Hidden until the scene draws its first frame (the CSS wall shows until then).
     canvas.style.cssText = 'display:block;width:100%;height:100%;visibility:hidden';
     host.append(canvas);
-    const root = createRoot(canvas);
-    rootRef.current = root;
     filmState.canvas = true;
     filmState.chrome.canvas = host.closest<HTMLElement>('[data-film-canvas]');
     // The ink world is all real time (spec §8i): this canvas is the film from the first frame (the hanging scroll).
     filmState.glShown = true;
     filmState.chrome.canvas?.setAttribute('data-shown', '');
+    let failed = false;
+    const fail = () => {
+      if (failed) return;
+      failed = true;
+      stop();
+      propsRef.current.onError();
+    };
     // A lost GL context leaves a frozen frame: hand the page back to the calm version.
-    const onContextLost = () => propsRef.current.onError();
-    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextlost', fail);
+
+    let gl: WebGLRenderer | null = null;
+    try {
+      gl = new WebGLRenderer({ canvas, antialias: TIER_SETTINGS[propsRef.current.tier].antialias, alpha: false, powerPreference: 'high-performance' });
+      gl.outputColorSpace = SRGBColorSpace;
+      gl.toneMapping = NeutralToneMapping;
+    } catch {
+      gl = null;
+    }
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(45, 1, 0.1, 20000);
+    camera.position.set(0, 2, 20);
+    camera.lookAt(0, 0, 0);
+    const size = { width: 0, height: 0, dpr: 1 };
+    let world: World | null = null;
+    let readyFrame = 0;
+
+    /** Sizes the drawing buffer, the camera and the world to the host (CSS px) at the tier's pixel ratio. */
+    const resize = (dpr = dprFor(propsRef.current.tier)) => {
+      if (!gl || size.width === 0) return;
+      size.dpr = dpr;
+      gl.setPixelRatio(dpr);
+      gl.setSize(size.width, size.height, false);
+      camera.aspect = size.width / size.height;
+      camera.updateProjectionMatrix();
+      world?.resize(size.width, size.height, dpr);
+    };
+
+    /* the frame loop: on the document timeline (the rAF timestamps, vsync-aligned), so every damp is even */
+    let frame = 0;
+    let running = false;
+    let last = -1;
+    let start = -1;
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      const now = document.timeline?.currentTime;
+      const t = typeof now === 'number' ? now : performance.now();
+      const dt = last >= 0 ? Math.min((t - last) / 1000, 0.1) : 1 / 60;
+      last = t;
+      if (start < 0) start = t;
+      try {
+        world?.update((t - start) / 1000, dt);
+      } catch {
+        fail();
+      }
+    };
+    function stop() {
+      running = false;
+      cancelAnimationFrame(frame);
+    }
+    const setActive = (on: boolean) => {
+      if (on && !running && !failed) {
+        running = true;
+        last = -1;
+        frame = requestAnimationFrame(tick);
+      } else if (!on && running) stop();
+    };
+    let tier = propsRef.current.tier;
+    applyRef.current = (p) => {
+      setActive(p.active);
+      if (p.tier !== tier) {
+        tier = p.tier;
+        resize();
+      }
+    };
+
+    /** The world, made once the host has a size: the hanging scroll shows while the ink world loads. */
+    const build = () => {
+      if (world || !gl || failed) return;
+      try {
+        world = createWorld(
+          filmState.layout,
+          {
+            scene,
+            gl,
+            camera,
+            setDpr: (dpr) => resize(dpr),
+          },
+          {
+            // Ready on the next frame: the first one drawn with the world in.
+            onLoaded: () => (readyFrame = requestAnimationFrame(() => !failed && propsRef.current.onReady())),
+            onError: fail,
+          },
+        );
+        world.resize(size.width, size.height, size.dpr);
+      } catch {
+        fail();
+      }
+    };
+
     const measure = () => {
       const rect = host.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
-      sizeRef.current = { width: rect.width, height: rect.height, top: 0, left: 0 };
-      present(root, sizeRef.current, propsRef.current);
+      size.width = rect.width;
+      size.height = rect.height;
+      resize();
+      build();
     };
     const observer = new ResizeObserver(measure);
     observer.observe(host);
-    measure();
+    if (!gl) fail();
+    else {
+      measure();
+      setActive(propsRef.current.active);
+    }
+
     return () => {
-      canvas.removeEventListener('webglcontextlost', onContextLost);
+      applyRef.current = null;
+      stop();
+      cancelAnimationFrame(readyFrame);
+      canvas.removeEventListener('webglcontextlost', fail);
       observer.disconnect();
-      rootRef.current = null;
       filmState.canvas = false;
       filmState.glShown = false;
       filmState.chrome.canvas?.removeAttribute('data-shown');
       filmState.chrome.canvas = null;
-      root.unmount();
+      world?.dispose();
+      world = null;
+      if (gl) {
+        gl.renderLists.dispose();
+        gl.dispose();
+        // as the R3F root did: the context is given back at once, not when the canvas is collected
+        gl.forceContextLoss();
+      }
       canvas.remove();
       forgetFailedShots();
     };

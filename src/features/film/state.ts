@@ -213,6 +213,8 @@ declare global {
   interface Window {
     __film?: FilmState;
     __filmHoldTier?: boolean;
+    /** E2E only: mounts the film's 3D scene anew (its old one unmounted first). */
+    __filmRemount?: () => void;
   }
 }
 
