@@ -61,7 +61,7 @@ describe.each(LAYOUT_NAMES)('frameAt: the journey, then the plaza (%s)', (layout
     expect(frameAt(0, layout).p).toBe(0);
   });
 
-  it('runs the frame sequence linearly over the journey: 0 at the top, 1 at its end, then holds it', () => {
+  it('runs the journey\'s progress linearly: 0 at the top, 1 at its end, then holds it', () => {
     expect(frameAt(0, layout).seq).toBe(0);
     expect(frameAt(JOURNEY_END / 2, layout).seq).toBeCloseTo(0.5, 9);
     expect(frameAt(JOURNEY_END, layout).seq).toBe(1);
@@ -78,8 +78,8 @@ describe.each(LAYOUT_NAMES)('frameAt: the journey, then the plaza (%s)', (layout
     for (const p of samples(1e-3)) {
       const f = frameAt(p, layout);
       expect(f.plaza, `p ${p}`).toBe(p >= JOURNEY_END);
-      // The venue shows with the real-time plaza, and nothing of the old night or build ever does.
-      expect(f.street, `p ${p}`).toBe(f.plaza ? 1 : 0);
+      // The ink world shows all along (the plaza is part of it), and nothing of the old night or build ever does.
+      expect(f.street, `p ${p}`).toBe(1);
       expect(f.build).toBe(0);
       expect(f.crossed).toBe(false);
       expect(f.flash).toBe(0);
@@ -122,8 +122,8 @@ describe.each(LAYOUT_NAMES)('frameAt: the journey, then the plaza (%s)', (layout
   it('shows the name and the scroll cue at the top, gone as the climb starts', () => {
     expect(frameAt(0, layout).name).toBe(1);
     expect(frameAt(0, layout).cue).toBe(1);
-    expect(frameAt(beat('tunnel').from, layout).name).toBe(0);
-    expect(frameAt(beat('tunnel').from, layout).cue).toBe(0);
+    expect(frameAt(beat('climb').from, layout).name).toBe(0);
+    expect(frameAt(beat('climb').from, layout).cue).toBe(0);
   });
 
   it('fills a given frame in place: no new objects or arrays', () => {

@@ -296,23 +296,19 @@
     "beats": {
       "foot": {
         "title": "webs a mida per a negocis locals",
-        "body": "Al peu d’un camí de torii vermells, al costat del bosc, amb llum de tarda."
-      },
-      "tunnel": {
-        "title": "Sota el primer torii",
-        "body": "La càmera travessa el primer torii i entra al túnel de torii."
+        "body": "Un rotlle penjat es desplega amb una pintura a tinta d’un torii vermell, al peu d’un camí de graons."
       },
       "climb": {
         "title": "La pujada",
-        "body": "Graons de pedra entre torii molt junts, camí amunt."
+        "body": "La càmera entra a la pintura i puja uns graons de pedra entre torii vermells."
       },
       "clouds": {
-        "title": "Sobre els núvols",
-        "body": "Per sobre dels arbres, la càmera puja fins a un mar de núvols."
+        "title": "Entre els núvols",
+        "body": "El camí s’endinsa en un mar de núvols de tinta."
       },
       "descent": {
-        "title": "A través dels núvols",
-        "body": "La càmera baixa a poc a poc a través dels núvols."
+        "title": "Els núvols s’obren",
+        "body": "La càmera baixa mentre els núvols s’obren sobre la plaça."
       },
       "hub": {
         "title": "La plaça",

@@ -296,23 +296,19 @@
     "beats": {
       "foot": {
         "title": "webs a medida para negocios locales",
-        "body": "Al pie de un camino de torii rojos, junto al bosque, con luz de tarde."
-      },
-      "tunnel": {
-        "title": "Bajo el primer torii",
-        "body": "La cámara cruza el primer torii y entra en el túnel de torii."
+        "body": "Un rollo colgante se despliega con una pintura a tinta de un torii rojo, al pie de un camino de escalones."
       },
       "climb": {
         "title": "La subida",
-        "body": "Escalones de piedra entre torii muy juntos, camino arriba."
+        "body": "La cámara entra en la pintura y sube unos escalones de piedra entre torii rojos."
       },
       "clouds": {
-        "title": "Sobre las nubes",
-        "body": "Por encima de los árboles, la cámara sube hasta un mar de nubes."
+        "title": "Entre las nubes",
+        "body": "El camino se adentra en un mar de nubes de tinta."
       },
       "descent": {
-        "title": "A través de las nubes",
-        "body": "La cámara baja despacio a través de las nubes."
+        "title": "Las nubes se abren",
+        "body": "La cámara baja mientras las nubes se abren sobre la plaza."
       },
       "hub": {
         "title": "La plaza",

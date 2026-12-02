@@ -1,22 +1,21 @@
 /*
- * Dentro del escaparate (spec §8g, §8h): the home is one short film driven by
- * the scroll. Its progress p runs 0 → 1 over the film's tall wrapper, and each
- * beat is a range of p; the beat's text lives in the page as an sr-only
- * section (spec §8d: no visible subtitles).
+ * Dentro del escaparate (spec §8i, §8h): the home is one short film driven by
+ * the scroll, in real time, in ink with colour accents. Its progress p runs
+ * 0 → 1 over the film's tall wrapper, and each beat is a range of p; the beat's
+ * text lives in the page as an sr-only section (spec §8d: no visible subtitles).
  *
- * The journey opens the site: a Cycles-rendered frame sequence scrubbed by the
- * scroll, from the foot of a torii path by day, through the first torii and
- * up the tunnel, the climb, out above the clouds and slowly down through
- * them, to the plaza seen from above. At the sequence's last frame the
- * real-time plaza takes over (the hand-off), and the scroll ENDS there: the
- * plaza is the end of the page (`hub`). The finale takes no scroll: its
+ * The journey opens the site: a hanging scroll unrolls (the loader) and the
+ * scroll pushes into its painting of the first torii, which becomes the 3D
+ * world; a short climb up the stairs into a sea of ink clouds; a hidden cut;
+ * the clouds part as the camera sinks onto the plaza, where the scroll ENDS:
+ * the plaza is the end of the page (`hub`). The finale takes no scroll: its
  * section sits on the plaza at p = 1 (`#contacto` lands there).
  */
 
 import type { Locale } from '@/i18n/routing';
 import { projects, type ProjectSlug } from './projects';
 
-export type BeatId = 'foot' | 'tunnel' | 'climb' | 'clouds' | 'descent' | 'hub' | 'finale';
+export type BeatId = 'foot' | 'climb' | 'clouds' | 'descent' | 'hub' | 'finale';
 
 export interface Beat {
   id: BeatId;
@@ -46,20 +45,25 @@ export const FEATURED: readonly ProjectSlug[] = projects.filter((p) => p.feature
 export const SECTION_VH = { dive: 0.16 * 13, build: 0.2079 * 13, alive: 0.0771 * 13 } as const;
 
 /**
- * Each beat's length in viewport heights of scroll (owner: each section about
- * the same scroll, the Le Tigre build as the reference): the journey's six
- * beats one build each (the frame sequence runs linearly over them, as the
- * art renders them at equal weight), and the plaza's adds a short hold where
- * the real-time plaza takes over and goes live. The finale takes no scroll.
+ * The journey's scroll, as the owner approved it in the ink spike (art/realtime/ink, LAN :4181): 8 viewport
+ * heights, and its marks as shares of it (the ink path's own, film/ink/path.ts): the push into the painting
+ * done, the cloud sea closing in, the hidden cut, the plaza in view under the parting clouds.
+ */
+export const JOURNEY_VH = 8;
+export const JOURNEY_MARKS = { swap: 0.12, sea: 0.34, cut: 0.6, plaza: 0.85 } as const;
+
+/**
+ * Each beat's length in viewport heights of scroll: the journey's stretch between its marks, and the
+ * plaza's adds a short hold where the plaza goes live. The finale takes no scroll.
  */
 const HOLD_VH = 0.08;
+const M = JOURNEY_MARKS;
 export const BEAT_VH: Readonly<Record<BeatId, number>> = {
-  foot: SECTION_VH.build,
-  tunnel: SECTION_VH.build,
-  climb: SECTION_VH.build,
-  clouds: SECTION_VH.build,
-  descent: SECTION_VH.build,
-  hub: SECTION_VH.build + HOLD_VH,
+  foot: M.swap * JOURNEY_VH,
+  climb: (M.sea - M.swap) * JOURNEY_VH,
+  clouds: (M.cut - M.sea) * JOURNEY_VH,
+  descent: (M.plaza - M.cut) * JOURNEY_VH,
+  hub: (1 - M.plaza) * JOURNEY_VH + HOLD_VH,
   finale: 0,
 };
 
@@ -69,13 +73,12 @@ const RUN_VH = Object.values(BEAT_VH).reduce((a, b) => a + b, 0);
 /** The film wrapper's height in viewport heights: the scroll runs over all but the last one. */
 export const FILM_HEIGHT_VH = RUN_VH + 1;
 
-/** Where the frame sequence ends (its last frame, the hand-off): the hold before the end of the scroll. */
+/** Where the journey ends (the camera on the plaza's hand-off view): the hold before the end of the scroll. */
 export const JOURNEY_END = 1 - HOLD_VH / RUN_VH;
 
 const ORDER: readonly { id: BeatId; anchor: string; land?: number; project?: ProjectSlug }[] = [
-  // The top of the page is the poster, the journey's first frame.
+  // The top of the page is the hanging scroll.
   { id: 'foot', anchor: 'inicio', land: 0 },
-  { id: 'tunnel', anchor: 'tunel' },
   { id: 'climb', anchor: 'subida' },
   { id: 'clouds', anchor: 'nubes' },
   { id: 'descent', anchor: 'descenso' },

@@ -3,13 +3,13 @@ import { slotPoint, type HubSlot } from '../hub';
 import { windowOf } from '../shopTimeline';
 import type { FilmFrame } from '../timeline';
 import { COLORSPACE, WARM_LINEAR } from './common';
-import type { PlazaVenue } from './Plaza';
+
 
 /*
- * The world outside a story's window (spec §8g/§8h): the real-time plaza
- * (Plaza.ts) where the journey lands and where every stall stands. It shows
- * from the hand-off on, and in a stall's story while the camera is in front
- * of the stall (never inside a build's own space). A story dives through its
+ * The world outside a story's window (spec §8i/§8h): the ink world, from the
+ * torii path to the plaza where every stall stands. It shows all along the
+ * journey and on the plaza, and in a stall's story while the camera is in
+ * front of the stall (never inside a build's own space). A story dives through its
  * stall's opening: a pane of warm light over it, as strong as the frame's
  * glass on the way in (and its exit glow on the way out), so the camera
  * always passes through light.
@@ -37,10 +37,17 @@ const paneMaterial = () =>
       }`,
   });
 
+/** What stands in the world (the ink world, scene/../ink/world.ts): drawn with the outside, told the tier each frame. */
+export interface Venue {
+  group: Group;
+  update(camera: { position: Vector3 }, time: number, lite: boolean): void;
+  dispose(): void;
+}
+
 export interface Outside {
   group: Group;
-  venue: PlazaVenue | null;
-  setVenue(venue: PlazaVenue): void;
+  venue: Venue | null;
+  setVenue(venue: Venue): void;
   /** `target`: the stall whose story plays (its opening takes the frame's glass), null on the film. */
   update(frame: FilmFrame, time: number, camera: { position: Vector3 }, lite: boolean, target?: HubSlot | null): void;
   /** Shows everything once, so the renderer can compile it before the camera gets there. */

@@ -7,7 +7,6 @@ import { projects } from '@/content/projects';
 import { HUB, hubPose } from './hub';
 import { BAKED_HANDOFF, FWD, HANDOFF, PLAZA_PLACES, POND, RIGHT, handoffFromPose, sameHandoff, setHandoff, type HandoffCamera } from './plaza';
 import { envFiles, initialFiles } from './plazaFiles';
-import { POSTER, parseManifest } from './sequence';
 
 /*
  * The plaza's numbers (plaza.ts) are the Blender scene's (camera.json, shipped as public/film/plaza/plaza.json):
@@ -98,25 +97,6 @@ describe('the hand-off camera from the manifest (its single source of truth)', (
       expect(sameHandoff(HANDOFF.desktop, BAKED_HANDOFF.desktop)).toBe(true);
     } finally {
       Object.assign(HANDOFF.desktop, keep);
-    }
-  });
-});
-
-describe('the journey\'s manifest hands over to the real-time plaza\'s camera', () => {
-  const file = resolve(PUBLIC, 'journey/manifest.json');
-  // The frames are generated (placeholders: scripts/journey-placeholder.ts) or committed (the art task's):
-  // a checkout without them must say so, never pass quietly. ALLOW_NO_JOURNEY=1 for a bare checkout.
-  it('is there (generate the placeholders, or commit the real frames)', () => {
-    expect(existsSync(file) || process.env.ALLOW_NO_JOURNEY === '1', file).toBe(true);
-  });
-
-  it.runIf(existsSync(file))('handoff[format] is the camera the plaza was baked for (camera.json): position, orientation (zero roll), fov, the frames\' aspect', () => {
-    const m = parseManifest(JSON.parse(readFileSync(file, 'utf8')));
-    for (const [format, layout] of [['phone', 'mobile'], ['desktop', 'desktop']] as const) {
-      const cam = handoffFromPose(m.handoff[format], [m[format].width, m[format].height]);
-      expect(sameHandoff(cam, baked(layout)), format).toBe(true);
-      // The page's poster is the manifest's.
-      expect(m[format].poster, format).toBe(POSTER[format]);
     }
   });
 });

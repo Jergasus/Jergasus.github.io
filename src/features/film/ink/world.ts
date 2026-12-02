@@ -1,0 +1,646 @@
+/*
+ * The world in ink (spec §8i), ported from the approved spike (art/realtime/ink/world.js): the torii
+ * path and the plaza from the Blender scene (public/film/ink: world.pk.glb, torii.pk.glb, data.json),
+ * with the brushed trees, the sacred camphor, the koi pond and the clouds built here. Everything is
+ * placed in the plaza's coordinates (path.ts toPlaza), where the hub has its stalls.
+ */
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CatmullRomCurve3,
+  CustomBlending,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
+  IcosahedronGeometry,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  InstancedMesh,
+  MathUtils,
+  Matrix4,
+  Mesh,
+  NoColorSpace,
+  PlaneGeometry,
+  Quaternion,
+  ShaderMaterial,
+  SphereGeometry,
+  SrcColorFactor,
+  TextureLoader,
+  TorusGeometry,
+  TubeGeometry,
+  Vector2,
+  Vector3,
+  ZeroFactor,
+  type Material,
+  type Object3D,
+  type Texture,
+} from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { backgroundMaterial, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
+import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
+import { brush, reseed, rnd, splat, treeAtlas, wash } from './textures';
+
+/** Where the ink world's files are. */
+export const INK_BASE = '/film/ink';
+
+const VERMILION: V3 = [0.83, 0.25, 0.13];
+const BLACK_LACQUER = 0.78;
+
+/** A world-space float copy of a (possibly quantised) glTF mesh geometry, moved by `shift` (the plaza's coordinates). */
+function flat(mesh: Mesh, shift: V3 = [0, 0, 0]) {
+  mesh.updateWorldMatrix(true, false);
+  const g = new BufferGeometry();
+  const src = mesh.geometry;
+  for (const name of ['position', 'normal', 'uv']) {
+    const a = src.attributes[name];
+    if (!a) continue;
+    const arr = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) arr[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new BufferAttribute(arr, a.itemSize));
+  }
+  if (src.index) g.setIndex(Array.from(src.index.array as ArrayLike<number>));
+  g.applyMatrix4(mesh.matrixWorld);
+  g.translate(...shift);
+  return g;
+}
+
+/** Smooth normals on welded positions: the hull swells as one skin, with no gaps at hard edges. */
+function hullGeometry(g: BufferGeometry) {
+  const h = new BufferGeometry();
+  h.setAttribute('position', g.attributes.position);
+  if (g.index) h.setIndex(g.index);
+  const m = mergeVertices(h, 1e-3);
+  m.computeVertexNormals();
+  return m;
+}
+
+function both(group: Group, geom: BufferGeometry, mat: Material, hull: Material | null, { instanced = null }: { instanced?: Matrix4[] | null } = {}): Mesh | null {
+  const mk = (g: BufferGeometry, m: Material) => {
+    if (instanced) {
+      const im = new InstancedMesh(g, m, instanced.length);
+      instanced.forEach((M, i) => im.setMatrixAt(i, M));
+      im.frustumCulled = false;
+      return im;
+    }
+    const me = new Mesh(g, m);
+    me.frustumCulled = false;
+    return me;
+  };
+  group.add(mk(geom, mat));
+  if (!hull) return null;
+  const h = mk(hullGeometry(geom), hull);
+  group.add(h);
+  return h;
+}
+
+/** The sacred camphor: a gnarled, twisting trunk and a wide umbrella of canopy blots. */
+function camphor(h: number, r: number, canopy = true) {
+  reseed(17);
+  const tone = (g: BufferGeometry, t: number) => {
+    g.setAttribute('aTone', new Float32BufferAttribute(new Array(g.attributes.position.count).fill(t), 1));
+    return g;
+  };
+  const parts: BufferGeometry[] = [];
+  const trunk = new CatmullRomCurve3(
+    ([[0, 0, 0], [0.4, 1.2, 0.2], [-0.2, 2.6, 0.5], [0.3, 3.8, -0.1], [0.1, 4.6, 0.2]] as const).map((p) => new Vector3(...p)),
+  );
+  const tg = new TubeGeometry(trunk, 28, 0.55, 10, false);
+  const p = tg.attributes.position;
+  for (let i = 0; i < p.count; i++) {        // taper and twist the bark
+    const y = p.getY(i);
+    const f = 1.25 - 0.55 * (y / 4.6);
+    const c = trunk.getPoint(Math.min(1, Math.max(0, y / 4.6)));
+    p.setXYZ(i, c.x + (p.getX(i) - c.x) * f, y, c.z + (p.getZ(i) - c.z) * f);
+  }
+  tg.computeVertexNormals();
+  parts.push(tone(tg, 0.62));
+  for (let k = 0; k < 4; k++) {              // limbs reaching out into the canopy
+    const a = (k / 4) * Math.PI * 2 + 0.4;
+    const L = 1.6 + rnd() * 1.0;
+    const c = new CatmullRomCurve3([new Vector3(0.1, 3.8, 0), new Vector3(Math.cos(a) * L * 0.5, 4.6 + rnd(), Math.sin(a) * L * 0.5),
+      new Vector3(Math.cos(a) * L, 5.4 + rnd() * 0.8, Math.sin(a) * L)]);
+    parts.push(tone(new TubeGeometry(c, 10, 0.2 - k * 0.015, 6, false), 0.6));
+  }
+  for (let k = 0; k < (canopy ? 11 : 0); k++) {   // the canopy: overlapping wash blots
+    const a = rnd() * Math.PI * 2;
+    const d = rnd() * r * 0.75;
+    const b = new IcosahedronGeometry(1, 2);
+    const q = b.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const v = new Vector3().fromBufferAttribute(q, i);
+      v.multiplyScalar(0.8 + 0.4 * rnd());
+      q.setXYZ(i, v.x, v.y, v.z);
+    }
+    const s = (0.32 + rnd() * 0.18) * r;
+    b.scale(s, s * 0.55, s).translate(Math.cos(a) * d, h * (0.62 + rnd() * 0.22), Math.sin(a) * d);
+    parts.push(tone(b, 0.36 + rnd() * 0.1));
+  }
+  const g = mergeGeometries(parts.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => {
+    for (const n of Object.keys(x.attributes)) if (!['position', 'normal', 'aTone'].includes(n)) x.deleteAttribute(n);
+    return x;
+  }));
+  g.computeVertexNormals();
+  return g;
+}
+
+export interface InkAssets {
+  /** The export as it is (the ink world's own coordinates). */
+  data: InkData;
+  world: GLTF;
+  torii: GLTF;
+  noren: Texture;
+}
+
+/** The ink world's files (≈ 450 KB gzipped): `onProgress` gets the share in, 0..1. */
+export async function loadInkAssets(onProgress?: (f: number) => void): Promise<InkAssets> {
+  const ok = (r: Response) => (r.ok ? r : Promise.reject(new Error(`${r.url}: ${r.status}`)));
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  let done = 0;
+  const bump = <T,>(x: T) => {
+    onProgress?.(++done / 4);
+    return x;
+  };
+  const [data, world, torii, noren] = await Promise.all([
+    fetch(`${INK_BASE}/data.json`).then(ok).then((r) => r.json() as Promise<InkData>).then(bump),
+    loader.loadAsync(`${INK_BASE}/world.pk.glb`).then(bump),
+    loader.loadAsync(`${INK_BASE}/torii.pk.glb`).then(bump),
+    new TextureLoader().loadAsync(`${INK_BASE}/noren.webp`).then(bump),
+  ]);
+  noren.flipY = false;
+  noren.colorSpace = NoColorSpace;
+  noren.anisotropy = 4;
+  return { data, world, torii, noren };
+}
+
+/** The ink world, built: everything in one group, in the plaza's coordinates. */
+export interface InkWorld {
+  group: Group;
+  /** The export in the plaza's coordinates (the journey's path is built from it). */
+  data: InkData;
+  /** Sets what the journey's atmosphere asks (path.ts): the cloud layers, the sky. The shared uniforms are the scene's. */
+  setAtmosphere(a: Atmosphere): void;
+  /** The plaza's cloud layer, gathered around where the descent starts (built once that point is known). */
+  addPlazaClouds(start: V3): void;
+  /** The lite tier: the far tunnel's brush silhouettes go (half the torii's triangles). */
+  setLite(on: boolean): void;
+  dispose(): void;
+}
+
+export function buildInkWorld({ data: raw, world, torii, noren }: InkAssets): InkWorld {
+  const data = toPlaza(raw);
+  const O = raw.plazaCentre;
+  const shift: V3 = [-O[0], -O[1], -O[2]];
+  const g = new Group();
+  g.name = 'ink';
+  const bg = new Mesh(new PlaneGeometry(2, 2), backgroundMaterial());
+  bg.renderOrder = -10;
+  bg.frustumCulled = false;
+  g.add(bg);
+  // the Blender meshes
+  const byName: Record<string, Mesh> = {};
+  world.scene.traverse((o: Object3D) => {
+    const m = o as Mesh;
+    if (m.isMesh) byName[(m.parent?.name || m.name).replace(/\.?\d{3}$/, '')] = m; // GLTFLoader drops the dot: stairs.001 -> stairs001
+  });
+  const hull = hullMaterial({ px: 2.4 });
+  const hullThin = hullMaterial({ px: 1.4, dark: 0.8 });
+  const terrain = flat(byName.terrain, shift);
+  {
+    // the hill remesh is flat at the plaza: sink it under the pond
+    const C = data.pond.c;
+    const tp = terrain.attributes.position;
+    for (let i = 0; i < tp.count; i++) if (Math.hypot(tp.getX(i) - C[0], tp.getZ(i) - C[2]) < 7.5) tp.setY(i, tp.getY(i) - 2.0);
+  }
+  both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3 }), null);
+  both(g, flat(byName.stairs, shift), inkMaterial({ tone: 0.12, shade: 0.5 }), hullThin);
+  both(g, flat(byName.plaza, shift), inkMaterial({ tone: 0.0, shade: 0.24 }), hullThin); // the square is mostly paper
+  both(g, flat(byName.stalls, shift), inkMaterial({ tone: 0.22, shade: 0.5 }), hull);
+  both(g, flat(byName.noren, shift), inkMaterial({ map: noren, side: DoubleSide }), null);
+  both(g, flat(byName.glow, shift), inkMaterial({ glow: [1.0, 0.66, 0.3] }), null);
+  // the torii: the big gate and the first ~70 m of the tunnel, instanced
+  const prims: Record<string, Mesh> = {};
+  torii.scene.traverse((o: Object3D) => {
+    const m = o as Mesh;
+    if (m.isMesh) prims[`${(m.parent?.name || '').startsWith('torii_gate') ? 'gate' : 'tunnel'}_${(m.material as Material).name.includes('black') ? 'black' : 'red'}`] = m;
+  });
+  const qC = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2).invert(); // exported rotation is C·R: undo the C
+  const mats: Record<'gate' | 'tunnel', Matrix4[]> = { gate: [], tunnel: [] };
+  for (const t of data.torii) {
+    const q = new Quaternion(...t.q).multiply(qC);
+    mats[t.gate ? 'gate' : 'tunnel'].push(new Matrix4().compose(new Vector3(...t.p), q, new Vector3(...t.s)));
+  }
+  const red = inkMaterial({ accent: VERMILION, shade: 0.6 });
+  const black = inkMaterial({ tone: BLACK_LACQUER, shade: 0.2 });
+  const tunnelHulls: Mesh[] = [];
+  for (const kind of ['gate', 'tunnel'] as const) {
+    for (const part of ['red', 'black'] as const) {
+      const m = prims[`${kind}_${part}`];
+      if (!m) continue;
+      // instance transforms are world transforms of the Blender object: the mesh's own local geometry
+      const h = both(g, flat(m), part === 'red' ? red : black, hull, { instanced: mats[kind] });
+      if (h && kind === 'tunnel') tunnelHulls.push(h);
+    }
+  }
+  // trees: the scene's own placements, painted as brush sprites (dabs and a dry trunk)
+  const atlas = treeAtlas();
+  const treeRows = data.trees.map(([x, y, z, h, r, kind]): number[] => [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind]);
+  g.add(treeSprites(treeRows, atlas));
+  // the sacred camphor, prominent at the head of the plaza
+  if (data.camphor) {
+    const c = data.camphor;
+    const geo = camphor(c.h * 1.05, c.r * 1.15, false).translate(c.p[0], c.p[1], c.p[2]);
+    both(g, geo, inkMaterial({ vertexTone: true, shade: 0.55 }), hullMaterial({ px: 5.0, freq: 0.5 })); // a bold brush silhouette
+    const rope = new Mesh(
+      new TorusGeometry(0.95, 0.09, 6, 40).rotateX(Math.PI / 2).translate(c.p[0] + 0.25, c.p[1] + 1.35, c.p[2] + 0.1),
+      inkMaterial({ tone: 0.05, shade: 0.35 }),
+    );
+    g.add(rope);
+    reseed(23);
+    const blots: number[][] = [];
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2 + rnd() * 0.5;
+      const d = (k === 0 ? 0 : 0.45 + rnd() * 0.35) * c.r * 1.1;
+      blots.push([c.p[0] + Math.cos(a) * d, c.p[1] + c.h * (0.3 + rnd() * 0.1), c.p[2] + Math.sin(a) * d * 0.7 + 1.5, c.h * (0.42 + rnd() * 0.1), c.r * (0.85 + rnd() * 0.3), 2]);
+    }
+    g.add(treeSprites(blots, atlas));
+  }
+  // the brush strokes
+  const strokes = new Mesh(strokeGeometry(data.lines), strokeMaterial(brush(), { px: 4.2 }));
+  strokes.frustumCulled = false;
+  strokes.renderOrder = 5;
+  g.add(strokes);
+  // the pond and its koi
+  buildPond(g, data.pond);
+  // the cloud sea the climb rises into: camera-facing ink-wash cards on and around the stairs
+  const cloudTex = wash(512, 41, 14);
+  const climbClouds = cloudCards(pathClouds(data), cloudTex, { near: [0.6, 3.2] });
+  g.add(climbClouds);
+  let plazaClouds: Mesh | null = null;
+  // ink drops on the ground: two at the foot of the path (the export's own origin), two on the plaza
+  const sp = splat();
+  const spMat = washMaterial(sp, { ink: 1.0, alpha: 0.85, paperTint: 1.0 });
+  const drops: [number, number, number, number][] = [
+    [-1.3 + shift[0], 0.03 + shift[1], 1.2 + shift[2], 0.9],
+    [1.6 + shift[0], 0.03 + shift[1], -1.0 + shift[2], 0.5],
+    [-4, 0.03, 9, 1.1],
+    [6, 0.03, 6, 0.7],
+  ];
+  for (const [x, y, z, sz] of drops) {
+    const d = new Mesh(new PlaneGeometry(sz, sz), spMat);
+    d.position.set(x, y, z);
+    d.rotation.set(-Math.PI / 2, 0, 0);
+    d.renderOrder = 4;
+    d.frustumCulled = false;
+    g.add(d);
+  }
+  shared.uSun.value.set(...data.sun).normalize();
+  const bgU = (bg.material as ShaderMaterial).uniforms;
+  return {
+    group: g,
+    data,
+    setAtmosphere(a) {
+      (climbClouds.material as ShaderMaterial).uniforms.uVis.value = a.climbClouds;
+      if (plazaClouds) (plazaClouds.material as ShaderMaterial).uniforms.uVis.value = a.plazaClouds;
+      bgU.uSky.value = a.sky;
+    },
+    setLite(on) {
+      for (const h of tunnelHulls) h.visible = !on;
+    },
+    addPlazaClouds(start) {
+      if (plazaClouds) return;
+      plazaClouds = cloudCards(plazaClouds_(data, new Vector3(...start)), cloudTex, { near: [2.0, 10.0] });
+      g.add(plazaClouds);
+    },
+    dispose() {
+      g.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh) return;
+        m.geometry.dispose();
+        (m.material as Material).dispose();
+      });
+      for (const t of [atlas, cloudTex, sp, noren]) t.dispose();
+    },
+  };
+}
+
+/* ------------------------------------------------------------ the koi pond */
+function buildPond(group: Group, pond: InkData['pond']) {
+  const C = new Vector3(...pond.c);
+  const n = pond.outline.length;
+  const pos = [C.x, C.y, C.z];
+  const rim = [1];
+  pond.outline.forEach((p) => {
+    pos.push(...p);
+    rim.push(0);
+  });
+  const idx: number[] = [];
+  for (let i = 0; i < n; i++) idx.push(0, 1 + i, 1 + ((i + 1) % n));
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('rim', new Float32BufferAttribute(rim, 1));
+  geo.setIndex(idx);
+  const water = new Mesh(geo, new ShaderMaterial({
+    uniforms: { ...shared, uC: { value: C } },
+    vertexShader: /* glsl */ `attribute float rim; varying float vRim; varying vec3 vW;
+      void main(){ vRim = rim; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR;
+      ${CLOUD_GLSL}
+      varying float vRim; varying vec3 vW;
+      float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      void main(){
+        vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
+        float deep = smoothstep(0.02, 0.5, vRim);
+        float d = mix(0.4, 0.86, deep) + (vn(vW * 0.5 + uTime * 0.05) - 0.5) * 0.1;      // a deep ink wash
+        // slow ripple rings: thin, dry strokes of lighter water
+        float rr = length(vW.xz - uC.xz);
+        float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vn(vW * 0.8) * 3.0)) * 0.22 * deep;
+        d = max(0.0, d - ring);
+        float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
+        gl_FragColor = vec4(clouded(mix(P, uInk, d * r), P), 1.0);
+      }`,
+    side: DoubleSide,                  // the fan winds downward in Y-up
+  }));
+  water.frustumCulled = false;
+  group.add(water);
+  // koi: one fish, instanced, swimming in the vertex shader
+  const body = new SphereGeometry(0.5, 12, 7);
+  const bp = body.attributes.position;
+  const P: number[] = [];
+  const part: number[] = [];
+  for (let i = 0; i < bp.count; i++) {
+    const x = bp.getX(i);
+    const f = 0.32 + 0.68 * MathUtils.smoothstep(x + 0.5, 0, 0.55);
+    P.push(x, bp.getY(i) * 0.16 * f, bp.getZ(i) * 0.22 * f);
+    part.push(0);
+  }
+  const I = Array.from(body.index!.array as ArrayLike<number>);
+  body.dispose();
+  const tri = (vs: number[][]) => {
+    const b = P.length / 3;
+    for (const v of vs) {
+      P.push(v[0], v[1], v[2]);
+      part.push(1);
+    }
+    for (let i = 1; i < vs.length - 1; i++) I.push(b, b + i, b + i + 1, b, b + i + 1, b + i);
+  };
+  tri([[-0.48, 0, 0], [-0.84, 0.01, 0.24], [-0.68, 0, 0], [-0.84, -0.01, -0.24]]);
+  for (const s of [-1, 1]) tri([[0.16, -0.01, s * 0.06], [0.09, -0.03, s * 0.19], [0.04, -0.02, s * 0.09]]);
+  const kg = new InstancedBufferGeometry();
+  kg.setAttribute('position', new Float32BufferAttribute(P, 3));
+  kg.setAttribute('part', new Float32BufferAttribute(part, 1));
+  kg.setIndex(I);
+  reseed(13);
+  const KINDS = [0, 1, 2, 0, 1, 0, 2, 0, 1];
+  const N = KINDS.length;
+  const ext = pond.outline.reduce((m, p) => Math.max(m, Math.hypot(p[0] - C.x, p[2] - C.z)), 0);
+  const path = new Float32Array(N * 4);
+  const swim = new Float32Array(N * 4);
+  const kind = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const rx = ext * (0.18 + 0.22 * rnd());
+    const rz = ext * (0.14 + 0.18 * rnd());
+    path.set([(rnd() - 0.5) * ext * 0.5, (rnd() - 0.5) * ext * 0.35, rx, rz * (rnd() < 0.5 ? -1 : 1)], i * 4);
+    swim.set([(0.4 + 0.3 * rnd()) / Math.max(rx, rz), rnd() * 6.283, 0.8 + 0.25 * rnd(), 0.0], i * 4);
+    kind[i] = KINDS[i];
+  }
+  kg.setAttribute('iPath', new InstancedBufferAttribute(path, 4));
+  kg.setAttribute('iSwim', new InstancedBufferAttribute(swim, 4));
+  kg.setAttribute('iKind', new InstancedBufferAttribute(kind, 1));
+  kg.instanceCount = N;
+  const koi = new Mesh(kg, new ShaderMaterial({
+    uniforms: { ...shared, uC: { value: C } },
+    vertexShader: /* glsl */ `
+      attribute float part; attribute vec4 iPath; attribute vec4 iSwim; attribute float iKind;
+      uniform float uTime; uniform vec3 uC;
+      varying vec3 vL; varying float vPart, vKind; varying vec3 vW;
+      void main(){
+        float L = iSwim.z, t = uTime * iSwim.x + iSwim.y;
+        vec2 pp = iPath.xy + vec2(iPath.z * cos(t), iPath.w * sin(t));
+        vec2 tg = normalize(vec2(-iPath.z * sin(t), iPath.w * cos(t)));
+        vec3 f = vec3(tg.x, 0.0, tg.y), s = normalize(cross(vec3(0.0, 1.0, 0.0), f));
+        vec3 l = position;
+        l.z += 0.08 * clamp(0.5 - l.x, 0.0, 1.3) * sin(l.x * 7.0 - uTime * 5.0 + iSwim.y);
+        vec3 w = uC + vec3(pp.x, 0.02, pp.y) + (f * l.x + s * l.z + vec3(0.0, l.y * 0.3, 0.0)) * L;
+        vL = position; vPart = part; vKind = iKind; vW = w;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uInk, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR;
+      ${CLOUD_GLSL}
+      varying vec3 vL; varying float vPart, vKind; varying vec3 vW;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
+        vec2 q = vec2(vL.x * 6.0, vL.z * 9.0) + vKind * 3.7;
+        vec3 white = P * 0.98, orange = vec3(0.9, 0.36, 0.1), gold = vec3(0.93, 0.62, 0.18);
+        vec3 col = mix(white, orange, smoothstep(0.48, 0.55, vn(q)));               // kohaku
+        if (vKind > 0.5 && vKind < 1.5) col = mix(col, uInk, smoothstep(0.72, 0.76, vn(q * 2.3 + 5.0)));   // sanke
+        if (vKind > 1.5) col = gold * (0.88 + 0.2 * vn(q * 3.0));                   // ogon
+        if (vPart > 0.5) col = mix(col, white, 0.55);
+        col = mix(col, vec3(0.2, 0.24, 0.22), 0.08);                                // a breath of water above them
+        float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
+        gl_FragColor = vec4(clouded(mix(P, col, r), P), 1.0);
+      }`,
+    side: DoubleSide,
+  }));
+  koi.frustumCulled = false;
+  koi.renderOrder = 2;
+  group.add(koi);
+  return { water, koi };
+}
+
+/**
+ * Brush-painted trees: one camera-facing (about the vertical) quad per tree, its painting from
+ * the atlas (kind 0 cedar, 1 broadleaf, 2 a broadleaf blot for the camphor), one draw call.
+ */
+function treeSprites(rows: number[][], atlas: Texture) {
+  const n = rows.length;
+  const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const geo = new InstancedBufferGeometry().copy(plane as unknown as InstancedBufferGeometry);
+  plane.dispose();
+  const P = new Float32Array(n * 3);
+  const S = new Float32Array(n * 2);
+  const V = new Float32Array(n * 2);
+  reseed(77);
+  rows.forEach(([x, y, z, h, r, kind], i) => {
+    P.set([x, y, z], i * 3);
+    S.set([r * 2.0, h], i * 2);
+    V.set([Math.floor(rnd() * 4), kind === 0 ? 0 : kind === 2 ? 2 : 1], i * 2);   // 2 = the camphor (row 1, full ink)
+  });
+  geo.setAttribute('iPos', new InstancedBufferAttribute(P, 3));
+  geo.setAttribute('iSize', new InstancedBufferAttribute(S, 2));
+  geo.setAttribute('iCell', new InstancedBufferAttribute(V, 2));
+  geo.instanceCount = n;
+  const m = new Mesh(geo, new ShaderMaterial({
+    uniforms: { ...shared, uAtlas: { value: atlas } },
+    vertexShader: /* glsl */ `
+      attribute vec3 iPos; attribute vec2 iSize, iCell;
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
+      void main(){
+        vCanopy = iCell.y > 1.5 ? uv.y : 1.0;
+        vec3 toCam = cameraPosition - iPos;
+        vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
+        vec3 w = iPos + right * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
+        vUv = (uv + iCell) / vec2(4.0, 2.0);
+        vUv.y = 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0;
+        vUv.x = (uv.x + iCell.x) / 4.0;
+        vW = w; vDist = distance(w, cameraPosition);
+        vTone = iCell.y > 1.5 ? 1.0 : 0.72 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR;
+      uniform vec2 uMist; uniform vec3 uFogUp;
+      ${CLOUD_GLSL}
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
+      float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      void main(){
+        float a = texture2D(uAtlas, vUv).a;
+        a = smoothstep(0.03, 0.9, a) * smoothstep(0.42, 0.55, vCanopy);   // the camphor's blots: canopy only, its own trunk is 3D
+        float m = smoothstep(uMist.x, uMist.y, vDist);
+        m = max(m, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist));
+        float x = m * 3.0 + (vn(vW * 0.07) - 0.5) * 0.9;
+        m = clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
+        float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC) + (vn(vW * 0.18) - 0.5) * 9.0);
+        float d = a * vTone * (1.0 - m) * r * (1.0 - cloudAmt());
+        if (d < 0.01) discard;
+        // ink is layered, never covered: the wash MULTIPLIES what is already on the paper
+        gl_FragColor = vec4(mix(vec3(1.0), uInk / vec3(0.95, 0.915, 0.835), d), 1.0);
+      }`,
+    side: DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: ZeroFactor,
+    blendDst: SrcColorFactor,
+  }));
+  m.renderOrder = 1;
+  m.frustumCulled = false;
+  return m;
+}
+
+/**
+ * Clouds that live in the world: camera-facing ink-wash cards (paper-white masses with a dried
+ * grey rim and shaded bellies), each [x, y, z, width, height]. Soft everywhere: the card's own
+ * edge fades out, and it fades away as the camera comes within a few metres, so nothing clips
+ * hard against the lens.
+ */
+function cloudCards(cards: number[][], tex: Texture, { near = [1.5, 8.0], density = 0.95 }: { near?: [number, number]; density?: number } = {}) {
+  reseed(61);
+  const n = cards.length;
+  const plane = new PlaneGeometry(1, 1);
+  const geo = new InstancedBufferGeometry().copy(plane as unknown as InstancedBufferGeometry);
+  plane.dispose();
+  const P = new Float32Array(n * 3);
+  const S = new Float32Array(n * 2);
+  const K = new Float32Array(n);
+  cards.forEach(([x, y, z, w, h], i) => {
+    P.set([x, y, z], i * 3);
+    S.set([w, h], i * 2);
+    K[i] = rnd();
+  });
+  geo.setAttribute('iPos', new InstancedBufferAttribute(P, 3));
+  geo.setAttribute('iSize', new InstancedBufferAttribute(S, 2));
+  geo.setAttribute('iK', new InstancedBufferAttribute(K, 1));
+  geo.instanceCount = n;
+  const m = new Mesh(geo, new ShaderMaterial({
+    uniforms: { ...shared, uMap: { value: tex }, uVis: { value: 1 }, uNear: { value: new Vector2(...near) }, uDens: { value: density } },
+    vertexShader: /* glsl */ `
+      attribute vec3 iPos; attribute vec2 iSize; attribute float iK;
+      varying vec2 vUv; varying float vK, vDist;
+      void main(){
+        vec3 toCam = cameraPosition - iPos;
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
+        vec3 up = normalize(cross(toCam, right));
+        vec3 w = iPos + right * position.x * iSize.x + up * position.y * iSize.y;
+        vUv = uv; vK = iK; vDist = distance(w, cameraPosition);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap, uPaper; uniform vec3 uInk, uFogUp; uniform float uPaperPx, uVis, uDens; uniform vec2 uNear;
+      varying vec2 vUv; varying float vK, vDist;
+      void main(){
+        float a = texture2D(uMap, vec2(vK > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y)).a;   // flipped, never wrapped (no seam)
+        vec2 e = (vUv - 0.5) * 2.0;
+        a *= smoothstep(1.0, 0.55, length(e * vec2(0.9, 1.0)));               // never a straight edge
+        float rim = smoothstep(0.12, 0.3, a) * (1.0 - smoothstep(0.3, 0.6, a));     // the dried edge of the wash
+        float lower = smoothstep(0.65, 0.2, vUv.y);                                   // shaded bellies
+        vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
+        vec3 col = mix(P * 1.02, uInk, 0.04 + 0.34 * rim + 0.26 * lower * a);   // ink-wash masses: a grey body, darker rim and belly
+        col = mix(col, P, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist) * 0.85);   // the sea swallows the far ones too
+        float alpha = smoothstep(0.04, 0.45, a) * uDens * smoothstep(uNear.x, uNear.y, vDist) * uVis;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+      }`,
+    transparent: true,
+    depthWrite: false,
+  }));
+  m.frustumCulled = false;
+  m.renderOrder = 6;
+  return m;
+}
+
+/** The sea of clouds the upper stairs climb into: sparse at first, dense and high further up. */
+function pathClouds(data: InkData) {
+  reseed(71);
+  const V = (a: V3) => new Vector3(...a);
+  const g = data.torii.filter((t) => !t.gate).map((t) => V(t.p)).sort((a, b) => b.z - a.z);
+  const out: number[][] = [];
+  const START = 22;
+  for (let i = START; i < g.length; i++) {
+    const f = (i - START) / (g.length - 1 - START);          // 0 .. 1 up the path
+    const n = f < 0.08 ? (rnd() < 0.5 ? 1 : 0) : Math.round(1 + f * 4);
+    for (let k = 0; k < n; k++) {
+      const side = rnd() < 0.5 ? -1 : 1;
+      const lat = f < 0.35 ? side * (2.5 + rnd() * 6) : (rnd() - 0.5) * 2 * (1 + 7 * rnd());   // first beside the path, then on it
+      const w = 5 + f * 9 + rnd() * 5;
+      const p = g[i];
+      out.push([p.x + lat, p.y + 0.6 + rnd() * (1.0 + f * 2.5), p.z + (rnd() - 0.5) * 2, w, w * (0.45 + rnd() * 0.25)]);
+    }
+    // in the tunnel itself, low masses rolling over the steps, thickening with height
+    if (f > 0.15 && rnd() < 0.35 + f) {
+      const w = 2.5 + f * 4 + rnd() * 2;
+      const p = g[i];
+      out.push([p.x + (rnd() - 0.5) * 1.6, p.y + 0.5 + rnd() * 1.4, p.z, w, w * 0.5]);
+    }
+  }
+  // beyond the last exported gate the path continues into solid cloud
+  const a = g[g.length - 1];
+  const b = g[g.length - 12];
+  const dir = a.clone().sub(b).normalize();
+  for (let k = 0; k < 40; k++) {
+    const t = 2 + rnd() * 40;
+    const c = a.clone().addScaledVector(dir, t);
+    const w = 12 + rnd() * 14;
+    out.push([c.x + (rnd() - 0.5) * 24, c.y + rnd() * 10 - 1, c.z + (rnd() - 0.5) * 8, w, w * 0.55]);
+  }
+  return out;
+}
+
+/** The cloud layer over the plaza that the descent sinks through, densest where it starts. */
+function plazaClouds_(data: InkData, start: Vector3) {
+  reseed(81);
+  const out: number[][] = [];
+  const pc = data.plazaCentre;
+  const top = data.top;
+  for (let i = 0; i < 70; i++) {
+    const w = 26 + rnd() * 30;
+    out.push([pc[0] + (rnd() - 0.5) * 120, top + 16 + rnd() * 9, pc[2] + (rnd() - 0.5) * 110, w, w * (0.35 + rnd() * 0.2)]);
+  }
+  for (let i = 0; i < 26; i++) {                // a dense knot around the descent's start (the hidden cut)
+    const w = 8 + rnd() * 10;
+    out.push([start.x + (rnd() - 0.5) * 18, start.y - 3 + (rnd() - 0.5) * 8, start.z + (rnd() - 0.5) * 18, w, w * 0.6]);
+  }
+  return out;
+}

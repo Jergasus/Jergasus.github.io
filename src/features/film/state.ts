@@ -67,9 +67,17 @@ export const filmState = {
   view: { quaternion: [0, 0, 0, 1] as [number, number, number, number], fov: 0 },
   /** The torii loader (ToriiLoader.tsx): when its strokes were drawn, when it opened, and whether it was skipped (reduced motion). */
   loader: { drawnAt: -1, openedAt: -1, skipped: false },
-  /** The real-time canvas is on top of the journey's (the hand-off happened, or a story plays), and when it first was (ms, -1 before). */
+  /** The 3D canvas is on screen (from its mount: the hanging scroll is its first picture). */
   glShown: false,
-  glShownAt: -1,
+  /** When the plaza was first drawn (ms, performance.now; -1 before): nothing beyond what it needs may load before. */
+  plazaAt: -1,
+  /** The hanging scroll is what is drawn (the opening: loading, or the push into its painting). */
+  onScroll: true,
+  /**
+   * The opening (ink/opening.ts): how far the scroll has unrolled (0..1), the load's share in (0..1), and
+   * when the world was in and the scroll got its painting (ms, performance.now; -1 before).
+   */
+  opening: { open: 0, load: 0, paintedAt: -1 },
   /**
    * The hub (spec §8f/§8g): interaction state, never story state. The 2D pan
    * over the plaza (`target` where input asked, `pan` as drawn, damped by the
@@ -168,7 +176,9 @@ export function resetFilmState(): void {
   Object.assign(filmState.journey.drawn, { a: -1, b: -1, w: 0, shownA: -1, shownB: -1 });
   Object.assign(filmState.loader, { drawnAt: -1, openedAt: -1, skipped: false });
   filmState.glShown = false;
-  filmState.glShownAt = -1;
+  filmState.plazaAt = -1;
+  filmState.onScroll = true;
+  Object.assign(filmState.opening, { open: 0, load: 0, paintedAt: -1 });
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
   filmState.hub.hover = -1;

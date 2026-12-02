@@ -16,16 +16,12 @@ import { HUB, clampPan, hubPanBounds, metresPerPx, panDrag, pickSlot } from './h
 import { chooseSlot, enhanceHubLinks } from './hubHooks';
 import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
-import { JOURNEY_READY } from './events';
-import { JourneyPlayer } from './JourneyPlayer';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
-import { cleanShopUrl, connectShop, finishReturn, hasPlazaPlace, linkedShop, openLinkedShop, takePlazaPlace } from './shopStore';
-import { JOURNEY_BASE, POSTER } from './sequence';
+import { cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop, takePlazaPlace } from './shopStore';
 import { SHOP_STORY, shopFrameAt } from './shopTimeline';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
-import { ToriiLoader } from './ToriiLoader';
 
 const FilmScene = dynamic(() => import('./scene/FilmScene'), { ssr: false });
 
@@ -40,23 +36,20 @@ function showStoriesCalm(on: boolean): () => void {
 
 type Status = 'off' | 'loading' | 'ready' | 'failed';
 
-const INTENT = ['pointerdown', 'touchstart', 'scroll', 'keydown', 'wheel'] as const;
 
 /** Visible unless the page is known to be hidden (the server never is). */
 const pageVisible = () => typeof document === 'undefined' || !document.hidden;
 
 /**
- * The film (spec §6, §8g): a tall wrapper whose scroll drives the journey (a
- * frame sequence on a canvas over its poster, JourneyPlayer.tsx) and, at its
- * end, the real-time plaza (one 3D scene fixed over it). The beat sections
- * inside it carry the story's text for screen readers, search and the static
- * tier (spec §8d). On mount it picks the tier: `static` (reduced motion, no
- * WebGL) marks `<html data-stage="static">` and the sections become a calm
- * vertical page. Otherwise `pending`: the torii loader draws itself over the
- * poster until the opening's frames are in, the journey plays, and the
- * scene's chunk loads once they are (or straight away for a link that lands
- * on the plaza). The scene's first frame sets `ready`; an error sets `failed`
- * (back to the calm page). Scroll sets the film's exact progress
+ * The film (spec §6, §8i): a tall wrapper whose scroll drives one real-time 3D
+ * scene fixed behind the page, the ink world, from the hanging scroll to the
+ * plaza. The beat sections inside it carry the story's text for screen
+ * readers, search and the static tier (spec §8d). On mount it picks the tier:
+ * `static` (reduced motion, no WebGL) marks `<html data-stage="static">` and
+ * the sections become a calm vertical page. Otherwise `pending`: the scene's
+ * chunk loads at once, and its first picture is the hanging scroll, which
+ * unrolls while the ink world loads (the loader). The world in sets `ready`;
+ * an error sets `failed` (back to the calm page). Scroll sets the film's exact progress
  * (`filmState.target`); the scene damps toward it. A deep link to a beat
  * (`/#subida`) lands on that beat and snaps there, with no damping.
  */
@@ -117,35 +110,13 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     const disconnectShop = connectShop();
     // While the film plays, the plaza's links (the calm page's way) act as buttons that call its hooks.
     enhanceHubLinks(true);
-    let pendingStart: { kind: 'idle' | 'timeout'; handle: number } | null = null;
     const start = () => {
-      INTENT.forEach((type) => window.removeEventListener(type, start));
       if (live.current) setStage((s) => (s.status === 'off' ? { status: 'loading', tier } : s));
     };
-    // The journey's frames come first (they are the opening): the scene's chunk and the plaza's first load
-    // start once the opening's frames are in, on the next intent or as soon as the page is idle.
-    const whenIdle = () => {
-      pendingStart =
-        typeof window.requestIdleCallback === 'function'
-          ? { kind: 'idle', handle: window.requestIdleCallback(start, { timeout: 1200 }) }
-          : { kind: 'timeout', handle: window.setTimeout(start, 300) };
-    };
-    const onJourneyReady = () => {
-      INTENT.forEach((type) => window.addEventListener(type, start, { passive: true }));
-      if (document.readyState === 'complete') whenIdle();
-      else window.addEventListener('load', whenIdle, { once: true });
-    };
-    // A link that lands on the plaza (or a story) needs the scene now.
-    const atPlaza = linkedShop() !== undefined || location.hash === '#plaza' || location.hash === '#contacto' || hasPlazaPlace();
-    if (atPlaza) start();
-    else if (filmState.journey.readyAt >= 0) onJourneyReady();
-    else window.addEventListener(JOURNEY_READY, onJourneyReady, { once: true });
+    // The film is the scene from its first picture (the hanging scroll is the loader): it starts at once. The
+    // HTML text stays the LCP; the chunk and the world come after it.
+    start();
     return () => {
-      window.removeEventListener(JOURNEY_READY, onJourneyReady);
-      window.removeEventListener('load', whenIdle);
-      INTENT.forEach((type) => window.removeEventListener(type, start));
-      if (pendingStart?.kind === 'idle') window.cancelIdleCallback(pendingStart.handle);
-      else if (pendingStart?.kind === 'timeout') window.clearTimeout(pendingStart.handle);
       disconnectShop();
       teardown();
     };
@@ -658,16 +629,6 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       <div ref={storyRef} data-shop-story className="shop-story" hidden>
         {stories}
       </div>
-      {/* The journey: its first frame as the poster (the LCP, one per format), and the frames over it on a canvas. */}
-      <div className="journey" aria-hidden="true">
-        <picture className="journey__poster">
-          <source media="(max-aspect-ratio: 999/1000)" srcSet={`${JOURNEY_BASE}/${POSTER.phone}`} type="image/avif" />
-          <img src={`${JOURNEY_BASE}/${POSTER.desktop}`} alt="" fetchPriority="high" decoding="async" data-journey-poster />
-        </picture>
-        <JourneyPlayer />
-      </div>
-      {/* While the opening loads, a white torii draws itself over the poster's first torii. */}
-      <ToriiLoader />
       <BuildHud strings={hud} />
       <div ref={cue} className="film-cue" aria-hidden="true">
         <span />

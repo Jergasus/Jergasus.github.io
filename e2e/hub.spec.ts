@@ -407,9 +407,9 @@ test('the overlay reads on a light backdrop as on a dark one: opaque chips, doub
   }
 });
 
-// Spec §8g, Task 4c: the journey's frames come first; the plaza's first load (what the hand-off frame needs)
-// once the opening is in; its pan environment only after the hand-off. Lite drops the lanterns' live glow.
-test('the plaza loads after the opening, its environment after the hand-off; lite draws less', async ({ browser }) => {
+// Spec §8i: the plaza is part of the ink world (nothing of the retired photoreal plaza loads). Lite drops the
+// far tunnel's brush silhouettes: fewer draw calls.
+test('the plaza is the ink world\'s; lite draws less', async ({ browser }) => {
   const calls: Record<string, number> = {};
   for (const tier of ['full', 'lite'] as const) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -418,63 +418,36 @@ test('the plaza loads after the opening, its environment after the hand-off; lit
       if (lite) Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });
     }, tier === 'lite');
     const page = await context.newPage();
-    const asked: { url: string; journeyReady: boolean; plaza: boolean }[] = [];
-    await page.exposeFunction('__asked', (url: string, journeyReady: boolean, plaza: boolean) => asked.push({ url, journeyReady, plaza }));
-    await page.addInitScript(() => {
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) {
-          if (!e.name.includes('/film/plaza/')) continue;
-          const f = (window as unknown as { __film?: { journey: { readyAt: number }; frame: { plaza: boolean } } }).__film;
-          (window as unknown as { __asked: (u: string, r: boolean, p: boolean) => void }).__asked(e.name, (f?.journey.readyAt ?? -1) >= 0, f?.frame.plaza ?? false);
-        }
-      }).observe({ type: 'resource', buffered: true });
+    const retired: string[] = [];
+    page.on('request', (r) => {
+      if (/\/film\/(plaza|journey)\//.test(r.url())) retired.push(r.url());
     });
     await page.goto('/');
     await waitReady(page);
-    await page.waitForLoadState('networkidle');
-    // Nothing of the plaza before the opening's frames were in; none of its environment before the hand-off.
-    expect(asked.length).toBeGreaterThan(0);
-    for (const a of asked) expect(a.journeyReady, a.url).toBe(true);
-    expect(asked.some((a) => a.url.endsWith('/env.json'))).toBe(false);
-    await scrollTo(page, 0.95);
-    await page.waitForTimeout(500);
-    expect(asked.some((a) => a.url.endsWith('/env.json'))).toBe(false);
-    await scrollTo(page, 1);
-    await expect.poll(async () => (await film(page)).loaded.env, READY).toBe(true);
+    // On the stairs, where the tunnel's gates are drawn.
+    await scrollTo(page, 0.2);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const at = await film(page);
     expect(at.lite).toBe(tier === 'lite');
     calls[tier] = at.drawCalls;
+    await scrollTo(page, 1);
+    await expect.poll(async () => (await film(page)).frame.hub, READY).toBe(1);
+    expect(retired).toEqual([]);
     await context.close();
   }
   expect(calls.lite).toBeLessThan(calls.full);
   expect(calls.full).toBeLessThan(60);
 });
 
-test('an environment that fails to load is asked for once; the plaza keeps its picture and still works', async ({ page }) => {
-  let asked = 0;
-  await page.route('**/film/plaza/env.json', (route) => {
-    asked++;
-    return route.abort();
-  });
-  await atPlaza(page);
-  await page.waitForTimeout(1500);
-  expect(asked).toBe(1);
-  expect((await film(page)).loaded.env).toBe(false);
-  await expect(page.locator('html')).toHaveAttribute('data-hub', '');
-  const at = await centreOf(page, TIGRE);
-  await page.mouse.click(at.x, at.y);
-  await expect.poll(async () => (await film(page)).shop).toBe('le-tigre-cakes');
-});
-
-test('pacing: every beat of the journey is one build of scroll at 390 (2281 px), the plaza last', async ({ page }) => {
+test('pacing: the journey runs as the approved spike, 8 viewport heights, the plaza last', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const run = await page.evaluate(() => {
     const r = document.querySelector('[data-film]')!.getBoundingClientRect();
     return r.height - window.innerHeight;
   });
-  for (const b of BEATS.filter((x) => x.id !== 'hub' && x.to > x.from)) expect((b.to - b.from) * run, b.id).toBeCloseTo(2281, -1);
+  const journey = BEATS.filter((x) => x.to > x.from).reduce((sum, b) => sum + (b.to - b.from), 0) * run;
+  expect(journey / 844).toBeCloseTo(8 + 0.08, 1);
   expect(BEATS.filter((b) => b.to > b.from).at(-1)!.id).toBe('hub');
   expect(await maxScroll(page)).toBeGreaterThan(0);
 });
@@ -724,10 +697,11 @@ test('a pan during the arrival peek eases it out (no frame jumps), the pan on to
   const start = after[0].peek;
   expect(start).toBeGreaterThan(0.3);
   // It only ever comes down, and never faster than a ~300 ms ease (whatever the frame rate: a snap would drop
-  // it all in one frame), so it takes more than ~150 ms.
+  // it all in one frame), so it takes more than ~150 ms. A sample is read before the scene's frame runs: it holds
+  // the value of the frame before, eased over that frame's own interval (the one ending at the previous sample).
   for (let i = 1; i < after.length; i++) {
     expect(after[i].peek, `frame ${i}`).toBeLessThanOrEqual(after[i - 1].peek + 1e-9);
-    const dt = Math.min(after[i].t - after[i - 1].t, 100) / 1000;
+    const dt = Math.min(after[i - 1].t - samples[from + i - 2].t, 100) / 1000;
     if (after[i - 1].peek > 0.02) expect(after[i].peek, `frame ${i}`).toBeGreaterThanOrEqual(after[i - 1].peek * Math.exp(-14 * dt) - 1e-3);
   }
   const zeroAt = after.find((s) => s.peek === 0)!;

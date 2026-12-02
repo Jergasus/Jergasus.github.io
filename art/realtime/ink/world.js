@@ -55,59 +55,6 @@ function both(group, geom, mat, hull, { instanced = null } = {}) {
   if (hull) group.add(mk(hullGeometry(geom), hull));
 }
 
-/* ------------------------------------------------------------ stylised trees (unit size) */
-function cedar() {
-  reseed(5);
-  const parts = [];
-  const tone = (g, t) => {
-    g.setAttribute('aTone', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(t), 1));
-    return g;
-  };
-  parts.push(tone(new THREE.CylinderGeometry(0.035, 0.05, 0.45, 6).translate(0, 0.22, 0), 0.75));
-  for (let k = 0; k < 4; k++) {
-    const r = 1.0 - k * 0.2, h = 0.34;
-    const c = new THREE.ConeGeometry(r, h, 9, 2, true).translate(0, 0.32 + k * 0.17 + h / 2, 0);
-    const p = c.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i);
-      const n = 0.82 + 0.36 * rnd();
-      p.setXYZ(i, x * n, p.getY(i) + (rnd() - 0.5) * 0.03, z * n);
-    }
-    c.computeVertexNormals();
-    parts.push(tone(c, 0.5 + k * 0.03));
-  }
-  const g = mergeGeometries(parts.map((x) => x.toNonIndexed()));
-  g.computeVertexNormals();
-  return g;
-}
-
-function broadleaf() {
-  reseed(9);
-  const parts = [];
-  const tone = (g, t) => {
-    g.setAttribute('aTone', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(t), 1));
-    return g;
-  };
-  parts.push(tone(new THREE.CylinderGeometry(0.03, 0.06, 0.6, 6).translate(0, 0.3, 0), 0.7));
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2 + rnd();
-    const b = new THREE.IcosahedronGeometry(0.42 + rnd() * 0.18, 1);
-    const p = b.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const v = new THREE.Vector3().fromBufferAttribute(p, i);
-      v.multiplyScalar(0.85 + 0.3 * rnd());
-      v.y *= 0.7;
-      p.setXYZ(i, v.x, v.y, v.z);
-    }
-    b.translate(Math.cos(a) * 0.45, 0.68 + rnd() * 0.18, Math.sin(a) * 0.45);
-    parts.push(tone(b, 0.32 + rnd() * 0.08));
-  }
-  parts.push(tone(new THREE.IcosahedronGeometry(0.5, 1).scale(1, 0.75, 1).translate(0, 0.9, 0), 0.34));
-  const g = mergeGeometries(parts.map((x) => x.toNonIndexed()));
-  g.computeVertexNormals();
-  return g;
-}
-
 /** The sacred camphor: a gnarled, twisting trunk and a wide umbrella of canopy blots. */
 function camphor(h, r, canopy = true) {
   reseed(17);
@@ -301,7 +248,6 @@ function buildPond(group, pond) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('rim', new THREE.Float32BufferAttribute(rim, 1));
   geo.setIndex(idx);
-  const uTime = shared.uTime;
   const water = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: { ...shared, uC: { value: C } },
     vertexShader: /* glsl */ `attribute float rim; varying float vRim; varying vec3 vW;

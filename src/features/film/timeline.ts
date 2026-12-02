@@ -9,12 +9,13 @@ import { NEXT_SHOP_X } from './street';
  * a reverse scroll renders exactly the same state. Only p itself is damped
  * (FilmScene.tsx).
  *
- * The film is the journey (spec §8g): a pre-rendered frame sequence scrubbed
- * by the scroll (`seq`, 0..1, drawn by the sequence player), whose last frame
- * is the plaza seen from the hand-off camera. There the real-time plaza takes
- * over (`plaza`), its camera exactly the frame's, and goes live (`hub`): the
- * scroll ends there. The 2D pan over the plaza is interaction state, layered
- * on by the scene, never stored here.
+ * The film is the journey (spec §8i), in real time: its progress `seq` (0..1,
+ * the ink path's u, film/ink/path.ts: the hanging scroll, the climb, the
+ * clouds, the descent) ends on the plaza's hand-off camera. There the plaza
+ * goes live (`plaza`, then `hub`): the scroll ends there. The journey's camera
+ * is the ink path's (the scene's, from the world's data); this frame holds the
+ * plaza's. The 2D pan over the plaza is interaction state, layered on by the
+ * scene, never stored here.
  *
  * The approved act 1 (the dive through a shop's glass, its site building
  * itself, then explorable) lives on for the stall stories (shopTimeline.ts):
@@ -133,9 +134,9 @@ export interface FilmFrame {
   decode: number[];
   /** A stall's story (shopTimeline.ts `shopFrameAt`), not the film: no journey, no plaza. */
   shop: boolean;
-  /** The journey's frame sequence, 0 (the poster) .. 1 (its last frame, the hand-off), linear in p. */
+  /** The journey's progress, 0 (the hanging scroll) .. 1 (the plaza's hand-off view), linear in p (the ink path's u). */
   seq: number;
-  /** The real-time plaza has taken over from the sequence (its last frame reached). */
+  /** The journey has landed on the plaza (its hand-off view). */
   plaza: boolean;
 }
 
@@ -483,10 +484,10 @@ const smoothstep = (a: number, b: number, x: number) => {
 };
 
 /**
- * The film's state at progress p for a layout: the journey's frame (`seq`),
- * then the real-time plaza from the hand-off on, its camera the hand-off
- * camera (the scene adds the pan). Pure: with `out` it fills that frame in
- * place and allocates nothing.
+ * The film's state at progress p for a layout: the journey's progress (`seq`),
+ * then the plaza from the hand-off on, its camera the hand-off camera (the
+ * scene adds the pan; during the journey it takes the ink path's). Pure: with
+ * `out` it fills that frame in place and allocates nothing.
  */
 export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame()): FilmFrame {
   p = clamp01(p);
@@ -498,7 +499,8 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   hubPose(layout, ORIGIN, out.camera);
   out.seq = p >= JOURNEY_END ? 1 : p / JOURNEY_END;
   out.plaza = p >= JOURNEY_END;
-  out.street = out.plaza ? 1 : 0;
+  // The ink world is drawn all along the journey (spec §8i), and the plaza is part of it.
+  out.street = 1;
   out.hub = out.plaza ? smoothstep(JOURNEY_END + HUB_LIVE[0] * JOURNEY_HOLD, JOURNEY_END + HUB_LIVE[1] * JOURNEY_HOLD, p) : 0;
   // The pill shows from the plaza beat on (the plaza from above); the name and the cue only at the foot.
   out.pill = beat.id === 'hub' ? smoothstep(beat.from, beat.from + 0.01, p) : 0;

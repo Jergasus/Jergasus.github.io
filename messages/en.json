@@ -296,23 +296,19 @@
     "beats": {
       "foot": {
         "title": "custom websites for local businesses",
-        "body": "At the foot of a path of red torii, beside the forest, in the afternoon light."
-      },
-      "tunnel": {
-        "title": "Under the first torii",
-        "body": "The camera passes through the first torii into the tunnel of torii."
+        "body": "A hanging scroll unrolls with an ink painting of a red torii at the foot of a path of steps."
       },
       "climb": {
         "title": "The climb",
-        "body": "Stone steps between closely set torii, up the path."
+        "body": "The camera goes into the painting and climbs a few stone steps between red torii."
       },
       "clouds": {
-        "title": "Above the clouds",
-        "body": "Above the trees, the camera rises into a sea of clouds."
+        "title": "Into the clouds",
+        "body": "The path rises into a sea of ink clouds."
       },
       "descent": {
-        "title": "Through the clouds",
-        "body": "The camera slowly comes down through the clouds."
+        "title": "The clouds part",
+        "body": "The camera comes down as the clouds part over the plaza."
       },
       "hub": {
         "title": "The plaza",

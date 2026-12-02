@@ -3,12 +3,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { BEATS, JOURNEY_END, beatMid, beatValues } from '@/content/story';
-import { frameAt, type FilmFrame } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
 
-// Dentro del escaparate (spec §6, §8g): the home is one scroll-driven film, the
-// journey's frames up the torii path and down onto the plaza, where the
-// real-time scene takes over. Headless Chromium has WebGL through SwiftShader,
+// Dentro del escaparate (spec §6, §8i): the home is one scroll-driven film in
+// real time, the ink world: the hanging scroll, the climb, the clouds and down
+// onto the plaza. Headless Chromium has WebGL through SwiftShader,
 // so the whole film runs here. window.__film (src/features/film/state.ts)
 // exists only in the E2E build.
 
@@ -41,18 +40,9 @@ const film = (page: Page) =>
       layout: f.layout,
       lite: f.lite,
       glShown: f.glShown,
-      journey: { format: f.journey.format, count: f.journey.count, drawn: { ...f.journey.drawn } },
+      onScroll: f.onScroll,
     };
   });
-
-/** The largest gap between two camera poses. */
-function cameraGap(a: FilmFrame, b: FilmFrame): number {
-  let worst = Math.abs(a.camera.fov - b.camera.fov) + Math.abs(a.camera.roll - b.camera.roll);
-  for (let i = 0; i < 3; i++) {
-    worst = Math.max(worst, Math.abs(a.camera.position[i] - b.camera.position[i]), Math.abs(a.camera.target[i] - b.camera.target[i]));
-  }
-  return worst;
-}
 
 for (const { locale, prefix, messages } of LOCALES) {
   test(`${locale}: the home is the film, with its beats as sections in order`, async ({ page }) => {
@@ -79,27 +69,26 @@ for (const { locale, prefix, messages } of LOCALES) {
   });
 }
 
-test('the journey plays at the top; the plaza\'s scene loads behind it, hidden until the hand-off', async ({ page }) => {
+test('the film opens on the hanging scroll: the scene is on screen from its first picture', async ({ page }) => {
   await page.goto('/');
   await waitReady(page);
-  await expect(page.locator('[data-journey-canvas]')).toHaveAttribute('data-drawn', '', READY);
   const host = page.locator('[data-film-canvas]');
   await expect(host.locator('canvas')).toHaveCount(1);
   await expect(host).toHaveAttribute('aria-hidden', 'true');
   await expect(host).toHaveCSS('pointer-events', 'none');
-  await expect(host).toHaveCSS('visibility', 'hidden');
+  await expect(host).toHaveCSS('visibility', 'visible');
   const state = (await film(page))!;
   expect(state.tier).toBe('full');
   expect(state.canvas).toBe(true);
-  expect(state.glShown).toBe(false);
+  expect(state.glShown).toBe(true);
+  expect(state.onScroll).toBe(true);
   expect(state.frame.beat).toBe('foot');
-  expect(state.journey.drawn.a).toBe(0);
-  // Under the journey the scene draws nothing of the plaza.
-  expect(state.drawCalls).toBeLessThan(5);
+  // The scroll is its own small scene.
+  expect(state.drawCalls).toBeLessThan(12);
 });
 
 // Review Focus 1: a deep link lands on its beat and snaps: the very first read is the exact frame.
-test('/#subida lands mid-climb on its frame from the first read', async ({ page }) => {
+test('/#subida lands mid-climb from the first read, in the world', async ({ page }) => {
   await page.goto('/#subida');
   await waitReady(page);
   const climb = BEATS.find((b) => b.id === 'climb')!;
@@ -107,10 +96,7 @@ test('/#subida lands mid-climb on its frame from the first read', async ({ page 
   expect(state.p).toBeCloseTo(beatMid(climb), 3);
   expect(state.frame.beat).toBe('climb');
   expect(state.frame.seq).toBeCloseTo(beatMid(climb) / JOURNEY_END, 3);
-  // (The page's camera is the manifest's hand-off camera, which the Node-side frameAt has to within ~1e-5 m.)
-  expect(cameraGap(state.frame, frameAt(state.p, state.layout))).toBeLessThan(1e-4);
-  const want = Math.floor(state.frame.seq * (state.journey.count - 1));
-  await expect.poll(async () => (await film(page))!.journey.drawn.a, READY).toBe(want);
+  await expect.poll(async () => (await film(page))!.onScroll, READY).toBe(false);
 });
 
 // Review Focus 2: the film plays backwards to exactly where it started.
@@ -127,25 +113,20 @@ test('scrolling to the end and back to the top leaves the opening exactly as it 
     await page.waitForTimeout(400);
   }
   await expect.poll(async () => (await film(page))!.p, READY).toBeGreaterThan(0.999);
-  expect((await film(page))!.glShown).toBe(true);
+  expect((await film(page))!.onScroll).toBe(false);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(async () => (await film(page))!.p, READY).toBe(0);
   const state = (await film(page))!;
-  expect(state.glShown).toBe(false);
+  expect(state.onScroll).toBe(true);
   expect(state.frame.seq).toBe(0);
   expect(state.frame.plaza).toBe(false);
-  await expect.poll(async () => (await film(page))!.journey.drawn.a, READY).toBe(0);
-  // (The page's camera is the manifest's hand-off camera, which the Node-side frameAt has to within ~1e-5 m.)
-  expect(cameraGap(state.frame, frameAt(0, state.layout))).toBeLessThan(1e-4);
 });
 
-test('a phone plays the phone frames, lands on the plaza in the phone layout and stays under 60 draw calls', async ({ page }) => {
+test('a phone lands on the plaza in the phone layout and stays under 60 draw calls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#plaza');
   await waitReady(page);
-  const state = (await film(page))!;
-  expect(state.layout).toBe('mobile');
-  expect(state.journey.format).toBe('phone');
+  expect((await film(page))!.layout).toBe('mobile');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const at = (await film(page))!;
   expect(at.drawCalls).toBeGreaterThan(5);
@@ -205,23 +186,18 @@ test.describe('reduced motion', () => {
     await page.mouse.wheel(0, 400);
     await page.waitForTimeout(2000);
     await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(0);
-    await expect(page.locator('[data-journey-canvas]')).toBeHidden();
     expect((await film(page))!.canvas).toBe(false);
     for (const beat of BEATS) await expect(page.locator(`#${beat.anchor} :is(h1, h2)`), beat.id).toBeVisible();
     await expect(page.locator('#inicio [data-stage-still]')).toBeVisible();
-    // No journey, no loader: the calm page only.
-    await expect(page.locator('.journey')).toBeHidden();
-    await expect(page.locator('[data-torii-loader]')).toBeHidden();
     await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
   });
 });
 
-test('a plaza that fails to load leaves the calm page', async ({ page }) => {
-  await page.route('**/film/plaza/stalls.glb', (route) => route.abort());
+test('an ink world that fails to load leaves the calm page', async ({ page }) => {
+  await page.route('**/film/ink/world.pk.glb', (route) => route.abort());
   await page.goto('/#plaza');
   await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
   await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(0);
-  await expect(page.locator('.journey')).toBeHidden();
   await expect(page.locator('#subida h2')).toBeVisible();
 });
 
