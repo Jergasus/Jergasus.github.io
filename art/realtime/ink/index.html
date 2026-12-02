@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ink spike</title>
+<style>
+  html, body { margin: 0; background: #130f0d; }
+  body { overflow: hidden; overscroll-behavior: none; }
+  body.ready { overflow-y: auto; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: pan-y; }
+  #scroll { height: 900vh; }
+  #hud { position: fixed; left: 8px; top: 8px; font: 12px/1.4 ui-monospace, monospace; color: #fff; background: rgba(0,0,0,.5);
+         padding: 4px 6px; pointer-events: none; white-space: pre; }
+  #hud:empty { display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas></canvas>
+<div id="scroll"></div>
+<div id="hud"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

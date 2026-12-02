@@ -1,0 +1,323 @@
+/*
+ * The ink materials. Everything is drawn in display values straight onto washi: there is no
+ * post-processing pass, so the paper, the mist and the drawing-in front live in each material.
+ *
+ * Shared uniforms (one object, updated once per frame by main.js):
+ *   uSun        direction to the sun
+ *   uPaper      the washi tile, sampled in SCREEN space so the grain never swims
+ *   uPaperPx    1 / (tile size in device px)
+ *   uRevealC/R  the drawing-in brush front: a sphere around the camera that grows with scroll;
+ *               its edge is broken by brush-shaped noise and carries a wet, darker rim
+ *   uMist       near, far (m): layered ink-wash mist bands toward the paper
+ *   uCloud      0..1: the camera is inside the clouds, the world dissolves into the paper
+ *   uPx         world size of one screen px at 1 m (lines keep a constant brush width)
+ */
+import * as THREE from 'three';
+import { INK, PAPER } from './textures.js';
+
+export const shared = {
+  uSun: { value: new THREE.Vector3(0.6, 0.5, 0.6).normalize() },
+  uPaper: { value: null },
+  uPaperPx: { value: 1 / 512 },
+  uInk: { value: new THREE.Vector3(...INK) },
+  uPaperCol: { value: new THREE.Vector3(...PAPER) },
+  uRevealC: { value: new THREE.Vector3() },
+  uRevealR: { value: 0 },
+  uMist: { value: new THREE.Vector2(20, 80) },
+  uCloud: { value: 0 },
+  uPx: { value: 0.001 },
+  uTime: { value: 0 },
+  uRes: { value: new THREE.Vector2(1, 1) },     // drawing-buffer px (strokes keep a px width)
+};
+
+const NOISE = /* glsl */ `
+float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`;
+
+const COMMON = /* glsl */ `
+uniform vec3 uSun, uInk, uPaperCol, uRevealC;
+uniform sampler2D uPaper;
+uniform float uPaperPx, uRevealR, uCloud, uTime, uPx;
+uniform vec2 uMist;
+${NOISE}
+vec3 paper(){ return texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb; }
+// the drawing-in front: 1 painted, 0 blank paper
+float reveal(vec3 w){
+  float d = distance(w, uRevealC);
+  float n = vn(w * 0.18) * 0.65 + vn(w * 0.9) * 0.25 + vn(w * 4.0) * 0.1;
+  return smoothstep(uRevealR + 1.5, uRevealR - 1.5, d + (n - 0.5) * 9.0);
+}
+// layered mist: distance falls into three wash bands with ragged edges
+float mist(vec3 w, float dist){
+  float m = smoothstep(uMist.x, uMist.y, dist);
+  float x = m * 3.0 + (vn(w * 0.07) - 0.5) * 0.9;
+  return clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
+}`;
+
+const VERT = /* glsl */ `
+varying vec3 vW; varying vec3 vN; varying float vDist;
+#ifdef USE_TONE
+attribute float aTone; varying float vTone;
+#endif
+#ifdef MY_UV
+varying vec2 vUv2;
+#endif
+void main(){
+  mat4 M = modelMatrix;
+  #ifdef USE_INSTANCING
+  M = modelMatrix * instanceMatrix;
+  #endif
+  vec4 w = M * vec4(position, 1.0);
+  vW = w.xyz;
+  vN = normalize(mat3(M) * normal);
+  vDist = distance(w.xyz, cameraPosition);
+  #ifdef USE_TONE
+  vTone = aTone;
+  #endif
+  #ifdef MY_UV
+  vUv2 = uv;
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+/**
+ * The fill. tone: how dark the thing is in ink (0 paper .. 1 sumi). shade: how much the light
+ * adds. accent: a colour that replaces the ink (vermilion torii); map: a texture (the noren).
+ */
+export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null,
+  side = THREE.FrontSide } = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, uTone: { value: tone }, uShade: { value: shade },
+      uAccent: { value: accent ? new THREE.Vector3(...accent) : new THREE.Vector3() },
+      uMap: { value: map }, uGlow: { value: glow ? new THREE.Vector3(...glow) : new THREE.Vector3() } },
+    defines: { ...(accent ? { USE_ACCENT: '' } : {}), ...(map ? { USE_MAP: '' } : {}), ...(vertexTone ? { USE_TONE: '' } : {}),
+      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}) },
+    vertexShader: VERT,
+    fragmentShader: /* glsl */ `
+      ${COMMON}
+      uniform float uTone, uShade; uniform vec3 uAccent, uGlow; uniform sampler2D uMap;
+      varying vec3 vW; varying vec3 vN; varying float vDist;
+      #ifdef USE_TONE
+      varying float vTone;
+      #endif
+      #ifdef MY_UV
+      varying vec2 vUv2;
+      #endif
+      void main(){
+        vec3 N = normalize(vN);
+        if (!gl_FrontFacing) N = -N;
+        float l = dot(N, uSun) * 0.5 + 0.5;
+        float tone = uTone;
+        #ifdef USE_TONE
+        tone = vTone;
+        #endif
+        float d = tone + (1.0 - l) * uShade;
+        // three or four wash bands with soft, wandering edges
+        float x = d * 3.4 + (vn(vW * 0.9) - 0.5) * 0.55;
+        float band = (floor(x) + smoothstep(0.32, 0.68, fract(x))) / 3.4;
+        // dry brush in the shadow bands: streaks the brush skipped
+        float streak = vn(vec3(vW.x * 1.3 + vW.z * 0.7, vW.y * 9.0, vW.z * 1.3 - vW.x * 0.4));
+        band *= mix(1.0, 0.72 + 0.4 * smoothstep(0.25, 0.75, streak), smoothstep(0.35, 0.7, band));
+        float r = reveal(vW);
+        float m = mist(vW, vDist);
+        vec3 P = paper();
+        float dens = clamp(band, 0.0, 1.0) * (1.0 - m) * r;
+        float front = r * (1.0 - r) * 4.0 * (1.0 - m);          // the wet edge of the advancing brush
+        dens = max(dens, front * 0.22);
+        vec3 col = mix(P, uInk, dens);
+        #ifdef USE_ACCENT
+        vec3 acc = uAccent * (1.0 - 0.7 * smoothstep(0.12, 0.8, band)) * (0.88 + 0.2 * smoothstep(0.3, 0.7, streak));
+        col = mix(P, acc * (P / uPaperCol), r * (1.0 - 0.9 * m));
+        #endif
+        #ifdef USE_MAP
+        vec3 tc = texture2D(uMap, vUv2).rgb * (1.0 - 0.35 * smoothstep(0.2, 0.9, band));
+        col = mix(P, tc * (0.94 + 0.06 * P / uPaperCol), r * (1.0 - 0.9 * m));
+        #endif
+        #ifdef USE_GLOW
+        col = mix(P, uGlow, r * (1.0 - 0.6 * m));
+        #endif
+        col = mix(col, P, uCloud);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    side,
+  });
+}
+
+/** The inverted hull: the brush silhouette, its width wandering with noise along the outline. */
+export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0 } = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, uLinePx: { value: px }, uFreq: { value: freq }, uDark: { value: dark } },
+    vertexShader: /* glsl */ `
+      uniform float uLinePx, uFreq, uPx;
+      ${NOISE}
+      varying vec3 vW; varying float vDist;
+      void main(){
+        mat4 M = modelMatrix;
+        #ifdef USE_INSTANCING
+        M = modelMatrix * instanceMatrix;
+        #endif
+        vec4 w = M * vec4(position, 1.0);
+        vec3 n = normalize(mat3(M) * normal);
+        float dist = distance(w.xyz, cameraPosition);
+        float press = 0.35 + 1.25 * smoothstep(0.25, 0.8, vn(w.xyz * uFreq));    // thick and thin
+        w.xyz += n * uLinePx * press * uPx * dist;
+        vW = w.xyz; vDist = dist;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${COMMON}
+      uniform float uDark;
+      varying vec3 vW; varying float vDist;
+      void main(){
+        float r = reveal(vW);
+        float m = mist(vW, vDist);
+        float dry = smoothstep(0.2, 0.55, vn(vW * vec3(2.0, 14.0, 2.0)));
+        float a = r * (1.0 - m) * uDark * (0.7 + 0.3 * dry) * (1.0 - uCloud);
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(mix(paper(), uInk, a), 1.0);
+      }`,
+    side: THREE.BackSide,
+  });
+}
+
+/**
+ * Brush strokes along polylines (torii beams, stair nosings, eaves): a ribbon expanded in screen
+ * space so the brush keeps its width, textured with one stroke (pooled ends, dry body).
+ */
+export function strokeMaterial(brushTex, { px = 5 } = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, uBrush: { value: brushTex }, uLinePx: { value: px } },
+    vertexShader: /* glsl */ `
+      attribute vec3 aPrev, aNext; attribute float aSide, aU, aW, aSeed;
+      uniform float uLinePx; uniform vec2 uRes;
+      ${NOISE}
+      varying vec3 vW; varying float vDist, vU, vSide, vSeed;
+      vec2 scr(vec4 c){ return c.xy / c.w * uRes * 0.5; }
+      void main(){
+        vec4 c = projectionMatrix * viewMatrix * vec4(position, 1.0);
+        vec4 cp = projectionMatrix * viewMatrix * vec4(aPrev, 1.0);
+        vec4 cn = projectionMatrix * viewMatrix * vec4(aNext, 1.0);
+        vec2 dir = scr(cn) - scr(cp);
+        dir = length(dir) > 1e-4 ? normalize(dir) : vec2(1.0, 0.0);
+        vec2 nrm = vec2(-dir.y, dir.x);
+        float press = 0.75 + 0.5 * vn(position * 0.8 + aSeed);
+        float wob = (vn(position * 2.3 + aSeed * 3.0) - 0.5) * 1.6;
+        vec2 off = nrm * (aSide * uLinePx * aW * press + wob);
+        c.xy += off / (uRes * 0.5) * c.w;
+        c.z -= 0.0006 * c.w;                         // sit on top of the edge it draws
+        vW = position; vDist = distance(position, cameraPosition); vU = aU; vSide = aSide; vSeed = aSeed;
+        gl_Position = c;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${COMMON}
+      uniform sampler2D uBrush;
+      varying vec3 vW; varying float vDist, vU, vSide, vSeed;
+      void main(){
+        float a = texture2D(uBrush, vec2(vU, vSide * 0.5 + 0.5)).a;
+        float r = reveal(vW);
+        float m = mist(vW, vDist);
+        a *= r * (1.0 - m) * (1.0 - uCloud);
+        if (a < 0.03) discard;
+        gl_FragColor = vec4(uInk, a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+/** Build one geometry of ribbons from polylines [{p:[[x,y,z],..], w}]. */
+export function strokeGeometry(lines, step = 0.18) {
+  const P = [], prev = [], next = [], side = [], U = [], W = [], S = [], idx = [];
+  let base = 0;
+  lines.forEach((ln, li) => {
+    // resample the polyline at ~step metres
+    const pts = [];
+    for (let i = 0; i < ln.p.length - 1; i++) {
+      const a = new THREE.Vector3(...ln.p[i]), b = new THREE.Vector3(...ln.p[i + 1]);
+      const n = Math.max(1, Math.ceil(a.distanceTo(b) / step));
+      for (let k = 0; k < n; k++) pts.push(a.clone().lerp(b, k / n));
+    }
+    pts.push(new THREE.Vector3(...ln.p[ln.p.length - 1]));
+    let L = 0;
+    const acc = [0];
+    for (let i = 1; i < pts.length; i++) acc.push((L += pts[i].distanceTo(pts[i - 1])));
+    pts.forEach((p, i) => {
+      const pv = pts[Math.max(0, i - 1)], nx = pts[Math.min(pts.length - 1, i + 1)];
+      for (const s of [-1, 1]) {
+        P.push(p.x, p.y, p.z);
+        prev.push(pv.x, pv.y, pv.z);
+        next.push(nx.x, nx.y, nx.z);
+        side.push(s);
+        U.push(L > 0 ? acc[i] / L : 0);
+        W.push(ln.w ?? 1);
+        S.push(li * 1.37);
+      }
+      if (i < pts.length - 1) {
+        const v = base + i * 2;
+        idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+      }
+    });
+    base += pts.length * 2;
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('aPrev', new THREE.Float32BufferAttribute(prev, 3));
+  g.setAttribute('aNext', new THREE.Float32BufferAttribute(next, 3));
+  g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
+  g.setAttribute('aU', new THREE.Float32BufferAttribute(U, 1));
+  g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 1));
+  g.setAttribute('aSeed', new THREE.Float32BufferAttribute(S, 1));
+  g.setIndex(idx);
+  return g;
+}
+
+/** A transparent ink-wash sheet (clouds, mist, splatters): paper-tinted or ink-tinted. */
+export function washMaterial(map, { ink = 0.25, alpha = 0.8, paperTint = 1.0, reveal = true } = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, uMap: { value: map }, uInkAmt: { value: ink }, uAlpha: { value: alpha }, uPT: { value: paperTint },
+      uUseReveal: { value: reveal ? 1 : 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vW;
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      ${COMMON}
+      uniform sampler2D uMap; uniform float uInkAmt, uAlpha, uPT, uUseReveal;
+      varying vec2 vUv; varying vec3 vW;
+      void main(){
+        float a = texture2D(uMap, vUv).a;
+        float rim = smoothstep(0.15, 0.4, a) * (1.0 - smoothstep(0.4, 0.8, a));    // pigment pools at the rim
+        vec3 P = paper();
+        vec3 col = mix(P * uPT, uInk, uInkAmt * (0.6 + 0.8 * rim));
+        float r = uUseReveal > 0.5 ? reveal(vW) : 1.0;
+        float alpha = a * uAlpha * r;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** The page behind everything: the washi itself, with a faint wash of sky. */
+export function backgroundMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, uSky: { value: 0.0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      ${COMMON}
+      uniform float uSky;
+      varying vec2 vUv;
+      void main(){
+        vec3 P = paper();
+        float w = uSky * (0.06 + 0.1 * vn(vec3(vUv * vec2(3.0, 1.5), uTime * 0.01))) * smoothstep(0.3, 1.0, vUv.y);
+        gl_FragColor = vec4(mix(P, uInk, w), 1.0);
+      }`,
+    depthWrite: false,
+    depthTest: false,
+  });
+}
