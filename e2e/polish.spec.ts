@@ -41,6 +41,8 @@ async function atStory(page: Page) {
   await page.goto(`/${STORY}`);
   await waitReady(page);
   await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying), READY).toBe(true);
+  // The fly build's page (its shot comes in as the story starts).
+  await expect.poll(() => page.evaluate(() => window.__film!.loaded.build), READY).toBe(true);
 }
 
 /** Scrolls the story to progress q and waits for its drawn q to arrive. */
@@ -101,7 +103,7 @@ test('the HUD speaks the visitor’s language', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/en/${STORY}`);
   await waitReady(page);
-  await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying), READY).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying && window.__film!.loaded.build), READY).toBe(true);
   await scrollTo(page, hudPeak('desktop'));
   await expect(page.locator('[data-film-hud] [data-hud-text]')).toHaveText(['HEADER', 'IMAGE', 'TEXT', 'BUTTONS ✓', '1440']);
 });

@@ -46,6 +46,9 @@ export const formatFor = (aspect: number): Format => (aspect < 1 ? 'phone' : 'de
 
 export const frameUrl = (base: string, format: Format, i: number): string => `${base}/${format}/${String(i).padStart(4, '0')}.avif`;
 
+/** The poster per format, as the page's HTML names it (the LCP-priority image): the manifest's `poster` must be this. */
+export const POSTER: Readonly<Record<Format, string>> = { phone: 'phone/0000.avif', desktop: 'desktop/0000.avif' };
+
 /* ---------------------------------------------------------------- the frame at a position */
 
 export interface SequenceFrame {
@@ -66,6 +69,20 @@ export function sequenceFrame(s: number, count: number, out: SequenceFrame = { a
   out.b = w > 0 ? Math.min(a + 1, last) : a;
   out.w = out.b === a ? 0 : w;
   return out;
+}
+
+/** One draw of the cross-fade: a frame at an opacity, source-over what is already there. */
+export interface DrawOp {
+  frame: number;
+  alpha: number;
+}
+
+/**
+ * How the canvas draws the frames on screen: the first opaque, then the second over it at its weight, so
+ * the picture is a × (1 - w) + b × w. `b` < 0 (or w = 0): the first alone.
+ */
+export function drawOps(a: number, b: number, w: number): DrawOp[] {
+  return b < 0 || w <= 0 || b === a ? [{ frame: a, alpha: 1 }] : [{ frame: a, alpha: 1 }, { frame: b, alpha: w }];
 }
 
 /* ---------------------------------------------------------------- loading */

@@ -16,11 +16,12 @@ import { HUB, clampPan, hubPanBounds, metresPerPx, panDrag, pickSlot } from './h
 import { chooseSlot, enhanceHubLinks } from './hubHooks';
 import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
-import { JOURNEY_READY, JourneyPlayer } from './JourneyPlayer';
+import { JOURNEY_READY } from './events';
+import { JourneyPlayer } from './JourneyPlayer';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
 import { cleanShopUrl, connectShop, finishReturn, hasPlazaPlace, linkedShop, openLinkedShop, takePlazaPlace } from './shopStore';
-import { JOURNEY_BASE } from './sequence';
+import { JOURNEY_BASE, POSTER } from './sequence';
 import { SHOP_STORY, shopFrameAt } from './shopTimeline';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
@@ -660,8 +661,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       {/* The journey: its first frame as the poster (the LCP, one per format), and the frames over it on a canvas. */}
       <div className="journey" aria-hidden="true">
         <picture className="journey__poster">
-          <source media="(max-aspect-ratio: 999/1000)" srcSet={`${JOURNEY_BASE}/phone/0000.avif`} type="image/avif" />
-          <img src={`${JOURNEY_BASE}/desktop/0000.avif`} alt="" fetchPriority="high" decoding="async" data-journey-poster />
+          <source media="(max-aspect-ratio: 999/1000)" srcSet={`${JOURNEY_BASE}/${POSTER.phone}`} type="image/avif" />
+          <img src={`${JOURNEY_BASE}/${POSTER.desktop}`} alt="" fetchPriority="high" decoding="async" data-journey-poster />
         </picture>
         <JourneyPlayer />
       </div>

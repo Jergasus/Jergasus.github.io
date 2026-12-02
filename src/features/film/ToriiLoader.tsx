@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { JOURNEY_READY } from './JourneyPlayer';
+import { JOURNEY_READY } from './events';
 import { filmState } from './state';
 import { TORII } from './toriiOutline';
 import type { Format } from './sequence';

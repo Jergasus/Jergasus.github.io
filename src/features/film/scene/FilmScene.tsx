@@ -20,11 +20,12 @@ import { facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
 import { filmState } from '../state';
 import { frameAt, type Layout } from '../timeline';
 import { createExplore } from './Explore';
-import { createBuild, type Shot } from './Build';
+import { createBuild, type Build, type Shot } from './Build';
 import { applyCamera } from './Camera';
 import { createDive } from './Dive';
 import { createOutside } from './Outside';
 import { PAPER_BG, createPaper } from './Paper';
+import { GL_HIDDEN } from '../events';
 import { PLAZA_BG, forgetPlaza, loadPlaza, type PlazaVenue } from './Plaza';
 
 /*
@@ -96,9 +97,6 @@ function loadShot(slug: ProjectSlug, layout: Layout): Promise<LoadedShot> {
   return promise;
 }
 
-// This chunk loads as the film starts: ask for the shot right away, not once React has mounted the
-// scene (a cached promise; a failure is retried on the next mount).
-loadShot(FIRST_CASE, filmState.layout).catch(() => undefined);
 
 function forgetFailedShots() {
   for (const key of failedShots) shotPromises.delete(key);
@@ -113,40 +111,43 @@ interface World {
   dispose(): void;
 }
 
-function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state: RootState): World {
+function createWorld(venue: PlazaVenue, initial: Layout, state: RootState): World {
   const { scene, gl } = state;
   const camera = state.camera as PerspectiveCamera;
   scene.background = PLAZA_BG.clone();
-  const build = createBuild(initial, shot);
+  /**
+   * The fly build (a story's site flying in over the blueprint): made once its shot is in, which is asked for
+   * only once the plaza's environment is in, or as a fly story starts. The plaza's first frame never waits for it.
+   */
+  let build: Build | null = null;
   const dive = createDive(camera);
   const explore = createExplore(initial);
   const outside = createOutside();
   outside.setVenue(venue);
   // The paper build (Task 3's), for the stories that unfold (their shot comes in as the story starts).
   const paper = createPaper();
-  scene.add(build.group, outside.group, paper.group, explore.mesh, camera);
+  scene.add(outside.group, paper.group, explore.mesh, camera);
 
   /** Compiles everything once (shown, out of sight of nothing: the renderer only collects programs), so the hand-off frame never waits for a shader. */
   const precompile = () => {
     const overlay = camera.getObjectByName('passage');
     outside.showAll(true);
-    build.showAll(true);
+    build?.showAll(true);
     paper.showAll(true);
     if (overlay) overlay.visible = true;
     // Parallel where the GPU can (KHR_parallel_shader_compile); it collects what to compile right away.
     gl.compileAsync(scene, camera).catch(() => undefined);
     outside.showAll(false);
-    build.showAll(false);
+    build?.showAll(false);
     paper.showAll(false);
     if (overlay) overlay.visible = false;
   };
   precompile();
-  gl.initTexture(shot.texture);
   filmState.loaded.plaza = true;
 
   const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
   let resumes = filmState.resumes;
-  const size = { width: 1, height: 1 };
+  const size = { width: 1, height: 1, dpr: 1 };
   /** The pointer over the built page, -1..1 each way from its centre (the disarm leans toward it). */
   const tilt = { x: 0, y: 0 };
   let fpsTimer = 0;
@@ -209,14 +210,24 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
       venue.setLayout(layout);
       const flySlug = story?.build === 'fly' ? story.slug : FIRST_CASE;
       const buildKey = `${flySlug}:${layout}`;
-      if ((layout !== build.layout || flySlug !== buildSlug) && loadingBuild !== buildKey) {
+      const wantBuild = story?.build === 'fly' || filmState.loaded.env;
+      if (wantBuild && (!build || layout !== build.layout || flySlug !== buildSlug) && loadingBuild !== buildKey) {
         loadingBuild = buildKey;
         const wanted = layout;
         loadShot(flySlug, wanted)
           .then((s) => {
             if (filmState.layout !== wanted) return;
             gl.initTexture(s.texture);
-            build.setLayout(wanted, s);
+            if (build) build.setLayout(wanted, s);
+            else {
+              build = createBuild(wanted, s);
+              scene.add(build.group);
+              build.resize(size.height, size.dpr, size.width / size.height);
+              build.showAll(true);
+              gl.compileAsync(scene, camera).catch(() => undefined);
+              build.showAll(false);
+              filmState.loaded.build = true;
+            }
             buildSlug = flySlug;
             explore.setLayout(wanted);
           })
@@ -227,11 +238,13 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
       }
 
       // A story that unfolds as paper: its sheet folded blank at once, its print as soon as its shot is in.
+      // The layout a story's build is drawn in: the fly build's page as it is (a rotated phone swaps it once its shot is in).
+      const storyLayout = build?.layout ?? layout;
       if (story?.build === 'paper') {
-        const key = `${story.slug}:${build.layout}`;
+        const key = `${story.slug}:${storyLayout}`;
         if (paperKey !== key) {
           paperKey = key;
-          const l = build.layout;
+          const l = storyLayout;
           paper.setBlank(l, filmMedia(story.slug, l).slices);
           paper.showAll(true);
           gl.compileAsync(scene, camera).catch(() => undefined);
@@ -261,7 +274,19 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
           shop.snap = false;
         } else shop.q = damp(shop.q, shop.target, STORY_LAG, dt);
       }
-      const frame = story ? shopFrameAt(story.slug, shop.q, build.layout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);
+      const frame = story ? shopFrameAt(story.slug, shop.q, storyLayout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);
+
+      (scene.background as Color).copy(frame.crossed ? BLUE_BG : frame.paper ? PAPER_BG : PLAZA_BG);
+
+      // The real-time canvas shows over the journey's from the hand-off on, and in a story.
+      const shown = frame.plaza || frame.shop;
+      if (shown !== filmState.glShown) {
+        filmState.glShown = shown;
+        if (shown && filmState.glShownAt < 0) filmState.glShownAt = performance.now();
+        filmState.chrome.canvas?.toggleAttribute('data-shown', shown);
+        // The journey's player rests under this canvas: it draws again.
+        if (!shown) window.dispatchEvent(new Event(GL_HIDDEN));
+      }
 
       // The pan environment, once the plaza has taken over (or a story walks the camera off the hand-off).
       if (!envAsked && (frame.plaza || frame.shop)) {
@@ -279,14 +304,6 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
           });
       }
 
-      (scene.background as Color).copy(frame.crossed ? BLUE_BG : frame.paper ? PAPER_BG : PLAZA_BG);
-
-      // The real-time canvas shows over the journey's from the hand-off on, and in a story.
-      const shown = frame.plaza || frame.shop;
-      if (shown !== filmState.glShown) {
-        filmState.glShown = shown;
-        filmState.chrome.canvas?.toggleAttribute('data-shown', shown);
-      }
 
       // The plaza's 2D pan: damped toward what the input asked, laid over the frame's camera as the hub comes in.
       const hubState = filmState.hub;
@@ -317,7 +334,7 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
         const reach = forward.y < -0.05 ? (camera.position.y - 1.7) / -forward.y : 15;
         flyFrom.target.copy(camera.position).addScaledVector(forward, Math.min(Math.max(reach, 2), 60));
         if (shop.fly === 'out' && lastStory && lastInside) {
-          facingPose(lastStory.slot, build.layout, facing);
+          facingPose(lastStory.slot, storyLayout, facing);
           flyFrom.position.fromArray(facing.position);
           flyFrom.target.fromArray(facing.target);
           cutFlash = reducedMotion() ? 0 : CUT_FLASH_S;
@@ -359,6 +376,8 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
       }
       camera.updateMatrixWorld();
       camera.position.toArray(filmState.eye);
+      camera.quaternion.toArray(filmState.view.quaternion);
+      filmState.view.fov = camera.fov;
       // Scrolled past the end of a story (its way out played): back to the plaza.
       if (story && !shop.returning && !shop.flying && shop.q >= 0.999 && shop.target >= 0.999) requestReturn();
 
@@ -404,7 +423,7 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
       }
       // The disarm parts the fly build's page into its layers; on the paper page it lifts the flaps.
       const disarm = filmState.disarm;
-      build.update(frame, time, camera, filmState.lite, first ? disarm : 0, tilt);
+      build?.update(frame, time, camera, filmState.lite, first ? disarm : 0, tilt);
       paper.update(frame, first ? 0 : disarm, time);
       outside.update(frame, time, camera, filmState.lite, story?.slot ?? null);
       explore.update(frame, time, filmState.hover, disarm, camera, size, filmState.pageRect);
@@ -413,9 +432,9 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
       const hudDisarm = first ? disarm : 0;
       let hud = hudDisarm > 0.001;
       for (let i = 0; i < frame.hud.length; i++) hud ||= frame.hud[i] > 0;
-      if (hud) build.anchors(camera, size, filmState.hudAnchors);
+      if (hud && build) build.anchors(camera, size, filmState.hudAnchors);
       else filmState.hudAnchors.fill(Number.NaN);
-      applyHud(frame, hudDisarm, build.layout, size, filmState.hudAnchors);
+      applyHud(frame, hudDisarm, storyLayout, size, filmState.hudAnchors);
 
       // The chrome follows the frame (written only when it changes), and the plaza's overlay its fronts.
       applyChrome(frame);
@@ -434,12 +453,16 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
     resize(width, height, dpr) {
       size.width = width;
       size.height = height;
-      build.resize(height, dpr, width / height);
+      size.dpr = dpr;
+      build?.resize(height, dpr, width / height);
     },
     dispose() {
       dive.dispose();
-      scene.remove(build.group, outside.group, paper.group, explore.mesh, camera);
-      build.dispose();
+      scene.remove(outside.group, paper.group, explore.mesh, camera);
+      if (build) {
+        scene.remove(build.group);
+        build.dispose();
+      }
       paper.dispose();
       outside.dispose();
       explore.dispose();
@@ -451,10 +474,8 @@ function createWorld(venue: PlazaVenue, shot: LoadedShot, initial: Layout, state
 function FilmWorld({ onReady }: { onReady: () => void }) {
   const [layout] = useState(() => filmState.layout);
   const gl = useThree((s) => s.gl);
-  // Both at once: the shot must not wait for the plaza to arrive before it starts loading.
-  const shotLoad = loadShot(FIRST_CASE, layout);
+  // Only the plaza: its first frame is the hand-off, and nothing else may hold it up (the fly build's shot comes later).
   const venue = use(loadPlaza(layout, gl));
-  const shot = use(shotLoad);
   const get = useThree((s) => s.get);
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
@@ -463,13 +484,13 @@ function FilmWorld({ onReady }: { onReady: () => void }) {
   const readyFrame = useRef(0);
 
   useLayoutEffect(() => {
-    const w = createWorld(venue, shot, layout, get());
+    const w = createWorld(venue, layout, get());
     world.current = w;
     return () => {
       world.current = null;
       w.dispose();
     };
-  }, [venue, shot, layout, get]);
+  }, [venue, layout, get]);
 
   useLayoutEffect(() => {
     world.current?.resize(size.width, size.height, dpr);

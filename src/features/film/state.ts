@@ -39,9 +39,10 @@ export const filmState = {
   ready: false,
   /**
    * The real-time plaza's loads, once in the scene: what the hand-off frame needs (`plaza`), the pan
-   * environment (`env`, after the hand-off), and which story's shot is printed (its slug).
+   * environment (`env`, after the hand-off), the fly build (its shot: after the environment, or as a fly story
+   * starts), and which story's shot is printed (its slug).
    */
-  loaded: { plaza: false, env: false, story: null as string | null },
+  loaded: { plaza: false, env: false, build: false, story: null as string | null },
   /**
    * The journey's frame sequence (JourneyPlayer.tsx): its manifest and format, how many frames are in, when
    * the real load the opening waits for (the poster and the first keyframes) completed (ms, performance.now;
@@ -59,11 +60,16 @@ export const filmState = {
     draws: 0,
     /** The frames asked for, in order (the progressive load order, e2e). */
     asked: [] as number[],
+    /** The manifest's hand-off camera is not the one the plaza was baked for (plaza.ts setHandoff). */
+    handoffMismatch: false,
   },
+  /** The camera as drawn: its orientation and vertical fov (e2e: the plaza's camera at the hand-off is the manifest's). */
+  view: { quaternion: [0, 0, 0, 1] as [number, number, number, number], fov: 0 },
   /** The torii loader (ToriiLoader.tsx): when its strokes were drawn, when it opened, and whether it was skipped (reduced motion). */
   loader: { drawnAt: -1, openedAt: -1, skipped: false },
-  /** The real-time canvas is on top of the journey's (the hand-off happened, or a story plays). */
+  /** The real-time canvas is on top of the journey's (the hand-off happened, or a story plays), and when it first was (ms, -1 before). */
   glShown: false,
+  glShownAt: -1,
   /**
    * The hub (spec §8f/§8g): interaction state, never story state. The 2D pan
    * over the plaza (`target` where input asked, `pan` as drawn, damped by the
@@ -154,11 +160,13 @@ export function resetFilmState(): void {
   filmState.ready = false;
   filmState.loaded.plaza = false;
   filmState.loaded.env = false;
+  filmState.loaded.build = false;
   filmState.loaded.story = null;
-  Object.assign(filmState.journey, { manifest: null, count: 0, loaded: 0, readyAt: -1, failed: false, draws: 0, asked: [] });
+  Object.assign(filmState.journey, { manifest: null, count: 0, loaded: 0, readyAt: -1, failed: false, draws: 0, asked: [], handoffMismatch: false });
   Object.assign(filmState.journey.drawn, { a: -1, b: -1, w: 0, shownA: -1, shownB: -1 });
   Object.assign(filmState.loader, { drawnAt: -1, openedAt: -1, skipped: false });
   filmState.glShown = false;
+  filmState.glShownAt = -1;
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
   filmState.hub.hover = -1;

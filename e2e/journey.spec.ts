@@ -239,20 +239,51 @@ function diffAt(a: Buffer, b: Buffer, w: number, h: number, ox: number, oy: numb
   return sum / n / 255;
 }
 
+/** Whether (x, y) is inside a screen quad (4 corners as x0, y0 … x3, y3). */
+function inQuad(x: number, y: number, p: readonly number[]): boolean {
+  let inside = false;
+  for (let i = 0, j = 3; i < 4; j = i++) {
+    const [xi, yi, xj, yj] = [p[2 * i], p[2 * i + 1], p[2 * j], p[2 * j + 1]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** The mean difference over the pixels inside the stalls' fronts (RGB, w × h), and how many there were. */
+function maskedDiff(a: Buffer, b: Buffer, w: number, h: number, quads: readonly number[][]): { diff: number; pixels: number } {
+  let sum = 0;
+  let n = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!quads.some((q) => inQuad(x + 0.5, y + 0.5, q))) continue;
+      const i = (y * w + x) * 3;
+      for (let c = 0; c < 3; c++) sum += Math.abs(a[i + c] - b[i + c]);
+      n++;
+    }
+  }
+  return { diff: n ? sum / (3 * n) / 255 : 1, pixels: n };
+}
+
+/** The plaza at rest on the hand-off camera (pan 0), the page's chrome out of the way (it sits over both pictures alike). */
+async function atHandoff(page: Page) {
+  await page.goto('/#plaza');
+  await waitReady(page);
+  await expect.poll(() => page.evaluate(() => window.__film!.hub.hinted && window.__film!.hub.peek === 0 && window.__film!.glShown), READY).toBe(true);
+  await page.addStyleTag({ content: '[data-hub-bar],[data-dock],[data-hub-overlay],header,.film-name,nextjs-portal{visibility:hidden!important}' });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
 test.describe('the hand-off', () => {
-  test.skip(manifest.placeholder?.source === 'synthetic', 'synthetic placeholder frames: no Cycles hand-off frame to compare with');
-  for (const { width, height, format } of SIZES) {
-    test(`the real-time plaza is the journey's last frame: pixel diff below the threshold (${width})`, async ({ page }) => {
+  // The two native sizes, and two views of another aspect: the real-time camera covers the view as the frame does.
+  for (const { width, height, format } of [...SIZES, { width: 375, height: 667, format: 'phone' }, { width: 1920, height: 1080, format: 'desktop' }] as const) {
+    test(`the real-time plaza is the journey's last frame: pixel diff below the threshold (${width} × ${height})`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await page.goto('/#plaza');
-      await waitReady(page);
-      await expect.poll(() => page.evaluate(() => window.__film!.hub.hinted && window.__film!.hub.peek === 0 && window.__film!.glShown), READY).toBe(true);
-      // The page's chrome out of the way (it sits over both pictures alike).
-      await page.addStyleTag({ content: '[data-hub-bar],[data-dock],[data-hub-overlay],header,.film-name,nextjs-portal{visibility:hidden!important}' });
-      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await atHandoff(page);
+      const quads = await page.evaluate(() => window.__film!.hub.quads.filter((q) => q.depth > 0).map((q) => q.pts));
       const shot = await page.screenshot();
       const last = join(process.cwd(), 'public/film/journey', format, `${String(manifest[format].count - 1).padStart(4, '0')}.avif`);
-      const fine = meanDiff(await rgb(shot, width, height), await rgb(last, width, height));
+      const full = [await rgb(shot, width, height), await rgb(last, width, height)] as const;
+      const fine = meanDiff(...full);
       // At 1/4 scale the render's detail (texel noise, AA) averages out: what is left is the picture and its framing.
       const K = 4;
       const [w4, h4] = [Math.round(width / K), Math.round(height / K)];
@@ -262,13 +293,32 @@ test.describe('the hand-off', () => {
       // The camera is the frame's: moving the frame 2 % of the view any way only makes it worse.
       const step = Math.max(1, Math.round(0.02 * w4));
       const moved = [diffAt(a, b, w4, h4, step, 0), diffAt(a, b, w4, h4, -step, 0), diffAt(a, b, w4, h4, 0, step), diffAt(a, b, w4, h4, 0, -step)];
-      const note = `mean ${fine.toFixed(4)}, at 1/${K} ${coarse.toFixed(4)}; moved 2 %: ${moved.map((d) => d.toFixed(4)).join(' ')}`;
-      test.info().annotations.push({ type: `hand-off diff ${width}`, description: note });
-      console.log(`hand-off ${width}: ${note}`);
-      // Measured with the Cycles hand-off still as the last frame (Task 4b's side-by-side, SSIM ~0.85): ~0.03 and ~0.02.
+      // The real-time layer itself: the plate covers most of the view at rest, so the stalls' fronts get their own diff.
+      const stalls = maskedDiff(...full, width, height, quads);
+      const note = `mean ${fine.toFixed(4)}, at 1/${K} ${coarse.toFixed(4)}; stalls ${stalls.diff.toFixed(4)} (${stalls.pixels} px); moved 2 %: ${moved.map((d) => d.toFixed(4)).join(' ')}`;
+      test.info().annotations.push({ type: `hand-off diff ${width} × ${height}`, description: note });
+      console.log(`hand-off ${width} × ${height}: ${note}`);
       expect(fine).toBeLessThan(0.05);
       expect(coarse).toBeLessThan(0.035);
+      expect(stalls.pixels).toBeGreaterThan(0.01 * width * height);
+      expect(stalls.diff).toBeLessThan(0.06);
       for (const d of moved) expect(coarse).toBeLessThan(d);
+    });
+  }
+
+  // The manifest is the hand-off's truth: the camera the plaza draws with at the hand-off is its last frame's.
+  for (const { width, height, format } of SIZES) {
+    test(`the real-time camera at the hand-off is the manifest's (${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await atHandoff(page);
+      const at = await page.evaluate(() => ({ eye: [...window.__film!.eye], view: structuredClone(window.__film!.view), mismatch: window.__film!.journey.handoffMismatch }));
+      const h = manifest.handoff[format];
+      expect(at.mismatch).toBe(false);
+      at.eye.forEach((v, i) => expect(v, `position ${i}`).toBeCloseTo(h.position[i], 3));
+      const dot = at.view.quaternion.reduce((sum, v, i) => sum + v * h.quaternion[i], 0) / Math.hypot(...h.quaternion);
+      expect(Math.abs(dot)).toBeGreaterThan(1 - 1e-6);
+      // At the frames' own aspect, the fov is the manifest's.
+      expect(at.view.fov).toBeCloseTo(h.fov, 2);
     });
   }
 
@@ -323,26 +373,34 @@ test.describe('budgets', () => {
     }
   });
 
-  test('a phone\'s first plaza load (what the hand-off frame needs, the Basis transcoder included) is within 1.5 MB on the wire', async ({ page, browserName }) => {
+  // Everything the phone fetches on its way to the hand-off except the journey's own frames and the page itself
+  // (its HTML, JS, CSS and fonts: the 3D chunk has its own budget): the plaza's first load must be within 1.5 MB.
+  // On the wire: GitHub Pages gzips .glb, .wasm, .json and .bin, as the local server does (the report has the evidence).
+  test('a phone\'s whole path to the hand-off fetches within 1.5 MB of plaza, the Basis transcoder included', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'resource sizes are read through Chromium\'s resource timing');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/#plaza');
+    await page.goto('/');
     await waitReady(page);
-    await page.waitForLoadState('networkidle');
-    const wanted = [...initialFiles('mobile').map((f) => `/film/plaza/${f}`), '/film/plaza/basis/basis_transcoder.js', '/film/plaza/basis/basis_transcoder.wasm'];
-    const sizes = await page.evaluate((list) => {
+    await scrollTo(page, 1);
+    // The moment the real-time plaza first came on screen (stamped by the scene).
+    await expect.poll(() => page.evaluate(() => window.__film!.glShownAt), READY).toBeGreaterThan(0);
+    const sizes = await page.evaluate(() => {
+      const at = window.__film!.glShownAt;
       const out: Record<string, number> = {};
       for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
         const path = new URL(e.name).pathname;
-        if (list.includes(path)) out[path] = Math.max(out[path] ?? 0, e.encodedBodySize);
+        if (e.startTime > at || path.startsWith('/_next/') || path.startsWith('/film/journey/') || /\.(woff2?|ico|svg)$/.test(path)) continue;
+        out[path] = Math.max(out[path] ?? 0, e.encodedBodySize);
       }
       return out;
-    }, wanted);
-    expect(Object.keys(sizes).sort()).toEqual([...wanted].sort());
+    });
+    for (const f of [...initialFiles('mobile').map((x) => `/film/plaza/${x}`), '/film/plaza/basis/basis_transcoder.wasm']) expect(Object.keys(sizes), f).toContain(f);
+    // Nothing the hand-off does not need: no environment, no story's shot.
+    expect(Object.keys(sizes).filter((p) => p.endsWith('/env.json') || p.includes('/film/shots/'))).toEqual([]);
     const total = Object.values(sizes).reduce((a, b) => a + b, 0);
-    test.info().annotations.push({ type: 'phone first plaza load', description: ` B on the wire: ` });
-    console.log(`phone first plaza load: ${total} B on the wire ${JSON.stringify(sizes)}`);
-    expect(total).toBeLessThanOrEqual(1_572_864);
+    test.info().annotations.push({ type: 'phone path to the hand-off', description: `${total} B on the wire: ${JSON.stringify(sizes)}` });
+    console.log(`phone path to the hand-off: ${total} B on the wire ${JSON.stringify(sizes)}`);
+    expect(total).toBeLessThanOrEqual(1_500_000);
   });
 
   test('the lazy 3D chunk stays within 250 KB gzip', () => {

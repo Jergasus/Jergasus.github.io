@@ -94,10 +94,11 @@ for (const viewport of [
       expect(at.frame.beat).toBe('hub');
       expect(at.frame.hub).toBe(1);
       expect(at.p).toBeCloseTo(beatMid(HUB_BEAT), 3);
-      expect(cameraGap(at.frame, frameAt(at.p, at.layout))).toBeLessThan(1e-9);
+      // (The page's camera is the manifest's hand-off camera, which the Node-side frameAt has to within ~1e-5 m.)
+      expect(cameraGap(at.frame, frameAt(at.p, at.layout))).toBeLessThan(1e-4);
       // The arrival frame is the journey's hand-off camera, at pan 0.
       const pose = hubPose(at.layout, { x: 0, z: 0 });
-      for (let i = 0; i < 3; i++) expect(at.frame.camera.position[i]).toBeCloseTo(pose.position[i], 6);
+      for (let i = 0; i < 3; i++) expect(at.frame.camera.position[i]).toBeCloseTo(pose.position[i], 4);
       // Every stall you can choose has its front in front of the camera; Le Tigre's whole front on screen (spec §8h).
       expect(at.hub.quads).toHaveLength(projects.length);
       for (const q of at.hub.quads) expect(q.depth).toBeGreaterThan(0);
@@ -167,7 +168,8 @@ for (const viewport of [
       await page.mouse.up();
       // Released: back to the edge, the drawn pan springing back to it.
       const end = await film(page);
-      expect(end.hub.target.x).toBeCloseTo(bounds.x[0], 6);
+      // (The page pans from the manifest's camera: the bound to within ~1e-5 m of the Node-side one.)
+      expect(end.hub.target.x).toBeCloseTo(bounds.x[0], 4);
       await expect.poll(async () => (await film(page)).hub.pan.x, READY).toBeCloseTo(bounds.x[0], 2);
       expect(end.shop).toBeNull();
     });

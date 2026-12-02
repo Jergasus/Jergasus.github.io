@@ -16,7 +16,10 @@ const nextConfig: NextConfig = {
   experimental: { globalNotFound: true },
   turbopack: {
     resolveAlias: {
-      // KTX2Loader's zstd decoder: the plaza ships Basis ETC1S only (see the stub). Keeps the 3D chunk ≤ 250 KB gzip.
+      // KTX2Loader's zstd decoder: the plaza ships Basis ETC1S only (see the stub; plaza.test.ts checks every
+      // shipped KTX2). Keeps the 3D chunk ≤ 250 KB gzip. The alias matches the request string, so it also swaps
+      // the decoder of any other three/examples module importing '../libs/zstddec.module.js' (SPZLoader): none
+      // ships here; one that does needs the real decoder back.
       '../libs/zstddec.module.js': './src/features/film/scene/vendor/zstddec.ts',
     },
   },

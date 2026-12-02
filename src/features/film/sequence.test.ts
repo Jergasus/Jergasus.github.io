@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  POSTER,
   READY_KEYS,
   coverRect,
+  drawOps,
   formatFor,
   frameUrl,
   isKeyframe,
@@ -36,7 +38,6 @@ describe('sequenceFrame: the frame for a sequence position (pure)', () => {
       expect(f.b - f.a).toBeLessThanOrEqual(1);
       expect(f.w).toBeGreaterThanOrEqual(0);
       expect(f.w).toBeLessThan(1);
-      expect(1 - f.w + f.w).toBe(1);
       expect(f.a + f.w).toBeCloseTo(s * 96, 9);
     }
     expect(sequenceFrame(0.5 / 96, 97)).toEqual({ a: 0, b: 1, w: 0.5 });
@@ -49,6 +50,33 @@ describe('sequenceFrame: the frame for a sequence position (pure)', () => {
     expect(sequenceFrame(-1, 97)).toEqual({ a: 0, b: 0, w: 0 });
     expect(sequenceFrame(2, 97)).toEqual({ a: 96, b: 96, w: 0 });
     expect(sequenceFrame(0.5, 1)).toEqual({ a: 0, b: 0, w: 0 });
+  });
+});
+
+describe('drawOps: the cross-fade as the canvas draws it', () => {
+  /** Each frame's share of the picture after the ops, drawn source-over in order. */
+  const weights = (ops: { frame: number; alpha: number }[]) => {
+    const share = new Map<number, number>();
+    for (const op of ops) {
+      for (const [k, v] of share) share.set(k, v * (1 - op.alpha));
+      share.set(op.frame, (share.get(op.frame) ?? 0) + op.alpha);
+    }
+    return share;
+  };
+
+  it('draws a opaque, then b at w: a × (1 - w) + b × w, the weights summing to 1', () => {
+    for (let s = 0; s <= 1; s += 0.0137) {
+      const f = sequenceFrame(s, 97);
+      const w = weights(drawOps(f.a, f.b, f.w));
+      expect(w.get(f.a)).toBeCloseTo(1 - f.w, 12);
+      if (f.b !== f.a) expect(w.get(f.b) ?? 0).toBeCloseTo(f.w, 12);
+      expect([...w.values()].reduce((x, y) => x + y, 0)).toBeCloseTo(1, 12);
+    }
+  });
+
+  it('draws the first frame alone when there is no second (missing, or on a frame exactly)', () => {
+    expect(drawOps(5, -1, 0.4)).toEqual([{ frame: 5, alpha: 1 }]);
+    expect(drawOps(5, 6, 0)).toEqual([{ frame: 5, alpha: 1 }]);
   });
 });
 
@@ -117,8 +145,9 @@ describe('the manifest (the frame contract shared with the art task)', () => {
     expect(broken((m) => (((m.handoff as Record<string, Record<string, unknown>>).phone).quaternion = [0, 0, 1]))).toThrow();
   });
 
-  it('names its frames with four digits from 0000, per format', () => {
+  it('names its frames with four digits from 0000, per format; the poster is the first', () => {
     expect(frameUrl('/film/journey', 'phone', 0)).toBe('/film/journey/phone/0000.avif');
+    expect(POSTER).toEqual({ phone: 'phone/0000.avif', desktop: 'desktop/0000.avif' });
     expect(frameUrl('/film/journey', 'desktop', 123)).toBe('/film/journey/desktop/0123.avif');
   });
 

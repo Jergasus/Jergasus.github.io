@@ -81,3 +81,57 @@ export const HANDOFF: Record<Layout, HandoffCamera> = {
   mobile: { size: [390, 844], fov: 55.10562, position: [-2.30761, 15.64425, 25.35892], target: [-2.12786, 11.26053, 16.37278] },
   desktop: { size: [1440, 900], fov: 46.79553, position: [-0.45797, 13.44945, 22.89542], target: [-0.27822, 9.06574, 13.90927] },
 };
+
+/** The hand-off cameras as the plaza was baked for (camera.json): what the manifest's must match. */
+export const BAKED_HANDOFF: Readonly<Record<Layout, Readonly<HandoffCamera>>> = structuredClone(HANDOFF);
+
+/** How far a target stands along the view (m): any distance gives the same look. */
+const AIM = 10;
+
+/**
+ * A hand-off camera from the journey's manifest (sequence.ts `handoff[format]`: position, quaternion, fov)
+ * and its frames' size: the look-at target the camera's quaternion faces (three's cameras look down -z).
+ */
+export function handoffFromPose(pose: { position: readonly number[]; quaternion: readonly number[]; fov: number }, size: readonly [number, number]): HandoffCamera {
+  const [x, y, z, w] = pose.quaternion;
+  const n = Math.hypot(x, y, z, w) || 1;
+  const [qx, qy, qz, qw] = [x / n, y / n, z / n, w / n];
+  // (0, 0, -1) rotated by q
+  const fx = -2 * (qx * qz + qw * qy);
+  const fy = -2 * (qy * qz - qw * qx);
+  const fz = -(1 - 2 * (qx * qx + qy * qy));
+  const [px, py, pz] = pose.position;
+  return { size: [size[0], size[1]], fov: pose.fov, position: [px, py, pz], target: [px + AIM * fx, py + AIM * fy, pz + AIM * fz] };
+}
+
+/** Whether two hand-off cameras are the same picture: the same place (1 mm), the same view (0.001 rad), the same fov and aspect. */
+export function sameHandoff(a: HandoffCamera, b: HandoffCamera): boolean {
+  const dir = (c: HandoffCamera) => {
+    const d = [c.target[0] - c.position[0], c.target[1] - c.position[1], c.target[2] - c.position[2]];
+    const l = Math.hypot(d[0], d[1], d[2]);
+    return d.map((v) => v / l);
+  };
+  const da = dir(a);
+  const db = dir(b);
+  const cos = da[0] * db[0] + da[1] * db[1] + da[2] * db[2];
+  return (
+    a.position.every((v, i) => Math.abs(v - b.position[i]) < 1e-3) &&
+    Math.acos(Math.min(cos, 1)) < 1e-3 &&
+    Math.abs(a.fov - b.fov) < 1e-2 &&
+    Math.abs(a.size[0] / a.size[1] - b.size[0] / b.size[1]) < 1e-3
+  );
+}
+
+/**
+ * The journey's manifest is the hand-off's single source of truth (the art task renders its last frame from
+ * it): at run time the plaza's camera takes it (hubPose reads HANDOFF). Returns whether it is the camera the
+ * plaza was baked for (its plate projects from that one): false means the frames and the plaza disagree.
+ */
+export function setHandoff(layout: Layout, cam: HandoffCamera): boolean {
+  const h = HANDOFF[layout];
+  h.size = [cam.size[0], cam.size[1]];
+  h.fov = cam.fov;
+  h.position = [...cam.position] as Vec3;
+  h.target = [...cam.target] as Vec3;
+  return sameHandoff(cam, BAKED_HANDOFF[layout]);
+}

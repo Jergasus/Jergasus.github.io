@@ -80,6 +80,8 @@ async function atStory(page: Page) {
     const f = await film(page);
     return f.slug === SLUG && !f.flying;
   }, READY).toBe(true);
+  // The fly build's page (its shot comes in as the story starts).
+  await expect.poll(() => page.evaluate(() => window.__film!.loaded.build), READY).toBe(true);
 }
 
 /** Scrolls the story to its hold and waits for the page to be explorable. */

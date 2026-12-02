@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { JOURNEY_BASE, coverRect, formatFor, frameUrl, nearestLoaded, nextToLoad, parseManifest, readyFrames, sequenceFrame, type Format, type JourneyManifest } from './sequence';
+import { GL_HIDDEN, JOURNEY_READY } from './events';
+import { handoffFromPose, setHandoff } from './plaza';
+import { JOURNEY_BASE, coverRect, drawOps, formatFor, frameUrl, nearestLoaded, nextToLoad, parseManifest, readyFrames, sequenceFrame, type Format, type JourneyManifest } from './sequence';
 import { filmState } from './state';
 
 /*
@@ -18,8 +20,8 @@ import { filmState } from './state';
  * `?journey=animatic` plays the art task's animatic (public/film/journey-animatic) for the path gate.
  */
 
-/** The film's journey is ready (its real load is in): the torii loader opens, the scene may start loading. */
-export const JOURNEY_READY = 'film:journey-ready';
+/** The opening never waits longer than this for its frames (a stalled request): the film opens on the poster (ms). */
+export const READY_CAP_MS = 6000;
 
 const DPR_MAX = 1.5;
 /** Frames downloading at once. */
@@ -75,6 +77,8 @@ export function JourneyPlayer() {
       journey.count = count;
       journey.loaded = 0;
       journey.asked = [];
+      // A stalled request (no timeout of its own) must never keep the dark ground over the poster.
+      const cap = window.setTimeout(announceReady, READY_CAP_MS);
 
       const pump = () => {
         while (alive && inFlight < PARALLEL) {
@@ -124,7 +128,8 @@ export function JourneyPlayer() {
       const evict = () => {
         let extra = bitmaps.size - DECODED - pinned.size;
         if (extra <= 0) return;
-        const order = [...used.entries()].filter(([i]) => !pinned.has(i)).sort((a, b) => a[1] - b[1]);
+        // Only frames that are decoded: `used` also stamps frames still waiting for their decode.
+        const order = [...used.entries()].filter(([i]) => bitmaps.has(i) && !pinned.has(i)).sort((a, b) => a[1] - b[1]);
         for (const [i] of order) {
           if (extra <= 0) break;
           if (Math.abs(i - current) <= LOOKAHEAD) continue;
@@ -153,6 +158,7 @@ export function JourneyPlayer() {
           used.set(b, ++tick);
         },
         stop() {
+          window.clearTimeout(cap);
           abort.abort();
           for (const bm of bitmaps.values()) bm.close();
           bitmaps.clear();
@@ -184,14 +190,20 @@ export function JourneyPlayer() {
       }
     };
 
-    const draw = () => {
+    /** The draw loop runs only while this canvas can show: it rests under the real-time one (GL_HIDDEN wakes it). */
+    const wake = () => {
+      if (!alive || raf) return;
       raf = requestAnimationFrame(draw);
-      if (!run) return;
+    };
+    const draw = () => {
+      raf = 0;
       // Under the real-time canvas nothing of this one shows.
       if (filmState.glShown) {
         lastKey = '';
         return;
       }
+      raf = requestAnimationFrame(draw);
+      if (!run) return;
       const r = run;
       sequenceFrame(filmState.frame.seq, r.count, frame);
       r.need(frame.a, frame.b);
@@ -203,13 +215,11 @@ export function JourneyPlayer() {
       lastKey = key;
       changed = false;
       const rect = coverRect(r.spec.width, r.spec.height, size.w, size.h);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(r.bitmaps.get(shownA)!, rect.x, rect.y, rect.w, rect.h);
-      if (shownB >= 0) {
-        ctx.globalAlpha = frame.w;
-        ctx.drawImage(r.bitmaps.get(shownB)!, rect.x, rect.y, rect.w, rect.h);
-        ctx.globalAlpha = 1;
+      for (const op of drawOps(shownA, shownB, frame.w)) {
+        ctx.globalAlpha = op.alpha;
+        ctx.drawImage(r.bitmaps.get(op.frame)!, rect.x, rect.y, rect.w, rect.h);
       }
+      ctx.globalAlpha = 1;
       const d = journey.drawn;
       d.a = frame.a;
       d.b = frame.b;
@@ -228,6 +238,14 @@ export function JourneyPlayer() {
           if (!alive) return;
           manifest = parseManifest(json);
           journey.manifest = manifest;
+          // The manifest is the hand-off's truth: the plaza's camera takes its last frame's camera, and a camera
+          // the plaza was not baked for is flagged (its plate would not line up).
+          let same = true;
+          for (const [format, layout] of [['phone', 'mobile'], ['desktop', 'desktop']] as const) {
+            const f = manifest[format];
+            same = setHandoff(layout, handoffFromPose(manifest.handoff[format], [f.width, f.height])) && same;
+          }
+          journey.handoffMismatch = !same;
           resize();
           run = startFormat(formatFor(window.innerWidth / Math.max(window.innerHeight, 1)), manifest);
         })
@@ -237,8 +255,10 @@ export function JourneyPlayer() {
           announceReady();
         });
       resize();
-      raf = requestAnimationFrame(draw);
+      wake();
       window.addEventListener('resize', resize);
+      window.addEventListener(GL_HIDDEN, wake);
+      window.addEventListener('scroll', wake, { passive: true });
     };
     const first = requestAnimationFrame(begin);
     return () => {
@@ -246,6 +266,8 @@ export function JourneyPlayer() {
       cancelAnimationFrame(first);
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
+      window.removeEventListener(GL_HIDDEN, wake);
+      window.removeEventListener('scroll', wake);
       run?.stop();
       run = null;
       canvas.removeAttribute('data-drawn');

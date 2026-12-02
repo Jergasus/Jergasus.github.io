@@ -107,7 +107,8 @@ test('/#subida lands mid-climb on its frame from the first read', async ({ page 
   expect(state.p).toBeCloseTo(beatMid(climb), 3);
   expect(state.frame.beat).toBe('climb');
   expect(state.frame.seq).toBeCloseTo(beatMid(climb) / JOURNEY_END, 3);
-  expect(cameraGap(state.frame, frameAt(state.p, state.layout))).toBeLessThan(1e-9);
+  // (The page's camera is the manifest's hand-off camera, which the Node-side frameAt has to within ~1e-5 m.)
+  expect(cameraGap(state.frame, frameAt(state.p, state.layout))).toBeLessThan(1e-4);
   const want = Math.floor(state.frame.seq * (state.journey.count - 1));
   await expect.poll(async () => (await film(page))!.journey.drawn.a, READY).toBe(want);
 });
@@ -134,7 +135,8 @@ test('scrolling to the end and back to the top leaves the opening exactly as it 
   expect(state.frame.seq).toBe(0);
   expect(state.frame.plaza).toBe(false);
   await expect.poll(async () => (await film(page))!.journey.drawn.a, READY).toBe(0);
-  expect(cameraGap(state.frame, frameAt(0, state.layout))).toBe(0);
+  // (The page's camera is the manifest's hand-off camera, which the Node-side frameAt has to within ~1e-5 m.)
+  expect(cameraGap(state.frame, frameAt(0, state.layout))).toBeLessThan(1e-4);
 });
 
 test('a phone plays the phone frames, lands on the plaza in the phone layout and stays under 60 draw calls', async ({ page }) => {
