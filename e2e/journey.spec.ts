@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import sharp from 'sharp';
 import { BEATS, JOURNEY_END } from '@/content/story';
 import { CUT, SWAP, createInkPath, toPlaza, type InkData } from '@/features/film/ink/path';
 import type { Layout } from '@/features/film/timeline';
@@ -108,6 +109,82 @@ test.describe('the opening: the hanging scroll is the loader', () => {
   });
 });
 
+/* ------------------------------------------------------------ the hand-over */
+
+/** Decoded RGB of a screenshot, downscaled by `k` (a box average): the picture, without per-pixel render noise. */
+async function rgb(input: Buffer, w: number, h: number, k = 1) {
+  const img = sharp(input).resize(w, h, { fit: 'cover' }).removeAlpha();
+  const out = k > 1 ? img.resize(Math.round(w / k), Math.round(h / k), { kernel: 'cubic' }) : img;
+  return (await out.raw().toBuffer({ resolveWithObject: true })).data;
+}
+/** The mean difference of a against b moved by (ox, oy) px, over where they overlap (RGB, w × h). */
+function diffAt(a: Buffer, b: Buffer, w: number, h: number, ox = 0, oy = 0): number {
+  let sum = 0;
+  let n = 0;
+  for (let y = Math.max(0, -oy); y < Math.min(h, h - oy); y++) {
+    for (let x = Math.max(0, -ox); x < Math.min(w, w - ox); x++) {
+      const i = (y * w + x) * 3;
+      const j = ((y + oy) * w + (x + ox)) * 3;
+      for (let c = 0; c < 3; c++) sum += Math.abs(a[i + c] - b[j + c]);
+      n += 3;
+    }
+  }
+  return sum / n / 255;
+}
+
+/** Scrolls to p and waits until the damped p has landed on the scroll's target exactly (and one more frame is drawn). */
+async function settleAt(page: Page, p: number) {
+  await scrollTo(page, p);
+  await expect.poll(() => page.evaluate(() => Math.abs(window.__film!.p - window.__film!.target)), READY).toBeLessThan(1e-9);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
+// Review 4d, M2: the painting IS the live view at the foot, so the swap from the scroll to the world at SWAP
+// shows nothing: the last frame of the push and the first of the world are the same picture.
+test.describe('the hand-over from the painting to the world', () => {
+  // Review 4d, M4: a phone turned (or a window resized) after the painting was made paints it again for the new view.
+  for (const { width, height, from } of [
+    { width: 390, height: 844, from: null },
+    { width: 1440, height: 900, from: null },
+    { width: 844, height: 390, from: { width: 390, height: 844 } },
+  ]) {
+    test(`the world's first frame is the painting's last: pixel diff below the threshold (${width} × ${height}${from ? `, turned from ${from.width} × ${from.height}` : ''})`, async ({ page }) => {
+      await page.setViewportSize(from ?? { width, height });
+      await page.goto('/');
+      await waitReady(page);
+      if (from) {
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        await page.setViewportSize({ width, height });
+      }
+      // Only the canvas: the page's text and chrome scroll over both pictures differently.
+      await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
+      await settleAt(page, pAt(SWAP * 0.999));
+      expect((await film(page)).onScroll).toBe(true);
+      const painting = await page.screenshot();
+      await settleAt(page, pAt(SWAP + 0.0005));
+      expect((await film(page)).onScroll).toBe(false);
+      const world = await page.screenshot();
+      const fine = diffAt(await rgb(painting, width, height), await rgb(world, width, height), width, height);
+      // At 1/4 scale the painting's texels (it is upscaled on a wide view) and the AA average out: what is
+      // left is the picture and its framing.
+      const K = 4;
+      const [w4, h4] = [Math.round(width / K), Math.round(height / K)];
+      const a = await rgb(painting, width, height, K);
+      const b = await rgb(world, width, height, K);
+      const coarse = diffAt(a, b, w4, h4);
+      // The framing is the world's: moving it 2 % of the view any way only makes it worse.
+      const step = Math.max(1, Math.round(0.02 * w4));
+      const moved = [diffAt(a, b, w4, h4, step, 0), diffAt(a, b, w4, h4, -step, 0), diffAt(a, b, w4, h4, 0, step), diffAt(a, b, w4, h4, 0, -step)];
+      const note = `mean ${fine.toFixed(4)}, at 1/${K} ${coarse.toFixed(4)}; moved 2 %: ${moved.map((d) => d.toFixed(4)).join(' ')}`;
+      test.info().annotations.push({ type: `hand-over diff ${width} × ${height}`, description: note });
+      console.log(`hand-over ${width} × ${height}: ${note}`);
+      expect(fine).toBeLessThan(0.05);
+      expect(coarse).toBeLessThan(0.04);
+      for (const d of moved) expect(coarse).toBeLessThan(d);
+    });
+  }
+});
+
 /* ------------------------------------------------------------ the journey's camera */
 
 for (const { width, height, layout } of [
@@ -185,22 +262,36 @@ test.describe('budgets', () => {
     expect(total).toBeLessThanOrEqual(1_000_000);
   });
 
-  test('the lazy 3D chunk stays within 250 KB gzip', () => {
+  // Everything the 3D loads (its chunk and any chunk it pulls in with it, such as a shared three.js core) within
+  // 250,000 B gzip; the stories' chunk (scene/stories.ts) comes later, on the first story, and is reported apart.
+  test('the lazy 3D load stays within 250,000 B gzip; the stories\' chunk is apart', async ({ page }) => {
     const dir = join(process.cwd(), 'out/_next/static/chunks');
     test.skip(!existsSync(dir), 'no production build in out/');
-    const chunks = readdirSync(dir, { recursive: true })
+    const files = readdirSync(dir, { recursive: true })
       .map(String)
-      .filter((f) => f.endsWith('.js'))
-      .map((f) => join(dir, f));
-    // The scene's chunk: the one with the ink world's shared uniforms.
-    const scene = chunks.filter((f) => readFileSync(f, 'utf8').includes('uRevealC'));
-    expect(scene.length).toBeGreaterThan(0);
-    for (const f of scene) {
-      const gz = gzipSync(readFileSync(f)).length;
-      test.info().annotations.push({ type: 'lazy 3D chunk', description: `${f.split('/').pop()}: ${gz} B gzip` });
-      console.log(`lazy 3D chunk ${f.split('/').pop()}: ${gz} B gzip`);
-      expect(gz).toBeLessThanOrEqual(250 * 1024);
-    }
+      .filter((f) => f.endsWith('.js'));
+    const text = (f: string) => readFileSync(join(dir, f), 'utf8');
+    const gz = (f: string) => gzipSync(readFileSync(join(dir, f))).length;
+    const scene = files.filter((f) => text(f).includes('uRevealC'));
+    const stories = files.filter((f) => text(f).includes('uFold') && !scene.includes(f));
+    expect(scene.length).toBe(1);
+    expect(stories.length).toBe(1);
+    await page.goto('/');
+    await waitReady(page);
+    // What the page fetched from the scene's chunk on: the 3D's whole load.
+    const loaded = await page.evaluate((name) => {
+      const js = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((e) => e.name.endsWith('.js'));
+      const at = js.find((e) => e.name.endsWith(name))!.startTime;
+      return js.filter((e) => e.startTime >= at).map((e) => new URL(e.name).pathname.split('/').pop()!);
+    }, scene[0].split('/').pop()!);
+    expect(loaded).not.toContain(stories[0].split('/').pop());
+    const parts = loaded.map((f) => [f, gz(files.find((x) => x.endsWith(f))!)] as const);
+    const total = parts.reduce((sum, [, b]) => sum + b, 0);
+    const note = `3D load ${total} B gzip (${parts.map(([f, b]) => `${f} ${b}`).join(', ')}); stories chunk ${gz(stories[0])} B gzip`;
+    test.info().annotations.push({ type: 'chunks', description: note });
+    console.log(note);
+    expect(total).toBeLessThanOrEqual(250_000);
+    expect(gz(stories[0])).toBeLessThanOrEqual(250_000);
   });
 
   // Sampled on a desktop, on the GPU (playwright.config.ts): the runtime monitor's frame rate over its window.
