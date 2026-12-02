@@ -14,6 +14,9 @@ export const displayFont = localFont({
   weight: '800',
   variable: '--ff-display',
   fallback: ['Helvetica Neue', 'Arial', 'sans-serif'],
+  // Not preloaded: the home's first screen has no headline (only the mono name over the canvas), and the swap
+  // from the metric-matched fallback keeps every other page's first paint (review 4d, Lighthouse LCP).
+  preload: false,
 });
 
 /** Atkinson Hyperlegible Next (wght 400–700): everything people read. */
@@ -22,9 +25,10 @@ export const textFont = localFont({
   weight: '400 700',
   variable: '--ff-text',
   fallback: ['system-ui', 'sans-serif'],
+  preload: false,
 });
 
-/** Geist Mono Medium (500): the small kickers and the process numerals. */
+/** Geist Mono Medium (500): the small kickers and the process numerals; the home's first screen (its name). Preloaded. */
 export const monoFont = localFont({
   src: './fonts/geist-mono-500-latin.woff2',
   weight: '500',
