@@ -371,6 +371,14 @@ def use_gpu(sc):
         for d in prefs.devices:
             d.use = d.type == "METAL"
         sc.cycles.device = "GPU"
+        # MetalRT (hardware ray tracing) crashed the Apple GPU driver repeatedly (SIGTRAP in AGX
+        # UserIntersectionFunctionTable / BVHMetal::build_TLAS): use Cycles' own BVH instead
+        if hasattr(prefs, "metalrt"):
+            ids = [i.identifier for i in prefs.bl_rna.properties["metalrt"].enum_items]
+            if "OFF" in ids:
+                prefs.metalrt = "OFF"
+            print("METALRT", prefs.metalrt, "of", ids)
+        sc.cycles.denoising_use_gpu = False   # OIDN on Metal (MPSGraph) crashed beside kernel compiles
     except Exception as ex:
         print("GPU unavailable, rendering on CPU:", ex)
 
@@ -2002,29 +2010,8 @@ def build_plaza(coll, meshes, projects, masks, M):
     rocks = [meshes[f"rock_moss_set_01_rock0{i}"] for i in range(1, 7)]
     ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
     for sx in (-1, 1):
-        cx, cy, gw, gd = sx * 2.35, -2.2, 2.9, 4.2
-        nx, ny = 46, 66
-        hs = []
-        for j in range(ny + 1):
-            for i in range(nx + 1):
-                x, y = (i / nx - 0.5) * gw, (j / ny - 0.5) * gd
-                e = math.hypot(x / 0.82, y / 1.36)
-                warp = (0.30 * mnoise.noise(Vector((x * 1.4 + sx * 7.0, y * 1.4, 0.3)))
-                        + 0.12 * mnoise.noise(Vector((x * 4.5, y * 4.5 + sx * 3.0, 1.7))))
-                f = 1.0 - e + warp
-                hi = 0.03 * mnoise.noise(Vector((x * 9.0, y * 9.0, 2.9)))
-                h = 0.15 * float(smooth(f, 0.0, 0.7)) + hi - 0.022
-                hs.append((x, y, max(h, -0.03), h))
-        verts = [(x, y, z) for (x, y, z, _) in hs]
-        faces, uvs = [], []
-        for j in range(ny):
-            for i in range(nx):
-                k = j * (nx + 1) + i
-                q = (k, k + 1, k + nx + 2, k + nx + 1)
-                if max(hs[c][3] for c in q) > -0.005:          # only faces that reach the surface
-                    faces.append(q)
-                    uvs.append([(verts[c][0], verts[c][1]) for c in q])
-        bed.add_raw(verts, faces, uvs, 0, 0.5, True, P.plaza_frame(cx, cy, 0, T))
+        cx, cy = sx * 2.35, -2.2
+        moss_field(bed, P.plaza_frame(cx, cy, 0, T), 2.9, 4.2, 0.82, 1.36, sx * 7.0)
         for (ra, rb, rs) in ((cx - sx * 0.35, cy + 0.6, 0.32), (cx + sx * 0.3, cy - 0.7, 0.22)):
             q = P.plaza(ra, rb)
             inst(coll, rng.choice(rocks), (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), rs, "bed_rock")
@@ -2052,6 +2039,7 @@ def build_plaza(coll, meshes, projects, masks, M):
         o.matrix_world = P.plaza_frame(0, DARK_B, 0, T + 0.34)
     # the wings: a stall on every slot that has a project, an empty dressed plot on the rest
     gmb = MB()                                   # every lit lantern's paper core, one emissive mesh
+    gmoss, gbench = MB(), MB()                   # the spare slots' gardens
     GLOWS.clear()
     paper = mat_paper("chochin_paper", glow=STALL_GLOW["chochin"])
     lmb = MB()
@@ -2064,9 +2052,8 @@ def build_plaza(coll, meshes, projects, masks, M):
         marker.matrix_world = fr
         for key in ("wing", "k", "deg", "roof"):
             marker[key] = sl[key]
-        if sl["project"] is None:
-            lantern(emb, M["granite"], fr @ tm(1.3, 0.7, 0.04), 1.45, rng, glow=gmb)  # an empty plot, dressed
-            pot(coll, meshes, fr @ tm(-1.2, -0.6, 0.04), M, rng)
+        if sl["project"] is None:                    # a spare slot: a small garden, ready for a stall
+            garden_plot(coll, meshes, fr, rng, gmoss, gbench, emb, gmb)
             continue
         i = sl["project"]
         pj = projects[i]
@@ -2104,6 +2091,8 @@ def build_plaza(coll, meshes, projects, masks, M):
     smb.build("stand_signs", [M["cedar"], M["lacq"]], coll)
     pad.build("slot_pads", [M["granite"], M["pave"]], coll)
     emb.build("slot_lanterns", [M["granite"]], coll)
+    gmoss.build("garden_moss", [moss_m], coll)
+    gbench.build("garden_benches", [M["cedar"]], coll)
     # the dividers: a low stone wall with a lantern between the head and each wing
     wmb, wl = MB(), MB()
     for sx in (-1, 1):
@@ -2176,6 +2165,56 @@ def build_plaza(coll, meshes, projects, masks, M):
 
 MASK_BLANK = None
 PROP_SCALE = 1.3
+
+
+def moss_field(mb, frame, gw, gd, rx, ry, seed):
+    """A moss mound as a height field (gw x gd m grid, an ellipse rx x ry warped by noise) that
+    sinks under the paving where it falls below zero: the paving cuts an irregular, bleeding edge."""
+    nx, ny = int(gw * 16), int(gd * 16)
+    hs = []
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            x, y = (i / nx - 0.5) * gw, (j / ny - 0.5) * gd
+            e = math.hypot(x / rx, y / ry)
+            warp = (0.30 * mnoise.noise(Vector((x * 1.4 + seed, y * 1.4, 0.3)))
+                    + 0.12 * mnoise.noise(Vector((x * 4.5, y * 4.5 + seed * 0.43, 1.7))))
+            f = 1.0 - e + warp
+            hi = 0.03 * mnoise.noise(Vector((x * 9.0, y * 9.0, 2.9)))
+            h = 0.15 * float(smooth(f, 0.0, 0.7)) + hi - 0.022
+            hs.append((x, y, max(h, -0.03), h))
+    verts = [(x, y, z) for (x, y, z, _) in hs]
+    faces, uvs = [], []
+    for j in range(ny):
+        for i in range(nx):
+            k = j * (nx + 1) + i
+            q = (k, k + 1, k + nx + 2, k + nx + 1)
+            if max(hs[c][3] for c in q) > -0.005:          # only faces that reach the surface
+                faces.append(q)
+                uvs.append([(verts[c][0], verts[c][1]) for c in q])
+    mb.add_raw(verts, faces, uvs, 0, 0.5, True, frame)
+
+
+def garden_plot(coll, meshes, fr, rng, moss, bench, lamps, glow):
+    """A spare slot, dressed as an intentional small garden: a moss mound with rocks and ferns, a
+    pair of lit lanterns at its back corner and a bench facing the court. Swappable: when a project
+    takes the slot, the stall replaces all of this (plaza_slots decides)."""
+    moss_field(moss, fr @ tm(0.2, 0.0, 0.05), 4.8, 4.4, 1.85, 1.6, rng.uniform(0, 50))
+    rocks = [meshes[f"rock_moss_set_01_rock0{i}"] for i in range(1, 7)]
+    ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
+    for (x, y, s) in ((-0.5, 0.7, 0.5), (0.9, 1.0, 0.36), (1.4, -0.5, 0.26), (-0.9, -0.6, 0.2)):
+        p = fr @ Vector((x, y, 0.03))
+        inst(coll, rng.choice(rocks), (p.x, p.y, p.z), rng.uniform(0, 6.3), s, "garden_rock")
+    for _ in range(8):
+        p = fr @ Vector((rng.uniform(-1.0, 1.6), rng.uniform(-1.0, 1.2), 0.06))
+        inst(coll, rng.choice(ferns), (p.x, p.y, p.z), rng.uniform(0, 6.3), rng.uniform(0.9, 1.3), "garden_fern")
+    lantern(lamps, None, fr @ tm(-1.75, 1.25, 0.04), 1.5, rng, glow=glow)
+    lantern(lamps, None, fr @ tm(-1.15, 1.55, 0.04, rz=0.5), 1.05, rng, glow=glow)
+    bf = fr @ tm(0.3, -2.0, 0.04)
+    bench.add_bm(box_bm(1.6, 0.4, 0.07, 0.012, 2, rng), bf @ tm(0, 0, 0.44), 0, rng.random())
+    for sx in (-1, 1):
+        bench.add_bm(box_bm(0.09, 0.34, 0.40, 0.008, 1, rng), bf @ tm(sx * 0.62, 0, 0.2), 0, rng.random())
+
+
 BENCHES = ((-5.0, -6.0, 90.0), (5.0, -6.4, -90.0))   # in the court, facing the sando
 
 
@@ -2575,7 +2614,7 @@ def setup_world(sc):
         print("fast gi:", ex)
     try:
         c.denoiser = "OPENIMAGEDENOISE"
-        c.denoising_use_gpu = True
+        c.denoising_use_gpu = False   # CPU OIDN: the Metal one crashed beside kernel compiles
     except Exception as ex:
         print("denoiser:", ex)
     sc.render.use_persistent_data = False
