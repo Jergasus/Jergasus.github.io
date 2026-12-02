@@ -541,7 +541,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         }
       }
       else {
-        setUniforms(story || frame.plaza ? 1 : frame.seq, time);
+        const check = filmState.inkCheck;
+        ink?.show(check);
+        setUniforms(story || frame.plaza ? 1 : frame.seq, check.time >= 0 ? check.time : time);
         gl.render(scene, camera);
         if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';
       }

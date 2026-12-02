@@ -185,6 +185,78 @@ test.describe('the hand-over from the painting to the world', () => {
   }
 });
 
+/* ------------------------------------------------------------ the climb's clouds */
+
+/** Raw RGB of a screenshot (w × h × 3). */
+const raw = async (png: Buffer) => (await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })).data;
+/** Which pixels differ between two pictures by more than `t` (0..255) in any channel. */
+function changed(a: Buffer, b: Buffer, t = 10): Uint8Array {
+  const out = new Uint8Array(a.length / 3);
+  for (let i = 0; i < out.length; i++) {
+    const j = 3 * i;
+    out[i] = Math.max(Math.abs(a[j] - b[j]), Math.abs(a[j + 1] - b[j + 1]), Math.abs(a[j + 2] - b[j + 2])) > t ? 1 : 0;
+  }
+  return out;
+}
+/** A mask grown by r px (a gate's edge, antialiased, counts as the gate). */
+function grow(m: Uint8Array, w: number, h: number, r: number): Uint8Array {
+  const out = new Uint8Array(m.length);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!m[y * w + x]) continue;
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const X = x + dx, Y = y + dy;
+          if (X >= 0 && Y >= 0 && X < w && Y < h) out[Y * w + X] = 1;
+        }
+    }
+  return out;
+}
+
+// Owner feedback (Task 4d): the climb's clouds are felt from INSIDE the climb, never pasted onto the torii and
+// never seen from outside the tunnel. Each picture is drawn with the shader clock held, so two frames differ
+// only by what was hidden: the clouds (what they cover on screen) or the torii (their silhouettes).
+test.describe('the climb\'s clouds', () => {
+  const shot = async (page: Page, what: { clouds: boolean; gates: boolean }) => {
+    await page.evaluate((w) => Object.assign(window.__film!.inkCheck, w, { time: 12 }), what);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    return raw(await page.screenshot());
+  };
+  test('none at the foot or on the way to the tunnel; at mid-climb they show, beside the gates, not on them', async ({ page }) => {
+    const [width, height] = [1440, 900];
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await waitReady(page);
+    await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
+    for (const u of [SWAP + 0.002, 0.2, 0.255]) {
+      await settleAt(page, pAt(u));
+      const a = await shot(page, { clouds: true, gates: true });
+      const b = await shot(page, { clouds: false, gates: true });
+      const cloud = changed(a, b).reduce((n, v) => n + v, 0) / (width * height);
+      test.info().annotations.push({ type: `clouds at u ${u}`, description: `${(cloud * 100).toFixed(3)} % of the view` });
+      expect(cloud, `u ${u}`).toBeLessThan(0.0005);
+    }
+    await settleAt(page, pAt(0.45));
+    const withClouds = await shot(page, { clouds: true, gates: true });
+    const noClouds = await shot(page, { clouds: false, gates: true });
+    const noGates = await shot(page, { clouds: false, gates: false });
+    const cloud = changed(withClouds, noClouds);
+    const gate = grow(changed(noClouds, noGates), width, height, 2);
+    let n = 0;
+    let outside = 0;
+    for (let i = 0; i < cloud.length; i++) {
+      if (!cloud[i]) continue;
+      n++;
+      if (!gate[i]) outside++;
+    }
+    const note = `mid-climb: clouds cover ${((100 * n) / cloud.length).toFixed(2)} % of the view, ${((100 * outside) / Math.max(n, 1)).toFixed(1)} % of them outside the gates' silhouettes`;
+    test.info().annotations.push({ type: 'clouds at mid-climb', description: note });
+    console.log(note);
+    expect(n / cloud.length).toBeGreaterThan(0.005);
+    expect(outside / n).toBeGreaterThan(0.95);
+  });
+});
+
 /* ------------------------------------------------------------ the journey's camera */
 
 for (const { width, height, layout } of [

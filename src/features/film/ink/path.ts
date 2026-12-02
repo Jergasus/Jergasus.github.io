@@ -153,7 +153,7 @@ export interface Atmosphere {
   mist: [number, number];
   /** The cloud sea: the visible distance's near, far (m), and how much of it (0..1). */
   fogUp: [number, number, number];
-  /** The cards on the stairs, and the plaza's layer the descent sinks through (0..1). */
+  /** The climb's clouds (beside the tunnel and below the stairs), and the plaza's layer the descent sinks through (0..1). */
   climbClouds: number;
   plazaClouds: number;
   /** A faint wash of sky behind everything. */
@@ -170,7 +170,9 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   a.fogUp[0] = lerp(22, 0.4, inSea);
   a.fogUp[1] = lerp(60, 3.5, inSea);
   a.fogUp[2] = u < CUT ? smooth(0.3, 0.4, u) : 0;
-  a.climbClouds = u < CUT ? 1 : 0;
+  // the climb's clouds (clouds.ts) come in only once the camera is inside the tunnel (it passes the first gate at
+  // u ≈ 0.261), full a dozen gates in: none at the foot, none in the scroll's painting
+  a.climbClouds = u < CUT ? smooth(0.27, 0.36, u) : 0;
   a.plazaClouds = u < CUT ? 0 : 1 - smooth(0.9, 0.98, u);
   a.sky = u < CUT ? 0.4 : 0.7;
   return a;
