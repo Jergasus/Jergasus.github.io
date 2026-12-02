@@ -9,6 +9,7 @@ import {
   BufferGeometry,
   CatmullRomCurve3,
   CustomBlending,
+  DataTexture,
   DoubleSide,
   Float32BufferAttribute,
   Group,
@@ -16,12 +17,15 @@ import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   InstancedMesh,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   MathUtils,
   Matrix4,
   Mesh,
   NoColorSpace,
   PlaneGeometry,
   Quaternion,
+  RGBAFormat,
   ShaderMaterial,
   SphereGeometry,
   SrcColorFactor,
@@ -37,9 +41,12 @@ import {
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { backgroundMaterial, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
+import { INK_SIZES, loadShare, type InkFile } from './sizes';
+import { weld } from './weld';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
+import { TREE_ATLAS } from './brushwork';
 import { brush, reseed, rnd, splat, treeAtlas, wash } from './textures';
 
 /** Where the ink world's files are. */
@@ -68,12 +75,7 @@ function flat(mesh: Mesh, shift: V3 = [0, 0, 0]) {
 
 /** Smooth normals on welded positions: the hull swells as one skin, with no gaps at hard edges. */
 function hullGeometry(g: BufferGeometry) {
-  const h = new BufferGeometry();
-  h.setAttribute('position', g.attributes.position);
-  if (g.index) h.setIndex(g.index);
-  const m = mergeVertices(h, 1e-3);
-  m.computeVertexNormals();
-  return m;
+  return weld(g, 1e-3);
 }
 
 function both(group: Group, geom: BufferGeometry, mat: Material, hull: Material | null, { instanced = null }: { instanced?: Matrix4[] | null } = {}): Mesh | null {
@@ -151,27 +153,68 @@ export interface InkAssets {
   world: GLTF;
   torii: GLTF;
   noren: Texture;
+  /** The tree atlas (painted in a worker while the files load). */
+  trees: Texture;
 }
 
 /** The ink world's files (≈ 450 KB gzipped): `onProgress` gets the share in, 0..1. */
 export async function loadInkAssets(onProgress?: (f: number) => void): Promise<InkAssets> {
   const ok = (r: Response) => (r.ok ? r : Promise.reject(new Error(`${r.url}: ${r.status}`)));
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  let done = 0;
-  const bump = <T,>(x: T) => {
-    onProgress?.(++done / 4);
+  // Progress by bytes (sizes.ts): the glbs report theirs as they stream, the small files when they are in.
+  const loaded: Partial<Record<InkFile, number>> = {};
+  const got = (f: InkFile, bytes: number) => {
+    loaded[f] = Math.max(loaded[f] ?? 0, bytes);
+    onProgress?.(loadShare(loaded));
+  };
+  const whole = <T,>(f: InkFile) => (x: T) => {
+    got(f, INK_SIZES[f]);
     return x;
   };
+  const trees = loadTreeAtlas();
+  const glb = (f: InkFile) => loader.loadAsync(`${INK_BASE}/${f}`, (e) => got(f, e.loaded)).then(whole(f));
   const [data, world, torii, noren] = await Promise.all([
-    fetch(`${INK_BASE}/data.json`).then(ok).then((r) => r.json() as Promise<InkData>).then(bump),
-    loader.loadAsync(`${INK_BASE}/world.pk.glb`).then(bump),
-    loader.loadAsync(`${INK_BASE}/torii.pk.glb`).then(bump),
-    new TextureLoader().loadAsync(`${INK_BASE}/noren.webp`).then(bump),
+    fetch(`${INK_BASE}/data.json`).then(ok).then((r) => r.json() as Promise<InkData>).then(whole<InkData>('data.json')),
+    glb('world.pk.glb'),
+    glb('torii.pk.glb'),
+    new TextureLoader().loadAsync(`${INK_BASE}/noren.webp`).then(whole('noren.webp')),
   ]);
   noren.flipY = false;
   noren.colorSpace = NoColorSpace;
   noren.anisotropy = 4;
-  return { data, world, torii, noren };
+  return { data, world, torii, noren, trees: await trees };
+}
+
+/**
+ * The tree atlas, painted in a worker (trees.worker.ts) so its brushwork never blocks the page; on the main
+ * thread only where no worker can paint (no OffscreenCanvas). Asked for as the load starts: it is ready
+ * by the time the world's files are in.
+ */
+export function loadTreeAtlas(seed = 51): Promise<Texture> {
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return Promise.resolve(treeAtlas(seed));
+  return new Promise<Texture>((done) => {
+    const worker = new Worker(new URL('./trees.worker.ts', import.meta.url), { type: 'module' });
+    const fallback = () => {
+      worker.terminate();
+      done(treeAtlas(seed));
+    };
+    worker.onerror = fallback;
+    worker.onmessageerror = fallback;
+    worker.onmessage = (e: MessageEvent<ArrayBuffer>) => {
+      worker.terminate();
+      const t = new DataTexture(new Uint8Array(e.data), TREE_ATLAS.w, TREE_ATLAS.h, RGBAFormat);
+      // as the canvas texture it replaces: the canvas's top row first, flipped on upload; mipmapped, linear
+      t.flipY = true;
+      t.colorSpace = NoColorSpace;
+      t.magFilter = LinearFilter;
+      t.minFilter = LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      done(t);
+    };
+    worker.postMessage({ seed });
+  });
 }
 
 /** The ink world, built: everything in one group, in the plaza's coordinates. */
@@ -188,7 +231,17 @@ export interface InkWorld {
   dispose(): void;
 }
 
-export function buildInkWorld({ data: raw, world, torii, noren }: InkAssets): InkWorld {
+/** Hands the main thread back between the build's steps (a long build would hold up input and the scroll). */
+const idle = (): Promise<void> => {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return s?.yield ? s.yield() : new Promise((done) => setTimeout(done, 0));
+};
+
+/**
+ * Builds the ink world from its files, in steps (each short: the main thread is handed back between them,
+ * review 4d I1), so the page stays responsive while the world goes together.
+ */
+export async function buildInkWorld({ data: raw, world, torii, noren, trees: atlas }: InkAssets): Promise<InkWorld> {
   const data = toPlaza(raw);
   const O = raw.plazaCentre;
   const shift: V3 = [-O[0], -O[1], -O[2]];
@@ -214,11 +267,16 @@ export function buildInkWorld({ data: raw, world, torii, noren }: InkAssets): In
     for (let i = 0; i < tp.count; i++) if (Math.hypot(tp.getX(i) - C[0], tp.getZ(i) - C[2]) < 7.5) tp.setY(i, tp.getY(i) - 2.0);
   }
   both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3 }), null);
+  await idle();
   both(g, flat(byName.stairs, shift), inkMaterial({ tone: 0.12, shade: 0.5 }), hullThin);
+  await idle();
   both(g, flat(byName.plaza, shift), inkMaterial({ tone: 0.0, shade: 0.24 }), hullThin); // the square is mostly paper
+  await idle();
   both(g, flat(byName.stalls, shift), inkMaterial({ tone: 0.22, shade: 0.5 }), hull);
+  await idle();
   both(g, flat(byName.noren, shift), inkMaterial({ map: noren, side: DoubleSide }), null);
   both(g, flat(byName.glow, shift), inkMaterial({ glow: [1.0, 0.66, 0.3] }), null);
+  await idle();
   // the torii: the big gate and the first ~70 m of the tunnel, instanced
   const prims: Record<string, Mesh> = {};
   torii.scene.traverse((o: Object3D) => {
@@ -241,12 +299,13 @@ export function buildInkWorld({ data: raw, world, torii, noren }: InkAssets): In
       // instance transforms are world transforms of the Blender object: the mesh's own local geometry
       const h = both(g, flat(m), part === 'red' ? red : black, hull, { instanced: mats[kind] });
       if (h && kind === 'tunnel') tunnelHulls.push(h);
+      await idle();
     }
   }
   // trees: the scene's own placements, painted as brush sprites (dabs and a dry trunk)
-  const atlas = treeAtlas();
   const treeRows = data.trees.map(([x, y, z, h, r, kind]): number[] => [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind]);
   g.add(treeSprites(treeRows, atlas));
+  await idle();
   // the sacred camphor, prominent at the head of the plaza
   if (data.camphor) {
     const c = data.camphor;
@@ -271,8 +330,10 @@ export function buildInkWorld({ data: raw, world, torii, noren }: InkAssets): In
   strokes.frustumCulled = false;
   strokes.renderOrder = 5;
   g.add(strokes);
+  await idle();
   // the pond and its koi
   buildPond(g, data.pond);
+  await idle();
   // the cloud sea the climb rises into: camera-facing ink-wash cards on and around the stairs
   const cloudTex = wash(512, 41, 14);
   const climbClouds = cloudCards(pathClouds(data), cloudTex, { near: [0.6, 3.2] });

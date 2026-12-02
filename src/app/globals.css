@@ -1972,8 +1972,9 @@
   }
 
   /*
-   * The real-time canvas, over the journey's: shown from the journey's last frame on (the hand-off: the
-   * same picture, so no fade) and in a stall's story (FilmScene.tsx sets `data-shown`).
+   * The real-time canvas (spec §8i): the film from its first picture, the hanging scroll on its dark wall.
+   * Until the scene's chunk runs, the wall is drawn here (the scroll's wall shader, ink/opening.ts: a warm
+   * pool of light, in the scene's units: min(30.9lvh, 61.7vw) a unit), so the loader's ground shows at once.
    */
   .film-canvas {
     position: fixed;
@@ -1982,6 +1983,20 @@
     z-index: 1;
     pointer-events: none;
     visibility: hidden;
+    --wall-unit: min(30.9lvh, 61.7vw);
+    background: radial-gradient(
+        calc(var(--wall-unit) * 2.04) calc(var(--wall-unit) * 3.5) at 50% 50%,
+        rgb(46 36 28) 0%,
+        rgb(43 34 26) 25%,
+        rgb(35 28 22) 50%,
+        rgb(27 22 18) 75%,
+        rgb(22 18 15) 100%
+      ),
+      rgb(18 15 13);
+  }
+
+  html[data-stage="pending"] .film-canvas {
+    visibility: visible;
   }
 
   .film-canvas[data-shown] {

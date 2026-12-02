@@ -6,15 +6,20 @@
  * the paper until the part of the painting that IS the live view fills the screen, where the scene
  * switches to the 3D world.
  *
- * The painting is the live view itself, rendered once through a wider frustum from the same camera
- * (same lines, same washi grain, same brush front), so the hand-over is exact.
+ * The painting is the live view itself, rendered through a wider frustum from the same camera (same
+ * lines, same washi grain, same brush front), so the hand-over is exact. It stays on the GPU: drawn into a
+ * multisampled target, resolved into a mipmapped one the scroll samples (no readback). A resize or a
+ * rotation paints it again for the new view (`paint` is cheap once its programs are compiled).
  */
 import {
   BoxGeometry,
   CanvasTexture,
   Color,
   CylinderGeometry,
+  OrthographicCamera,
   Group,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   MathUtils,
   Mesh,
   NoColorSpace,
@@ -56,6 +61,7 @@ const PW = 1, PH = PW / AP;   // the painting, world units
 const M = { top: 0.5, bottom: 0.24, side: 0.11 };   // the silk mounting around it
 const MW = PW + 2 * M.side, MH = PH + M.top + M.bottom;
 const TOP = MH / 2;            // the top roller's line
+const PAINT_W = 1024, PAINT_H = 2048;   // the painting's pixels
 
 export class Opening {
   readonly scene = new Scene();
@@ -72,6 +78,29 @@ export class Opening {
   private readonly u: Record<string, { value: unknown }>;
   private readonly roller = new Group();
   private readonly owned: { dispose(): void }[] = [];
+  /** The painting as the scroll samples it (mipmapped, kept), and the copy pass from the multisampled one. */
+  private readonly painting = new WebGLRenderTarget(PAINT_W, PAINT_H, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
+  });
+  private readonly copy = (() => {
+    const scene = new Scene();
+    const mat = new ShaderMaterial({
+      uniforms: { uSrc: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D uSrc; varying vec2 vUv; void main(){ gl_FragColor = texture2D(uSrc, vUv); }',
+      depthTest: false,
+      depthWrite: false,
+    });
+    const quad = new Mesh(new PlaneGeometry(2, 2), mat);
+    quad.frustumCulled = false;
+    scene.add(quad);
+    return { scene, cam: new OrthographicCamera(-1, 1, 1, -1, 0, 1), mat };
+  })();
+  /** The multisampled target the world is drawn into (only while painting: its programs compile for it too). */
+  private msaa: WebGLRenderTarget | null = null;
 
   constructor(renderer: WebGLRenderer, paperCanvas: HTMLCanvasElement, { reduced, view }: { reduced: boolean; view: () => View }) {
     this.r = renderer;
@@ -218,55 +247,74 @@ export class Opening {
     return { sx, sy, w: PW / sx, h: PH / sy, cy: TOP - M.top - PH / 2 };
   }
 
-  /** Paint the scroll: the live view at the foot through a wider frustum, then the name and seal. */
-  paint(scene: Scene, liveCam: PerspectiveCamera, revealR: number) {
-    const v = this.view();
-    const { sx, sy } = this.target();
-    const Wrt = 1024, Hrt = 2048;
-    const rt = new WebGLRenderTarget(Wrt, Hrt, { samples: 4 });
+  /** The live camera seen through the painting's wider frustum (the painting's aspect). */
+  private paintCamera(liveCam: PerspectiveCamera): PerspectiveCamera {
+    const { sy } = this.target();
     const cam = liveCam.clone();
     cam.fov = (2 * Math.atan(Math.tan((liveCam.fov * Math.PI) / 360) * sy) * 180) / Math.PI;
     cam.aspect = AP;
     cam.updateProjectionMatrix();
+    return cam;
+  }
+
+  private target4x(): WebGLRenderTarget {
+    this.msaa ??= new WebGLRenderTarget(PAINT_W, PAINT_H, { samples: 4 });
+    return this.msaa;
+  }
+
+  /**
+   * Compiles the world's programs for drawing into the painting (a render target's programs differ from the
+   * screen's), in parallel where the GPU can: awaited before `paint`, so painting never compiles on the main thread.
+   */
+  compileFor(scene: Scene, liveCam: PerspectiveCamera): Promise<void> {
+    this.r.setRenderTarget(this.target4x());
+    const done = this.r.compileAsync(scene, this.paintCamera(liveCam));
+    this.r.setRenderTarget(null);
+    return done.then(() => undefined);
+  }
+
+  /**
+   * Paint the scroll: the live view at the foot through a wider frustum (on the GPU: drawn into the
+   * multisampled target, copied into the mipmapped painting), then, the first time, the name and seal.
+   */
+  paint(scene: Scene, liveCam: PerspectiveCamera, revealR: number) {
+    const v = this.view();
+    const { sx, sy } = this.target();
+    const cam = this.paintCamera(liveCam);
     const keep = { res: shared.uRes.value.clone(), pp: shared.uPaperPx.value, rr: shared.uRevealR.value };
     shared.uRes.value.set(v.width * sx, v.height * sy);
-    shared.uPaperPx.value = keep.pp * ((v.height * this.r.getPixelRatio() * sy) / Hrt);
+    shared.uPaperPx.value = keep.pp * ((v.height * this.r.getPixelRatio() * sy) / PAINT_H);
     shared.uRevealR.value = revealR;
+    const rt = this.target4x();
     this.r.setRenderTarget(rt);
     this.r.render(scene, cam);
-    const px = new Uint8Array(Wrt * Hrt * 4);
-    this.r.readRenderTargetPixels(rt, 0, 0, Wrt, Hrt, px);
+    this.copy.mat.uniforms.uSrc.value = rt.texture;
+    this.r.setRenderTarget(this.painting);
+    this.r.render(this.copy.scene, this.copy.cam);
     this.r.setRenderTarget(null);
+    this.copy.mat.uniforms.uSrc.value = null;
+    // The multisampled target (~70 MB on the GPU) only lives while painting.
     rt.dispose();
-    Object.assign(shared.uRes.value, keep.res);
+    this.msaa = null;
     shared.uRes.value.copy(keep.res);
     shared.uPaperPx.value = keep.pp;
     shared.uRevealR.value = keep.rr;
-    // to a canvas (flip rows), so the painting is an ordinary texture
-    const c = document.createElement('canvas');
-    c.width = Wrt;
-    c.height = Hrt;
-    const g = c.getContext('2d')!;
-    const img = g.createImageData(Wrt, Hrt);
-    for (let y = 0; y < Hrt; y++) img.data.set(px.subarray((Hrt - 1 - y) * Wrt * 4, (Hrt - y) * Wrt * 4), y * Wrt * 4);
-    g.putImageData(img, 0, 0);
-    const t = new CanvasTexture(c);
-    t.colorSpace = NoColorSpace;
-    t.anisotropy = 8;
-    this.u.uPaint.value = t;
-    this.owned.push(t);
-    // the name, brushed in the lower left, and the seal beside it
-    const o = document.createElement('canvas');
-    o.width = Wrt;
-    o.height = Hrt;
-    const og = o.getContext('2d')!;
-    reseed(29);
-    brushedName(og, 'Jesús García', Wrt * 0.08, Hrt * 0.925, 64);
-    seal(og, Wrt * 0.08 + og.measureText('Jesús García').width * 0 + 470, Hrt * 0.925 - 58, 66);
-    const ot = new CanvasTexture(o);
-    ot.colorSpace = NoColorSpace;
-    this.u.uOverlay.value = ot;
-    this.owned.push(ot);
+    this.painting.texture.anisotropy = 8;
+    this.u.uPaint.value = this.painting.texture;
+    if (!this.painted) {
+      // the name, brushed in the lower left, and the seal beside it
+      const o = document.createElement('canvas');
+      o.width = PAINT_W;
+      o.height = PAINT_H;
+      const og = o.getContext('2d')!;
+      reseed(29);
+      brushedName(og, 'Jesús García', PAINT_W * 0.08, PAINT_H * 0.925, 64);
+      seal(og, PAINT_W * 0.08 + 470, PAINT_H * 0.925 - 58, 66);
+      const ot = new CanvasTexture(o);
+      ot.colorSpace = NoColorSpace;
+      this.u.uOverlay.value = ot;
+      this.owned.push(ot);
+    }
     this.painted = true;
   }
 
@@ -299,5 +347,9 @@ export class Opening {
       (m.material as Material).dispose();
     });
     for (const t of this.owned) t.dispose();
+    this.painting.dispose();
+    this.msaa?.dispose();
+    this.copy.scene.traverse((o) => (o as Mesh).isMesh && (o as Mesh).geometry.dispose());
+    this.copy.mat.dispose();
   }
 }

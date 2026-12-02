@@ -113,10 +113,16 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     const start = () => {
       if (live.current) setStage((s) => (s.status === 'off' ? { status: 'loading', tier } : s));
     };
-    // The film is the scene from its first picture (the hanging scroll is the loader): it starts at once. The
-    // HTML text stays the LCP; the chunk and the world come after it.
-    start();
+    // The film is the scene from its first picture (the hanging scroll is the loader), but its chunk starts
+    // after the page's first paint, when the main thread is idle (at most 300 ms on): the HTML text stays the
+    // LCP and its first paint never waits on the 3D. Until then the wall behind the scroll is CSS (.film-canvas).
+    const idle =
+      typeof window.requestIdleCallback === 'function'
+        ? { kind: 'idle' as const, handle: window.requestIdleCallback(start, { timeout: 300 }) }
+        : { kind: 'timeout' as const, handle: window.setTimeout(start, 50) };
     return () => {
+      if (idle.kind === 'idle') window.cancelIdleCallback(idle.handle);
+      else window.clearTimeout(idle.handle);
       disconnectShop();
       teardown();
     };

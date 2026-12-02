@@ -19,12 +19,9 @@ import { requestReturn } from '../shopStore';
 import { SHOP_STORY, facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
 import { filmState } from '../state';
 import { frameAt, type CameraPose, type Layout } from '../timeline';
-import { createExplore } from './Explore';
-import { createBuild, type Build, type Shot } from './Build';
+import type { Build, Shot } from './Build';
 import { applyCamera } from './Camera';
-import { createDive } from './Dive';
 import { createOutside } from './Outside';
-import { PAPER_BG, createPaper } from './Paper';
 import { shared } from '../ink/materials';
 import { Opening } from '../ink/opening';
 import { PAINT_R, SWAP, atmosphere, createInkPath, type InkPath } from '../ink/path';
@@ -120,6 +117,15 @@ interface WorldHooks {
   onError(): void;
 }
 
+type StoriesModule = typeof import('./stories');
+/** The story-only drawing (stories.ts), once its chunk is in. */
+interface Kit {
+  mod: StoriesModule;
+  dive: ReturnType<StoriesModule['createDive']>;
+  explore: ReturnType<StoriesModule['createExplore']>;
+  paper: ReturnType<StoriesModule['createPaper']>;
+}
+
 function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): World {
   const { scene, gl } = state;
   const camera = state.camera as PerspectiveCamera;
@@ -130,12 +136,28 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
    * only once the plaza's environment is in, or as a fly story starts. The plaza's first frame never waits for it.
    */
   let build: Build | null = null;
-  const dive = createDive(camera);
-  const explore = createExplore(initial);
   const outside = createOutside();
-  // The paper build (Task 3's), for the stories that unfold (their shot comes in as the story starts).
-  const paper = createPaper();
-  scene.add(outside.group, paper.group, explore.mesh, camera);
+  scene.add(outside.group, camera);
+  /**
+   * The stories' drawing (the dive, the explore layer, the paper build and the fly build's maker): its own
+   * chunk, asked for on the first story (a tap on a stall, a link to one). The story waits at its start for it.
+   */
+  let kit: Kit | null = null;
+  let kitAsked = false;
+  const askKit = () => {
+    if (kitAsked) return;
+    kitAsked = true;
+    import('./stories')
+      .then((mod) => {
+        if (disposed) return;
+        kit = { mod, dive: mod.createDive(camera), explore: mod.createExplore(layout), paper: mod.createPaper() };
+        scene.add(kit.paper.group, kit.explore.mesh);
+        precompile();
+      })
+      .catch(() => {
+        if (!disposed) hooks.onError();
+      });
+  };
 
   /* the ink world (spec §8i): washi under everything, the hanging scroll while the world loads */
   const size = { width: 1, height: 1, dpr: 1 };
@@ -143,6 +165,14 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
   shared.uPaper.value = paperTex;
   shared.uPaperPx.value = 1 / (512 * gl.getPixelRatio() * 0.85);
   const opening = new Opening(gl, paperCanvas, { reduced: reducedMotion(), view: () => size });
+  // In production a shader is never read back for its log (that check makes every link synchronous).
+  gl.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
+  // The scroll's programs compile in parallel where the GPU can, before its first frame: until then the
+  // canvas stays hidden over the CSS wall (globals.css .film-canvas), so its first draw never compiles.
+  let openingCompiled = false;
+  gl.compileAsync(opening.scene, opening.cam)
+    .catch(() => undefined)
+    .then(() => (openingCompiled = true));
   let ink: InkWorld | null = null;
   let path: InkPath | null = null;
   const atmo = atmosphere(1);
@@ -159,30 +189,53 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
     ink?.setAtmosphere(atmo);
   };
   const footPose: CameraPose = { position: [0, 0, 0], target: [0, 0, 0], fov: 50, roll: 0 };
+  /** The camera at the foot, as the push into the painting ends (the painting is drawn from it). */
+  const toFoot = () => {
+    path!.pose(SWAP, layout, footPose);
+    camera.aspect = size.width / size.height;
+    camera.fov = coverFov(footPose.fov, footPose.cover ?? 1, camera.aspect);
+    camera.near = 0.1;
+    camera.far = 2000;
+    camera.position.fromArray(footPose.position);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(...footPose.target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    setUniforms(SWAP, 0);
+  };
+  /** The scroll's painting: the live view at the foot, wider, its brush front at PAINT_R (the hand-over is exact). */
+  const paintScroll = () => {
+    toFoot();
+    opening.paint(scene, camera, PAINT_R);
+    paintedFor = `${size.width}x${size.height}`;
+  };
+  /** The view the painting was made for: another (a resize, a rotation) paints it again before it shows. */
+  let paintedFor = '';
+  /** The world is built, compiled and painted: the journey may leave the scroll. */
+  let ready = false;
   loadInkAssets((f) => opening.progress(f))
-    .then((assets) => {
+    .then(async (assets) => {
       if (disposed) return;
-      const world = buildInkWorld(assets);
+      const world = await buildInkWorld(assets);
+      if (disposed) {
+        world.dispose();
+        return;
+      }
       ink = world;
       path = createInkPath(world.data);
       world.addPlazaClouds(path.above(layout));
       outside.setVenue({ group: world.group, update: (_c, _t, lite) => world.setLite(lite), dispose: () => world.dispose() });
-      // The scroll's painting is the live view at the foot, wider, its brush front at PAINT_R: the hand-over is exact.
-      path.pose(SWAP, layout, footPose);
-      camera.aspect = size.width / size.height;
-      camera.fov = coverFov(footPose.fov, footPose.cover ?? 1, camera.aspect);
-      camera.near = 0.1;
-      camera.far = 2000;
-      camera.position.fromArray(footPose.position);
-      camera.up.set(0, 1, 0);
-      camera.lookAt(...footPose.target);
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld();
-      setUniforms(SWAP, 0);
       outside.group.visible = true;
-      opening.paint(scene, camera, PAINT_R);
+      toFoot();
+      // Every program compiled first, in parallel where the GPU can (KHR_parallel_shader_compile), for the
+      // painting's target and then for the screen: neither the painting nor the first frame of the world
+      // compiles on the main thread.
+      await opening.compileFor(scene, camera);
+      await precompile();
+      if (disposed) return;
+      paintScroll();
+      ready = true;
       filmState.opening.paintedAt = performance.now();
-      precompile();
       filmState.loaded.plaza = true;
       hooks.onLoaded();
     })
@@ -191,18 +244,19 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
     });
 
   /** Compiles everything once (shown, out of sight of nothing: the renderer only collects programs), so the hand-off frame never waits for a shader. */
-  const precompile = () => {
+  const precompile = (): Promise<void> => {
     const overlay = camera.getObjectByName('passage');
     outside.showAll(true);
     build?.showAll(true);
-    paper.showAll(true);
+    kit?.paper.showAll(true);
     if (overlay) overlay.visible = true;
     // Parallel where the GPU can (KHR_parallel_shader_compile); it collects what to compile right away.
-    gl.compileAsync(scene, camera).catch(() => undefined);
+    const done = gl.compileAsync(scene, camera).then(() => undefined, () => undefined);
     outside.showAll(false);
     build?.showAll(false);
-    paper.showAll(false);
+    kit?.paper.showAll(false);
     if (overlay) overlay.visible = false;
+    return done;
   };
   const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
   let resumes = filmState.resumes;
@@ -247,6 +301,12 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
     const buildKey = `${flySlug}:${wanted}`;
     // A shot that failed is not asked for again this mount (forgetFailedShots on the next): the story plays without its page.
     if ((build && wanted === build.layout && flySlug === buildSlug) || loadingBuild === buildKey || failedShots.has(buildKey)) return;
+    // Before the stories' chunk is in, the shot still loads (and waits, cached): the build is made once both are.
+    if (!kit) {
+      loadShot(flySlug, wanted).catch(() => undefined);
+      return;
+    }
+    const { mod, explore } = kit;
     loadingBuild = buildKey;
     loadShot(flySlug, wanted)
       .then((s) => {
@@ -254,7 +314,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
         gl.initTexture(s.texture);
         if (build) build.setLayout(wanted, s);
         else {
-          build = createBuild(wanted, s);
+          build = mod.createBuild(wanted, s);
           scene.add(build.group);
           build.resize(size.height, size.dpr, size.width / size.height);
           build.showAll(true);
@@ -301,7 +361,9 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       // A story that unfolds as paper: its sheet folded blank at once, its print as soon as its shot is in.
       // The layout a story's build is drawn in: the fly build's page as it is (a rotated phone swaps it once its shot is in).
       const storyLayout = build?.layout ?? layout;
-      if (story?.build === 'paper') {
+      if (story) askKit();
+      if (story?.build === 'paper' && kit) {
+        const { paper } = kit;
         const key = `${story.slug}:${storyLayout}`;
         if (paperKey !== key) {
           paperKey = key;
@@ -329,7 +391,11 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
         filmState.p = damp(filmState.p, filmState.target, LAG, dt);
       }
       // In a story, its own progress q is the damped one, and the frame is the story's.
-      if (story) {
+      if (story && !kit) {
+        // Its drawing is still on its way (stories.ts): the story waits at its start (a deep link snaps later).
+        shop.q = 0;
+        shop.held = true;
+      } else if (story) {
         if (shop.snap) {
           shop.q = shop.target;
           shop.snap = false;
@@ -342,15 +408,15 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       const frame = story ? shopFrameAt(story.slug, shop.q, storyLayout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);
 
       // Inside a build's own space its colour; in the ink world, the washi (its own background quad).
-      scene.background = frame.crossed ? BLUE_BG : frame.paper ? PAPER_BG : null;
+      scene.background = frame.crossed ? BLUE_BG : frame.paper && kit ? kit.mod.PAPER_BG : null;
       // The journey: the hanging scroll until the push is done (or while the world is still loading), then
       // the ink path's camera, a pure function of the journey's progress.
       const journey = !story && !frame.plaza;
-      const onScroll = !ink || (journey && frame.seq < SWAP);
+      const onScroll = !ready || (journey && frame.seq < SWAP);
       if (journey && path) path.pose(frame.seq, layout, frame.camera);
 
       // The plaza's first frame on screen: the fly build's shot is asked for from then on (never before it).
-      if (ink && !onScroll && (frame.plaza || frame.shop)) {
+      if (ready && !onScroll && (frame.plaza || frame.shop)) {
         if (filmState.plazaAt < 0 && frame.plaza) filmState.plazaAt = performance.now();
         if (!shotAsked) {
           shotAsked = true;
@@ -459,7 +525,7 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
         frame.passage = Math.max(frame.passage, 0.95 * Math.pow(cutFlash / CUT_FLASH_S, 1.5));
         cutFlash = Math.max(cutFlash - dt, 0);
       }
-      dive.update(frame, time, camera, filmState.lite);
+      kit?.dive.update(frame, time, camera, filmState.lite);
 
       // The disarm: interaction state, damped on the scene's clock (never story state).
       const target = disarmTarget({ hover: filmState.hover, held: filmState.hold, explore: frame.explore });
@@ -477,9 +543,9 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       // The disarm parts the fly build's page into its layers; on the paper page it lifts the flaps.
       const disarm = filmState.disarm;
       build?.update(frame, time, camera, filmState.lite, first ? disarm : 0, tilt);
-      paper.update(frame, first ? 0 : disarm, time);
+      kit?.paper.update(frame, first ? 0 : disarm, time);
       outside.update(frame, time, camera, filmState.lite, story?.slot ?? null);
-      explore.update(frame, time, filmState.hover, disarm, camera, size, filmState.pageRect);
+      kit?.explore.update(frame, time, filmState.hover, disarm, camera, size, filmState.pageRect);
 
       // The build's blueprint HUD: where its labels point, then the labels themselves (a DOM overlay).
       const hudDisarm = first ? disarm : 0;
@@ -494,10 +560,18 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       applyHubOverlay(frame.hub);
 
       // Draw: the hanging scroll (pushed into as the journey starts), or the world through the camera.
-      if (onScroll) opening.render(ink ? frame.seq / SWAP : 0, dt);
+      if (onScroll) {
+        // A resize or a rotation since the painting was made: paint it again for this view before it shows.
+        if (ready && paintedFor !== `${size.width}x${size.height}`) paintScroll();
+        if (openingCompiled) {
+          opening.render(ready ? frame.seq / SWAP : 0, dt);
+          if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';
+        }
+      }
       else {
         setUniforms(story || frame.plaza ? 1 : frame.seq, time);
         gl.render(scene, camera);
+        if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';
       }
       filmState.onScroll = onScroll;
       filmState.opening.open = opening.open;
@@ -524,15 +598,18 @@ function createWorld(initial: Layout, state: RootState, hooks: WorldHooks): Worl
       disposed = true;
       opening.dispose();
       paperTex.dispose();
-      dive.dispose();
-      scene.remove(outside.group, paper.group, explore.mesh, camera);
+      scene.remove(outside.group, camera);
       if (build) {
         scene.remove(build.group);
         build.dispose();
       }
-      paper.dispose();
+      if (kit) {
+        kit.dive.dispose();
+        scene.remove(kit.paper.group, kit.explore.mesh);
+        kit.paper.dispose();
+        kit.explore.dispose();
+      }
       outside.dispose();
-      explore.dispose();
     },
   };
 }
@@ -634,7 +711,8 @@ export default function FilmScene(props: FilmSceneProps) {
     if (!host) return;
     // A fresh canvas per mount (StrictMode mounts twice; an R3F root is created once per canvas).
     const canvas = document.createElement('canvas');
-    canvas.style.cssText = 'display:block;width:100%;height:100%';
+    // Hidden until the scene draws its first frame (the CSS wall shows until then).
+    canvas.style.cssText = 'display:block;width:100%;height:100%;visibility:hidden';
     host.append(canvas);
     const root = createRoot(canvas);
     rootRef.current = root;
