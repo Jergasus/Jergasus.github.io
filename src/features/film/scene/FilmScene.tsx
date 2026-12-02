@@ -541,6 +541,21 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         }
       }
       else {
+        // The cursor in ink (spec §8h): brush lines take more ink near the pointer or finger, and on the plaza
+        // the stall under it sways its noren and lights its lantern (eased in and out).
+        const pt = filmState.pointer;
+        if (pt.active) shared.uPointer.value.set(((pt.x + 1) / 2) * shared.uBuf.value.x, ((pt.y + 1) / 2) * shared.uBuf.value.y);
+        shared.uPointerR.value = 140 * size.dpr;
+        const hub = filmState.hub;
+        const want = frame.hub > 0.5 && !story ? hub.hover : -1;
+        if (want >= 0 && want !== hub.lit) {
+          hub.lit = want;
+          hub.glow = 0;
+        }
+        hub.glow = damp(hub.glow, want >= 0 ? 1 : 0, 9, dt);
+        if (hub.glow === 0) hub.lit = -1;
+        const litSlot = hub.lit >= 0 ? HUB.find((x) => x.index === hub.lit) : undefined;
+        ink?.light(litSlot ? { x: litSlot.x, z: litSlot.z, rotY: litSlot.rotY } : null, hub.glow);
         const check = filmState.inkCheck;
         ink?.show(check);
         setUniforms(story || frame.plaza ? 1 : frame.seq, check.time >= 0 ? check.time : time);

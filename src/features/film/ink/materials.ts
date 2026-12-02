@@ -44,6 +44,14 @@ export const shared = {
   uBuf: { value: new Vector2(1, 1) }, // drawing-buffer px (screen-space cloud mask)
   uRise: { value: 0 }, // 1 while the clouds roll in from below
   uFogUp: { value: new Vector3(1e4, 10, 0) }, // the cloud sea: visible distance near, far (m), amount
+  // the cursor in ink (spec §8h): the pointer (or finger) in drawing-buffer px (far off when none) and its reach
+  uPointer: { value: new Vector2(-1e5, -1e5) },
+  uPointerR: { value: 160 },
+  // the stall under the cursor or finger: its centre on the paving, its facing (xz), its noren's top (y), how lit (0..1)
+  uLitAt: { value: new Vector3(1e5, 0, 1e5) },
+  uLitFwd: { value: new Vector2(0, 1) },
+  uLitTop: { value: 0 },
+  uLit: { value: 0 },
 };
 
 const NOISE = /* glsl */ `
@@ -113,6 +121,9 @@ float mist(vec3 w, float dist){
 
 const VERT = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying float vDist;
+#ifdef USE_SWAY
+uniform vec3 uLitAt; uniform vec2 uLitFwd; uniform float uLit, uLitTop, uTime;
+#endif
 #ifdef USE_TONE
 attribute float aTone; varying float vTone;
 #endif
@@ -125,6 +136,13 @@ void main(){
   M = modelMatrix * instanceMatrix;
   #endif
   vec4 w = M * vec4(position, 1.0);
+  #ifdef USE_SWAY
+  // the lit stall's noren sways as if in a gust: the cloth swings out from its rail, more the lower it hangs
+  float near = 1.0 - smoothstep(2.2, 3.2, distance(w.xz, uLitAt.xz));
+  float hang = clamp((uLitTop - w.y) / 1.1, 0.0, 1.0);
+  float gust = 0.6 * sin(uTime * 3.1 + w.x * 1.7) + 0.4 * sin(uTime * 5.3 + w.z * 2.3);
+  w.xz += uLitFwd * (0.14 + 0.1 * gust) * hang * hang * near * uLit;
+  #endif
   vW = w.xyz;
   vN = normalize(mat3(M) * normal);
   vDist = distance(w.xyz, cameraPosition);
@@ -149,9 +167,11 @@ export interface InkOptions {
   vertexTone?: boolean;
   glow?: [number, number, number] | null;
   side?: Side;
+  /** The noren: the lit stall's cloth sways (spec §8h, the cursor on the plaza). */
+  sway?: boolean;
 }
 
-export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide }: InkOptions = {}) {
+export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide, sway = false }: InkOptions = {}) {
   return new ShaderMaterial({
     uniforms: {
       ...shared,
@@ -162,11 +182,11 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
       uGlow: { value: glow ? new Vector3(...glow) : new Vector3() },
     },
     defines: { ...(accent ? { USE_ACCENT: '' } : {}), ...(map ? { USE_MAP: '' } : {}), ...(vertexTone ? { USE_TONE: '' } : {}),
-      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}) },
+      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}), ...(sway ? { USE_SWAY: '' } : {}) },
     vertexShader: VERT,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      uniform float uTone, uShade; uniform vec3 uAccent, uGlow; uniform sampler2D uMap;
+      uniform float uTone, uShade, uLit; uniform vec3 uAccent, uGlow, uLitAt; uniform sampler2D uMap;
       varying vec3 vW; varying vec3 vN; varying float vDist;
       #ifdef USE_TONE
       varying float vTone;
@@ -214,6 +234,9 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         #endif
         #ifdef USE_GLOW
         col = mix(P, uGlow, r * (1.0 - 0.6 * m));
+        // the lit stall's lantern: its paper glows brighter and warmer
+        float lit = (1.0 - smoothstep(2.4, 3.4, distance(vW.xz, uLitAt.xz))) * uLit;
+        col = mix(col, min(uGlow * 1.25 + vec3(0.22, 0.16, 0.06), vec3(1.0)), lit * r);
         #endif
         col = clouded(col, P);
         // sunk into the cloud: gone to paper by fog 0.55, then not drawn at all, so it stops
@@ -293,10 +316,12 @@ export function strokeMaterial(brushTex: Texture, { px = 5 }: { px?: number } = 
       }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      uniform sampler2D uBrush;
+      uniform sampler2D uBrush; uniform vec2 uPointer; uniform float uPointerR;
       varying vec3 vW; varying float vDist, vU, vSide, vSeed;
       void main(){
         float a = texture2D(uBrush, vec2(vU, vSide * 0.5 + 0.5)).a;
+        // near the cursor (or finger) the brush lines take a little more ink
+        a = min(1.0, a * (1.0 + 0.45 * (1.0 - smoothstep(0.25, 1.0, distance(gl_FragCoord.xy, uPointer) / uPointerR))));
         float r = reveal(vW);
         float m = mist(vW, vDist);
         a *= r * (1.0 - m) * (1.0 - cloudAmt()) * (1.0 - fogUp(vW, vDist));

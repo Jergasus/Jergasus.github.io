@@ -93,6 +93,9 @@ export const filmState = {
     target: { x: 0, z: 0 },
     pan: { x: 0, z: 0 },
     hover: -1,
+    /** The stall the cursor or finger lights (its pickable index, -1 none) and how lit it is (0..1, damped). */
+    lit: -1,
+    glow: 0,
     quads: pickable(HUB).map((s): ScreenQuad => ({ index: s.index, depth: -1, pts: new Array(8).fill(0) })),
     idleAt: 0,
     /** The visitor has panned (a drag, a wheel): the arrival's pan hint is no longer needed. */
@@ -188,6 +191,8 @@ export function resetFilmState(): void {
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
   filmState.hub.hover = -1;
+  filmState.hub.lit = -1;
+  filmState.hub.glow = 0;
   for (const q of filmState.hub.quads) q.depth = -1;
   filmState.hub.idleAt = 0;
   filmState.hub.panned = false;

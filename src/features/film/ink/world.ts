@@ -228,6 +228,11 @@ export interface InkWorld {
   addPlazaClouds(start: V3): void;
   /** The lite tier: the far tunnel's brush silhouettes go (half the torii's triangles). */
   setLite(on: boolean): void;
+  /**
+   * The cursor in ink on the plaza (spec §8h): the stall at (x, z), facing rotY, sways its noren and lights its
+   * lantern, `amount` 0..1 (null: none).
+   */
+  light(at: { x: number; z: number; rotY: number } | null, amount: number): void;
   /** For checks (E2E): hides the climb's clouds or the torii (to find what each covers on screen). */
   show(what: { clouds?: boolean; gates?: boolean }): void;
   dispose(): void;
@@ -276,7 +281,16 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
   await idle();
   both(g, flat(byName.stalls, shift), inkMaterial({ tone: 0.22, shade: 0.5 }), hull);
   await idle();
-  both(g, flat(byName.noren, shift), inkMaterial({ map: noren, side: DoubleSide }), null);
+  const norenGeo = flat(byName.noren, shift);
+  both(g, norenGeo, inkMaterial({ map: noren, side: DoubleSide, sway: true }), null);
+  /** The top of the noren hanging near a point on the paving (its rail: the cloth sways from there). */
+  const norenTop = (x: number, z: number) => {
+    const p = norenGeo.attributes.position;
+    let top = -Infinity;
+    for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x, p.getZ(i) - z) < 3) top = Math.max(top, p.getY(i));
+    return top;
+  };
+  const tops = new Map<string, number>();
   both(g, flat(byName.glow, shift), inkMaterial({ glow: [1.0, 0.66, 0.3] }), null);
   await idle();
   // the torii: the big gate and the first ~70 m of the tunnel, instanced
@@ -375,6 +389,15 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
       (climbClouds.material as ShaderMaterial).uniforms.uVis.value = debug.clouds ? a.climbClouds : 0;
       if (plazaClouds) (plazaClouds.material as ShaderMaterial).uniforms.uVis.value = a.plazaClouds;
       bgU.uSky.value = a.sky;
+    },
+    light(at, amount) {
+      shared.uLit.value = at ? amount : 0;
+      if (!at) return;
+      const key = `${at.x}:${at.z}`;
+      if (!tops.has(key)) tops.set(key, norenTop(at.x, at.z));
+      shared.uLitAt.value.set(at.x, 0, at.z);
+      shared.uLitFwd.value.set(Math.sin(at.rotY), Math.cos(at.rotY));
+      shared.uLitTop.value = tops.get(key)!;
     },
     show(what) {
       Object.assign(debug, what);

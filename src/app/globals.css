@@ -2804,3 +2804,20 @@ html[data-hub] [data-whatsapp-pill] {
     0 0 0 2px var(--wa-ink),
     0 12px 30px -14px rgb(37 211 102 / 0.7);
 }
+
+/*
+ * The cursor in ink on words (spec §8h, inkWords.ts): a heading or key word near the cursor or a finger
+ * brightens like wet ink (a sheen and a soft halo; its colour, and so its contrast, unchanged). Decoration
+ * only. Under reduced motion nothing tracks: a word takes a static highlight while hovered or focused.
+ */
+[data-ink-lit] {
+  filter: brightness(calc(1 + var(--ink-a, 0) * 0.28)) saturate(calc(1 + var(--ink-a, 0) * 0.35));
+  text-shadow: 0 0 calc(var(--ink-a, 0) * 0.6em) rgb(255 240 214 / calc(var(--ink-a, 0) * 0.7));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]):is(:hover, :focus-visible) {
+    filter: brightness(1.2);
+    text-shadow: 0 0 0.5em rgb(255 240 214 / 0.6);
+  }
+}

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { FILM_HEIGHT_VH, FIRST_CASE, beatByAnchor, beatMid, type Beat } from '@/content/story';
 import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
+import { connectInkWords } from './inkWords';
 import { detectTier } from '@/features/stage/detectTier';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { resetStageState } from '@/features/stage/state';
@@ -281,6 +282,9 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  // Headings and key words brighten like wet ink near the cursor or a finger (spec §8h, inkWords.ts).
+  useEffect(() => connectInkWords(), []);
+
   // The warm light follows the finger or the cursor (spec §6 beat 1).
   useEffect(() => {
     const pointer = filmState.pointer;
@@ -448,6 +452,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
         onPlaza() && e.isPrimary && e.button === 0 && isPageTarget(e.target instanceof Element ? e.target : null)
           ? { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp, scroll: window.scrollY, dragging: false, raw: { ...hub.target } }
           : null;
+      // The finger does what the cursor does (spec §8h): the stall under it lights while it rests there.
+      if (press && e.pointerType !== 'mouse') setHover(pickSlot({ x: e.clientX, y: e.clientY }, hub.quads));
     };
     const onMove = (e: PointerEvent) => {
       awake();
@@ -469,6 +475,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     const onUp = (e: PointerEvent) => {
       const p = press;
       press = null;
+      if (e.pointerType !== 'mouse') setHover(-1);
       delete html.dataset.hubDrag;
       if (p?.dragging) settle();
       if (!p || p.id !== e.pointerId || p.dragging || !onPlaza()) return;
@@ -477,7 +484,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       const i = pickSlot({ x: e.clientX, y: e.clientY }, hub.quads);
       if (i >= 0) chooseSlot(i);
     };
-    const onCancel = () => {
+    const onCancel = (e: Event) => {
+      if (e instanceof PointerEvent && e.pointerType !== 'mouse') setHover(-1);
       if (press?.dragging) settle();
       press = null;
       delete html.dataset.hubDrag;

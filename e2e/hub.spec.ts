@@ -726,3 +726,60 @@ test('ctrl, cmd, shift or alt on a stall\'s link keep the browser default; a pla
   for (const r of results.slice(0, 5)) expect(r).toEqual({ prevented: false, entered: null });
   expect(results[5]).toEqual({ prevented: true, entered: projects[0].slug });
 });
+
+/* ------------------------------------------------------------ the cursor in ink (Task 4e, spec §8h) */
+
+const lit = (page: Page) => page.evaluate(() => ({ lit: window.__film!.hub.lit, glow: window.__film!.hub.glow }));
+
+test('a hover lights the stall under the cursor: its lantern glows (and its noren sways)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  expect((await lit(page)).lit).toBe(-1);
+  const c = await centreOf(page, TIGRE);
+  await page.mouse.move(c.x, c.y);
+  await expect.poll(async () => (await lit(page)).lit, READY).toBe(TIGRE);
+  await expect.poll(async () => (await lit(page)).glow, READY).toBeGreaterThan(0.9);
+  // away from every stall, it fades out
+  await page.mouse.move(5, 450);
+  await expect.poll(async () => (await lit(page)).lit, READY).toBe(-1);
+});
+
+test('a finger does the same: the stall under a resting finger lights, and lifting it lets it go', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await atPlaza(page);
+  const c = await centreOf(page, TIGRE);
+  const fire = (type: string) =>
+    page.evaluate(
+      ({ type, x, y }) => {
+        const target = document.elementFromPoint(x, y) ?? document.body;
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 9, pointerType: 'touch', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: x, clientY: y }));
+      },
+      { type, x: c.x, y: c.y },
+    );
+  await fire('pointerdown');
+  await expect.poll(async () => (await lit(page)).lit, READY).toBe(TIGRE);
+  await expect.poll(async () => (await lit(page)).glow, READY).toBeGreaterThan(0.9);
+  await fire('pointercancel');
+  await expect.poll(async () => (await lit(page)).lit, READY).toBe(-1);
+});
+
+test('the cursor in ink reveals nothing: a hover adds no content, every stall is in the keyboard list without one', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const names = await page.locator('[data-hub-slot]').evaluateAll((els) => els.map((e) => e.textContent?.trim() ?? ''));
+  expect(names.filter(Boolean)).toHaveLength(projects.length);
+  const before = await page.locator('body').ariaSnapshot();
+  // Over a stall (it lights) and over a word (it brightens): the accessible page is the same.
+  const c = await centreOf(page, TIGRE);
+  await page.mouse.move(c.x, c.y);
+  await expect.poll(async () => (await lit(page)).glow, READY).toBeGreaterThan(0.9);
+  expect(await page.locator('body').ariaSnapshot()).toBe(before);
+  const word = page.locator('h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]').filter({ visible: true }).first();
+  const colour = await word.evaluate((e) => getComputedStyle(e).color);
+  const b = (await word.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(word).toHaveAttribute('data-ink-lit', '', READY);
+  // lit like wet ink: a sheen and a halo, its colour (and so its contrast) unchanged
+  expect(await word.evaluate((e) => getComputedStyle(e).color)).toBe(colour);
+  expect(await page.locator('body').ariaSnapshot()).toBe(before);
+});
