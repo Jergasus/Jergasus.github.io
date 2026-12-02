@@ -14,6 +14,12 @@ const nextConfig: NextConfig = {
   // src/app/global-not-found.tsx renders out/404.html as one document (two
   // root layouts leave a root not-found.tsx without a layout of its own).
   experimental: { globalNotFound: true },
+  turbopack: {
+    resolveAlias: {
+      // KTX2Loader's zstd decoder: the plaza ships Basis ETC1S only (see the stub). Keeps the 3D chunk ≤ 250 KB gzip.
+      '../libs/zstddec.module.js': './src/features/film/scene/vendor/zstddec.ts',
+    },
+  },
 };
 
 export default withNextIntl(nextConfig);

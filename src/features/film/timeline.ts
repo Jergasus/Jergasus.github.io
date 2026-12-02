@@ -1,35 +1,26 @@
 import { SHOT_PIECES } from '@/content/shots/pieces';
-import { BEAT_VH, BEATS, beatAt, type BeatId } from '@/content/story';
-import { HUB, hubPose } from './hub';
+import { JOURNEY_END, SECTION_VH, beatAt, type BeatId } from '@/content/story';
+import { hubPose } from './hub';
 import { NEXT_SHOP_X } from './street';
 
 /*
- * The film as a pure function of its progress p (spec §6, §8b). Every scene
- * value (camera, glass, flash, ripple, grid, the pieces of the site and their
- * click) comes from `frameAt(p, layout)`, so a jump to any p, a reload or a
- * reverse scroll renders exactly the same state. Only p itself is damped
- * (Film.tsx). Ambient motion that is not story state (the camera's idle
- * breathing, the dust drift, the light that follows the finger) is layered on
- * by the scene, never stored here.
+ * The film as a pure function of its progress p (spec §6, §8b, §8g). Every
+ * scene value comes from `frameAt(p, layout)`, so a jump to any p, a reload or
+ * a reverse scroll renders exactly the same state. Only p itself is damped
+ * (FilmScene.tsx).
  *
- * Beats 1-3 are the approved spike (branch spike/dive, world.ts), whose own
- * clock `s` ran 0..1 over 5 viewport heights. Each beat maps its local
- * progress onto a stretch of that clock: night holds its first frame
- * (s 0 → 0.025), the dive runs the approach, the crossing and the landing
- * (→ 0.44), and the build draws, flies and snaps the site in, then settles
- * and holds (→ 0.98). Beat 4 holds the camera on the finished site, which
- * becomes explorable (a glowing outline and a label: a click or a tap opens
- * the real site).
+ * The film is the journey (spec §8g): a pre-rendered frame sequence scrubbed
+ * by the scroll (`seq`, 0..1, drawn by the sequence player), whose last frame
+ * is the plaza seen from the hand-off camera. There the real-time plaza takes
+ * over (`plaza`), its camera exactly the frame's, and goes live (`hub`): the
+ * scroll ends there. The 2D pan over the plaza is interaction state, layered
+ * on by the scene, never stored here.
  *
- * Act 2 (spec §8f, revised by the owner): the exit is one camera move back
- * out through the site's window and up over the hub, a plaza of every client
- * seen from above at a high three-quarter angle, its dark stall at the head.
- * The hub beat holds that view, and the scroll ends there: the 2D pan over
- * the plaza is interaction state, layered on by the scene, never stored here.
- *
- * Task 3's linear beat 5 (out of one window, down the street, into the next
- * shop and its paper unfold) is kept as `linearNext(u)` for the shop stories
- * (Task 5); it is no longer in the scroll.
+ * The approved act 1 (the dive through a shop's glass, its site building
+ * itself, then explorable) lives on for the stall stories (shopTimeline.ts):
+ * `spikeFrameAt(s)` on the spike's own clock s (branch spike/dive, world.ts:
+ * the approach, the glass, the landing, the build), `aliveFrameAt(t)` for the
+ * built site's explorable hold, and Task 3's paper unfold `linearNext(u)`.
  */
 
 export type Vec3 = [number, number, number];
@@ -41,11 +32,19 @@ export interface CameraPose {
   /** Vertical field of view (deg), authored for the layout's design aspect (see fitFov). */
   fov: number;
   roll: number;
+  /**
+   * The aspect of the frame the fov belongs to, when the camera must frame the view as that frame covers it
+   * (object-fit: cover, hub.ts coverFov): the plaza's hand-off camera. Unset: fitFov.
+   */
+  cover?: number;
 }
+
+/** A stall story's own sections (shopTimeline.ts), named in its frames. */
+export type StoryBeatId = 'dive' | 'build' | 'alive' | 'exit';
 
 export interface FilmFrame {
   p: number;
-  beat: BeatId;
+  beat: BeatId | StoryBeatId;
   /** 0..1 inside the beat. */
   local: number;
   camera: CameraPose;
@@ -132,8 +131,12 @@ export interface FilmFrame {
   /** Beat 3's blueprint HUD (HUD_LABELS): each label's strength and its decode progress, 0..1 (hud.ts). */
   hud: number[];
   decode: number[];
-  /** A stall's story (shopTimeline.ts `shopFrameAt`), not the film: no night, no plaza. */
+  /** A stall's story (shopTimeline.ts `shopFrameAt`), not the film: no journey, no plaza. */
   shop: boolean;
+  /** The journey's frame sequence, 0 (the poster) .. 1 (its last frame, the hand-off), linear in p. */
+  seq: number;
+  /** The real-time plaza has taken over from the sequence (its last frame reached). */
+  plaza: boolean;
 }
 
 /** Beat 3's HUD labels: three pieces, both buttons as one, and the page's size. */
@@ -157,12 +160,6 @@ const T = { p0: 0.025, pc: 0.3, pl: 0.44, settleA: 0.84, settleB: 0.95, end: 0.9
 export const SPIKE_CLOCK = T;
 /** The site is complete once the last piece is in (its window's end). */
 const BUILT = 0.835;
-/** Each beat's stretch of the spike clock. */
-const CLOCK: Partial<Record<BeatId, [number, number]>> = {
-  night: [0, T.p0],
-  dive: [T.p0, T.pl],
-  build: [T.pl, T.end],
-};
 
 /* ---------------------------------------------------------------- the pieces */
 
@@ -269,8 +266,8 @@ export const PAPER: Record<Layout, { folds: number; cols: 3 }> = { mobile: { fol
  * next take one build; the paper unfold another; the explorable hold as long
  * as beat 4).
  */
-const BUILD_VH = BEAT_VH.build;
-const NEXT_VH = 2 * BEAT_VH.build + BEAT_VH.alive;
+const BUILD_VH = SECTION_VH.build;
+const NEXT_VH = 2 * SECTION_VH.build + SECTION_VH.alive;
 const CROSS = BUILD_VH / NEXT_VH;
 const SETTLED = 2 * CROSS;
 /** A share of the way to the next glass, and of the unfold after it. */
@@ -399,7 +396,7 @@ const snapEase = (t: number) => {
 export function createFrame(): FilmFrame {
   return {
     p: 0,
-    beat: 'night',
+    beat: 'foot',
     local: 0,
     camera: { position: [0, 0, 0], target: [0, 0, 0], fov: 40, roll: 0 },
     flash: 0,
@@ -451,6 +448,8 @@ export function createFrame(): FilmFrame {
     hud: new Array(HUD_COUNT).fill(0),
     decode: new Array(HUD_COUNT).fill(0),
     shop: false,
+    seq: 0,
+    plaza: false,
   };
 }
 
@@ -468,39 +467,68 @@ export function clearFrame(out: FilmFrame): FilmFrame {
       c.target[0] = c.target[1] = c.target[2] = 0;
       c.fov = 40;
       c.roll = 0;
+      c.cover = undefined;
     } else (out as unknown as Record<string, unknown>)[key] = v;
   }
   return out;
 }
 const CLEAR = createFrame();
 
-/** The spike clock at film progress p. */
-function clockAt(p: number): number {
-  const beat = beatAt(p);
-  const span = CLOCK[beat.id];
-  if (!span) return T.end;
-  const local = clamp01((p - beat.from) / (beat.to - beat.from));
-  return lerp(span[0], span[1], local);
-}
-
-const ALIVE = BEATS.find((b) => b.id === 'alive')!;
-const ALIVE_LEN = ALIVE.to - ALIVE.from;
-const EXIT = BEATS.find((b) => b.id === 'exit')!;
-const HUB_BEAT = BEATS.find((b) => b.id === 'hub')!;
+/** Where the plaza goes live: over the start of the hold after the hand-off (shares of the hold). */
+const HUB_LIVE = [0.3, 0.7] as const;
+const JOURNEY_HOLD = 1 - JOURNEY_END;
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return t * t * (3 - 2 * t);
+};
 
 /**
- * The whole film's state at progress p for a layout. Pure: with `out` it
- * fills that frame in place and allocates nothing.
+ * The film's state at progress p for a layout: the journey's frame (`seq`),
+ * then the real-time plaza from the hand-off on, its camera the hand-off
+ * camera (the scene adds the pan). Pure: with `out` it fills that frame in
+ * place and allocates nothing.
  */
 export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame()): FilmFrame {
-  const L = LAYOUTS[layout];
   p = clamp01(p);
+  clearFrame(out);
   const beat = beatAt(p);
-  const s = clockAt(p);
   out.p = p;
   out.beat = beat.id;
   out.local = clamp01((p - beat.from) / (beat.to - beat.from));
+  hubPose(layout, ORIGIN, out.camera);
+  out.seq = p >= JOURNEY_END ? 1 : p / JOURNEY_END;
+  out.plaza = p >= JOURNEY_END;
+  out.street = out.plaza ? 1 : 0;
+  out.hub = out.plaza ? smoothstep(JOURNEY_END + HUB_LIVE[0] * JOURNEY_HOLD, JOURNEY_END + HUB_LIVE[1] * JOURNEY_HOLD, p) : 0;
+  // The pill shows from the plaza beat on (the plaza from above); the name and the cue only at the foot.
+  out.pill = beat.id === 'hub' ? smoothstep(beat.from, beat.from + 0.01, p) : 0;
+  const foot = BEAT_FOOT_END;
+  out.name = 1 - smoothstep(0.25 * foot, 0.9 * foot, p);
+  out.cue = 1 - smoothstep(0.02 * foot, 0.3 * foot, p);
+  out.idle = 0;
+  out.outline = 0;
+  out.depth = 0;
+  return out;
+}
+
+const ORIGIN = { x: 0, z: 0 } as const;
+const BEAT_FOOT_END = beatAt(0).to;
+
+/**
+ * The approved spike's dive and build on its own clock s (T.p0 → T.end): the
+ * approach to a shop's glass, through it, the landing, and the site building
+ * itself. The stall stories map their dive and build onto it. Pure: with
+ * `out` it fills that frame in place.
+ */
+export function spikeFrameAt(s: number, layout: Layout, out: FilmFrame = createFrame()): FilmFrame {
+  const L = LAYOUTS[layout];
+  s = clamp01(s);
+  out.p = 0;
+  out.beat = s < T.pl ? 'dive' : 'build';
+  out.local = s < T.pl ? clamp01((s - T.p0) / (T.pl - T.p0)) : clamp01((s - T.pl) / (T.end - T.pl));
   out.subtitle = 0;
+  out.seq = 0;
+  out.plaza = false;
 
   const crossed = s >= T.pc;
   out.crossed = crossed;
@@ -508,6 +536,7 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   const cam = out.camera;
   const pos = cam.position;
   const look = cam.target;
+  cam.cover = undefined;
 
   /* camera */
   if (!crossed) {
@@ -591,19 +620,29 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
     out.decode[i] = clamp01((s - a) / (b - a));
   }
 
-  /* beat 4: the built site becomes explorable right as the beat starts (the page has just settled), and stops before it ends. */
-  out.explore = smooth(ALIVE.from, ALIVE.from + 0.06 * ALIVE_LEN, p) * (1 - smooth(ALIVE.to - 0.18 * ALIVE_LEN, ALIVE.to, p));
+  out.explore = 0;
   out.exploreCase = 0;
-
-  /* act 2: out through the glass and up over the plaza, where the scroll ends */
-  exitBeat(p, layout, out);
-
+  clearLinear(out);
+  out.street = out.exitGlass = out.passage = out.passageStreak = 0;
   out.placeholder = 0;
-  /* the hub is live only as the camera arrives (its last few px of scroll); the pill shows from the plaza on */
-  const hubLen = HUB_BEAT.to - HUB_BEAT.from;
-  out.hub = smooth(HUB_BEAT.from + HUB_LIVE[0] * hubLen, HUB_BEAT.from + HUB_LIVE[1] * hubLen, p);
-  out.pill = smooth(HUB_BEAT.from, HUB_BEAT.from + 0.01, p);
+  out.hub = out.pill = 0;
   out.shop = false;
+  return out;
+}
+
+/**
+ * The built site's explorable hold on its own clock t (0..1): the camera
+ * where the build settled, the page explorable right as it starts (its
+ * glowing outline and label: a tap opens the real site), and no longer near
+ * its end. Pure: with `out` it fills that frame in place.
+ */
+export function aliveFrameAt(t: number, layout: Layout, out: FilmFrame = createFrame()): FilmFrame {
+  t = clamp01(t);
+  spikeFrameAt(T.end, layout, out);
+  out.beat = 'alive';
+  out.local = t;
+  out.explore = smooth(0, 0.06, t) * (1 - smooth(0.82, 1, t));
+  out.exploreCase = 0;
   return out;
 }
 
@@ -625,84 +664,6 @@ function clearLinear(out: FilmFrame): void {
   out.unfold = out.paperIn = out.flaps = out.ink = 0;
   out.folds.fill(0);
   out.pop.fill(0);
-}
-
-const EXIT_LEN_VH = BEAT_VH.exit;
-/** The exit's own clock: the pull back through the glass (as Task 3's exit), then up over the plaza. */
-const X = { pull: 0.34, turn: [0.2, 1] as const };
-const hubScratch: CameraPose = { position: [0, 0, 0], target: [0, 0, 0], fov: 40, roll: 0 };
-const ARRIVAL = { x: 0, z: 0 } as const;
-/**
- * The plaza beat is the camera's last settle: the exit leaves it this far above and behind the arrival
- * frame (m), and the hub beat eases it down onto it, so every scroll step on the way back visibly moves
- * (review fix 4: no dead band). The plaza goes live over the beat's last stretch (HUB_LIVE, shares of it).
- */
-const SETTLE = { position: [0, 1.2, 1.6], target: [0, 1.2, 0] } as const;
-const HUB_LIVE = [0.9, 0.97] as const;
-
-/**
- * The exit (act 2) on its own clock u (0..1 over the beat; 1 for the plaza
- * after it, which holds its last frame): Task 3's exit back out through the
- * site's window, then one eased move up to the arrival frame over the plaza
- * (hub.ts `hubPose`, pan 0). A placeholder move: the owner's arrival (a climb
- * up torii stairs) is its own task. Before the beat it only zeroes its own fields.
- */
-function exitBeat(p: number, layout: Layout, out: FilmFrame): void {
-  clearLinear(out);
-  if (p < EXIT.from) {
-    out.street = out.exitGlass = out.passage = out.passageStreak = 0;
-    return;
-  }
-  const L = LAYOUTS[layout];
-  const S = NEXT_SPECS[layout];
-  const inBeat = p <= EXIT.to;
-  const u = clamp01((p - EXIT.from) / (EXIT.to - EXIT.from));
-  const cam = out.camera;
-  const pos = cam.position;
-  const look = cam.target;
-  // Short effects keep their scroll length: span() scales a width authored in Task 3's units.
-  const span = (x: number) => (x * SPAN_VH) / EXIT_LEN_VH;
-
-  /* out through the glass: Task 3's pull back, unchanged */
-  const e = smooth(0, X.pull, u);
-  const exitPos = scratch.exit;
-  exitPos[0] = WINDOW.x;
-  exitPos[1] = lerp(WINDOW.y, EYE, e);
-  exitPos[2] = lerp(S.zA, S.zOut, e);
-  const exitLook = scratch.dive;
-  exitLook[0] = WINDOW.x;
-  exitLook[1] = lerp(WINDOW.y - L.lift, STREET_LOOK.y, e);
-  exitLook[2] = lerp(S.pageZ, STREET_LOOK.z, e);
-
-  /* then up over the plaza: position and look ease over together to the settle pose, landing still;
-     the hub beat then eases it down onto the arrival frame */
-  const view = hubPose(HUB, layout, ARRIVAL, hubScratch);
-  // Eased out from the plaza's side (not flat at its end): the first px of scroll back up already move it.
-  const settled = clamp01((p - HUB_BEAT.from) / (HUB_BEAT.to - HUB_BEAT.from));
-  const rest = 1 - settled * settled;
-  for (let i = 0; i < 3; i++) {
-    view.position[i] += SETTLE.position[i] * rest;
-    view.target[i] += SETTLE.target[i] * rest;
-  }
-  const g = smooth(X.turn[0], X.turn[1], u);
-  // A little lift on the way, gone as it lands.
-  const arc = Math.sin(Math.PI * g);
-  lerp3(pos, exitPos, view.position, g);
-  pos[2] += 1.5 * arc;
-  lerp3(look, exitLook, view.target, smooth(X.turn[0], X.turn[1] - 0.05, u));
-
-  const c1 = X.pull * S.exitShare;
-  const kick = smooth(c1 - span(0.05), c1, u) - smooth(c1, c1 + span(0.05), u);
-  cam.fov = lerp(L.fov, view.fov, g) + 6 * kick;
-  cam.roll = -0.025 * arc;
-
-  /* the blueprint until the glass, the street from it on */
-  out.crossed = u < c1;
-  out.street = out.crossed ? 0 : smooth(c1, c1 + span(0.06), u);
-  out.exitGlass = inBeat && u >= c1 ? Math.pow(1 - smooth(c1, c1 + span(0.05), u), 1.5) : 0;
-  out.passage = inBeat && u < c1 ? 0.55 * Math.pow(smooth(c1 - span(0.025), c1, u), 2) : 0;
-  out.passageStreak = inBeat ? 0.4 * smooth(c1 - span(0.04), c1, u) * (1 - smooth(c1, c1 + span(0.04), u)) : 0;
-  out.explore = p < EXIT.from ? out.explore : 0;
 }
 
 /**

@@ -17,7 +17,7 @@ const LOCALES = [
   { locale: 'en', prefix: '/en/', messages: readJson('messages/en.json') as Messages },
 ] as const;
 /** Beat anchor → the render it shows. */
-const STILLS = { noche: 'hero', vida: 'le-tigre-cakes', plaza: 'los-3-toboganes', contacto: 'contact' } as const;
+const STILLS = { inicio: 'hero', plaza: 'los-3-toboganes', contacto: 'contact' } as const;
 const WITH_SIGN = new Set(['hero', 'contact']);
 const READY = { timeout: 60_000 };
 
@@ -42,7 +42,7 @@ test.describe('static tier', () => {
 
     test(`${locale}: the night still is the one drawn with the ${locale} sign`, async ({ page }) => {
       await page.goto(prefix);
-      const img = page.locator('#noche [data-stage-still] img');
+      const img = page.locator('#inicio [data-stage-still] img');
       await expect(img).toHaveJSProperty('complete', true);
       expect(await img.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(new RegExp(`/stage/stills/hero\\.${locale}(-m)?(-600)?\\.(avif|webp)$`));
       await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);

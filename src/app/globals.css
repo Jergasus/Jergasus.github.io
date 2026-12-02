@@ -1639,10 +1639,9 @@
   }
 
   .film {
-    --night: #03050b;
     position: relative;
     height: calc(var(--film-vh, 14) * 100lvh);
-    background: var(--night);
+    background: #0d0c0b;
   }
 
   .beat {
@@ -1692,115 +1691,112 @@
   }
 
   /*
-   * The night's first screen while the scene loads (spec §8e item 2, ShopWire.tsx): the shopfront
-   * draws itself stroke by stroke in chalk, exactly where the 3D shop will stand (the box is the
-   * canvas's, 100lvh). Its window breathes warm while it waits; when the scene is ready the lines
-   * flare warm and fade as the lit shop takes over.
+   * The journey (spec §8g, JourneyPlayer.tsx): its first frame as the poster (the LCP), and the frame
+   * sequence on a canvas over it, both covering the view (100lvh, as the 3D canvas). The calm page has
+   * neither.
    */
-  .film-loader {
+  .journey {
     position: fixed;
     inset: 0 0 auto;
     height: 100lvh;
-    z-index: 1;
+    z-index: 0;
+    overflow: hidden;
     pointer-events: none;
+    background: #0d0c0b;
   }
 
-  .film-wire {
-    --chalk: #b9cff5;
+  .journey__poster img,
+  .journey__canvas {
     position: absolute;
     inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .journey__poster img {
+    object-fit: cover;
+  }
+
+  html:is([data-stage="static"], [data-stage="failed"]) .journey {
+    display: none;
+  }
+
+  /*
+   * The torii loader (spec §8h, ToriiLoader.tsx): a white torii drawn line by line on a dark ground,
+   * over the poster's first torii (the SVG covers the view as the poster does). It opens into the
+   * poster once the real load is in. The strokes stay hidden until the script measures and draws them;
+   * a script that never runs leaves the poster after a while. No drawing with reduced motion.
+   */
+  .torii-loader {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: 2;
+    pointer-events: none;
+    background: #0c0b0a;
+    transition: opacity 450ms var(--ease-out);
+    animation: torii-failsafe 0s linear 8s forwards;
+  }
+
+  .torii-loader[data-drawing] {
+    animation: none;
+  }
+
+  .torii-loader[data-open] {
     opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 650ms var(--ease-out) 160ms,
-      visibility 0s linear 820ms;
   }
 
-  html[data-stage="pending"] .film-wire[data-placed] {
-    opacity: 1;
-    visibility: visible;
-    transition:
-      opacity 250ms var(--ease-out),
-      visibility 0s;
+  .torii-loader[data-done],
+  html:is([data-stage="static"], [data-stage="failed"]) .torii-loader {
+    display: none;
   }
 
-  .film-wire__svg {
+  @media (prefers-reduced-motion: reduce) {
+    .torii-loader {
+      display: none;
+    }
+  }
+
+  @keyframes torii-failsafe {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
+  .torii-loader__svg {
     position: absolute;
+    inset: 0;
+    display: none;
+    width: 100%;
+    height: 100%;
     overflow: visible;
   }
 
-  .film-wire__stroke {
+  /* The phone's drawing on a portrait view, the desktop's on a landscape one (as the poster's <source>). */
+  @media (max-aspect-ratio: 999/1000) {
+    .torii-loader__svg--phone {
+      display: block;
+    }
+  }
+
+  @media (min-aspect-ratio: 1/1) {
+    .torii-loader__svg--desktop {
+      display: block;
+    }
+  }
+
+  .torii-loader__stroke {
     fill: none;
-    stroke: var(--chalk);
-    stroke-opacity: 0.75;
-    stroke-width: var(--wire-stroke, 0.02);
-    stroke-linejoin: round;
+    stroke: #f6f1e7;
+    stroke-width: 2.5px;
     stroke-linecap: round;
-    stroke-dasharray: 1 1;
-    stroke-dashoffset: 1;
-    transition: stroke 180ms var(--ease-out);
-  }
-
-  .film-wire__stroke--faint {
-    stroke-opacity: 0.38;
-  }
-
-  .film-wire__stroke--glass {
-    fill: rgb(255 184 119 / 0);
-    stroke: #ffd6aa;
-    stroke-opacity: 0.9;
-  }
-
-  .film-wire__sign {
-    fill: none;
-    stroke: #ffd6aa;
-    stroke-width: calc(var(--wire-stroke, 0.02) * 0.7);
-    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
-    font-weight: 800;
-    letter-spacing: 0.04em;
     opacity: 0;
   }
 
-  .film-wire[data-placed] .film-wire__stroke {
-    animation: wire-draw 760ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--i) * 80ms) forwards;
-  }
-
-  .film-wire[data-placed] .film-wire__stroke--glass {
-    animation:
-      wire-draw 760ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--i) * 80ms) forwards,
-      wire-glass 2.4s ease-in-out 1.3s infinite;
-  }
-
-  .film-wire[data-placed] .film-wire__sign {
-    animation: wire-sign 500ms var(--ease-out) 1s forwards;
-  }
-
-  /* The hand-over: the lines flare warm as the shop lights up, then fade. */
-  html[data-stage="ready"] .film-wire__stroke {
-    stroke: var(--glow);
-    stroke-opacity: 1;
-  }
-
-  html[data-stage="ready"] .film-wire__svg {
-    filter: drop-shadow(0 0 4px rgb(255 178 94 / 0.7));
-  }
-
-  @keyframes wire-draw {
-    to {
-      stroke-dashoffset: 0;
-    }
-  }
-
-  @keyframes wire-glass {
-    50% {
-      fill: rgb(255 184 119 / 0.16);
-    }
-  }
-
-  @keyframes wire-sign {
-    to {
-      opacity: 0.9;
-    }
+  .torii-loader[data-drawing] .torii-loader__stroke {
+    opacity: 1;
   }
 
   /* Holding a finger on the film is an interaction (beat 4's disarm), never a text selection or a callout. */
@@ -1975,18 +1971,21 @@
     }
   }
 
+  /*
+   * The real-time canvas, over the journey's: shown from the journey's last frame on (the hand-off: the
+   * same picture, so no fade) and in a stall's story (FilmScene.tsx sets `data-shown`).
+   */
   .film-canvas {
     position: fixed;
     inset: 0 0 auto;
     height: 100lvh;
-    z-index: 0;
+    z-index: 1;
     pointer-events: none;
-    opacity: 0;
-    transition: opacity 500ms var(--ease-out);
+    visibility: hidden;
   }
 
-  .film-canvas[data-ready="true"] {
-    opacity: 1;
+  .film-canvas[data-shown] {
+    visibility: visible;
   }
 
   .film-fps {
@@ -2423,6 +2422,21 @@
       justify-content: flex-start;
     }
 
+    /* The stall stories as calm sections after the plaza's (Film.tsx un-hides them): their text, the way into the real site, the case. */
+    & .shop-story__run {
+      height: auto;
+    }
+
+    & .shop-story__section {
+      max-width: 44rem;
+      margin-inline: auto;
+      padding: 3rem var(--gutter);
+    }
+
+    & .shop-back {
+      display: none;
+    }
+
   }
 }
 
@@ -2500,26 +2514,9 @@
     stroke-width: 5;
   }
 
-  .hub-edge--cue {
-    stroke: var(--glow);
-    stroke-width: 2.5;
-  }
-
   .hub-edge--hover {
     stroke: #fff4e6;
     stroke-width: 2;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .hub-edge--cue {
-      animation: hub-breathe 3s ease-in-out infinite;
-    }
-  }
-
-  @keyframes hub-breathe {
-    50% {
-      opacity: 0.45;
-    }
   }
 
   .hub-chip {
@@ -2540,44 +2537,7 @@
     white-space: nowrap;
   }
 
-  /* The cue's chip hangs under the dark stall's front; the name's sits over the hovered one. */
-  .hub-cue {
-    transform: translate(-50%, 0.75rem);
-    visibility: hidden;
-  }
-
-  .hub-cue[data-placed] {
-    visibility: visible;
-  }
-
-  .hub-cue::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--glow);
-    box-shadow: 0 0 8px 1px rgb(255 178 94 / 0.7);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .hub-cue::before {
-      animation: explore-breathe 3s ease-in-out infinite;
-    }
-  }
-
-  .hub-cue__mouse {
-    display: none;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .hub-cue__touch {
-      display: none;
-    }
-    .hub-cue__mouse {
-      display: inline;
-    }
-  }
-
+  /* The name's chip sits over the hovered stall's front. */
   .hub-name {
     transform: translate(-50%, calc(-100% - 0.6rem));
     visibility: hidden;

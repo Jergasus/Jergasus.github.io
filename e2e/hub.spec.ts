@@ -5,28 +5,26 @@ import type { Page } from '@playwright/test';
 import { contact } from '@/content/contact';
 import { projects } from '@/content/projects';
 import { BEATS, beatMid } from '@/content/story';
-import { HUB, darkSlot, hubPanBounds, hubPose, pickable } from '@/features/film/hub';
+import { HUB, hubPanBounds, hubPose, pickable } from '@/features/film/hub';
 import { frameAt, type FilmFrame } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
+import { panToward } from './plaza';
 
-// Act 2, the hub (spec §8f/§8g): out through Le Tigre's glass and up over a
-// plaza where every client is a stall, the dark one (yours) at its head. The
-// scroll ends there and the plaza is the end of the page: every gesture pans it
-// (a drag, a wheel, a trackpad), a tap chooses a stall (its story, shop.spec.ts;
-// the finale's stub hook for Task 5b), the
-// dark stall wears its cue and flickers when idle, a compact footer bar and
-// the WhatsApp pill sit over it. The venue (the 3D) is a placeholder.
+// The hub (spec §8g/§8h): the journey lands on a plaza of stalls around a koi
+// pond, the client businesses on one wing and the own products on the other.
+// The scroll ends there and the plaza is the end of the page: every gesture
+// pans it (a drag, a wheel, a trackpad), a tap chooses a stall (its story,
+// shop.spec.ts; a product opens its case page), and a compact footer bar and
+// the WhatsApp pill sit over it. The venue is the real-time plaza (Plaza.ts).
 
 test.describe.configure({ timeout: 120_000 });
 const READY = { timeout: 60_000 };
-const ALIVE = BEATS.find((b) => b.id === 'alive')!;
-const EXIT = BEATS.find((b) => b.id === 'exit')!;
 const HUB_BEAT = BEATS.find((b) => b.id === 'hub')!;
-const BUILD = BEATS.find((b) => b.id === 'build')!;
-const DARK = darkSlot(HUB).index;
+const DESCENT = BEATS.find((b) => b.id === 'descent')!;
+const TIGRE = HUB.find((s) => s.slug === 'le-tigre-cakes')!.index;
 const TOBOGANES = HUB.find((s) => s.slug === 'los-3-toboganes')!.index;
 const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
-type Hub = { tap: string; click: string; enter: string; lightUp: string; yours: string; allWork: string; work: string; linkedin: string; github: string; top: string };
+type Hub = { enter: string; allWork: string; work: string; linkedin: string; github: string; top: string };
 const COPY: Record<'es' | 'ca' | 'en', Hub> = {
   es: readJson('messages/es.json').film.hub,
   ca: readJson('messages/ca.json').film.hub,
@@ -46,15 +44,14 @@ const film = (page: Page) =>
       drawCalls: f.drawCalls,
       maxDrawCalls: f.maxDrawCalls,
       loaded: { ...f.loaded },
-      hub: structuredClone({ target: f.hub.target, pan: f.hub.pan, hover: f.hub.hover, quads: f.hub.quads, flickers: f.hub.flickers, flicker: f.hub.flicker, hinted: f.hub.hinted, peek: f.hub.peek }),
+      hub: structuredClone({ target: f.hub.target, pan: f.hub.pan, hover: f.hub.hover, quads: f.hub.quads, hinted: f.hub.hinted, peek: f.hub.peek }),
       shop: f.shop.slug,
-      finale: f.finale,
     };
   });
 const atPlaza = async (page: Page, hash = '#plaza') => {
   await page.goto(`/${hash}`);
   await waitReady(page);
-  await expect.poll(async () => (await film(page)).loaded.street, READY).toBe(true);
+  await expect.poll(async () => (await film(page)).loaded.plaza, READY).toBe(true);
   await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
   // The arrival's pan hint (a short peek) has played: the camera is still on the arrival frame.
   await expect.poll(async () => (await film(page)).hub.hinted, READY).toBe(true);
@@ -91,25 +88,26 @@ for (const viewport of [
   test.describe(`at ${viewport.width}`, () => {
     test.use({ viewport });
 
-    test('#plaza lands on the plaza, every client a stall, the dark one at its head; the scroll ends there', async ({ page }) => {
+    test('#plaza lands on the plaza, every client and product a stall, Le Tigre whole in view; the scroll ends there', async ({ page }) => {
       await atPlaza(page);
       const at = await film(page);
       expect(at.frame.beat).toBe('hub');
       expect(at.frame.hub).toBe(1);
       expect(at.p).toBeCloseTo(beatMid(HUB_BEAT), 3);
       expect(cameraGap(at.frame, frameAt(at.p, at.layout))).toBeLessThan(1e-9);
-      // The arrival frame is the hub pose at pan 0.
-      const pose = hubPose(HUB, at.layout, { x: 0, z: 0 });
-      // (p lands within 1e-5 of 1, and the plaza's settle moves right up to it: within a cm.)
-      for (let i = 0; i < 3; i++) expect(at.frame.camera.position[i]).toBeCloseTo(pose.position[i], 2);
-      // Every stall you can choose has its front in front of the camera; the dark one on screen.
-      expect(at.hub.quads).toHaveLength(projects.length + 1);
+      // The arrival frame is the journey's hand-off camera, at pan 0.
+      const pose = hubPose(at.layout, { x: 0, z: 0 });
+      for (let i = 0; i < 3; i++) expect(at.frame.camera.position[i]).toBeCloseTo(pose.position[i], 6);
+      // Every stall you can choose has its front in front of the camera; Le Tigre's whole front on screen (spec §8h).
+      expect(at.hub.quads).toHaveLength(projects.length);
       for (const q of at.hub.quads) expect(q.depth).toBeGreaterThan(0);
-      const dark = await centreOf(page, DARK);
-      expect(dark.x).toBeGreaterThan(0);
-      expect(dark.x).toBeLessThan(viewport.width);
-      expect(dark.y).toBeGreaterThan(0);
-      expect(dark.y).toBeLessThan(viewport.height);
+      const tigre = at.hub.quads[TIGRE].pts;
+      for (let c = 0; c < 4; c++) {
+        expect(tigre[2 * c]).toBeGreaterThanOrEqual(0);
+        expect(tigre[2 * c]).toBeLessThanOrEqual(viewport.width);
+        expect(tigre[2 * c + 1]).toBeGreaterThanOrEqual(0);
+        expect(tigre[2 * c + 1]).toBeLessThanOrEqual(viewport.height);
+      }
       // The plaza is the end of the page: scrolled to the bottom, the film is at its very end, on the plaza.
       await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
       await expect.poll(async () => (await film(page)).p, READY).toBeGreaterThan(0.999);
@@ -126,12 +124,12 @@ for (const viewport of [
     test('the WhatsApp pill and the footer bar: hidden through the film, shown on the plaza', async ({ page }) => {
       const pill = page.locator('[data-whatsapp-pill]');
       const bar = page.locator('[data-hub-bar]');
-      await page.goto('/#vida');
+      await page.goto('/#subida');
       await waitReady(page);
       await expect(pill).toBeHidden();
       await expect(bar).toBeHidden();
       expect(await bar.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
-      await scrollTo(page, EXIT.from + 0.5 * (EXIT.to - EXIT.from));
+      await scrollTo(page, DESCENT.from + 0.5 * (DESCENT.to - DESCENT.from));
       await expect(pill).toBeHidden();
       await scrollTo(page, 1);
       await expect(pill).toBeVisible();
@@ -172,20 +170,16 @@ for (const viewport of [
       expect(end.hub.target.x).toBeCloseTo(bounds.x[0], 6);
       await expect.poll(async () => (await film(page)).hub.pan.x, READY).toBeCloseTo(bounds.x[0], 2);
       expect(end.shop).toBeNull();
-      expect(end.finale).toBeNull();
     });
 
-    test('a tap on the dark stall asks for the finale (stub hook); on a lit stall, its story', async ({ page }) => {
+    test('a tap on a client\'s stall plays its story; the pond does nothing yet (its dive is Task 5b)', async ({ page }) => {
       await atPlaza(page);
-      const dark = await centreOf(page, DARK);
-      await page.mouse.click(dark.x, dark.y);
-      await expect.poll(async () => (await film(page)).finale).toBe('requested');
-      // Bring Los Tres Toboganes on screen (pan to its wing), then tap it.
+      // Bring Los Tres Toboganes on screen (pan toward its wing), then tap it.
       const slot = HUB.find((s) => s.index === TOBOGANES)!;
       await page.evaluate(({ x, z }) => {
         window.__film!.hub.target.x = x;
         window.__film!.hub.target.z = z;
-      }, { x: Math.max(slot.x - darkSlot(HUB).x, hubPanBounds(HUB, { w: viewport.width, h: viewport.height }).x[0]), z: 0 });
+      }, panToward(slot, viewport));
       await page.waitForTimeout(900);
       const at = await centreOf(page, TOBOGANES);
       await page.mouse.click(Math.min(Math.max(at.x, 5), viewport.width - 5), at.y);
@@ -248,7 +242,7 @@ test('every wheel pans the plaza (sideways across, up and down along) and never 
   // Home on the plaza is the plaza's own key, as "↑": the start of the film, the focus on its first heading.
   await page.keyboard.press('Home');
   await expect.poll(async () => (await film(page)).target, READY).toBe(0);
-  await expect(page.locator('#noche h1')).toBeFocused();
+  await expect(page.locator('#inicio h1')).toBeFocused();
   await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/, READY);
 });
 
@@ -268,7 +262,7 @@ test('the keyboard reaches "↑" from the list of stalls; Enter takes the film t
   await expect(top).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await film(page)).target, READY).toBe(0);
-  await expect(page.locator('#noche h1')).toBeFocused();
+  await expect(page.locator('#inicio h1')).toBeFocused();
 });
 
 test('with reduced motion "↑" jumps at once (no smooth scroll)', async ({ page }) => {
@@ -300,11 +294,8 @@ test.describe('on a phone (touch)', () => {
     await cdp.detach();
   }
 
-  test('the cue reads "Toca para encender"; the plaza takes one-finger drags (pinch still zooms)', async ({ page }) => {
+  test('the plaza takes one-finger drags (pinch still zooms)', async ({ page }) => {
     await atPlaza(page);
-    const cue = page.locator('[data-hub-cue-label]');
-    await expect(cue).toBeVisible();
-    await expect.poll(() => cue.evaluate((el) => (el as HTMLElement).innerText.trim().toLowerCase())).toBe(COPY.es.tap.toLowerCase());
     expect(await page.locator('body').evaluate((el) => getComputedStyle(el).touchAction)).toBe('pinch-zoom');
     expect(await page.locator('[data-film-canvas]').evaluate((el) => getComputedStyle(el).touchAction)).toBe('pinch-zoom');
   });
@@ -350,50 +341,10 @@ test.describe('on a phone (touch)', () => {
     expect(await page.locator('body').evaluate((el) => getComputedStyle(el).touchAction)).toBe('auto');
   });
 
-  test('a tap on the dark stall asks for the finale', async ({ page }) => {
-    await atPlaza(page);
-    const dark = await centreOf(page, DARK);
-    await page.touchscreen.tap(dark.x, dark.y);
-    await expect.poll(async () => (await film(page)).finale).toBe('requested');
-  });
-});
-
-for (const locale of ['es', 'ca', 'en'] as const) {
-  test(`${locale}: the dark stall's cue says ${COPY[locale].click} with a mouse`, async ({ page }) => {
-    await atPlaza(page, locale === 'es' ? '#plaza' : `${locale}/#plaza`);
-    const cue = page.locator('[data-hub-cue-label]');
-    await expect(cue).toBeVisible();
-    await expect.poll(() => cue.evaluate((el) => (el as HTMLElement).innerText.trim().toLowerCase())).toBe(COPY[locale].click.toLowerCase());
-  });
-}
-
-test('after ~4 s idle on the plaza the dark sign tries to start, never before; any input resets the wait', async ({ page }) => {
-  // The flicker's light is drawn by its own shader: it must compile (it once failed, silently, until a flicker).
-  const shaderErrors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error' && /Shader Error|WebGLProgram/.test(m.text())) shaderErrors.push(m.text());
-  });
-  await atPlaza(page);
-  // Any input starts the wait again.
-  await page.mouse.move(20, 20);
-  const t0 = Date.now();
-  await expect.poll(async () => (await film(page)).hub.flicker).toBe(0);
-  const before = (await film(page)).hub.flickers;
-  await page.waitForTimeout(2500);
-  expect((await film(page)).hub.flickers).toBe(before);
-  await expect.poll(async () => (await film(page)).hub.flickers, { timeout: 8000 }).toBeGreaterThan(before);
-  expect(Date.now() - t0).toBeGreaterThan(3500);
-  // A move resets it: no new attempt starts for another ~4 s.
-  await page.mouse.move(10, 10);
-  await expect.poll(async () => (await film(page)).hub.flicker).toBe(0);
-  const after = (await film(page)).hub.flickers;
-  await page.waitForTimeout(1500);
-  expect((await film(page)).hub.flickers).toBe(after);
-  expect(shaderErrors).toEqual([]);
 });
 
 test('the keyboard: the list of stalls brings the film to the plaza and calls the same hooks', async ({ page }) => {
-  await page.goto('/#construccion');
+  await page.goto('/#subida');
   await waitReady(page);
   const enter = page.getByRole('button', { name: `Entrar en ${projects[0].name}` });
   await enter.focus();
@@ -402,20 +353,18 @@ test('the keyboard: the list of stalls brings the film to the plaza and calls th
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await film(page)).shop).toBe(projects[0].slug);
   const names = await page.locator('[data-hub-list] [data-hub-slot]').allTextContents();
-  expect(names).toEqual([...pickable(HUB).filter((s) => s.slug).map((s) => `Entrar en ${projects.find((p) => p.slug === s.slug)!.name}`), COPY.es.lightUp]);
+  expect(names).toEqual(pickable(HUB).map((s) => `Entrar en ${projects.find((p) => p.slug === s.slug)!.name}`));
   // Back out of its story (Esc): the focus comes back to the list, on the stall it chose.
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await film(page)).shop, READY).toBeNull();
   await expect(enter).toBeFocused();
-  const light = page.getByRole('button', { name: COPY.es.lightUp });
-  await light.focus();
-  await page.keyboard.press('Enter');
-  await expect.poll(async () => (await film(page)).finale).toBe('requested');
+  // The last stall, then the full work list.
+  await page.locator('[data-hub-list] [data-hub-slot]').last().focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: COPY.es.allWork })).toBeFocused();
 });
 
-// The plaza will be daytime (spec §8g): the cue, the hover and the bar must read on a bright scene too.
+// The plaza is by day (spec §8g): the hover and the bar must read on a bright scene as on a dark one.
 test('the overlay reads on a light backdrop as on a dark one: opaque chips, doubled strokes', async ({ page }) => {
   await atPlaza(page);
   const at = await centreOf(page, TOBOGANES);
@@ -436,7 +385,7 @@ test('the overlay reads on a light backdrop as on a dark one: opaque chips, doub
       return (hi + 0.05) / (lo + 0.05);
     };
     const out: Record<string, number> = {};
-    for (const [name, selector] of [['cue', '[data-hub-cue-label]'], ['name', '[data-hub-name]'], ['bar', '[data-hub-bar]']] as const) {
+    for (const [name, selector] of [['name', '[data-hub-name]'], ['bar', '[data-hub-bar]']] as const) {
       const s = getComputedStyle(document.querySelector(selector)!);
       for (const [backdrop, colour] of [['light', [255, 255, 255]], ['dark', [0, 0, 0]]] as const) {
         const chip = over(rgb(s.backgroundColor), [...colour]);
@@ -445,9 +394,9 @@ test('the overlay reads on a light backdrop as on a dark one: opaque chips, doub
     }
     // The strokes: the dark one under shows on white, the light one over shows on black.
     const under = rgb(getComputedStyle(document.querySelector('.hub-edge--under')!).stroke);
-    const cue = rgb(getComputedStyle(document.querySelector('.hub-edge--cue')!).stroke);
+    const hover = rgb(getComputedStyle(document.querySelector('.hub-edge--hover')!).stroke);
     out['under-stroke on light'] = contrast(over(under, [255, 255, 255]), [255, 255, 255]);
-    out['cue-stroke on dark'] = contrast(cue, [0, 0, 0]);
+    out['hover-stroke on dark'] = contrast(hover, [0, 0, 0]);
     return out;
   });
   for (const [what, ratio] of Object.entries(ratios)) {
@@ -456,7 +405,9 @@ test('the overlay reads on a light backdrop as on a dark one: opaque chips, doub
   }
 });
 
-test('the venue loads lazily (not during the build) and lite drops the far stalls: fewer draw calls', async ({ browser }) => {
+// Spec §8g, Task 4c: the journey's frames come first; the plaza's first load (what the hand-off frame needs)
+// once the opening is in; its pan environment only after the hand-off. Lite drops the lanterns' live glow.
+test('the plaza loads after the opening, its environment after the hand-off; lite draws less', async ({ browser }) => {
   const calls: Record<string, number> = {};
   for (const tier of ['full', 'lite'] as const) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -465,17 +416,29 @@ test('the venue loads lazily (not during the build) and lite drops the far stall
       if (lite) Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });
     }, tier === 'lite');
     const page = await context.newPage();
-    const asked: string[] = [];
-    page.on('request', (r) => {
-      if (/\/street\//.test(r.url())) asked.push(r.url());
+    const asked: { url: string; journeyReady: boolean; plaza: boolean }[] = [];
+    await page.exposeFunction('__asked', (url: string, journeyReady: boolean, plaza: boolean) => asked.push({ url, journeyReady, plaza }));
+    await page.addInitScript(() => {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          if (!e.name.includes('/film/plaza/')) continue;
+          const f = (window as unknown as { __film?: { journey: { readyAt: number }; frame: { plaza: boolean } } }).__film;
+          (window as unknown as { __asked: (u: string, r: boolean, p: boolean) => void }).__asked(e.name, (f?.journey.readyAt ?? -1) >= 0, f?.frame.plaza ?? false);
+        }
+      }).observe({ type: 'resource', buffered: true });
     });
-    await page.goto('/#construccion');
+    await page.goto('/');
     await waitReady(page);
     await page.waitForLoadState('networkidle');
-    expect(asked).toEqual([]);
-    await scrollTo(page, ALIVE.to - 0.01);
-    await expect.poll(async () => (await film(page)).loaded.street, READY).toBe(true);
+    // Nothing of the plaza before the opening's frames were in; none of its environment before the hand-off.
+    expect(asked.length).toBeGreaterThan(0);
+    for (const a of asked) expect(a.journeyReady, a.url).toBe(true);
+    expect(asked.some((a) => a.url.endsWith('/env.json'))).toBe(false);
+    await scrollTo(page, 0.95);
+    await page.waitForTimeout(500);
+    expect(asked.some((a) => a.url.endsWith('/env.json'))).toBe(false);
     await scrollTo(page, 1);
+    await expect.poll(async () => (await film(page)).loaded.env, READY).toBe(true);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const at = await film(page);
     expect(at.lite).toBe(tier === 'lite');
@@ -486,65 +449,32 @@ test('the venue loads lazily (not during the build) and lite drops the far stall
   expect(calls.full).toBeLessThan(60);
 });
 
-test('a venue that fails to load is asked for once; the plaza still works (taps, the cue)', async ({ page }) => {
+test('an environment that fails to load is asked for once; the plaza keeps its picture and still works', async ({ page }) => {
   let asked = 0;
-  await page.route('**/street/street.glb', (route) => {
+  await page.route('**/film/plaza/env.json', (route) => {
     asked++;
     return route.abort();
   });
-  await page.goto('/#plaza');
-  await waitReady(page);
-  await page.waitForTimeout(2000);
+  await atPlaza(page);
+  await page.waitForTimeout(1500);
   expect(asked).toBe(1);
-  // The arrival's peek has played (the camera is back on the arrival frame).
-  await expect.poll(async () => (await film(page)).hub.hinted, READY).toBe(true);
-  await expect.poll(async () => (await film(page)).hub.peek, READY).toBe(0);
-  expect((await film(page)).loaded.street).toBe(false);
+  expect((await film(page)).loaded.env).toBe(false);
   await expect(page.locator('html')).toHaveAttribute('data-hub', '');
-  const dark = await centreOf(page, DARK);
-  await page.mouse.click(dark.x, dark.y);
-  await expect.poll(async () => (await film(page)).finale).toBe('requested');
+  const at = await centreOf(page, TIGRE);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await film(page)).shop).toBe('le-tigre-cakes');
 });
 
-test('pacing: the exit takes about one build of scroll at 390 (±25 %), beats 1-4 keep their px', async ({ page }) => {
+test('pacing: every beat of the journey is one build of scroll at 390 (2281 px), the plaza last', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const run = await page.evaluate(() => {
     const r = document.querySelector('[data-film]')!.getBoundingClientRect();
     return r.height - window.innerHeight;
   });
-  const px = (b: { from: number; to: number }) => (b.to - b.from) * run;
-  expect(px(BUILD)).toBeCloseTo(2281, -1);
-  expect(Math.abs(px(EXIT) - px(BUILD)) / px(BUILD)).toBeLessThanOrEqual(0.25);
-  // And the scroll's last stretch is the plaza (nothing after it but the page's end).
+  for (const b of BEATS.filter((x) => x.id !== 'hub' && x.to > x.from)) expect((b.to - b.from) * run, b.id).toBeCloseTo(2281, -1);
   expect(BEATS.filter((b) => b.to > b.from).at(-1)!.id).toBe('hub');
   expect(await maxScroll(page)).toBeGreaterThan(0);
-});
-
-test('the exit: a continuous camera from Le Tigre\'s hold out through the glass and up to the plaza', async ({ page }) => {
-  await page.goto('/#vida');
-  await waitReady(page);
-  const { layout } = await film(page);
-  // 24 steps of ~95 px of scroll each: the drawn camera is the pure one at each, each step moves it exactly as
-  // the timeline does between the two scroll positions, and no step is a cut (< 6 cm per px of scroll).
-  const STEPS = 24;
-  const run = await page.evaluate(() => {
-    const r = document.querySelector('[data-film]')!.getBoundingClientRect();
-    return r.height - window.innerHeight;
-  });
-  let prev = (await film(page)).frame;
-  for (let k = 1; k <= STEPS; k++) {
-    const p = EXIT.from + ((HUB_BEAT.to - EXIT.from) * k) / STEPS;
-    await scrollTo(page, Math.min(p, 1));
-    const f = (await film(page)).frame;
-    expect(cameraGap(f, frameAt(f.p, layout))).toBeLessThan(1e-9);
-    const step = cameraGap(prev, f);
-    expect(Math.abs(step - cameraGap(frameAt(prev.p, layout), frameAt(f.p, layout))), `step ${k}`).toBeLessThan(1e-6);
-    expect(step / ((f.p - prev.p) * run), `step ${k}: m per px`).toBeLessThan(0.06);
-    prev = f;
-  }
-  expect(prev.hub).toBe(1);
-  expect(prev.street).toBe(1);
 });
 
 // Review fix 1: keyboard focus in the contact form (shown when focused) takes the page off the plaza.
@@ -614,14 +544,16 @@ test('a hash jump resets the pan to the arrival frame; a resize re-clamps it', a
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);
   const phone = hubPanBounds(HUB, { w: 390, h: 844 });
+  // The phone pans further toward the product wing than a desktop does (its camera aims left of the axis).
+  expect(phone.x[1]).toBeGreaterThan(hubPanBounds(HUB, { w: 1440, h: 900 }).x[1]);
   await page.evaluate((x) => {
     window.__film!.hub.target.x = x;
     window.__film!.hub.target.z = -2;
-  }, phone.x[0]);
+  }, phone.x[1]);
   await page.setViewportSize({ width: 1440, height: 900 });
   const desk = hubPanBounds(HUB, { w: 1440, h: 900 });
-  await expect.poll(async () => (await film(page)).hub.target.x).toBeCloseTo(desk.x[0], 6);
-  await page.evaluate(() => (location.hash = '#vida'));
+  await expect.poll(async () => (await film(page)).hub.target.x).toBeCloseTo(desk.x[1], 6);
+  await page.evaluate(() => (location.hash = '#subida'));
   await page.evaluate(() => (location.hash = '#plaza'));
   await expect.poll(async () => (await film(page)).hub.target).toEqual({ x: 0, z: 0 });
   expect((await film(page)).hub.pan).toEqual({ x: 0, z: 0 });
@@ -645,7 +577,7 @@ test('on arrival the camera peeks toward a wing and back, once per visit; a pan 
   await expect.poll(async () => (await film(page)).hub.peek, READY).toBe(0);
   expect((await film(page)).hub.hinted).toBe(true);
   // Away into the film and back: it does not play again.
-  await scrollTo(page, ALIVE.to - 0.01);
+  await scrollTo(page, 0.5);
   await scrollTo(page, 1);
   await page.waitForTimeout(2500);
   expect((await film(page)).hub.peek).toBe(0);
@@ -669,31 +601,30 @@ test('the bar links LinkedIn and GitHub (labelled in the visitor\'s language) an
 // Review fix 9: the plaza's list works with no JavaScript (links), and acts as buttons while the film plays.
 test.describe('the calm page', () => {
   test.use({ reducedMotion: 'reduce' });
-  test('the list of stalls is links: each stall\'s case page, WhatsApp for yours; no dead buttons', async ({ page }) => {
+  test('the list of stalls is links: each stall\'s case page; no dead buttons', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
   const slots = page.locator('[data-hub-list] [data-hub-slot]');
-  await expect(slots).toHaveCount(projects.length + 1);
+  await expect(slots).toHaveCount(projects.length);
   for (const a of await slots.all()) await expect(a).not.toHaveAttribute('role', /.*/);
   await expect(page.locator('[data-hub-list] a', { hasText: `Entrar en ${projects[0].name}` })).toHaveAttribute('href', `/work/${projects[0].slug}/`);
-  await expect(page.locator('[data-hub-list] a', { hasText: COPY.es.lightUp })).toHaveAttribute('href', /^https:\/\/wa\.me\/34633732440\?text=/);
   });
 });
 
-test('while the film plays the stalls with a story (and yours) act as buttons (Enter and Space) calling the hooks', async ({ page }) => {
+test('while the film plays the stalls with a story act as buttons (Enter and Space) calling the hooks', async ({ page }) => {
   const slots = page.locator('[data-hub-list] [data-hub-slot]');
-  await page.goto('/#construccion');
+  await page.goto('/#subida');
   await waitReady(page);
   for (const a of await slots.all()) {
     const slot = pickable(HUB)[Number(await a.getAttribute('data-hub-slot'))];
-    const acts = slot.kind === 'dark' || projects.find((p) => p.slug === slot.slug)?.film != null;
+    const acts = projects.find((p) => p.slug === slot.slug)?.film != null;
     if (acts) await expect(a).toHaveAttribute('role', 'button');
     else await expect(a).not.toHaveAttribute('role', /.*/);
   }
-  const light = page.getByRole('button', { name: COPY.es.lightUp });
-  await light.focus();
+  const tigre = page.getByRole('button', { name: 'Entrar en Le Tigre Cakes' });
+  await tigre.focus();
   await page.keyboard.press(' ');
-  await expect.poll(async () => (await film(page)).finale).toBe('requested');
+  await expect.poll(async () => (await film(page)).shop).toBe('le-tigre-cakes');
   expect(new URL(page.url()).hostname).toBe('localhost');
 });
 
@@ -804,7 +735,7 @@ test('a pan during the arrival peek eases it out (no frame jumps), the pan on to
 
 // Review round 2, fix 3: a modified click on a stall's link keeps the browser's own (a new tab).
 test('ctrl, cmd, shift or alt on a stall\'s link keep the browser default; a plain click calls the hook', async ({ page }) => {
-  await page.goto('/#construccion');
+  await page.goto('/#subida');
   await waitReady(page);
   const results = await page.evaluate(() => {
     const link = document.querySelector<HTMLElement>('[data-hub-list] [data-hub-slot]')!;

@@ -58,21 +58,21 @@ for (const viewport of [
   test(`keyboard: the footer link back to the start focuses the first heading (${viewport.width}px)`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    const target = page.locator('footer a[href="#noche"]');
+    const target = page.locator('footer a[href="#inicio"]');
     for (let i = 0; i < 80; i++) {
       await page.keyboard.press('Tab');
       if (await target.evaluate((link) => link === document.activeElement)) break;
     }
     await expect(target).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/#noche$/);
-    await expect(page.locator('#noche h1')).toBeFocused();
+    await expect(page).toHaveURL(/#inicio$/);
+    await expect(page.locator('#inicio h1')).toBeFocused();
   });
 }
 
 test('a deep link to a beat focuses its heading on load', async ({ page }) => {
-  await page.goto('/#vida');
-  await expect(page.locator('#vida h2')).toBeFocused();
+  await page.goto('/#subida');
+  await expect(page.locator('#subida h2')).toBeFocused();
 });
 
 // WCAG 2.2 SC 2.4.11 (Focus Not Obscured): a focused control is never hidden behind the fixed pill.

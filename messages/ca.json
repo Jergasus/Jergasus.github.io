@@ -294,33 +294,33 @@
   "film": {
     "label": "La història",
     "beats": {
-      "night": {
+      "foot": {
         "title": "webs a mida per a negocis locals",
-        "body": "Una botiga tancada, de nit. Només el seu aparador continua encès."
+        "body": "Al peu d’un camí de torii vermells, al costat del bosc, amb llum de tarda."
       },
-      "dive": {
-        "title": "A través del vidre",
-        "body": "La càmera entra per l’aparador de Le Tigre Cakes, una cafeteria i pastisseria del Prat de Llobregat."
+      "tunnel": {
+        "title": "Sota el primer torii",
+        "body": "La càmera travessa el primer torii i entra al túnel de torii."
       },
-      "build": {
-        "title": "Un web que es construeix sol",
-        "body": "El web de Le Tigre Cakes es munta peça a peça: la capçalera, el rètol de neó, el text i els botons."
+      "climb": {
+        "title": "La pujada",
+        "body": "Graons de pedra entre torii molt junts, camí amunt."
       },
-      "alive": {
-        "title": "Le Tigre Cakes · El Prat",
-        "body": "El web de Le Tigre Cakes, acabat i en línia."
+      "clouds": {
+        "title": "Sobre els núvols",
+        "body": "Per sobre dels arbres, la càmera puja fins a un mar de núvols."
       },
-      "exit": {
-        "title": "Fora, a la plaça",
-        "body": "La càmera surt per l’aparador de {lead} i puja fins a veure la plaça des de dalt."
+      "descent": {
+        "title": "A través dels núvols",
+        "body": "La càmera baixa a poc a poc a través dels núvols."
       },
       "hub": {
-        "title": "I aquest és el teu",
-        "body": "Una plaça amb una parada per client: {clients} encesos, els meus productes {products} en quioscos, i al fons una parada a les fosques: la teva."
+        "title": "La plaça",
+        "body": "Una plaça de parades de fusta al voltant d’un estany amb carpes: a un costat els meus clients, {clients}; a l’altre els meus productes, {products}."
       },
       "finale": {
-        "title": "Encén-lo amb mi",
-        "body": "Escriu-me per WhatsApp i parlem del web del teu negoci."
+        "title": "Parlem",
+        "body": "Escriu-me per WhatsApp o per correu i parlem del teu projecte."
       }
     },
     "live": {
@@ -342,10 +342,6 @@
     "hub": {
       "label": "Les parades de la plaça",
       "enter": "Entra a {name}",
-      "lightUp": "Encén el teu negoci",
-      "yours": "El teu negoci",
-      "tap": "Toca per encendre",
-      "click": "Clica per encendre",
       "allWork": "Mira tots els treballs",
       "bar": "Contacte i enllaços",
       "work": "Treballs",

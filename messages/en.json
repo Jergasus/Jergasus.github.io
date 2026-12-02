@@ -294,33 +294,33 @@
   "film": {
     "label": "The story",
     "beats": {
-      "night": {
+      "foot": {
         "title": "custom websites for local businesses",
-        "body": "A shop closed for the night. Only its window is still lit."
+        "body": "At the foot of a path of red torii, beside the forest, in the afternoon light."
       },
-      "dive": {
-        "title": "Through the glass",
-        "body": "The camera goes in through the window of Le Tigre Cakes, a café and patisserie in El Prat de Llobregat."
+      "tunnel": {
+        "title": "Under the first torii",
+        "body": "The camera passes through the first torii into the tunnel of torii."
       },
-      "build": {
-        "title": "A website that builds itself",
-        "body": "The Le Tigre Cakes website comes together piece by piece: the header, the neon sign, the text and the buttons."
+      "climb": {
+        "title": "The climb",
+        "body": "Stone steps between closely set torii, up the path."
       },
-      "alive": {
-        "title": "Le Tigre Cakes · El Prat",
-        "body": "The Le Tigre Cakes website, finished and online."
+      "clouds": {
+        "title": "Above the clouds",
+        "body": "Above the trees, the camera rises into a sea of clouds."
       },
-      "exit": {
-        "title": "Out to the plaza",
-        "body": "The camera leaves through the window of {lead} and rises until it sees the plaza from above."
+      "descent": {
+        "title": "Through the clouds",
+        "body": "The camera slowly comes down through the clouds."
       },
       "hub": {
-        "title": "And this one is yours",
-        "body": "A plaza with a stall for each client: {clients} lit up, my products {products} in kiosks, and at its head a dark stall: yours."
+        "title": "The plaza",
+        "body": "A plaza of wooden stalls around a koi pond: my clients on one side, {clients}; my products on the other, {products}."
       },
       "finale": {
-        "title": "Light it up with me",
-        "body": "Message me on WhatsApp and let’s talk about your business’s website."
+        "title": "Let’s talk",
+        "body": "Message me on WhatsApp or by email and let’s talk about your project."
       }
     },
     "live": {
@@ -342,10 +342,6 @@
     "hub": {
       "label": "The stalls on the plaza",
       "enter": "Step into {name}",
-      "lightUp": "Light up your business",
-      "yours": "Your business",
-      "tap": "Tap to light it up",
-      "click": "Click to light it up",
       "allWork": "See all my work",
       "bar": "Contact and links",
       "work": "Work",

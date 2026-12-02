@@ -80,7 +80,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
         <a className="link-quiet text-paper-soft underline" href={worksPath(locale)}>
           {t('work')}
         </a>
-        <a className="link-quiet text-paper-soft underline" href="#noche">
+        <a className="link-quiet text-paper-soft underline" href="#inicio">
           {t('back')}
         </a>
       </p>

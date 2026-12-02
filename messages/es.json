@@ -294,33 +294,33 @@
   "film": {
     "label": "La historia",
     "beats": {
-      "night": {
+      "foot": {
         "title": "webs a medida para negocios locales",
-        "body": "Una tienda cerrada, de noche. Solo su escaparate sigue encendido."
+        "body": "Al pie de un camino de torii rojos, junto al bosque, con luz de tarde."
       },
-      "dive": {
-        "title": "A través del cristal",
-        "body": "La cámara entra por el escaparate de Le Tigre Cakes, una cafetería y pastelería de El Prat de Llobregat."
+      "tunnel": {
+        "title": "Bajo el primer torii",
+        "body": "La cámara cruza el primer torii y entra en el túnel de torii."
       },
-      "build": {
-        "title": "Una web que se construye sola",
-        "body": "La web de Le Tigre Cakes se monta pieza a pieza: la cabecera, el cartel de neón, el texto y los botones."
+      "climb": {
+        "title": "La subida",
+        "body": "Escalones de piedra entre torii muy juntos, camino arriba."
       },
-      "alive": {
-        "title": "Le Tigre Cakes · El Prat",
-        "body": "La web de Le Tigre Cakes, terminada y en línea."
+      "clouds": {
+        "title": "Sobre las nubes",
+        "body": "Por encima de los árboles, la cámara sube hasta un mar de nubes."
       },
-      "exit": {
-        "title": "Fuera, a la plaza",
-        "body": "La cámara sale por el escaparate de {lead} y sube hasta ver la plaza desde arriba."
+      "descent": {
+        "title": "A través de las nubes",
+        "body": "La cámara baja despacio a través de las nubes."
       },
       "hub": {
-        "title": "Y este es el tuyo",
-        "body": "Una plaza con un puesto por cliente: {clients} encendidos, mis productos {products} en quioscos, y al fondo un puesto a oscuras: el tuyo."
+        "title": "La plaza",
+        "body": "Una plaza de puestos de madera alrededor de un estanque con carpas: a un lado mis clientes, {clients}; al otro mis productos, {products}."
       },
       "finale": {
-        "title": "Enciéndelo conmigo",
-        "body": "Escríbeme por WhatsApp y hablamos de la web de tu negocio."
+        "title": "Hablemos",
+        "body": "Escríbeme por WhatsApp o por correo y hablamos de tu proyecto."
       }
     },
     "live": {
@@ -342,10 +342,6 @@
     "hub": {
       "label": "Los puestos de la plaza",
       "enter": "Entrar en {name}",
-      "lightUp": "Encender tu negocio",
-      "yours": "Tu negocio",
-      "tap": "Toca para encender",
-      "click": "Clic para encender",
       "allWork": "Ver todos los trabajos",
       "bar": "Contacto y enlaces",
       "work": "Trabajos",

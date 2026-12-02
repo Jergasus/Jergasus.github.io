@@ -318,6 +318,16 @@ export function takePlazaPlace(): { pan: { x: number; z: number } } | null {
   }
 }
 
+/** Whether a plaza place is waiting to be taken (Back onto the page from a case page): the scene is needed at once. */
+export function hasPlazaPlace(): boolean {
+  try {
+    const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === 'back_forward' && window.sessionStorage.getItem(PLACE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Mounted with the film (not on the calm page): history, Esc, "← plaza". */
 export function connectShop(): () => void {
   window.addEventListener('popstate', onPopState);
