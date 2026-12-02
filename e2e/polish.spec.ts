@@ -41,8 +41,6 @@ async function atStory(page: Page) {
   await page.goto(`/${STORY}`);
   await waitReady(page);
   await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying), READY).toBe(true);
-  // The fly build's page (its shot comes in as the story starts).
-  await expect.poll(() => page.evaluate(() => window.__film!.loaded.build), READY).toBe(true);
 }
 
 /** Scrolls the story to progress q and waits for its drawn q to arrive. */
@@ -103,7 +101,7 @@ test('the HUD speaks the visitor’s language', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/en/${STORY}`);
   await waitReady(page);
-  await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying && window.__film!.loaded.build), READY).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying), READY).toBe(true);
   await scrollTo(page, hudPeak('desktop'));
   await expect(page.locator('[data-film-hud] [data-hud-text]')).toHaveText(['HEADER', 'IMAGE', 'TEXT', 'BUTTONS ✓', '1440']);
 });
@@ -244,6 +242,32 @@ for (const { name, viewport } of SIZES) {
     await expect(page.locator('[data-live-burst], .live__burn')).toHaveCount(0);
   });
 }
+
+// The blueprint HUD needs the fly build's page: with a slow shot the story holds at the end of its dive (no
+// label shows over an empty blueprint), then the labels decode as the page flies in.
+test('a slow shot: no HUD label over an empty blueprint; the story holds, then builds with its labels', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let release: () => void = () => undefined;
+  const arrived = new Promise<void>((done) => (release = done));
+  await page.route('**/film/shots/le-tigre-cakes.*', async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await atStory(page);
+  const peak = hudPeak('desktop');
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-shop-story]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, peak);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.held), READY).toBe(true);
+  await page.waitForTimeout(600);
+  const labels = page.locator('[data-film-hud] [data-hud-label]');
+  for (let i = 0; i < HUD_COUNT; i++) await expect(labels.nth(i)).toHaveCSS('opacity', '0');
+  release();
+  await expect.poll(async () => Math.abs((await state(page)).p - peak), READY).toBeLessThan(0.0005);
+  for (let i = 0; i < HUD_COUNT; i++) await expect(labels.nth(i)).toHaveCSS('opacity', '1');
+});
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });

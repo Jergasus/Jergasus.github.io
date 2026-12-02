@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { JOURNEY_END } from '@/content/story';
 import { initialFiles } from '@/features/film/plazaFiles';
 import { keyframes, readyFrames, type JourneyManifest } from '@/features/film/sequence';
+import { READY_CAP_MS } from '@/features/film/JourneyPlayer';
 import { OPEN_MS } from '@/features/film/ToriiLoader';
 import { expect, test } from './fixtures';
 
@@ -186,6 +187,20 @@ test.describe('the torii loader', () => {
     await expect(loader).toBeHidden();
     const j = await journey(page);
     expect(j.loader.openedAt - j.readyAt).toBeLessThan(100);
+  });
+
+  test('a stalled manifest never keeps the dark ground up: the opening opens on the poster after the cap', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The manifest's request never answers.
+    await page.route('**/film/journey/manifest.json', () => undefined);
+    await page.goto('/');
+    const loader = page.locator('[data-torii-loader]');
+    await expect(loader).toHaveAttribute('data-drawing', '');
+    await expect(loader).toHaveAttribute('data-done', '', { timeout: READY_CAP_MS + OPEN_MS + 3000 });
+    await expect(loader).toBeHidden();
+    const j = await journey(page);
+    expect(j.readyAt).toBeGreaterThan(READY_CAP_MS - 500);
+    await expect(page.locator('[data-journey-poster]')).toBeVisible();
   });
 
   test('a fast load finishes the stroke at once: no minimum beyond the drawing', async ({ page }) => {

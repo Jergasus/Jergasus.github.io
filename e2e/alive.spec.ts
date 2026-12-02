@@ -80,8 +80,6 @@ async function atStory(page: Page) {
     const f = await film(page);
     return f.slug === SLUG && !f.flying;
   }, READY).toBe(true);
-  // The fly build's page (its shot comes in as the story starts).
-  await expect.poll(() => page.evaluate(() => window.__film!.loaded.build), READY).toBe(true);
 }
 
 /** Scrolls the story to its hold and waits for the page to be explorable. */
@@ -612,6 +610,38 @@ test('the keyboard: Tab reaches the hidden explore button, which shows itself, b
   // The case study is the next stop.
   await page.keyboard.press('Tab');
   await expect(cue(page).getByRole('link', { name: /Leer el caso/ })).toBeFocused();
+});
+
+// The fly build's page needs its shot (asked for at the hand-off, or as the story starts). On a slow network the
+// story waits at the end of its dive (the landing, on the blueprint) until it is in: the site never pops in mid-build.
+test('a slow shot: the story holds at the end of its dive until its page is in, then builds and holds explorable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release: () => void = () => undefined;
+  const arrived = new Promise<void>((done) => (release = done));
+  await page.route('**/film/shots/le-tigre-cakes.*', async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await atStory(page);
+  expect(await page.evaluate(() => window.__film!.loaded.build)).toBe(false);
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-shop-story]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, HOLD);
+  // Held: the scroll asks for the hold, the story waits at the end of its dive.
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.held), READY).toBe(true);
+  await page.waitForTimeout(800);
+  const held = await film(page);
+  expect(held.target).toBeGreaterThan(SHOP_STORY.dive[1]);
+  expect(held.p).toBeCloseTo(SHOP_STORY.dive[1], 9);
+  expect(held.explore).toBe(0);
+  // The shot arrives: the page builds and the story goes on to the hold, explorable.
+  release();
+  await expect.poll(() => page.evaluate(() => window.__film!.loaded.build), READY).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.held), READY).toBe(false);
+  await expect.poll(async () => Math.abs((await film(page)).p - HOLD), READY).toBeLessThan(0.002);
+  await expect.poll(async () => (await film(page)).explore, READY).toBe(1);
 });
 
 test.describe('reduced motion', () => {

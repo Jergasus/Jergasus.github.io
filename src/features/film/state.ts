@@ -105,6 +105,8 @@ export const filmState = {
     /** The last fly's length as it played (ms, wall clock; 0 with reduced motion). */
     flyMs: 0,
     returning: false,
+    /** A fly story waiting at the end of its dive for its page's shot (FilmScene.tsx). */
+    held: false,
   },
   /** Where the camera is as drawn (world, m), written by the scene each frame (e2e: the fly lands in front of the stall). */
   eye: [0, 0, 0] as [number, number, number],
@@ -176,7 +178,7 @@ export function resetFilmState(): void {
   filmState.hub.playing = false;
   filmState.hub.hinted = false;
   filmState.hub.peek = 0;
-  Object.assign(filmState.shop, { slug: null, target: 0, q: 0, snap: false, fly: null, flying: false, flyMs: 0, returning: false });
+  Object.assign(filmState.shop, { slug: null, target: 0, q: 0, snap: false, fly: null, flying: false, flyMs: 0, returning: false, held: false });
   filmState.eye[0] = filmState.eye[1] = filmState.eye[2] = 0;
   filmState.away = false;
   filmState.active = true;

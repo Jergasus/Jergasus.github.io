@@ -16,7 +16,7 @@ import { createPerfMonitor } from '../perfMonitor';
 import { damp } from '../progress';
 import { filmMedia, type CaseMedia } from '../media';
 import { requestReturn } from '../shopStore';
-import { facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
+import { SHOP_STORY, facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
 import { filmState } from '../state';
 import { frameAt, type Layout } from '../timeline';
 import { createExplore } from './Explore';
@@ -184,6 +184,34 @@ function createWorld(venue: PlazaVenue, initial: Layout, state: RootState): Worl
   let peekAge = -1;
   const fpsBox = new URLSearchParams(location.search).has('fps') ? document.querySelector<HTMLElement>('[data-film-fps]') : null;
 
+  /** The fly build's page for a case and a layout: its shot loaded (once), then the build made, or its page swapped. */
+  const askBuild = (flySlug: ProjectSlug, wanted: Layout) => {
+    const buildKey = `${flySlug}:${wanted}`;
+    if ((build && wanted === build.layout && flySlug === buildSlug) || loadingBuild === buildKey) return;
+    loadingBuild = buildKey;
+    loadShot(flySlug, wanted)
+      .then((s) => {
+        if (filmState.layout !== wanted) return;
+        gl.initTexture(s.texture);
+        if (build) build.setLayout(wanted, s);
+        else {
+          build = createBuild(wanted, s);
+          scene.add(build.group);
+          build.resize(size.height, size.dpr, size.width / size.height);
+          build.showAll(true);
+          gl.compileAsync(scene, camera).catch(() => undefined);
+          build.showAll(false);
+          filmState.loaded.build = true;
+        }
+        buildSlug = flySlug;
+        explore.setLayout(wanted);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (loadingBuild === buildKey) loadingBuild = null;
+      });
+  };
+
   return {
     update(root, rawDt) {
       const dt = Math.min(rawDt, 0.1);
@@ -209,33 +237,8 @@ function createWorld(venue: PlazaVenue, initial: Layout, state: RootState): Worl
       layout = filmState.layout;
       venue.setLayout(layout);
       const flySlug = story?.build === 'fly' ? story.slug : FIRST_CASE;
-      const buildKey = `${flySlug}:${layout}`;
-      const wantBuild = story?.build === 'fly' || filmState.loaded.env;
-      if (wantBuild && (!build || layout !== build.layout || flySlug !== buildSlug) && loadingBuild !== buildKey) {
-        loadingBuild = buildKey;
-        const wanted = layout;
-        loadShot(flySlug, wanted)
-          .then((s) => {
-            if (filmState.layout !== wanted) return;
-            gl.initTexture(s.texture);
-            if (build) build.setLayout(wanted, s);
-            else {
-              build = createBuild(wanted, s);
-              scene.add(build.group);
-              build.resize(size.height, size.dpr, size.width / size.height);
-              build.showAll(true);
-              gl.compileAsync(scene, camera).catch(() => undefined);
-              build.showAll(false);
-              filmState.loaded.build = true;
-            }
-            buildSlug = flySlug;
-            explore.setLayout(wanted);
-          })
-          .catch(() => undefined)
-          .finally(() => {
-            if (loadingBuild === buildKey) loadingBuild = null;
-          });
-      }
+      // Asked for from the hand-off on (with the environment, after the plaza's first frame), or as a fly story starts.
+      if (story?.build === 'fly' || envAsked) askBuild(flySlug, layout);
 
       // A story that unfolds as paper: its sheet folded blank at once, its print as soon as its shot is in.
       // The layout a story's build is drawn in: the fly build's page as it is (a rotated phone swaps it once its shot is in).
@@ -273,6 +276,10 @@ function createWorld(venue: PlazaVenue, initial: Layout, state: RootState): Worl
           shop.q = shop.target;
           shop.snap = false;
         } else shop.q = damp(shop.q, shop.target, STORY_LAG, dt);
+        // A fly story waits at the end of its dive (the landing, on the blueprint) until its page's shot is in:
+        // its site never pops in mid-build.
+        shop.held = story.build === 'fly' && !build && shop.q > SHOP_STORY.dive[1];
+        if (shop.held) shop.q = SHOP_STORY.dive[1];
       }
       const frame = story ? shopFrameAt(story.slug, shop.q, storyLayout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);
 
@@ -291,6 +298,8 @@ function createWorld(venue: PlazaVenue, initial: Layout, state: RootState): Worl
       // The pan environment, once the plaza has taken over (or a story walks the camera off the hand-off).
       if (!envAsked && (frame.plaza || frame.shop)) {
         envAsked = true;
+        // The fly build's shot with it: the plaza's first frame is already up, and a tap on Le Tigre needs it soon.
+        askBuild(story?.build === 'fly' ? story.slug : FIRST_CASE, layout);
         venue
           .loadEnvironment()
           .then(() => {

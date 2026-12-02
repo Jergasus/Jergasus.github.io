@@ -77,8 +77,6 @@ export function JourneyPlayer() {
       journey.count = count;
       journey.loaded = 0;
       journey.asked = [];
-      // A stalled request (no timeout of its own) must never keep the dark ground over the poster.
-      const cap = window.setTimeout(announceReady, READY_CAP_MS);
 
       const pump = () => {
         while (alive && inFlight < PARALLEL) {
@@ -158,7 +156,6 @@ export function JourneyPlayer() {
           used.set(b, ++tick);
         },
         stop() {
-          window.clearTimeout(cap);
           abort.abort();
           for (const bm of bitmaps.values()) bm.close();
           bitmaps.clear();
@@ -230,8 +227,11 @@ export function JourneyPlayer() {
       if (!canvas.hasAttribute('data-drawn')) canvas.setAttribute('data-drawn', '');
     };
 
+    /** A stalled request (the manifest's, a frame's: none has a timeout of its own) never keeps the dark ground over the poster. */
+    let cap = 0;
     const begin = () => {
       if (!alive || !playing()) return;
+      cap = window.setTimeout(announceReady, READY_CAP_MS);
       fetch(`${base}/manifest.json`)
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then((json) => {
@@ -263,6 +263,7 @@ export function JourneyPlayer() {
     const first = requestAnimationFrame(begin);
     return () => {
       alive = false;
+      window.clearTimeout(cap);
       cancelAnimationFrame(first);
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
