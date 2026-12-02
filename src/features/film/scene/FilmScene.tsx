@@ -187,7 +187,8 @@ function createWorld(venue: PlazaVenue, initial: Layout, state: RootState): Worl
   /** The fly build's page for a case and a layout: its shot loaded (once), then the build made, or its page swapped. */
   const askBuild = (flySlug: ProjectSlug, wanted: Layout) => {
     const buildKey = `${flySlug}:${wanted}`;
-    if ((build && wanted === build.layout && flySlug === buildSlug) || loadingBuild === buildKey) return;
+    // A shot that failed is not asked for again this mount (forgetFailedShots on the next): the story plays without its page.
+    if ((build && wanted === build.layout && flySlug === buildSlug) || loadingBuild === buildKey || failedShots.has(buildKey)) return;
     loadingBuild = buildKey;
     loadShot(flySlug, wanted)
       .then((s) => {
@@ -276,9 +277,9 @@ function createWorld(venue: PlazaVenue, initial: Layout, state: RootState): Worl
           shop.q = shop.target;
           shop.snap = false;
         } else shop.q = damp(shop.q, shop.target, STORY_LAG, dt);
-        // A fly story waits at the end of its dive (the landing, on the blueprint) until its page's shot is in:
-        // its site never pops in mid-build.
-        shop.held = story.build === 'fly' && !build && shop.q > SHOP_STORY.dive[1];
+        // A fly story waits at the end of its dive (the landing, on the blueprint) while its page's shot is on its
+        // way: its site never pops in mid-build. A shot that failed holds nothing: the story plays without its page.
+        shop.held = story.build === 'fly' && !build && !failedShots.has(`${story.slug}:${layout}`) && shop.q > SHOP_STORY.dive[1];
         if (shop.held) shop.q = SHOP_STORY.dive[1];
       }
       const frame = story ? shopFrameAt(story.slug, shop.q, storyLayout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);

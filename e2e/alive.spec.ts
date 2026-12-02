@@ -644,6 +644,28 @@ test('a slow shot: the story holds at the end of its dive until its page is in, 
   await expect.poll(async () => (await film(page)).explore, READY).toBe(1);
 });
 
+// A shot that fails holds nothing: the story plays on without its page (and the shot is not asked for again).
+test('a failed shot: the story is never held, it reaches its hold without the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let asked = 0;
+  await page.route('**/film/shots/le-tigre-cakes.*', (route) => {
+    asked++;
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await atStory(page);
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-shop-story]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, HOLD);
+  await expect.poll(async () => Math.abs((await film(page)).p - HOLD), READY).toBeLessThan(0.002);
+  await expect.poll(async () => (await film(page)).explore, READY).toBe(1);
+  const at = await page.evaluate(() => ({ held: window.__film!.shop.held, build: window.__film!.loaded.build }));
+  expect(at).toEqual({ held: false, build: false });
+  await page.waitForTimeout(1000);
+  expect(asked).toBe(1);
+});
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
