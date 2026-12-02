@@ -188,6 +188,8 @@ FORE = 14.0       # forecourt length before the first flight
 GATE_S = 8.5      # the big first torii
 PW, PD = 17.0, 15.0
 NOREN_DROP = 0.95  # plaza width (across) and depth (along the arrival axis)
+STALL_OVER = 0.34  # client stalls: a short eave so the 26-degree plaza camera sees the whole noren
+NOREN_ROD = 2.24   # and the noren hang a little lower
 
 
 def smooth(x, a, b):
@@ -1360,7 +1362,9 @@ def sun_dir_h():
     return Vector((sin(radians(SUN_AZ)), cos(radians(SUN_AZ)), 0.0))
 
 
-CAM04_LOC = P.plaza(0.6, 3.4 - 16.0, P.TOP + 1.5 + 16.0 * math.tan(radians(26.0)))
+CAM04_LENS = (float(A.get("lens_l", "26.0")), float(A.get("lens_p", "25.0")))  # landscape h-fit, portrait v-fit
+CAM04_BACK = float(A.get("cam_back", "18.6"))   # metres back from the aim point, ~26 deg down
+CAM04_LOC = P.plaza(0.6, 3.4 - CAM04_BACK, P.TOP + 1.5 + CAM04_BACK * math.tan(radians(26.0)))
 CAM04 = Vector((CAM04_LOC.x, CAM04_LOC.y, 0.0))
 
 
@@ -1572,8 +1576,10 @@ def bark_roof(mb, frame, wr, ls, mat, rng):
         mb.add_bm(bm, frame @ tm(0, (ls - back) / 2 + back, 0.03 + k * 0.05), mat, rng.random())
 
 
-def build_stall(coll, name, W, D, mats, roof="kawara", dark=False, rng=None, noren=None, sign=None):
-    """A wooden stall in local space: front faces -Y, floor at z = 0 (the plaza). mats: dict."""
+def build_stall(coll, name, W, D, mats, roof="kawara", dark=False, rng=None, noren=None, sign=None,
+                over=0.55, rod_z=2.42):
+    """A wooden stall in local space: front faces -Y, floor at z = 0 (the plaza). mats: dict.
+    `over`: eave overhang past the posts; `rod_z`: height of the noren rod."""
     rng = rng or random.Random(hash(name) & 0xffff)
     mb = MB()
     MS = ["struct", "boards", "lacquer", "roof", "stone", "rod", "ceramic", "ceramic2"]
@@ -1606,7 +1612,6 @@ def build_stall(coll, name, W, D, mats, roof="kawara", dark=False, rng=None, nor
                                                             else [(0, rise), (e, 0), (-e, 0)]], I["boards"],
                    rng.random())
     # roof slopes
-    over = 0.55
     ye = D / 2 + over
     ze = zb + 0.19 - over * rise / (D / 2)
     wr = W + 0.95
@@ -1681,9 +1686,9 @@ def build_stall(coll, name, W, D, mats, roof="kawara", dark=False, rng=None, nor
                     x += w + 0.1
         # noren rod and brackets
         bm = cyl_bm(0.018, 0.018, W - 0.06, 16, rng)
-        mb.add_bm(bm, tm(0, yf - 0.1, 2.42, ry=radians(90)), I["rod"])
+        mb.add_bm(bm, tm(0, yf - 0.1, rod_z, ry=radians(90)), I["rod"])
         for sx in (-1, 1):
-            mb.add_bm(box_bm(0.04, 0.12, 0.04, 0.004, 1, rng), tm(sx * (px - 0.1), yf - 0.05, 2.42), I["struct"])
+            mb.add_bm(box_bm(0.04, 0.12, 0.04, 0.004, 1, rng), tm(sx * (px - 0.1), yf - 0.05, rod_z), I["struct"])
     else:
         # amado: board shutters across the front, a kanban above
         nb = int((2 * px - 0.14) / 0.18)
@@ -1696,7 +1701,7 @@ def build_stall(coll, name, W, D, mats, roof="kawara", dark=False, rng=None, nor
     ob = mb.build(name, [mats[k] for k in MS], coll)
     extra = []
     if noren is not None:
-        extra.append(build_noren(coll, name + "_noren", W - 0.16, NOREN_DROP, 2.42, yf - 0.1, noren, rng))
+        extra.append(build_noren(coll, name + "_noren", W - 0.16, NOREN_DROP, rod_z, yf - 0.1, noren, rng))
     if sign is not None:
         sw, sh = 2.4, 0.46
         mb2 = MB()
@@ -1865,9 +1870,10 @@ def build():
             Vector((max(xs) + 22, max(ys) + 6, float(P.zr(s5)) + 22.0)), float(A.get("air", "0.0022")))
     air_box(c_sky, "air_plaza", P.C + Vector((-24, -24, -4.0)), P.C + Vector((24, 24, 16.0)),
             float(A.get("air_plaza", "0.0014")))
-    motes(c_plaza, P.C - P.fwd * 1.0, 8.0, 5.0, 700, random.Random(3))
-    air_box(c_sky, "air_back", P.C + P.fwd * (PD / 2 + 1.0) + Vector((-40, 0, -12.0)),
-            P.C + P.fwd * (PD / 2 + 40.0) + Vector((40, 0, 22.0)), float(A.get("air_back", "0.0045")))
+    back0 = P.C + P.fwd * (PD / 2 + 1.0)
+    air_box(c_sky, "air_back", back0 + Vector((-40, 0, -12.0)),
+            P.C + P.fwd * (PD / 2 + 40.0) + Vector((40, 0, 22.0)), float(A.get("air_back", "0.0045")),
+            depth=(back0, P.fwd, 32.0, P.TOP), aniso=float(A.get("air_back_g", "0.35")))
     setup_world(sc)
     sc["path_L"], sc["path_top"] = P.L, P.TOP
     os.makedirs(OUT, exist_ok=True)
@@ -1923,38 +1929,44 @@ def build_plaza(coll, meshes, projects, masks, M):
         b += dep
         row += 1
     mb.build("sando", [M["sando"]], coll)
-    # moss-and-stone beds flanking the sando: low mossy mounds, a few rocks, ferns, in granite kerbs
-    kb = MB()
+    # moss beds flanking the sando: no kerb. Each bed is a height field (a noise-warped mound) that
+    # sinks under the paving where it falls below zero, so the paving cuts an irregular edge and
+    # the fine noise leaves moss islands in the joints around it: the moss bleeds into the stone.
     bed = MB()
     moss_m = mat_moss("moss_mound")
     rocks = [meshes[f"rock_moss_set_01_rock0{i}"] for i in range(1, 7)]
     ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
     for sx in (-1, 1):
-        cx, cy, gw, gd = sx * 2.35, -2.2, 1.7, 2.8
-        nx, ny = 14, 22
-        verts, faces, uvs = [], [], []
+        cx, cy, gw, gd = sx * 2.35, -2.2, 2.9, 4.2
+        nx, ny = 46, 66
+        hs = []
         for j in range(ny + 1):
             for i in range(nx + 1):
-                u, v = i / nx, j / ny
-                hump = 0.16 * sin(pi * u) * sin(pi * v) + 0.04 * mnoise.noise(Vector((u * 4 + sx * 7, v * 5, 0.3)))
-                verts.append(((u - 0.5) * gw, (v - 0.5) * gd, 0.02 + max(hump, 0.0)))
+                x, y = (i / nx - 0.5) * gw, (j / ny - 0.5) * gd
+                e = math.hypot(x / 0.82, y / 1.36)
+                warp = (0.30 * mnoise.noise(Vector((x * 1.4 + sx * 7.0, y * 1.4, 0.3)))
+                        + 0.12 * mnoise.noise(Vector((x * 4.5, y * 4.5 + sx * 3.0, 1.7))))
+                f = 1.0 - e + warp
+                hi = 0.03 * mnoise.noise(Vector((x * 9.0, y * 9.0, 2.9)))
+                h = 0.15 * float(smooth(f, 0.0, 0.7)) + hi - 0.022
+                hs.append((x, y, max(h, -0.03), h))
+        verts = [(x, y, z) for (x, y, z, _) in hs]
+        faces, uvs = [], []
         for j in range(ny):
             for i in range(nx):
                 k = j * (nx + 1) + i
-                faces.append((k, k + 1, k + nx + 2, k + nx + 1))
-                uvs.append([(0, 0), (1, 0), (1, 1), (0, 1)])
+                q = (k, k + 1, k + nx + 2, k + nx + 1)
+                if max(hs[c][3] for c in q) > -0.005:          # only faces that reach the surface
+                    faces.append(q)
+                    uvs.append([(verts[c][0], verts[c][1]) for c in q])
         bed.add_raw(verts, faces, uvs, 0, 0.5, True, P.plaza_frame(cx, cy, 0, T))
-        for (ka, kb_, kw, kd) in ((cx, cy - gd / 2 - 0.08, gw + 0.32, 0.16), (cx, cy + gd / 2 + 0.08, gw + 0.32, 0.16),
-                                  (cx - gw / 2 - 0.08, cy, 0.16, gd), (cx + gw / 2 + 0.08, cy, 0.16, gd)):
-            kb.add_bm(box_bm(kw, kd, 0.16, 0.02, 2, rng), P.plaza_frame(ka, kb_, 0, T + 0.02), 0, rng.random())
         for (ra, rb, rs) in ((cx - sx * 0.35, cy + 0.6, 0.32), (cx + sx * 0.3, cy - 0.7, 0.22)):
             q = P.plaza(ra, rb)
             inst(coll, rng.choice(rocks), (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), rs, "bed_rock")
         for _ in range(7):
-            q = P.plaza(cx + rng.uniform(-0.65, 0.65), cy + rng.uniform(-1.2, 1.2))
-            inst(coll, rng.choice(ferns), (q.x, q.y, T + 0.06), rng.uniform(0, 6.3), rng.uniform(0.9, 1.4), "bed_fern")
+            q = P.plaza(cx + rng.uniform(-0.6, 0.6), cy + rng.uniform(-1.1, 1.1))
+            inst(coll, rng.choice(ferns), (q.x, q.y, T + 0.04), rng.uniform(0, 6.3), rng.uniform(0.9, 1.4), "bed_fern")
     bed.build("moss_beds", [moss_m], coll)
-    kb.build("bed_kerb", [M["granite"]], coll)
 
     mats = dict(struct=M["cedar"], boards=M["boards"], lacquer=M["lacq"], roof=M["kawara"], stone=M["granite"],
                 rod=M["rod"], ceramic=M["cer1"], ceramic2=M["cer2"])
@@ -1974,8 +1986,10 @@ def build_plaza(coll, meshes, projects, masks, M):
     for o in [ob] + extra:
         o.matrix_world = P.plaza_frame(0, PD / 2 - 2.75, 0, T + 0.34)
     # stalls close around the square; the two shops nearest the head
-    slots = [(5.45, PD / 2 - 1.85, -14.0, "kawara"), (-6.5, 0.9, 64.0, "kawara"),
-             (6.5, 0.4, -64.0, "bark"), (-6.5, -4.3, 60.0, "bark"), (6.5, -4.4, -60.0, "kawara")]
+    # the side pairs are spread along the sides and the middle pair turned more toward the
+    # entrance, so no stall's roof hides the noren of the one behind it from the plaza camera
+    slots = [(5.0, PD / 2 - 1.85, -34.0, "kawara"), (-6.0, 1.6, 50.0, "kawara"),
+             (6.5, -0.1, -56.0, "bark"), (-6.7, -5.3, 60.0, "bark"), (6.7, -5.4, -60.0, "kawara")]
     paper = mat_paper("chochin_paper")
     lmb = MB()
     dmb, bmb, smb = MB(), MB(), MB()
@@ -1983,7 +1997,7 @@ def build_plaza(coll, meshes, projects, masks, M):
         a, b, yaw, roof = slot
         fab = mat_fabric(f"noren_{i}", pj["dye"], pj["ink"], masks[f"noren_{i}"], 3.6 - 0.16, NOREN_DROP)
         ob, extra = build_stall(coll, f"stall_{i}", 3.6, 2.4, mats_bark if roof == "bark" else mats, roof,
-                                rng=random.Random(100 + i), noren=fab)
+                                rng=random.Random(100 + i), noren=fab, over=STALL_OVER, rod_z=NOREN_ROD)
         fr = P.plaza_frame(a, b, yaw, T)
         for o in [ob] + extra:
             o.matrix_world = fr
@@ -1993,9 +2007,11 @@ def build_plaza(coll, meshes, projects, masks, M):
         for sx in (-1, 1):                       # paper lanterns along the eave, unlit by day
             chochin(lmb, fr @ tm(sx * 1.98, -1.32, 2.02), rng)
         pot(coll, meshes, fr @ tm(-side * 2.2, -1.0, 0.0), M, rng)
-        crates(dmb, fr @ tm(side * 2.3, -0.35, 0.0), rng)
-        basket(bmb, fr @ tm(side * 0.95, -1.62, 0.0), rng)
-        stand_sign(smb, fr @ tm(-side * 1.15, -2.05, 0.0, rz=radians(side * 12)), rng)
+        # one cluster at a front corner: crates, the basket against them, the sign standing out
+        S = Matrix.Scale(PROP_SCALE, 4)
+        crates(dmb, fr @ tm(side * 1.55, -1.95, 0.0, rz=radians(side * 6)) @ S, rng)
+        basket(bmb, fr @ tm(side * 0.88, -2.0, 0.0) @ S, rng)
+        stand_sign(smb, fr @ tm(side * 1.25, -2.75, 0.0, rz=radians(side * 22)) @ S, rng)
     lmb.build("chochin", [paper, M["cer1"]], coll)
     dmb.build("crates", [M["cedar"]], coll)
     bmb.build("baskets", [mat_weave("bamboo_weave")], coll)
@@ -2021,7 +2037,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     # stone lanterns: the entrance pair and a pair before the dark stall
     mb = MB()
     for sx in (-1, 1):
-        lantern(mb, M["granite"], P.plaza_frame(sx * 1.75, -PD / 2 + 1.05, 0, T - 0.02), 2.2, rng)
+        lantern(mb, M["granite"], P.plaza_frame(sx * 1.75, -PD / 2 - 0.7, 0, T - 0.02), 2.2, rng)
         lantern(mb, M["granite"], P.plaza_frame(sx * 3.35, 1.35, 0, T - 0.02), 1.9, rng)
     mb.build("plaza_lanterns", [M["granite"]], coll)
     # chozubachi: a stone water basin by the entrance, bamboo spout and ladles
@@ -2053,18 +2069,10 @@ def build_plaza(coll, meshes, projects, masks, M):
     fr = P.plaza_frame(4.35, 3.2, -90.0, T)
     cb.add_bm(box_bm(0.42, 0.3, 0.05, 0.02, 3, rng), fr @ tm(0.35, 0.0, 0.5, rz=radians(8)), 0)
     cb.build("bench_cloth", [mat_fabric("furoshiki", "#2b3a5c", "#e9e1d0", MASK_BLANK, 0.42, 0.3)], coll)
-    # foreground framing: leafy sprays hanging into the upper corners, out of focus
-    tgt = P.plaza(0.0, 3.4, T + 1.5)
-    f = (tgt - CAM04_LOC).normalized()
-    r = f.cross(Vector((0, 0, 1))).normalized()
-    u = r.cross(f)
-    for side, fwd_, up_, sc_ in ((-1, 3.2, 0.9, 2.6), (1, 3.6, 1.05, 2.2)):
-        p_ = CAM04_LOC + f * fwd_ + r * (side * 1.75) + u * up_
-        ob = inst(coll, ferns[1 if side < 0 else 2], p_, 0.0, sc_, "fg_spray")
-        ob.rotation_euler = (radians(160), radians(side * 25), radians(side * 40))
 
 
 MASK_BLANK = None
+PROP_SCALE = 1.3
 
 
 def crates(mb, fr, rng):
@@ -2294,20 +2302,30 @@ def mat_water(name):
     return m
 
 
-def mat_air(name, density, noise_scale=0.08):
-    """Thin forest air: shafts where the sun breaks through, dust in the light."""
+def mat_air(name, density, noise_scale=0.08, depth=None, aniso=0.72):
+    """Thin forest air: shafts where the sun breaks through, dust in the light.
+    depth = (origin, direction, ramp_m, ground_z): the air thickens with distance along `direction`
+    from `origin` over ramp_m and pools low (thinning with height above ground_z), so trees behind
+    the stalls fade layer by layer instead of under one flat wash."""
     m = new_mat(name)
     g = G(m)
     pos = g.n("ShaderNodeNewGeometry").outputs["Position"]
     n = g.noise(pos, noise_scale, 3, 0.55)
     dens = g.math("MULTIPLY", g.mapr(n, 0.3, 0.75, 0.35, 1.4), density)
-    vol = g.n("ShaderNodeVolumePrincipled", {"Color": (1.0, 0.97, 0.92), "Anisotropy": 0.72})
+    if depth is not None:
+        o, d, ramp, gz = depth
+        dist = g.vmath("DOT_PRODUCT", g.vmath("SUBTRACT", pos, tuple(o)), tuple(d))
+        far = g.mapr(dist, 0.0, ramp, 0.08, 1.7, "SMOOTHSTEP")
+        low = g.mapr(g.math("SUBTRACT", g.xyz(pos)[2], gz), -2.0, 20.0, 1.5, 0.2)
+        clump = g.mapr(g.noise(pos, noise_scale * 0.35, 2, 0.5), 0.35, 0.65, 0.6, 1.25)
+        dens = g.math("MULTIPLY", g.math("MULTIPLY", dens, far), g.math("MULTIPLY", low, clump))
+    vol = g.n("ShaderNodeVolumePrincipled", {"Color": (1.0, 0.97, 0.92), "Anisotropy": aniso})
     g.link(dens, vol.inputs["Density"])
     g.out(volume=vol.outputs[0])
     return m
 
 
-def air_box(coll, name, lo, hi, density):
+def air_box(coll, name, lo, hi, density, **kw):
     me = bpy.data.meshes.new(name)
     bm = box_bm(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
     bm.to_mesh(me)
@@ -2315,23 +2333,8 @@ def air_box(coll, name, lo, hi, density):
     ob = bpy.data.objects.new(name, me)
     coll.objects.link(ob)
     ob.location = (lo + hi) / 2
-    me.materials.append(mat_air(name, density))
+    me.materials.append(mat_air(name, density, **kw))
     return ob
-
-
-def motes(coll, center, radius, height, n, rng):
-    """Dust motes hanging in the low sun over the plaza."""
-    mb = MB()
-    for _ in range(n):
-        p = center + Vector((rng.uniform(-radius, radius), rng.uniform(-radius, radius), rng.uniform(0.6, height)))
-        bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rng.uniform(0.004, 0.009))
-        uv_box(bm, (0.01, 0.01, 0.01))
-        mb.add_bm(bm, Matrix.Translation(p), 0)
-    m = new_mat("mote")
-    g = G(m)
-    g.out(g.bsdf(color=(0.95, 0.9, 0.8), rough=0.4, sheen=1.0, trans=0.5))
-    return mb.build("motes", [m], coll)
 
 
 def tamamono_mesh(mat):
@@ -2487,14 +2490,14 @@ def shots():
     out["03-clouds"] = (loc, tgt, 26.0, 22.0, ["cloud_sea"], 20, -1.6)
     # 04: the plaza, high 3/4 and close, the dark stall at the head (the hand-off)
     loc, tgt = CAM04_LOC, P.plaza(0.0, 3.4, T + 1.5)   # ~26 deg down: fronts, noren, roofs in profile
-    out["04-plaza"] = (loc, tgt, 36.0, 28.0, ["air_plaza", "air_back", "motes"], 64, 0.0)
+    out["04-plaza"] = (loc, tgt, CAM04_LENS[0], CAM04_LENS[1], ["air_plaza", "air_back"], 64, 0.0)
     return out
 
 
-VOLUMES = ("cloud_sea", "air_path", "air_plaza", "air_back", "motes")
+VOLUMES = ("cloud_sea", "air_path", "air_plaza", "air_back")
 SHOT_SKY = {"03": 0.13}
 SHOT_SUN = {"03": (8.0, 250.0)}      # elevation, azimuth: lower and ahead for the cloud sea
-SHOT_DOF = {"04": 2.4}               # f-stop: the near branch falls out of focus
+SHOT_DOF = {}                        # f-stop per shot; the plaza hand-off frame is sharp (real time has no DOF)
 
 
 SIZES = {"390": (390, 844), "1440": (1440, 900)}
