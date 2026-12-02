@@ -193,8 +193,8 @@ export function buildWorld(scene, { data, world, torii, noren }) {
   }
   both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3 }), null);
   both(g, flat(byName.stairs), inkMaterial({ tone: 0.12, shade: 0.5 }), hullThin);
-  both(g, flat(byName.plaza), inkMaterial({ tone: 0.1, shade: 0.45 }), hullThin);
-  both(g, flat(byName.stalls), inkMaterial({ tone: 0.32, shade: 0.5 }), hull);
+  both(g, flat(byName.plaza), inkMaterial({ tone: 0.0, shade: 0.24 }), hullThin);   // the square is mostly paper
+  both(g, flat(byName.stalls), inkMaterial({ tone: 0.22, shade: 0.5 }), hull);
   both(g, flat(byName.noren), inkMaterial({ map: noren, side: THREE.DoubleSide }), null);
   both(g, flat(byName.glow), inkMaterial({ glow: [1.0, 0.66, 0.3] }), null);
   // the torii: the big gate and the first ~70 m of the tunnel, instanced
@@ -229,7 +229,7 @@ export function buildWorld(scene, { data, world, torii, noren }) {
   if (data.camphor) {
     const c = data.camphor;
     const geo = camphor(c.h * 1.05, c.r * 1.15, false).translate(c.p[0], c.p[1], c.p[2]);
-    both(g, geo, inkMaterial({ vertexTone: true, shade: 0.55 }), hullMaterial({ px: 3.0, freq: 0.6 }));
+    both(g, geo, inkMaterial({ vertexTone: true, shade: 0.55 }), hullMaterial({ px: 5.0, freq: 0.5 }));   // a bold brush silhouette
     const rope = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.09, 6, 40).rotateX(Math.PI / 2).translate(c.p[0] + 0.25, c.p[1] + 1.35, c.p[2] + 0.1),
       inkMaterial({ tone: 0.05, shade: 0.35 }));
     g.add(rope);
@@ -309,7 +309,7 @@ function buildPond(group, pond) {
       void main(){
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
         float deep = smoothstep(0.02, 0.5, vRim);
-        float d = mix(0.22, 0.58, deep) + (vn(vW * 0.5 + uTime * 0.05) - 0.5) * 0.12;
+        float d = mix(0.4, 0.86, deep) + (vn(vW * 0.5 + uTime * 0.05) - 0.5) * 0.1;      // a deep ink wash
         // slow ripple rings: thin, dry strokes of lighter water
         float rr = length(vW.xz - uC.xz);
         float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vn(vW * 0.8) * 3.0)) * 0.22 * deep;
@@ -388,7 +388,7 @@ function buildPond(group, pond) {
         if (vKind > 0.5 && vKind < 1.5) col = mix(col, uInk, smoothstep(0.72, 0.76, vn(q * 2.3 + 5.0)));   // sanke
         if (vKind > 1.5) col = gold * (0.88 + 0.2 * vn(q * 3.0));                   // ogon
         if (vPart > 0.5) col = mix(col, white, 0.55);
-        col = mix(col, vec3(0.2, 0.24, 0.22), 0.22);                                // the water above them
+        col = mix(col, vec3(0.2, 0.24, 0.22), 0.08);                                // a breath of water above them
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
         gl_FragColor = vec4(mix(P, col, r * (1.0 - uCloud)), 1.0);
       }`,
@@ -412,7 +412,7 @@ function treeSprites(rows, atlas) {
   rows.forEach(([x, y, z, h, r, kind], i) => {
     P.set([x, y, z], i * 3);
     S.set([r * 2.0, h], i * 2);
-    V.set([Math.floor(rnd() * 4), kind === 0 ? 0 : 1], i * 2);
+    V.set([Math.floor(rnd() * 4), kind === 0 ? 0 : kind === 2 ? 2 : 1], i * 2);   // 2 = the camphor (row 1, full ink)
   });
   geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(P, 3));
   geo.setAttribute('iSize', new THREE.InstancedBufferAttribute(S, 2));
@@ -422,29 +422,30 @@ function treeSprites(rows, atlas) {
     uniforms: { ...shared, uAtlas: { value: atlas } },
     vertexShader: /* glsl */ `
       attribute vec3 iPos; attribute vec2 iSize, iCell;
-      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone;
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
       void main(){
+        vCanopy = iCell.y > 1.5 ? uv.y : 1.0;
         vec3 toCam = cameraPosition - iPos;
         vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
         vec3 w = iPos + right * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
         vUv = (uv + iCell) / vec2(4.0, 2.0);
-        vUv.y = 1.0 - ((1.0 - uv.y) + iCell.y) / 2.0;
+        vUv.y = 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0;
         vUv.x = (uv.x + iCell.x) / 4.0;
         vW = w; vDist = distance(w, cameraPosition);
-        vTone = 0.8 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        vTone = iCell.y > 1.5 ? 1.0 : 0.72 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR, uCloud;
       uniform vec2 uMist;
-      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone;
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
                    mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       void main(){
         float a = texture2D(uAtlas, vUv).a;
-        a = smoothstep(0.03, 0.9, a);
+        a = smoothstep(0.03, 0.9, a) * smoothstep(0.42, 0.55, vCanopy);   // the camphor's blots: canopy only, its own trunk is 3D
         float m = smoothstep(uMist.x, uMist.y, vDist);
         float x = m * 3.0 + (vn(vW * 0.07) - 0.5) * 0.9;
         m = clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);

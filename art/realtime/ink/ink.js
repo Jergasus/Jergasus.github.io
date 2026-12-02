@@ -134,7 +134,15 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         col = mix(P, acc * (P / uPaperCol), r * (1.0 - 0.9 * m));
         #endif
         #ifdef USE_MAP
-        vec3 tc = texture2D(uMap, vUv2).rgb * (1.0 - 0.35 * smoothstep(0.2, 0.9, band));
+        // bolder names: the lettering is the light colour on the dye, so a small max-filter thickens it
+        vec2 px = vec2(1.0 / 1024.0, 1.0 / 2048.0) * 2.2;
+        vec3 tc = texture2D(uMap, vUv2).rgb;
+        for (int i = 0; i < 8; i++) {
+          float a = float(i) * 0.785398;
+          vec3 s = texture2D(uMap, vUv2 + vec2(cos(a), sin(a)) * px).rgb;
+          if (dot(s, vec3(0.3, 0.59, 0.11)) > dot(tc, vec3(0.3, 0.59, 0.11))) tc = s;
+        }
+        tc *= 1.0 - 0.3 * smoothstep(0.2, 0.9, band);
         col = mix(P, tc * (0.94 + 0.06 * P / uPaperCol), r * (1.0 - 0.9 * m));
         #endif
         #ifdef USE_GLOW
