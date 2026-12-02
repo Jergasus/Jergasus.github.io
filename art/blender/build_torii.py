@@ -186,8 +186,16 @@ WALK = 0.9        # half-width of the stair stones
 PILLAR = 1.08     # half-spacing of the tunnel torii pillars
 FORE = 14.0       # forecourt length before the first flight
 GATE_S = 8.5      # the big first torii
-PW, PD = 17.0, 15.0
+PW, PD = 23.0, 19.0
 NOREN_DROP = 0.95  # plaza width (across) and depth (along the arrival axis)
+# the plaza layout: the stalls stand on a gentle arc (centre ARC_O on the axis, radius ARC_R) with
+# the dark stall at its head; 34-39 degrees between neighbours leave 1-1.6 m between roof edges (the
+# last gap is the widest so RALLY VOLEY's roof clears QUESTDAY's noren from the camera).
+# Each stall turns to face ARC_FACE, a point on the axis toward the entrance, so its noren meets
+# the arrival camera. The empty slot on the front left holds the water basin and a bench.
+ARC_O, ARC_R, ARC_FACE = -2.6, 9.4, -11.0
+ARC_SLOTS = [(35.0, "kawara"), (-35.0, "kawara"), (69.0, "bark"), (-69.0, "bark"), (108.0, "kawara")]  # client i
+DARK_B = ARC_O + ARC_R
 STALL_OVER = 0.34  # client stalls: a short eave so the 26-degree plaza camera sees the whole noren
 NOREN_ROD = 2.24   # and the noren hang a little lower
 
@@ -1362,9 +1370,20 @@ def sun_dir_h():
     return Vector((sin(radians(SUN_AZ)), cos(radians(SUN_AZ)), 0.0))
 
 
-CAM04_LENS = (float(A.get("lens_l", "26.0")), float(A.get("lens_p", "25.0")))  # landscape h-fit, portrait v-fit
-CAM04_BACK = float(A.get("cam_back", "18.6"))   # metres back from the aim point, ~26 deg down
-CAM04_LOC = P.plaza(0.6, 3.4 - CAM04_BACK, P.TOP + 1.5 + CAM04_BACK * math.tan(radians(26.0)))
+CAM04_LENS = (float(A.get("lens_l", "26.0")), float(A.get("lens_p", "23.0")))  # landscape h-fit, portrait v-fit
+# the hand-off camera per orientation: aim point (across, along the axis, 1.5 m up) and distance back
+# along the axis, always ~26 deg down. The phone frame is narrow: it aims between the dark stall and
+# LE TIGRE CAKES so both stand whole in it (the pan carries it to the others).
+CAM04_VIEW = {"land": (float(A.get("aim_la", "1.3")), float(A.get("aim_lb", "2.0")), float(A.get("back_l", "20.5"))),
+              "port": (float(A.get("aim_pa", "2.6")), float(A.get("aim_pb", "5.4")), float(A.get("back_p", "21.0")))}
+
+
+def cam04(kind="land"):
+    a, b, back = CAM04_VIEW[kind]
+    return (P.plaza(a, b - back, P.TOP + 1.5 + back * math.tan(radians(26.0))), P.plaza(a, b, P.TOP + 1.5))
+
+
+CAM04_LOC = cam04("land")[0]
 CAM04 = Vector((CAM04_LOC.x, CAM04_LOC.y, 0.0))
 
 
@@ -1771,8 +1790,8 @@ def build():
     projects = read_projects()
     print("projects:", [p["name"] for p in projects])
     NW, ND = 3.6 - 0.16, NOREN_DROP
-    items = [(f"noren_{i}", p["name"], NW, ND, 0.2, 0.45, FONT_NOREN, 0.0) for i, p in enumerate(projects)]
-    items.append(("sign_tu_negocio", "TU NEGOCIO", 2.4, 0.46, 0.22, 0.5, FONT_NOREN, 0.0))
+    items = [(f"noren_{i}", p["name"], NW, ND, 0.30, 0.45, FONT_NOREN, 0.0) for i, p in enumerate(projects)]  # long names fit to width
+    items.append(("sign_tu_negocio", "TU NEGOCIO", 2.4, 0.46, 0.28, 0.5, FONT_NOREN, 0.0))
     items.append(("hono", "奉\n納", INS_W, INS_H, 0.15, 0.5, FONT_JP, 0.0))
     items.append(("blank", " ", 0.4, 0.3, 0.1, 0.5, FONT_NOREN, 0.0))
     masks = render_masks(items)
@@ -1915,7 +1934,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     mb = MB()
     b = -PD / 2 + 0.05
     row = 0
-    while b < 2.3:
+    while b < DARK_B - 2.6:
         dep = 0.62
         if row % 2 == 0:
             parts = [(-0.8, 0.8)]
@@ -1976,7 +1995,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     # the dark stall at the head, on the arrival axis, on a two-step platform
     mb = MB()
     for (w, d, h) in ((6.2, 4.9, 0.18), (5.6, 4.3, 0.36)):
-        mb.add_bm(box_bm(w, d, h, 0.03, 2, rng), P.plaza_frame(0, PD / 2 - 2.9, 0, T - 0.02 + h / 2), 0, rng.random())
+        mb.add_bm(box_bm(w, d, h, 0.03, 2, rng), P.plaza_frame(0, DARK_B - 0.15, 0, T - 0.02 + h / 2), 0, rng.random())
     mb.build("dark_platform", [M["granite"]], coll)
     sign = mat_sign("tu_negocio_sign", masks["sign_tu_negocio"])
     global MASK_BLANK
@@ -1984,12 +2003,14 @@ def build_plaza(coll, meshes, projects, masks, M):
     ob, extra = build_stall(coll, "stall_tu_negocio", 4.4, 2.8, dmats, "kawara", dark=True,
                             rng=random.Random(5), sign=sign)
     for o in [ob] + extra:
-        o.matrix_world = P.plaza_frame(0, PD / 2 - 2.75, 0, T + 0.34)
-    # stalls close around the square; the two shops nearest the head
-    # the side pairs are spread along the sides and the middle pair turned more toward the
-    # entrance, so no stall's roof hides the noren of the one behind it from the plaza camera
-    slots = [(5.0, PD / 2 - 1.85, -34.0, "kawara"), (-6.0, 1.6, 50.0, "kawara"),
-             (6.5, -0.1, -56.0, "bark"), (-6.7, -5.3, 60.0, "bark"), (6.7, -5.4, -60.0, "kawara")]
+        o.matrix_world = P.plaza_frame(0, DARK_B, 0, T + 0.34)
+    # the client stalls on the arc, LE TIGRE CAKES and LOS TRES TOBOGANES beside the head
+    slots = []
+    for deg, roof in ARC_SLOTS:
+        th = radians(deg)
+        a, b = ARC_R * sin(th), ARC_O + ARC_R * cos(th)
+        yaw = math.degrees(math.atan2(-a, b - ARC_FACE))   # front (sin yaw, -cos yaw) toward ARC_FACE
+        slots.append((a, b, yaw, roof))
     paper = mat_paper("chochin_paper")
     lmb = MB()
     dmb, bmb, smb = MB(), MB(), MB()
@@ -2006,7 +2027,7 @@ def build_plaza(coll, meshes, projects, masks, M):
         side = -1 if i % 2 else 1
         for sx in (-1, 1):                       # paper lanterns along the eave, unlit by day
             chochin(lmb, fr @ tm(sx * 1.98, -1.32, 2.02), rng)
-        pot(coll, meshes, fr @ tm(-side * 2.2, -1.0, 0.0), M, rng)
+        pot(coll, meshes, fr @ tm(-side * 1.3, -1.85, 0.0), M, rng)
         # one cluster at a front corner: crates, the basket against them, the sign standing out
         S = Matrix.Scale(PROP_SCALE, 4)
         crates(dmb, fr @ tm(side * 1.55, -1.95, 0.0, rz=radians(side * 6)) @ S, rng)
@@ -2019,7 +2040,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     leaves(coll, rng)
     # the sacred camphor beside the head, with its shimenawa
     island = meshes["island_tree_02_LOD0"]
-    tp = P.plaza(-4.8, PD / 2 - 1.6)
+    tp = P.plaza(-8.9, 7.6)                    # behind the arc's head-left, rising over it
     ts = 3.3
     inst(coll, island, (tp.x, tp.y, T - 0.02), 2.4, ts, "camphor")
     rr = trunk_radius(island, 0.36) * ts
@@ -2038,13 +2059,13 @@ def build_plaza(coll, meshes, projects, masks, M):
     mb = MB()
     for sx in (-1, 1):
         lantern(mb, M["granite"], P.plaza_frame(sx * 1.75, -PD / 2 - 0.7, 0, T - 0.02), 2.2, rng)
-        lantern(mb, M["granite"], P.plaza_frame(sx * 3.35, 1.35, 0, T - 0.02), 1.9, rng)
+        lantern(mb, M["granite"], P.plaza_frame(sx * 2.2, DARK_B - 3.4, 0, T - 0.02), 1.9, rng)
     mb.build("plaza_lanterns", [M["granite"]], coll)
     # chozubachi: a stone water basin by the entrance, bamboo spout and ladles
-    chozuya(coll, P.plaza_frame(-3.6, -PD / 2 + 1.6, 25.0, T), M, rng)
+    chozuya(coll, P.plaza_frame(-7.6, -5.0, 40.0, T), M, rng)        # in the arc's empty front-left slot
     # benches facing the gravel
     mb = MB()
-    for (a, b, yaw) in ((4.35, 3.2, -90.0), (-4.35, 3.6, 90.0)):
+    for (a, b, yaw) in BENCHES:
         fr = P.plaza_frame(a, b, yaw, T)
         mb.add_bm(box_bm(1.6, 0.4, 0.07, 0.012, 2, rng), fr @ tm(0, 0, 0.44), 0, rng.random())
         for sx in (-1, 1):
@@ -2055,7 +2076,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
     small = meshes["tree_small_02_LOD1"]
     for (a, b) in ((2.95, PD / 2 - 0.7), (-PW / 2 + 0.8, -PD / 2 + 0.8), (PW / 2 - 0.8, -PD / 2 + 0.8),
-                   (PW / 2 - 0.7, -1.95), (-PW / 2 + 0.7, -1.7), (1.4, -PD / 2 + 0.7)):
+                   (PW / 2 - 0.7, -1.95), (-PW / 2 + 0.9, -4.4), (1.4, -PD / 2 + 0.7)):
         q = P.plaza(a, b)
         inst(coll, shrub, (q.x, q.y, T - 0.05), rng.uniform(0, 6.3), rng.uniform(0.85, 1.2), "tamamono")
         for _ in range(3):
@@ -2066,13 +2087,14 @@ def build_plaza(coll, meshes, projects, masks, M):
         inst(coll, small, (q.x, q.y, T - 0.02), rng.uniform(0, 6.3), 1.9, "plaza_small_tree")
     # a folded cloth left on a bench
     cb = MB()
-    fr = P.plaza_frame(4.35, 3.2, -90.0, T)
+    fr = P.plaza_frame(*BENCHES[0], T)
     cb.add_bm(box_bm(0.42, 0.3, 0.05, 0.02, 3, rng), fr @ tm(0.35, 0.0, 0.5, rz=radians(8)), 0)
     cb.build("bench_cloth", [mat_fabric("furoshiki", "#2b3a5c", "#e9e1d0", MASK_BLANK, 0.42, 0.3)], coll)
 
 
 MASK_BLANK = None
 PROP_SCALE = 1.3
+BENCHES = ((-5.2, -7.2, 30.0), (-9.4, -2.9, 75.0))   # the open front-left of the arc
 
 
 def crates(mb, fr, rng):
@@ -2489,7 +2511,7 @@ def shots():
     tgt = loc + Vector((sin(yaw), cos(yaw), -0.05)) * 100.0
     out["03-clouds"] = (loc, tgt, 26.0, 22.0, ["cloud_sea"], 20, -1.6)
     # 04: the plaza, high 3/4 and close, the dark stall at the head (the hand-off)
-    loc, tgt = CAM04_LOC, P.plaza(0.0, 3.4, T + 1.5)   # ~26 deg down: fronts, noren, roofs in profile
+    loc, tgt = cam04("land")                                  # ~26 deg down: fronts, noren, roofs in profile
     out["04-plaza"] = (loc, tgt, CAM04_LENS[0], CAM04_LENS[1], ["air_plaza", "air_back"], 64, 0.0)
     return out
 
@@ -2497,6 +2519,7 @@ def shots():
 VOLUMES = ("cloud_sea", "air_path", "air_plaza", "air_back")
 SHOT_SKY = {"03": 0.13}
 SHOT_SUN = {"03": (8.0, 250.0)}      # elevation, azimuth: lower and ahead for the cloud sea
+SHOT_PORTRAIT_CAM = {"04": lambda: cam04("port")}   # shots whose portrait frame has its own camera
 SHOT_DOF = {}                        # f-stop per shot; the plaza hand-off frame is sharp (real time has no DOF)
 
 
@@ -2561,6 +2584,7 @@ def render():
             sc.render.resolution_x, sc.render.resolution_y = w, h
             sc.render.resolution_percentage = pct
             portrait = h > w
+            look(cam, *(SHOT_PORTRAIT_CAM[name[:2]]() if portrait and name[:2] in SHOT_PORTRAIT_CAM else (loc, tgt)))
             cam.data.sensor_fit = "VERTICAL" if portrait else "HORIZONTAL"
             cam.data.lens = lens_p if portrait else lens_l
             sc.cycles.samples = int(A.get("samples", "0")) or (int(spp * 1.5) if portrait else spp)
@@ -2619,7 +2643,9 @@ def contact_sheet():
 
 
 MAN = None
-if MODE == "fetch":
+if __name__ != "__main__":
+    pass  # imported as a library (art/blender/plaza_rt.py)
+elif MODE == "fetch":
     fetch()
 elif MODE == "build":
     build()
