@@ -6,6 +6,7 @@ import { FILM_HEIGHT_VH, FIRST_CASE, beatByAnchor, beatMid, type Beat } from '@/
 import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
 import { connectInkWords } from './inkWords';
+import { connectPond, onPond, openPond } from './pond';
 import { detectTier } from '@/features/stage/detectTier';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
 import { resetStageState } from '@/features/stage/state';
@@ -284,6 +285,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
 
   // Headings and key words brighten like wet ink near the cursor or a finger (spec §8h, inkWords.ts).
   useEffect(() => connectInkWords(), []);
+  // The koi pond dive's history, Esc and close (pond.ts).
+  useEffect(() => connectPond(), []);
 
   // The warm light follows the finger or the cursor (spec §6 beat 1).
   useEffect(() => {
@@ -417,7 +420,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
   useEffect(() => {
     const html = document.documentElement;
     const hub = filmState.hub;
-    const onPlaza = () => html.dataset.stage === 'ready' && html.dataset.hub !== undefined && filmState.live === null;
+    const onPlaza = () => html.dataset.stage === 'ready' && html.dataset.hub !== undefined && filmState.live === null && !filmState.pond.open;
     const view = () => ({ w: window.innerWidth, h: window.innerHeight });
     const bounds = () => hubPanBounds(HUB, view());
     const k = () => metresPerPx(filmState.layout, view());
@@ -470,7 +473,13 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
         return;
       }
       if (e.pointerType !== 'mouse') return;
-      setHover(onPlaza() && isPageTarget(e.target instanceof Element ? e.target : null) ? pickSlot({ x: e.clientX, y: e.clientY }, hub.quads) : -1);
+      const over = onPlaza() && isPageTarget(e.target instanceof Element ? e.target : null);
+      setHover(over ? pickSlot({ x: e.clientX, y: e.clientY }, hub.quads) : -1);
+      // the pond answers a hover with the pointer too (a tap there dives)
+      if (hub.hover < 0) {
+        if (over && onPond(e.clientX, e.clientY)) html.dataset.hubHover = '';
+        else delete html.dataset.hubHover;
+      }
     };
     const onUp = (e: PointerEvent) => {
       const p = press;
@@ -483,6 +492,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       if (!tap) return;
       const i = pickSlot({ x: e.clientX, y: e.clientY }, hub.quads);
       if (i >= 0) chooseSlot(i);
+      // the pond: a tap dives into it (Task 5b)
+      else if (onPond(e.clientX, e.clientY)) openPond();
     };
     const onCancel = (e: Event) => {
       if (e instanceof PointerEvent && e.pointerType !== 'mouse') setHover(-1);

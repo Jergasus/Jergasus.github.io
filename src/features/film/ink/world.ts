@@ -445,7 +445,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
     vertexShader: /* glsl */ `attribute float rim; varying float vRim; varying vec3 vW;
       void main(){ vRim = rim; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR;
+      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR, uDrop;
       ${CLOUD_GLSL}
       varying float vRim; varying vec3 vW;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -460,6 +460,12 @@ function buildPond(group: Group, pond: InkData['pond']) {
         float rr = length(vW.xz - uC.xz);
         float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vn(vW * 0.8) * 3.0)) * 0.22 * deep;
         d = max(0.0, d - ring);
+        // the dive's ink drop: a blot spreading from the centre with a ragged, wet edge and a darker ring
+        float spread = uDrop * 6.5;
+        float edge = rr + (vn(vW * 1.7) - 0.5) * 0.9;
+        float blot = smoothstep(spread + 0.25, spread - 0.25, edge) * step(0.001, uDrop);
+        float wet = blot * (1.0 - smoothstep(0.0, 0.5, spread - edge));
+        d = mix(d, 0.97, blot) + wet * 0.03;
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
         gl_FragColor = vec4(clouded(mix(P, uInk, d * r), P), 1.0);
       }`,

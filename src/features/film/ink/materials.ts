@@ -52,6 +52,8 @@ export const shared = {
   uLitFwd: { value: new Vector2(0, 1) },
   uLitTop: { value: 0 },
   uLit: { value: 0 },
+  // the pond dive (Task 5b): an ink drop falls into the pond and spreads (0 none .. 1 the water all ink)
+  uDrop: { value: 0 },
 };
 
 const NOISE = /* glsl */ `

@@ -8,6 +8,7 @@ import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
 import { applyChrome } from '../chrome';
 import { dampDisarm, disarmTarget } from '../explore';
 import { HUB, coverFov, frontCorners, panOffset, pickable } from '../hub';
+import { POND } from '../plaza';
 import { applyHubOverlay } from '../hubOverlay';
 import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
@@ -465,6 +466,28 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
           shop.flyMs = performance.now() - flyBegan;
         }
       }
+      // The koi pond dive (Task 5b): an ink drop falls into the pond and spreads, and the camera sinks after it
+      // into the water; surfacing, it rises back to the plaza, at the pan it left.
+      const pond = filmState.pond;
+      const diving = pond.open && frame.hub > 0.5 && !story;
+      pond.t = reducedMotion() ? (diving ? 1 : 0) : damp(pond.t, diving ? 1 : 0, diving ? 1.6 : 2.4, dt);
+      shared.uDrop.value = Math.min(1, pond.t * 1.6);
+      if (pond.t > 0) {
+        const e = pond.t * pond.t * (3 - 2 * pond.t);
+        const [cx, , cz] = POND.centre;
+        flyTo.set(cx, 0.25 + 1.4 * (1 - e), cz + 0.8 * (1 - e) + 0.05);
+        camera.position.lerp(flyTo, e);
+        flyLook.set(cx, 0, cz - 0.6);
+        forward.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position);
+        flyLook.lerpVectors(forward, flyLook, e);
+        camera.lookAt(flyLook);
+      }
+      const html = document.documentElement;
+      const pondState = pond.open ? (pond.t > 0.8 ? 'open' : 'diving') : pond.t > 0 ? 'surfacing' : '';
+      if ((html.dataset.pond ?? '') !== pondState) {
+        if (pondState) html.dataset.pond = pondState;
+        else delete html.dataset.pond;
+      }
       camera.updateMatrixWorld();
       camera.position.toArray(filmState.eye);
       camera.quaternion.toArray(filmState.view.quaternion);
@@ -487,8 +510,20 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
           }
           q.depth = depth > 0 ? depth : -1;
         }
+        // and the pond's outline (a tap there dives)
+        const pts = filmState.pond.pts;
+        pts.length = 0;
+        let behind = false;
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          corner.set(POND.centre[0] + Math.cos(a) * POND.ra * 0.92, 0, POND.centre[2] + Math.sin(a) * POND.rb * 0.92).project(camera);
+          if (corner.z > 1) behind = true;
+          pts.push(((corner.x + 1) / 2) * size.width, ((1 - corner.y) / 2) * size.height);
+        }
+        if (behind) pts.length = 0;
       } else {
         for (const q of hubState.quads) q.depth = -1;
+        filmState.pond.pts.length = 0;
       }
       if (frame.hub < 0.5) hubSince = -1;
       else if (hubSince < 0) hubSince = performance.now();

@@ -16,6 +16,7 @@ import { StructuredData } from '@/features/seo/StructuredData';
 import { personJsonLd } from '@/features/seo/jsonld';
 import { FilmContact } from './FilmContact';
 import { HubBar, HubList, HubOverlay } from './HubParts';
+import { PondPanel } from './PondPanel';
 import { SiteFooter } from './SiteFooter';
 import { StageStill } from './StageStill';
 import { WhatsAppPill } from './WhatsAppPill';
@@ -191,7 +192,9 @@ export async function HomePage({ locale }: { locale: Locale }) {
         </Film>
         {/* Right after the film in the tab order: from the plaza's list of stalls, the next Tab is its bar ("↑"). */}
         <HubBar locale={locale} />
-        <FilmContact locale={locale} />
+        <PondPanel locale={locale}>
+          <FilmContact locale={locale} />
+        </PondPanel>
       </main>
       <HubOverlay />
       <div

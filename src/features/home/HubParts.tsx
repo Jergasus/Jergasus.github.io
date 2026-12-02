@@ -30,7 +30,10 @@ function slotHref(s: HubSlot, locale: Locale): string {
  * Links work with no JavaScript and on the calm page; while the film plays they act as buttons (hubHooks.ts).
  */
 export async function HubList({ locale }: { locale: Locale }) {
-  const t = await getTranslations({ locale, namespace: 'film.hub' });
+  const [t, tPond] = await Promise.all([
+    getTranslations({ locale, namespace: 'film.hub' }),
+    getTranslations({ locale, namespace: 'film.pond' }),
+  ]);
   return (
     <nav data-hub-list aria-label={t('label')} className="hub-list">
       <ul role="list">
@@ -41,6 +44,12 @@ export async function HubList({ locale }: { locale: Locale }) {
             </a>
           </li>
         ))}
+        {/* The pond (Task 5b): while the film plays it dives (pond.ts); on the calm page, the contact. */}
+        <li>
+          <a className="hub-list__key" href="#hablemos" data-pond-key>
+            {tPond('key')}
+          </a>
+        </li>
         <li>
           <a className="hub-list__key" href={worksPath(locale)}>
             {t('allWork')}

@@ -350,6 +350,11 @@
       "title": "{name}, per dins",
       "fly": "Entres per l’aparador de {name} i el seu web es construeix sol, peça a peça, sobre un plànol blau.",
       "paper": "Entres per l’aparador de {name} i el seu web arriba plegat com un full de paper i es desplega."
+    },
+    "pond": {
+      "key": "L’estany: qui sóc i contacte",
+      "close": "Tornar a la plaça",
+      "find": "Troba’m"
     }
   },
   "works": {

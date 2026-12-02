@@ -12,6 +12,7 @@ import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import type { Locale } from '@/i18n/routing';
 import { worksPath } from '@/i18n/localized-path';
 import { status } from '@/lib/status';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 /** Who runs the studio, every way to reach him, and what he is building now. */
 export async function SiteFooter({ locale }: { locale: Locale }) {
@@ -84,6 +85,9 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
           {t('back')}
         </a>
       </p>
+      <div className="mx-auto mt-6 max-w-[72rem]">
+        <LanguageSwitcher currentLocale={locale} embedded />
+      </div>
     </footer>
   );
 }

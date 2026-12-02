@@ -350,6 +350,11 @@
       "title": "Inside {name}",
       "fly": "You go in through the {name} window and its website builds itself, piece by piece, on a blue blueprint.",
       "paper": "You go in through the {name} window and its website arrives folded like a sheet of paper, then unfolds."
+    },
+    "pond": {
+      "key": "The pond: about me and contact",
+      "close": "Back to the plaza",
+      "find": "Find me"
     }
   },
   "works": {

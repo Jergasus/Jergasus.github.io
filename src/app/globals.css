@@ -2821,3 +2821,121 @@ html[data-hub] [data-whatsapp-pill] {
     text-shadow: 0 0 0.5em rgb(255 240 214 / 0.6);
   }
 }
+
+/*
+ * Under the koi pond (Task 5b, PondPanel.tsx): the bio and the close show only in the dive. While diving
+ * (html[data-pond="diving"]) the camera sinks after the ink drop; once under the water ("open") the panel
+ * rises over the view on an ink-wash ground, the contact block in it shown (it is out of sight otherwise
+ * while the film plays). Unlayered, after the rule that hides the contact block, so it wins.
+ */
+.pond-close,
+.pond-about {
+  display: none;
+}
+
+html[data-pond] .pond-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(1.25rem, env(safe-area-inset-top)) var(--gutter) 3rem;
+  color: var(--paper);
+  background:
+    radial-gradient(ellipse 60% 45% at 28% 18%, rgb(92 104 112 / 0.5), transparent 70%),
+    radial-gradient(ellipse 55% 50% at 78% 70%, rgb(58 70 80 / 0.55), transparent 72%),
+    radial-gradient(ellipse 40% 30% at 60% 35%, rgb(150 160 160 / 0.16), transparent 70%),
+    linear-gradient(180deg, #1d2529 0%, #12181b 55%, #0b0f11 100%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 600ms var(--ease-out),
+    visibility 0s linear 600ms;
+}
+
+html[data-pond="open"] .pond-panel {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 600ms var(--ease-out);
+}
+
+html[data-pond] .pond-close {
+  display: grid;
+  place-items: center;
+  position: sticky;
+  top: 0;
+  margin-left: auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: var(--paper);
+  z-index: 1;
+}
+
+html[data-pond] .pond-about {
+  display: block;
+  max-width: 72rem;
+  margin: 1rem auto 0;
+}
+
+.pond-about__name {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 7vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.pond-about__bio {
+  margin-top: 1rem;
+  max-width: 58ch;
+  color: var(--paper-soft);
+}
+
+.pond-about__building {
+  margin-top: 1.25rem;
+  border-left: 2px solid var(--glow);
+  padding-left: 1rem;
+}
+
+.pond-about__building > span {
+  display: block;
+  font: 500 0.75rem/1.4 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--paper-soft);
+}
+
+.pond-about__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-top: 1.25rem;
+}
+
+.pond-about__links a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--paper);
+}
+
+html[data-stage="ready"][data-pond] .pond-panel .film-after {
+  position: relative;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 3rem 0 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-pond] .pond-panel {
+    transition: none;
+  }
+}
