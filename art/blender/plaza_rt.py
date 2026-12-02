@@ -105,10 +105,16 @@ def plate():
     stalls = [o for o in bpy.data.objects if is_stall(o)]
     for o in stalls:
         o.visible_camera = False                          # shadows, bounce, AO stay
+    for o in bpy.data.objects:
+        if o.type == "MESH" and base(o.name) in MOVING:
+            o.visible_camera = False                      # the page draws the water and the koi
+            if base(o.name) == "koi":
+                o.hide_render = True                      # nor their shadows: they swim
     dpr = float(A.get("dpr", "1"))
     meta = json.load(open(os.path.join(OUT, "camera.json"))) if os.path.exists(os.path.join(OUT, "camera.json")) else {}
     o = origin()
-    meta.update(origin_blender=list(o), right=to_yup(BT.P.right), slots=slot_table(),
+    meta.update(pond=pond_meta(),
+                origin_blender=list(o), right=to_yup(BT.P.right), slots=slot_table(),
                 depth=dict(min=DMIN, max=DMAX, encoding="uint16 log, row 0 = top"), layouts=meta.get("layouts", {}))
     for k in ("position", "target", "up"):
         meta.pop(k, None)
@@ -163,6 +169,68 @@ def slot_table():
                         yaw=round(sl["yaw"] - math.degrees(BT.P.end_theta), 3),
                         slug=projects[sl["project"]]["slug"] if sl["project"] is not None else None))
     return out
+
+
+def pond_meta():
+    """The pond for the page: centre (Y-up, plaza origin), outline (96 points on the water line),
+    surface and floor depths, and the outline's polar formula (so a shader can test inside)."""
+    if BT.CENTRE != "koi":
+        return None
+    o = origin()
+    c = BT.P.plaza(0.0, BT.POND_B, BT.P.TOP)
+    pts = [to_yup(BT.P.plaza(a, b, BT.P.TOP + BT.POND_SURF) - o) for a, b in BT.pond_ring(96, -0.04)]
+    return dict(centre=to_yup(c - o), ra=BT.POND_RA, rb=BT.POND_RB, surf=BT.POND_SURF, floor=BT.POND_FLOOR,
+                outline=[[round(v, 3) for v in p] for p in pts],
+                harmonics=[[2, 0.09, 1.1], [3, 0.06, 2.4], [5, 0.03, 0.3]])
+
+
+def pondenv():
+    """The pond's reflection: a small cube map rendered by Cycles from the water's centre (water,
+    koi and lily pads hidden), six 90-degree faces in a 3 x 2 atlas, with each face's axes in
+    camera.json so the page samples it without any cube-map orientation convention."""
+    sc, cam = env_scene()
+    for o in bpy.data.objects:
+        if o.type == "MESH" and base(o.name) in MOVING + ("lily_pads",):
+            o.hide_render = True
+    for vn in BT.VOLUMES:
+        ob = bpy.data.objects.get(vn)
+        if ob:
+            ob.hide_render = vn not in ("air_plaza", "air_back")
+    o = origin()
+    c = BT.P.plaza(0.0, BT.POND_B, BT.P.TOP + BT.POND_SURF + 0.02)
+    res = int(A.get("env_res", "256"))
+    cam.data.type, cam.data.sensor_fit, cam.data.lens = "PERSP", "HORIZONTAL", 18.0
+    cam.data.clip_start, cam.data.clip_end = 0.05, 30000.0
+    sc.render.resolution_x = sc.render.resolution_y = res
+    sc.render.resolution_percentage = 100
+    sc.cycles.samples = int(A.get("samples", "48"))
+    axes = [Vector((1, 0, 0)), Vector((-1, 0, 0)), Vector((0, 1, 0)), Vector((0, -1, 0)), Vector((0, 0, 1)), Vector((0, 0, -1))]
+    faces, tiles = [], []
+    for k, d in enumerate(axes):
+        BT.look(cam, c, c + d)                        # any roll: each face's axes go to camera.json
+        bpy.context.view_layer.update()
+        rot = cam.rotation_euler.to_matrix()
+        right = rot @ Vector((1, 0, 0))
+        upv = rot @ Vector((0, 1, 0))
+        path = os.path.join(OUT, f"_env.{k}.png")
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        im = bpy.data.images.load(path)
+        tiles.append(np.array(im.pixels[:], dtype=np.float32).reshape(res, res, 4))
+        bpy.data.images.remove(im)
+        os.remove(path)
+        faces.append(dict(dir=to_yup(d), right=to_yup(right), up=to_yup(upv), tile=[k % 3, k // 3]))
+        print(f"ENV face {k}")
+    atlas = np.zeros((2 * res, 3 * res, 4), dtype=np.float32)
+    for k, t in enumerate(tiles):                         # pixels rows run bottom-up: tile row 0 = top in the image
+        tx, ty = k % 3, k // 3
+        atlas[(1 - ty) * res:(2 - ty) * res, tx * res:(tx + 1) * res] = t
+    img = bpy.data.images.new("pondenv", 3 * res, 2 * res, alpha=False)
+    img.pixels.foreach_set(atlas.ravel())
+    img.filepath_raw = os.path.join(OUT, "pondenv.png")
+    img.file_format = "PNG"
+    img.save()
+    write_meta(pondenv=dict(res=res, faces=faces, centre=to_yup(c - o)))
 
 
 def depth_grid(sc, cam, lay, TX, TY, nx, ny):
@@ -235,8 +303,12 @@ def prepare_bake():
     size = int(A.get("size", "3072"))
     psize = int(A.get("props_size", "2048"))
     stalls = [o for o in bpy.data.objects if is_stall(o)]
-    props = [o for o in bpy.data.objects if is_prop(o) and base(o.name) != "ring_shrubs"]
+    props = [o for o in bpy.data.objects if is_prop(o) and base(o.name) != "ring_shrubs" and len(o.data.polygons)]
     ring = [o for o in bpy.data.objects if o.type == "MESH" and base(o.name) == "ring_shrubs"]
+    pond = [o for o in bpy.data.objects if o.type == "MESH" and base(o.name) in POND_PARTS]
+    for o in bpy.data.objects:
+        if o.type == "MESH" and base(o.name) == "koi":
+            o.hide_render = True                           # they swim: no baked koi shadows
     rsize = int(A.get("ring_size", "2048"))
     print("stalls:", len(stalls), "props:", len(props), "ring:", len(ring))
     dg = bpy.context.evaluated_depsgraph_get()
@@ -251,7 +323,7 @@ def prepare_bake():
     # props: single-user meshes (instances share one) and their own material copies (a material can
     # target one image per bake, and the stalls use the same cedar and granite)
     copies = {}
-    for o in props + ring:
+    for o in props + ring + pond:
         if o.data.users > 1:
             o.data = o.data.copy()
         for slot in o.material_slots:
@@ -262,7 +334,7 @@ def prepare_bake():
                 slot.material = copies[m.name]
     sheet_objs = [o for o in stalls if o.name.endswith(("_noren", "_sign"))]
     atlas_objs = [o for o in stalls if o not in sheet_objs]
-    for o in stalls + props + ring:
+    for o in stalls + props + ring + pond:
         uvl = o.data.uv_layers
         if "UVMap" not in uvl:
             uvl.new(name="UVMap")
@@ -273,7 +345,7 @@ def prepare_bake():
     sheet_w = int(A.get("sheet", "1024"))
     sheet_h = sheet_bands(sheet_objs, sheet_w)
     t = time.time()
-    for group in [g_ for g_ in (atlas_objs, props, ring) if g_]:
+    for group in [g_ for g_ in (atlas_objs, props, ring, pond) if g_]:
         bpy.ops.object.select_all(action="DESELECT")
         for o in group:
             o.select_set(True)
@@ -285,7 +357,7 @@ def prepare_bake():
         bpy.ops.object.mode_set(mode="OBJECT")
     print(f"UV in {time.time() - t:.1f}s")
     return dict(sc=sc, cam=cam, size=size, psize=psize, stalls=stalls, props=props, sheet_objs=sheet_objs,
-                atlas_objs=atlas_objs, sheet_w=sheet_w, sheet_h=sheet_h, ring=ring, rsize=rsize)
+                atlas_objs=atlas_objs, sheet_w=sheet_w, sheet_h=sheet_h, ring=ring, rsize=rsize, pond=pond)
 
 
 def bake():
@@ -298,8 +370,12 @@ def bake():
     stalls, props, sheet_objs, atlas_objs = S["stalls"], S["props"], S["sheet_objs"], S["atlas_objs"]
     sheet_w, sheet_h = S["sheet_w"], S["sheet_h"]
     ring, rsize = S["ring"], S["rsize"]
+    pond = S["pond"]
+    pnsize = int(A.get("pond_size", "1024"))
     targets = {"atlas": (atlas_objs, size, size), "sheet": (sheet_objs, sheet_w, sheet_h),
                "props": (props, psize, psize)}
+    if pond:                                       # the pond floor and lily pads, under the real-time water
+        targets["pond"] = (pond, pnsize, pnsize)
     if ring:                                       # the enclosure's shrub ring: its own atlas (seen from afar)
         targets["ring"] = (ring, rsize, rsize)
     imgs, nodes = {}, {}
@@ -322,9 +398,11 @@ def bake():
         export_glb(props, "props", "rt_props")
         if ring:
             export_glb(ring, "ring", "rt_ring")
+        if pond:
+            export_glb(pond, "pond", "rt_pond")
         return
     bpy.ops.object.select_all(action="DESELECT")
-    for o in stalls + props + ring:
+    for o in stalls + props + ring + pond:
         o.select_set(True)
     bpy.context.view_layer.objects.active = stalls[0]
     sc.cycles.samples = int(A.get("samples", "40"))
@@ -347,7 +425,7 @@ def bake():
     sc.render.image_settings.color_mode = "RGB"
     sc.render.image_settings.color_depth = "8"
     names = {"atlas": f"atlas.{size}.png", "sheet": f"sheet.{sheet_w}.png", "props": f"props.{psize}.png",
-             "ring": f"ring.{rsize}.png"}
+             "ring": f"ring.{rsize}.png", "pond": f"pond.{pnsize}.png"}
     for key in imgs:
         write_pfm(albs[key], os.path.join(OUT, f"_{key}.alb.pfm"))
     finish(sc, names)
@@ -355,7 +433,10 @@ def bake():
     export_glb(props, "props", "rt_props")
     if ring:
         export_glb(ring, "ring", "rt_ring")
-    write_meta(bake=dict(size=size, sheet=[sheet_w, sheet_h], props=psize, ring=rsize if ring else None, samples=int(A.get("samples", "40")),
+    if pond:
+        export_glb(pond, "pond", "rt_pond")
+    write_meta(bake=dict(size=size, sheet=[sheet_w, sheet_h], props=psize, ring=rsize if ring else None,
+                         pond=pnsize if pond else None, samples=int(A.get("samples", "40")),
                          seconds=round(tb), objects=[o.name for o in stalls], props_objects=[o.name for o in props],
                          projects={o.name: o.get("project") for o in stalls if o.get("project")}),
                glows=[to_yup(Vector(g[i:i + 3]) - origin())
@@ -368,7 +449,7 @@ def reproject():
     hand-off camera at 2x, bake every texel's world position, and wherever a texel of the stalls
     or props is visible in that frame (depth test, no silhouettes) take its colour from the frame.
     Texels it cannot see keep the bake. Overwrites atlas/sheet/props PNGs (originals -> *.bake.png)."""
-    S = prepare_bake()
+    S = prepare_bake()                                     # (hides the koi too)
     sc, cam = S["sc"], S["cam"]
     loc, tgt = BT.cam04("land")
     BT.look(cam, loc, tgt)
@@ -480,6 +561,8 @@ def finish(sc=None, names=None):
                  "props": f"props.{meta['props']}.png"}
         if meta.get("ring"):
             names["ring"] = f"ring.{meta['ring']}.png"
+        if meta.get("pond"):
+            names["pond"] = f"pond.{meta['pond']}.png"
     sc.render.image_settings.file_format = "PNG"
     sc.render.image_settings.color_mode = "RGB"
     sc.render.image_settings.color_depth = "8"
@@ -620,10 +703,13 @@ def export_glb(stalls, name="stalls", image="rt_atlas"):
 #   props   - lanterns, benches, basin, crates... baked like the stalls (bake mode).
 NEAR_R = float(A.get("near_r", "110"))   # 46 m left the 46-110 m forest in the far views: it smeared at the pans
 TREE_KINDS = ("fir", "broadleaf", "dapple", "understorey", "plaza_small_tree", "camphor", "ring_tree")
-PLAZA_FERNS = ("bed_fern", "fern", "pot_fern", "garden_fern")
+PLAZA_FERNS = ("bed_fern", "fern", "pot_fern", "garden_fern", "pond_fern")
+POND_PARTS = ("pond_basin", "lily_pads")   # baked into their own atlas (under the real-time water)
+MOVING = ("koi", "pond_water")             # real-time only: never in a plate, a bake or the ground
 PROPS = ("plaza_lanterns", "wing_lanterns", "slot_lanterns", "lantern_glow", "benches", "garden_benches",
          "bench_cloth", "chozubachi", "chozu_water", "bamboo", "crates", "baskets", "stand_signs", "pot",
-         "tamamono", "dark_platform", "wing_walls", "fence", "ring_shrubs")
+         "tamamono", "dark_platform", "wing_walls", "fence", "ring_shrubs",
+         "pond_edge", "stepping_stones", "pond_rock", "bed_rock", "garden_rock")
 FAR_H = 13.4               # far views: height above the paving (the hand-off camera's)
 
 
@@ -684,7 +770,11 @@ def ground():
         ob = bpy.data.objects.get(vn)
         if ob:
             ob.hide_render = True                   # straight-down rays would bake haze into the floor
+    for ob in bpy.data.objects:
+        if ob.type == "MESH" and base(ob.name) == "koi":
+            ob.hide_render = True
     standing = lambda ob: is_stall(ob) or is_prop(ob) or is_impostor(ob) or base(ob.name) in TREE_KINDS \
+        or base(ob.name) in MOVING \
         or base(ob.name) in ("shimenawa", "lanterns", "wall_cut")
     set_camera_visibility(lambda ob: not standing(ob))
     o = origin()
@@ -982,6 +1072,8 @@ elif MODE == "reproject":
     reproject()
 elif MODE == "finish":
     finish()
+elif MODE == "pondenv":
+    pondenv()
 elif MODE == "holes":                       # re-run the ground hole fill on existing renders
     for n in ("plaza", "ring"):
         fill_holes(os.path.join(OUT, f"ground.{n}.png"))

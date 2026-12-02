@@ -43,7 +43,7 @@ for f in far.?.png; do
   webp "$f" "far.$k.phone.webp" 78 "$(half "$f")"
 done
 # baked maps: KTX2 + fallbacks
-for m in atlas sheet props ring; do
+for m in atlas sheet props ring pond; do
   src="$(eza -1 $m.*.png 2>/dev/null | rg "^$m\.[0-9]+\.png$" | tail -1 || true)"
   [ -n "$src" ] || continue
   ktx_desk "$src" "$m.desktop.ktx2" R8G8B8_SRGB
@@ -73,6 +73,11 @@ for v in meta["far"]["views"]:
     open(f"far.{v['k']}.phone.bin", "wb").write(out.tobytes())
 PY
 npx --yes gltfpack -i stalls.raw.glb -o stalls.glb -cc -kn -ke -kv -vtf >/dev/null   # noren stay apart (sway)
-npx --yes gltfpack -i props.raw.glb -o props.glb -cc -kv -vtf >/dev/null           # one material: one merged mesh
+npx --yes gltfpack -i props.raw.glb -o props.glb -cc -kv -vtf -si 0.3 >/dev/null   # one merged mesh; the scanned rocks simplified (-si)
 [ -e ring.raw.glb ] && npx --yes gltfpack -i ring.raw.glb -o ring.glb -cc -kv -vtf >/dev/null
+[ -e pond.raw.glb ] && npx --yes gltfpack -i pond.raw.glb -o pond.glb -cc -kv -vtf >/dev/null
+if [ -e pondenv.png ]; then   # the pond's reflection cube (3 x 2 atlas): photographic, AVIF/WebP
+  avif pondenv.png pondenv.desktop.avif 30; avif pondenv.png pondenv.phone.avif 32
+  webp pondenv.png pondenv.desktop.webp 82; webp pondenv.png pondenv.phone.webp 80
+fi
 eza -l --no-user --no-time --sort=name -- *.ktx2 *.avif *.webp *.bin *.glb | rg -v "raw"

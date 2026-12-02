@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { buildPond, pondGLSL } from './pond.js';
 
 const q = new URLSearchParams(location.search);
 const B = './build/';
@@ -123,7 +124,8 @@ const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const photo = fmt === 'ktx2' ? 'avif' : fmt; // photographic layers stay AVIF/WebP; the baked maps go KTX2
 const far = meta.far.views;
 const hasRing = !!meta.bake?.ring; // the enclosure's shrub ring (its own bake)
-const [plateTex, plateDepth, groundPlaza, groundRing, ringBin, atlas, sheet, propsTex, stallsGlb, propsGlb, farTex, farBin, impTex, hedgeTex, hedgeGlb] =
+const hasPond = !!meta.pond && !!meta.bake?.pond; // the koi pond at the centre (pond.js)
+const [plateTex, plateDepth, groundPlaza, groundRing, ringBin, atlas, sheet, propsTex, stallsGlb, propsGlb, farTex, farBin, impTex, hedgeTex, hedgeGlb, pondTex, pondGlb, pondEnv] =
   await Promise.all([
     usePlate ? tex(`plate.${layout}.${photo}`) : null,
     usePlate ? bin(`depth.${layout}.bin`) : null,
@@ -140,7 +142,11 @@ const [plateTex, plateDepth, groundPlaza, groundRing, ringBin, atlas, sheet, pro
     Promise.all(meta.impostors.types.map((t, i) => tex(`imp.${i}.${tier}.${fmt === 'ktx2' ? 'ktx2' : 'webp'}`))),
     hasRing ? tex(`ring.${tier}.${fmt}`) : null,
     hasRing ? gltf.loadAsync(B + 'ring.glb') : null,
+    hasPond ? tex(`pond.${tier}.${fmt}`) : null,
+    hasPond ? gltf.loadAsync(B + 'pond.glb') : null,
+    hasPond ? tex(`pondenv.${tier}.${photo}`) : null,
   ]);
+const pond = hasPond ? buildPond({ meta, right, fwd, envTex: pondEnv, sun: new THREE.Vector3(...meta.impostors.sun) }) : null;
 
 /* ---------------------------------------------------------------- shared: projected layers */
 const decodeDepth = (u16) => {
@@ -282,6 +288,7 @@ far.forEach((v, i) => {
       uPlaza: { value: groundPlaza }, uRing: { value: groundRing }, uRight: { value: right }, uFwd: { value: fwd },
       uPlazaHalf: { value: meta.env.ground.plaza.extent / 2 }, uRingHalf: { value: meta.env.ground.ring.extent / 2 }, uNear: { value: NEAR_R },
       ...FOG,
+      ...(pond ? pond.uniforms : {}),
     },
     vertexShader: /* glsl */ `
       varying vec3 vW;
@@ -289,8 +296,10 @@ far.forEach((v, i) => {
     fragmentShader: /* glsl */ `
       uniform sampler2D uPlaza, uRing; uniform vec3 uRight, uFwd; uniform float uPlazaHalf, uRingHalf, uNear; varying vec3 vW;
       ${FOG_GLSL}
+      ${pond ? pondGLSL(meta.pond) : ''}
       void main() {
         if (length(vW.xz) > uNear) discard;
+        ${pond ? 'if (inPond(vW, 0.08)) discard; // the baked basin is there' : ''}
         vec2 ab = vec2(dot(vW, uRight), dot(vW, uFwd));
         vec2 pp = ab / (2.0 * uPlazaHalf) + 0.5;
         vec3 c = (all(greaterThan(pp, vec2(0.003))) && all(lessThan(pp, vec2(0.997))))
@@ -390,6 +399,14 @@ for (const t of [atlas, sheet, propsTex]) {
 const propsMat = new THREE.MeshBasicMaterial({ map: propsTex, toneMapped: false });
 propsGlb.scene.traverse((o) => o.isMesh && (o.material = propsMat));
 scene.add(propsGlb.scene);
+if (hasPond) {
+  // the pond's basin, pebbles and lily pads: baked like the props, under the real-time water
+  pondTex.flipY = false;
+  pondTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const pondMat = new THREE.MeshBasicMaterial({ map: pondTex, toneMapped: false });
+  pondGlb.scene.traverse((o) => o.isMesh && (o.material = pondMat));
+  scene.add(pondGlb.scene);
+}
 if (hasRing) {
   // the fence's shrub ring: baked like the props, one merged mesh
   hedgeTex.flipY = false;
@@ -446,6 +463,7 @@ stallsGlb.scene.traverse((o) => {
 });
 const front = new THREE.Scene(); // drawn second, over the plate, against the environment's depth
 front.add(stallsGlb.scene);
+if (pond) front.add(pond.group); // koi + water, over the plate and against the basin's depth
 
 /* ---------------------------------------------------------------- the live glow (emissive term) */
 const glowOn = q.get('glow') !== '0';
@@ -485,6 +503,7 @@ function render() {
     halos.forEach((s) => (s.material.opacity = HALO * flicker(t, s.userData.phase)));
     chochinMat.color.setScalar(flicker(t, 0.4));
   }
+  if (pond) pond.uTime.value = t;
   renderer.info.reset(); // both passes count toward one frame
   renderer.autoClear = true;
   renderer.render(scene, camera);
@@ -507,7 +526,7 @@ const gpuBytes = (t) => {
   const bpp = t.isCompressedTexture ? 1 : 4; // ASTC 4x4 / BC7 / ETC2-RGBA: 8 bits a texel
   return width * height * bpp * (t.isCompressedTexture || t.generateMipmaps !== false ? 4 / 3 : 1);
 };
-const textures = [plateTex, groundPlaza, groundRing, atlas, sheet, propsTex, hedgeTex, ...farTex, ...impTex];
+const textures = [plateTex, groundPlaza, groundRing, atlas, sheet, propsTex, hedgeTex, pondTex, pondEnv, ...farTex, ...impTex];
 const res = performance.getEntriesByType('resource').filter((e) => e.name.includes('/plaza/build/'));
 const stats = {
   layout,
@@ -521,7 +540,7 @@ const stats = {
   triangles: renderer.info.render.triangles,
   textureMB: +(textures.reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
   textureMBByLayer: {
-    baked: +([atlas, sheet, propsTex, hedgeTex].reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
+    baked: +([atlas, sheet, propsTex, hedgeTex, pondTex].reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
     photo: +([plateTex, groundPlaza, groundRing, ...farTex].reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
     impostors: +(impTex.reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
   },
