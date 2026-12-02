@@ -202,9 +202,14 @@ NOREN_DROP = 0.95  # plaza width (across) and depth (along the arrival axis)
 ARC_O, ARC_R, ARC_FACE = -1.3, 11.0, -13.0
 WINGS = {
     "business": dict(side=-1, slots=[(44.0, "kawara"), (84.0, "kawara"), (124.0, "bark")]),
-    "product": dict(side=1, slots=[(44.0, "bark"), (84.0, "kawara"), (124.0, "bark"), (157.0, "kawara")]),
+    "product": dict(side=1, slots=[(44.0, "bark"), (84.0, "kawara"), (124.0, "bark"), (152.0, "kawara")]),
 }
 DIVIDER_DEG = 22.0
+# what stands at the plaza's heart: "dark" (the TU NEGOCIO stall at the head, the approved look) or
+# "lantern" (owner mock-up 2026-12-02: a great toro on a round court at the centre, chochin strings
+# from it to every stall, the sacred camphor closing the head on the axis). build centre=lantern
+CENTRE = A.get("centre", "dark")
+COURT_B, COURT_R = 1.8, 2.2          # the great lantern's court (plaza b, radius)
 DARK_B = ARC_O + ARC_R
 # the cosy lights (golden hour stays): lantern paper (W/m2), chochin paper (W/m2), stall area light (W)
 STALL_GLOW = dict(lantern=float(A.get("glow_lantern", "26")), chochin=float(A.get("glow_chochin", "3.5")),
@@ -2010,7 +2015,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     mb = MB()
     b = -PD / 2 + 0.05
     row = 0
-    while b < DARK_B - 2.6:
+    while b < (COURT_B - COURT_R - 0.05 if CENTRE == "lantern" else DARK_B - 2.6):
         dep = 0.62
         if row % 2 == 0:
             parts = [(-0.8, 0.8)]
@@ -2048,17 +2053,20 @@ def build_plaza(coll, meshes, projects, masks, M):
     dmats = dict(struct=M["cedar_dark"], boards=M["boards_dark"], lacquer=M["lacq"], roof=M["kawara_dark"],
                  stone=M["granite"], rod=M["rod"], ceramic=M["cer1"], ceramic2=M["cer2"])
     # the dark stall at the head, on the arrival axis, on a two-step platform
-    mb = MB()
-    for (w, d, h) in ((6.2, 4.9, 0.18), (5.6, 4.3, 0.36)):
-        mb.add_bm(box_bm(w, d, h, 0.03, 2, rng), P.plaza_frame(0, DARK_B - 0.15, 0, T - 0.02 + h / 2), 0, rng.random())
-    mb.build("dark_platform", [M["granite"]], coll)
-    sign = mat_sign("tu_negocio_sign", masks["sign_tu_negocio"])
     global MASK_BLANK
     MASK_BLANK = masks["blank"]
-    ob, extra = build_stall(coll, "stall_tu_negocio", 4.4, 2.8, dmats, "kawara", dark=True,
-                            rng=random.Random(5), sign=sign)
-    for o in [ob] + extra:
-        o.matrix_world = P.plaza_frame(0, DARK_B, 0, T + 0.34)
+    if CENTRE == "dark":
+        mb = MB()
+        for (w, d, h) in ((6.2, 4.9, 0.18), (5.6, 4.3, 0.36)):
+            mb.add_bm(box_bm(w, d, h, 0.03, 2, rng), P.plaza_frame(0, DARK_B - 0.15, 0, T - 0.02 + h / 2), 0,
+                      rng.random())
+        mb.build("dark_platform", [M["granite"]], coll)
+        sign = mat_sign("tu_negocio_sign", masks["sign_tu_negocio"])
+        ob, extra = build_stall(coll, "stall_tu_negocio", 4.4, 2.8, dmats, "kawara", dark=True,
+                                rng=random.Random(5), sign=sign)
+        for o in [ob] + extra:
+            o.matrix_world = P.plaza_frame(0, DARK_B, 0, T + 0.34)
+    eaves = []                                   # each stall's front eave centre (for the chochin strings)
     # the wings: a stall on every slot that has a project, an empty dressed plot on the rest
     gmb = MB()                                   # every lit lantern's paper core, one emissive mesh
     gmoss, gbench = MB(), MB()                   # the spare slots' gardens
@@ -2068,7 +2076,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     dmb, bmb, smb, pad, emb = MB(), MB(), MB(), MB(), MB()
     for sl in plaza_slots(projects):
         fr = P.plaza_frame(sl["a"], sl["b"], sl["yaw"], T)
-        slot_pad(pad, fr, rng)
+        slot_pad(pad, fr, rng, small=sl["project"] is None)
         marker = bpy.data.objects.new(f"slot_{sl['wing']}_{sl['k']}", None)   # the slot, for later stalls
         coll.objects.link(marker)
         marker.matrix_world = fr
@@ -2089,6 +2097,7 @@ def build_plaza(coll, meshes, projects, masks, M):
             o.matrix_world = fr
         ob["project"] = pj["name"]
         ob["slug"], ob["wing"] = pj["slug"] or "", sl["wing"]
+        eaves.append(fr @ Vector((0.0, -1.5, 2.62)))    # the eave's edge, above the noren rod
         # a soft warm light under the eave, over the counter (one small area light per stall)
         ld = bpy.data.lights.new(f"stall_lamp_{i}", "AREA")
         ld.shape, ld.size, ld.size_y = "RECTANGLE", 2.9, 0.5
@@ -2107,6 +2116,8 @@ def build_plaza(coll, meshes, projects, masks, M):
         crates(dmb, fr @ tm(side * 1.55, -1.95, 0.0, rz=radians(side * 6)) @ S, rng)
         basket(bmb, fr @ tm(side * 0.88, -2.0, 0.0) @ S, rng)
         stand_sign(smb, fr @ tm(side * 1.25, -2.75, 0.0, rz=radians(side * 22)) @ S, rng)
+    if CENTRE == "lantern":
+        great_lantern(coll, M, eaves, lmb, gmb, rng)
     lmb.build("chochin", [paper, M["cer1"]], coll)
     dmb.build("crates", [M["cedar"]], coll)
     bmb.build("baskets", [mat_weave("bamboo_weave")], coll)
@@ -2131,7 +2142,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     leaves(coll, rng)
     # the sacred camphor beside the head, with its shimenawa
     island = meshes["island_tree_02_LOD0"]
-    tp = P.plaza(-5.6, 11.2)                   # behind the left divider, between the head and the clients
+    tp = P.plaza(0.0, 10.4) if CENTRE == "lantern" else P.plaza(-5.6, 11.2)   # lantern: closes the head on the axis
     ts = 3.3
     inst(coll, island, (tp.x, tp.y, T - 0.02), 2.4, ts, "camphor")
     rr = trunk_radius(island, 0.36) * ts
@@ -2184,6 +2195,67 @@ def build_plaza(coll, meshes, projects, masks, M):
     cb.add_bm(box_bm(0.42, 0.3, 0.05, 0.02, 3, rng), fr @ tm(0.35, 0.0, 0.5, rz=radians(8)), 0)
     cb.build("bench_cloth", [mat_fabric("furoshiki", "#2b3a5c", "#e9e1d0", MASK_BLANK, 0.42, 0.3)], coll)
     enclosure(coll, meshes, M, random.Random(31))
+
+
+def great_lantern(coll, M, eaves, lmb, gmb, rng):
+    """The plaza's heart (mock-up): a great kasuga-doro on a round stone court at the centre of the
+    axis, its firebox lit, and from short bamboo poles around it one sagging string of small paper
+    chochin to each stall's front eave, so every project hangs from the centre."""
+    T = P.TOP
+    c = P.plaza(0.0, COURT_B)
+    court = MB()
+    court.add_bm(cyl_bm(COURT_R, COURT_R, 0.07, 64, rng), Matrix.Translation((c.x, c.y, T + 0.0)), 0)
+    for k in range(36):                                              # its granite kerb
+        ang = 2 * pi * k / 36
+        court.add_bm(box_bm(0.42, 0.22, 0.12, 0.03, 2, rng),
+                     Matrix.Translation((c.x + COURT_R * cos(ang), c.y + COURT_R * sin(ang), T + 0.05)) @
+                     Matrix.Rotation(ang + pi / 2, 4, "Z"), 1, rng.random())
+    court.build("lantern_court", [M["sando"], M["granite"]], coll)
+    mb = MB()
+    for (w, h, z) in ((1.9, 0.18, 0.0), (1.4, 0.18, 0.18)):          # a two-step stone plinth
+        mb.add_bm(box_bm(w, w, h, 0.03, 2, rng), P.plaza_frame(0.0, COURT_B, 0, T + z + h / 2), 0, rng.random())
+    lantern(mb, M["granite"], P.plaza_frame(0.0, COURT_B, 0, T + 0.36), GREAT_H, rng, glow=gmb)
+    mb.build("great_lantern", [M["granite"]], coll)
+    poles, cords = MB(), MB()
+    n_lamps = 0
+    for e in eaves:
+        d = Vector((e.x - c.x, e.y - c.y, 0.0)).normalized()
+        base = c + d * (COURT_R - 0.35)
+        top = Vector((base.x, base.y, T + POLE_H))
+        poles.add_bm(cyl_bm(0.035, 0.03, POLE_H, 10, rng), Matrix.Translation((base.x, base.y, T + POLE_H / 2)), 0)
+        # catenary-ish: a parabola sagging SAG below the chord
+        n = 28
+        pts = []
+        for k in range(n + 1):
+            t = k / n
+            p = top.lerp(e, t)
+            p.z -= 4 * STRING_SAG * t * (1 - t)
+            pts.append(p)
+        for p0, p1 in zip(pts, pts[1:]):
+            seg = p1 - p0
+            m = Matrix.Translation((p0 + p1) / 2) @ Vector((0, 0, 1)).rotation_difference(seg.normalized()).to_matrix().to_4x4()
+            cords.add_bm(cyl_bm(0.008, 0.008, seg.length, 5, rng), m, 0)
+        L = sum((p1 - p0).length for p0, p1 in zip(pts, pts[1:]))
+        k = 0.45
+        while k < L - 1.6:                         # none over the last 1.6 m: the noren stay clear
+            acc, q = 0.0, pts[-1]
+            for p0, p1 in zip(pts, pts[1:]):
+                sl = (p1 - p0).length
+                if acc + sl >= k:
+                    q = p0.lerp(p1, (k - acc) / sl)
+                    break
+                acc += sl
+            chochin(lmb, Matrix.Translation(q - Vector((0, 0, 0.17))) @ Matrix.Scale(0.5, 4), rng)
+            n_lamps += 1
+            k += 0.85
+    poles.build("string_poles", [M["rod"]], coll)
+    cords.build("strings", [M["lacq"]], coll)
+    print(f"great lantern: {len(eaves)} strings, {n_lamps} chochin")
+
+
+GREAT_H = float(A.get("great_h", "3.0"))   # the great toro's height (m)
+POLE_H = float(A.get("pole_h", "3.5"))     # the string poles around its court
+STRING_SAG = float(A.get("sag", "0.45"))
 
 
 # ---------------------------------------------------------------- the enclosure
@@ -2365,18 +2437,18 @@ def garden_plot(coll, meshes, fr, rng, moss, bench, lamps, glow):
     """A spare slot, dressed as an intentional small garden: a moss mound with rocks and ferns, a
     pair of lit lanterns at its back corner and a bench facing the court. Swappable: when a project
     takes the slot, the stall replaces all of this (plaza_slots decides)."""
-    moss_field(moss, fr @ tm(0.2, 0.0, 0.05), 4.8, 4.4, 1.85, 1.6, rng.uniform(0, 50))
+    moss_field(moss, fr @ tm(0.2, 0.0, 0.05), 3.8, 3.4, 1.45, 1.2, rng.uniform(0, 50))
     rocks = [meshes[f"rock_moss_set_01_rock0{i}"] for i in range(1, 7)]
     ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
     for (x, y, s) in ((-0.5, 0.7, 0.5), (0.9, 1.0, 0.36), (1.4, -0.5, 0.26), (-0.9, -0.6, 0.2)):
         p = fr @ Vector((x, y, 0.03))
         inst(coll, rng.choice(rocks), (p.x, p.y, p.z), rng.uniform(0, 6.3), s, "garden_rock")
     for _ in range(8):
-        p = fr @ Vector((rng.uniform(-1.0, 1.6), rng.uniform(-1.0, 1.2), 0.06))
+        p = fr @ Vector((rng.uniform(-0.8, 1.2), rng.uniform(-0.8, 1.0), 0.06))
         inst(coll, rng.choice(ferns), (p.x, p.y, p.z), rng.uniform(0, 6.3), rng.uniform(0.9, 1.3), "garden_fern")
-    lantern(lamps, None, fr @ tm(-1.75, 1.25, 0.04), 1.5, rng, glow=glow)
-    lantern(lamps, None, fr @ tm(-1.15, 1.55, 0.04, rz=0.5), 1.05, rng, glow=glow)
-    bf = fr @ tm(0.3, -2.0, 0.04)
+    lantern(lamps, None, fr @ tm(-1.45, 1.0, 0.04), 1.5, rng, glow=glow)
+    lantern(lamps, None, fr @ tm(-0.9, 1.3, 0.04, rz=0.5), 1.05, rng, glow=glow)
+    bf = fr @ tm(0.3, -1.55, 0.04)
     bench.add_bm(box_bm(1.6, 0.4, 0.07, 0.012, 2, rng), bf @ tm(0, 0, 0.44), 0, rng.random())
     for sx in (-1, 1):
         bench.add_bm(box_bm(0.09, 0.34, 0.40, 0.008, 1, rng), bf @ tm(sx * 0.62, 0, 0.2), 0, rng.random())
@@ -2385,9 +2457,10 @@ def garden_plot(coll, meshes, fr, rng, moss, bench, lamps, glow):
 BENCHES = ((-5.0, -6.0, 90.0), (5.0, -6.4, -90.0))   # in the court, facing the sando
 
 
-def slot_pad(mb, fr, rng):
-    """A slot's plot: a granite kerb around a pad of the plaza's own stone, a hand's height up."""
-    w, d, c = 5.2, 5.0, -0.6           # deep enough in front for the props cluster
+def slot_pad(mb, fr, rng, small=False):
+    """A slot's plot: a granite kerb around a pad of the plaza's own stone, a hand's height up.
+    `small`: a spare slot's garden plot, with clear air around it."""
+    w, d, c = (4.2, 3.9, -0.15) if small else (5.2, 5.0, -0.6)   # a stall's: deep enough for the props
     for (x, y, sx, sy) in ((0, -d / 2, w + 0.22, 0.22), (0, d / 2, w + 0.22, 0.22), (-w / 2, 0, 0.22, d), (w / 2, 0, 0.22, d)):
         mb.add_bm(box_bm(sx, sy, 0.1, 0.02, 2, rng), fr @ tm(x, y + c, 0.03), 0, rng.random())
     mb.add_bm(box_bm(w - 0.1, d - 0.1, 0.06, 0.01, 1, rng), fr @ tm(0, c, 0.01), 1, rng.random())
