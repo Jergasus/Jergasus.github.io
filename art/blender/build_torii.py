@@ -202,17 +202,17 @@ NOREN_DROP = 0.95  # plaza width (across) and depth (along the arrival axis)
 ARC_O, ARC_R, ARC_FACE = -1.3, 11.0, -13.0
 WINGS = {
     "business": dict(side=-1, slots=[(44.0, "kawara"), (84.0, "kawara"), (124.0, "bark")]),
-    "product": dict(side=1, slots=[(44.0, "bark"), (84.0, "kawara"), (124.0, "bark"), (152.0, "kawara")]),
+    "product": dict(side=1, slots=[(44.0, "bark"), (84.0, "kawara"), (124.0, "bark")]),   # 3 places a wing
 }
 DIVIDER_DEG = 22.0
 # what stands at the plaza's heart: "dark" (the TU NEGOCIO stall at the head, the approved look) or
 # "lantern" (owner mock-up 2026-12-02: a great toro on a round court at the centre, chochin strings
 # from it to every stall, the sacred camphor closing the head on the axis). build centre=lantern
-CENTRE = A.get("centre", "dark")
+CENTRE = A.get("centre", "koi")       # owner, 2026-12-02: the koi pond is the plaza's heart
 COURT_B, COURT_R = 1.8, 2.2          # the great lantern's court (plaza b, radius)
 # centre=koi (owner mock-up 2026-12-02, supersedes the lantern): a koi pond at the plaza's centre
-POND_B, POND_RA, POND_RB = 2.2, 3.2, 2.6   # centre on the axis (plaza b) and half-extents (m)
-POND_SURF, POND_FLOOR = -0.12, -0.72        # water surface and floor below the paving (m)
+POND_B, POND_RA, POND_RB = 2.8, 4.5, 3.5   # centre on the axis (plaza b) and half-extents: ~9 x 7 m
+POND_SURF, POND_FLOOR = -0.12, -0.75        # water surface and floor below the paving (m)
 
 
 def pond_r(th):
@@ -1453,7 +1453,7 @@ CAM04_LENS = (float(A.get("lens_l", "26.0")), float(A.get("lens_p", "23.0")))  #
 # along the axis, always ~26 deg down. The phone frame is narrow: it aims between the dark stall and
 # LE TIGRE CAKES (the clients' wing, left) so both stand whole in it; the pan carries it to the rest.
 CAM04_VIEW = {"land": (float(A.get("aim_la", "0.0")), float(A.get("aim_lb", "1.6")), float(A.get("back_l", "24.5"))),
-              "port": (float(A.get("aim_pa", "-3.7")), float(A.get("aim_pb", "7.0")), float(A.get("back_p", "23.0")))}
+              "port": (float(A.get("aim_pa", "-1.8")), float(A.get("aim_pb", "3.6")), float(A.get("back_p", "29.0")))}
 
 
 def cam04(kind="land"):
@@ -2052,7 +2052,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     rocks = [meshes[f"rock_moss_set_01_rock0{i}"] for i in range(1, 7)]
     ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
     for sx in (-1, 1):
-        cx, cy = sx * 2.35, -2.2
+        cx, cy = sx * 2.35, (-3.6 if CENTRE == "koi" else -2.2)
         moss_field(bed, P.plaza_frame(cx, cy, 0, T), 2.9, 4.2, 0.82, 1.36, sx * 7.0)
         for (ra, rb, rs) in ((cx - sx * 0.35, cy + 0.6, 0.32), (cx + sx * 0.3, cy - 0.7, 0.22)):
             q = P.plaza(ra, rb)
@@ -2145,7 +2145,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     gbench.build("garden_benches", [M["cedar"]], coll)
     # the dividers: a low stone wall with a lantern between the head and each wing
     wmb, wl = MB(), MB()
-    for sx in (-1, 1):
+    for sx in ((-1, 1) if CENTRE != "koi" else ()):
         th = radians(sx * DIVIDER_DEG)
         d = Vector((sin(th), cos(th), 0.0))
         for r0, r1 in ((6.2, 9.6),):
@@ -2262,8 +2262,9 @@ def koi_pond(coll, meshes, M, rng):
         for k in range(nt):
             th = 2 * pi * k / nt
             r = (pond_r(th) + 0.1) * (1 - f) ** 0.9
-            wall = smooth(min(f * 4.0, 1.0), 0.0, 1.0)
-            z = 0.01 + (POND_FLOOR - 0.01) * float(wall) + 0.05 * mnoise.noise(Vector((cos(th) * 2, sin(th) * 2, f * 3)))
+            # the rim drops to a shallow pebble shelf (~8 cm of water), then shelves down to the deep middle
+            z = float(np.interp(f, (0.0, 0.05, 0.22, 0.42, 1.0), (0.01, -0.2, -0.27, POND_FLOOR, POND_FLOOR)))
+            z += 0.04 * mnoise.noise(Vector((cos(th) * 2, sin(th) * 2, f * 3)))
             verts.append((cos(th) * r, POND_B + sin(th) * r, z))
     verts.append((0.0, POND_B, POND_FLOOR))
     for j in range(nr):
@@ -2321,8 +2322,8 @@ def koi_pond(coll, meshes, M, rng):
     sb.build("stepping_stones", [stone], coll)
     # lily pads (and one bud)
     lb = MB()
-    for (a, b, r_) in ((1.9, POND_B + 1.1, 0.24), (2.2, POND_B + 0.6, 0.18), (1.6, POND_B + 1.5, 0.15),
-                       (-2.0, POND_B - 0.6, 0.22), (-2.3, POND_B - 0.15, 0.16), (-0.6, POND_B + 1.9, 0.2)):
+    for (a, b, r_) in ((2.9, POND_B + 1.4, 0.26), (3.3, POND_B + 0.6, 0.2), (2.4, POND_B + 2.0, 0.17),
+                       (-3.0, POND_B - 0.8, 0.24), (-3.4, POND_B - 0.1, 0.18), (-0.9, POND_B + 2.5, 0.21)):
         bm = cyl_bm(r_, r_, 0.006, 28, rng)
         notch = [vv for vv in bm.verts if math.atan2(vv.co.y, vv.co.x) > -0.2 and math.atan2(vv.co.y, vv.co.x) < 0.2
                  and math.hypot(vv.co.x, vv.co.y) > 0.5 * r_]
@@ -2330,22 +2331,22 @@ def koi_pond(coll, meshes, M, rng):
             vv.co.x *= 0.05
             vv.co.y *= 0.05
         lb.add_bm(bm, P.plaza_frame(a, b, rng.uniform(0, 360), T + POND_SURF + 0.004), 0, rng.random())
-    lb.add_bm(cyl_bm(0.05, 0.015, 0.09, 10, rng), P.plaza_frame(1.95, POND_B + 1.05, 0, T + POND_SURF + 0.05), 1)
+    lb.add_bm(cyl_bm(0.05, 0.015, 0.09, 10, rng), P.plaza_frame(2.95, POND_B + 1.35, 0, T + POND_SURF + 0.05), 1)
     lb.build("lily_pads", [mat_lily("lily_pad"), mat_plain("lily_bud", (0.85, 0.42, 0.55), rough=0.5)], coll)
     # koi: kohaku, sanke and ogon, swimming at a few depths
     kb = MB()
-    kinds = ["kohaku", "sanke", "ogon", "kohaku", "sanke", "kohaku", "ogon", "sanke"]
+    kinds = ["kohaku", "sanke", "ogon", "kohaku", "sanke", "kohaku", "ogon", "sanke", "kohaku"]
     placed = []
     for i, kind in enumerate(kinds):
         for _ in range(60):
             th = rng.uniform(0, 2 * pi)
-            r = pond_r(th) * rng.uniform(0.15, 0.7)
+            r = pond_r(th) * rng.uniform(0.1, 0.55)       # over the deep middle
             a, b = cos(th) * r, POND_B + sin(th) * r
-            if all(math.hypot(a - pa, b - pb) > 0.55 for pa, pb in placed):
+            if all(math.hypot(a - pa, b - pb) > 0.8 for pa, pb in placed):
                 break
         placed.append((a, b))
-        L = rng.uniform(0.58, 0.82)                      # grown koi, 60-80 cm
-        z = T + rng.uniform(-0.3, -0.18)
+        L = rng.uniform(0.75, 1.0)                       # big koi, readable from the hand-off height
+        z = T + rng.uniform(-0.26, -0.2)
         koi(kb, P.plaza_frame(a, b, rng.uniform(0, 360), z), L, rng.uniform(-0.5, 0.5), ("kohaku", "sanke", "ogon").index(kind), rng)
     kb.build("koi", [mat_koi("koi_kohaku", 0), mat_koi("koi_sanke", 1), mat_koi("koi_ogon", 2), mat_koi_fin("koi_fin")], coll)
     print(f"koi pond: {len(kinds)} koi, 6 lily pads, 2 stepping stones")
@@ -2424,7 +2425,8 @@ def mat_pond_floor(name):
     o = g.coords()["Object"]
     vec = g.vmath("SCALE", o, scale=0.9)
     col, rough, nor, _ = pbr(g, "rock_surface", vec, 1.2)
-    col = g.mix(0.45, col, (0.08, 0.075, 0.05), "MULTIPLY")
+    shallow = g.mapr(g.xyz(o)[2], P.TOP + POND_FLOOR + 0.05, P.TOP - 0.18, 0.0, 1.0)
+    col = g.mix(shallow, g.mix(0.45, col, (0.1, 0.095, 0.07), "MULTIPLY"), g.mix(0.25, col, (0.55, 0.5, 0.42), "MULTIPLY"))
     col = g.mix(g.mapr(g.noise(o, 1.2, 3, 0.6), 0.4, 0.7, 0.0, 0.7), col, (0.02, 0.05, 0.012))
     cs = []
     for sc, off in ((3.2, (0.0, 0.0, 0.0)), (4.1, (1.7, 0.6, 0.3))):
@@ -2454,7 +2456,7 @@ def mat_pond_water(name):
     g.link(lp.outputs["Is Shadow Ray"], mix.inputs[0])
     g.link(glass, mix.inputs[1])
     g.link(tr, mix.inputs[2])
-    vol = g.n("ShaderNodeVolumeAbsorption", {"Color": (0.3, 0.42, 0.33), "Density": float(A.get("pond_density", "1.1"))})
+    vol = g.n("ShaderNodeVolumeAbsorption", {"Color": (0.55, 0.7, 0.58), "Density": float(A.get("pond_density", "0.55"))})
     g.out(mix.outputs[0], vol.outputs[0])
     return m
 
