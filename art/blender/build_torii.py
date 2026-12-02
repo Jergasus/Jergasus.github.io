@@ -210,6 +210,20 @@ DIVIDER_DEG = 22.0
 # from it to every stall, the sacred camphor closing the head on the axis). build centre=lantern
 CENTRE = A.get("centre", "dark")
 COURT_B, COURT_R = 1.8, 2.2          # the great lantern's court (plaza b, radius)
+# centre=koi (owner mock-up 2026-12-02, supersedes the lantern): a koi pond at the plaza's centre
+POND_B, POND_RA, POND_RB = 2.2, 3.2, 2.6   # centre on the axis (plaza b) and half-extents (m)
+POND_SURF, POND_FLOOR = -0.12, -0.72        # water surface and floor below the paving (m)
+
+
+def pond_r(th):
+    """The pond's organic outline: an ellipse wobbled by two harmonics (polar, from its centre)."""
+    e = 1.0 / math.sqrt((cos(th) / POND_RA) ** 2 + (sin(th) / POND_RB) ** 2)
+    return e * (1.0 + 0.09 * sin(2 * th + 1.1) + 0.06 * sin(3 * th + 2.4) + 0.03 * sin(5 * th + 0.3))
+
+
+def in_pond(a, b, margin=0.0):
+    th = math.atan2(b - POND_B, a)
+    return math.hypot(a, b - POND_B) < pond_r(th) + margin
 DARK_B = ARC_O + ARC_R
 # the cosy lights (golden hour stays): lantern paper (W/m2), chochin paper (W/m2), stall area light (W)
 STALL_GLOW = dict(lantern=float(A.get("glow_lantern", "26")), chochin=float(A.get("glow_chochin", "3.5")),
@@ -2015,7 +2029,8 @@ def build_plaza(coll, meshes, projects, masks, M):
     mb = MB()
     b = -PD / 2 + 0.05
     row = 0
-    while b < (COURT_B - COURT_R - 0.05 if CENTRE == "lantern" else DARK_B - 2.6):
+    end = {"lantern": COURT_B - COURT_R - 0.05, "koi": POND_B - pond_r(-pi / 2) - 0.5}.get(CENTRE, DARK_B - 2.6)
+    while b < end:
         dep = 0.62
         if row % 2 == 0:
             parts = [(-0.8, 0.8)]
@@ -2118,6 +2133,8 @@ def build_plaza(coll, meshes, projects, masks, M):
         stand_sign(smb, fr @ tm(side * 1.25, -2.75, 0.0, rz=radians(side * 22)) @ S, rng)
     if CENTRE == "lantern":
         great_lantern(coll, M, eaves, lmb, gmb, rng)
+    elif CENTRE == "koi":
+        koi_pond(coll, meshes, M, random.Random(53))
     lmb.build("chochin", [paper, M["cer1"]], coll)
     dmb.build("crates", [M["cedar"]], coll)
     bmb.build("baskets", [mat_weave("bamboo_weave")], coll)
@@ -2142,7 +2159,7 @@ def build_plaza(coll, meshes, projects, masks, M):
     leaves(coll, rng)
     # the sacred camphor beside the head, with its shimenawa
     island = meshes["island_tree_02_LOD0"]
-    tp = P.plaza(0.0, 10.4) if CENTRE == "lantern" else P.plaza(-5.6, 11.2)   # lantern: closes the head on the axis
+    tp = P.plaza(0.0, 10.4) if CENTRE in ("lantern", "koi") else P.plaza(-5.6, 11.2)   # closes the head on the axis
     ts = 3.3
     inst(coll, island, (tp.x, tp.y, T - 0.02), 2.4, ts, "camphor")
     rr = trunk_radius(island, 0.36) * ts
@@ -2161,7 +2178,9 @@ def build_plaza(coll, meshes, projects, masks, M):
     mb = MB()
     for sx in (-1, 1):
         lantern(mb, M["granite"], P.plaza_frame(sx * 1.75, -PD / 2 - 0.7, 0, T - 0.02), 2.2, rng, glow=gmb)
-        lantern(mb, M["granite"], P.plaza_frame(sx * 2.2, DARK_B - 3.4, 0, T - 0.02), 1.9, rng, glow=gmb)
+        hb = 7.6 if CENTRE == "koi" else DARK_B - 3.4          # koi: they flank the camphor, clear of the pond
+        lantern(mb, M["granite"], P.plaza_frame(sx * 2.4 if CENTRE == "koi" else sx * 2.2, hb, 0, T - 0.02), 1.9, rng,
+                glow=gmb)
     mb.build("plaza_lanterns", [M["granite"]], coll)
     gmb.build("lantern_glow", [mat_lamp("lantern_lamp", STALL_GLOW["lantern"])], coll)
     bpy.context.scene["lantern_glows"] = [c for p in GLOWS for c in p]
@@ -2195,6 +2214,249 @@ def build_plaza(coll, meshes, projects, masks, M):
     cb.add_bm(box_bm(0.42, 0.3, 0.05, 0.02, 3, rng), fr @ tm(0.35, 0.0, 0.5, rz=radians(8)), 0)
     cb.build("bench_cloth", [mat_fabric("furoshiki", "#2b3a5c", "#e9e1d0", MASK_BLANK, 0.42, 0.3)], coll)
     enclosure(coll, meshes, M, random.Random(31))
+
+
+def pond_ring(n=96, grow=0.0):
+    return [(cos(2 * pi * k / n) * (pond_r(2 * pi * k / n) + grow),
+             POND_B + sin(2 * pi * k / n) * (pond_r(2 * pi * k / n) + grow)) for k in range(n)]
+
+
+def koi_pond(coll, meshes, M, rng):
+    """The plaza's heart (mock-up): an organic koi pond on the axis. The paving and the terrain are
+    cut, a basin falls to a pebble floor with faked caustics, a glass-and-absorption water body
+    (transparent to shadow rays so the sun reaches the floor), a natural stone edge, koi, lily
+    pads and two stepping stones."""
+    T = P.TOP
+    # cut the paving (boolean) and drop the terrain under the pond
+    cut = MB()
+    ring = pond_ring(96, 0.06)
+    cut.add_raw([(a, b, -1.5) for a, b in ring] + [(a, b, 1.0) for a, b in ring],
+                [list(range(95, -1, -1)), list(range(96, 192))] +
+                [(k, (k + 1) % 96, 96 + (k + 1) % 96, 96 + k) for k in range(96)],
+                [[(0, 0)] * 96, [(0, 0)] * 96] + [[(0, 0)] * 4] * 96, 0, 0.5, False, P.plaza_frame(0, 0, 0, T))
+    co = cut.build("pond_cut", [M["pave"]], coll)
+    co.hide_render = co.hide_viewport = True
+    pave = bpy.data.objects["plaza_paving"]
+    mod = pave.modifiers.new("pond", "BOOLEAN")
+    mod.object, mod.operation, mod.solver = co, "DIFFERENCE", "EXACT"
+    ter = bpy.data.objects.get("terrain")
+    if ter is not None:
+        n = len(ter.data.vertices)
+        v = np.empty(n * 3, dtype=np.float64)
+        ter.data.vertices.foreach_get("co", v)
+        v = v.reshape(-1, 3)
+        d = v[:, :2] - np.array([P.C.x, P.C.y])
+        a = d @ np.array([P.right.x, P.right.y])
+        b = d @ np.array([P.fwd.x, P.fwd.y])
+        near = (np.abs(a) < POND_RA + 2) & (np.abs(b - POND_B) < POND_RB + 2)
+        idx = np.where(near)[0]
+        drop = [i for i in idx if in_pond(a[i], b[i], 0.9)]
+        v[drop, 2] = np.minimum(v[drop, 2], T + POND_FLOOR - 1.0)
+        ter.data.vertices.foreach_set("co", v.ravel())
+        ter.data.update()
+    # basin: polar rings from the rim (just outside the cut) to the centre
+    nr, nt = 14, 96
+    verts, faces, uvs = [], [], []
+    for j in range(nr + 1):
+        f = j / nr                                       # 0 rim .. 1 centre
+        for k in range(nt):
+            th = 2 * pi * k / nt
+            r = (pond_r(th) + 0.1) * (1 - f) ** 0.9
+            wall = smooth(min(f * 4.0, 1.0), 0.0, 1.0)
+            z = 0.01 + (POND_FLOOR - 0.01) * float(wall) + 0.05 * mnoise.noise(Vector((cos(th) * 2, sin(th) * 2, f * 3)))
+            verts.append((cos(th) * r, POND_B + sin(th) * r, z))
+    verts.append((0.0, POND_B, POND_FLOOR))
+    for j in range(nr):
+        for k in range(nt):
+            q = (j * nt + k, j * nt + (k + 1) % nt, (j + 1) * nt + (k + 1) % nt, (j + 1) * nt + k)
+            faces.append(q)
+            uvs.append([(verts[c][0], verts[c][1]) for c in q])
+    bas = MB()
+    bas.add_raw(verts[:-1], faces, uvs, 0, 0.5, True, P.plaza_frame(0, 0, 0, T))
+    bas.build("pond_basin", [mat_pond_floor("pond_floor")], coll)
+    # water: a closed body from just below the floor to the surface
+    wr = pond_ring(96, -0.04)                     # inside the basin wall at the surface
+    wb = MB()
+    wb.add_raw([(a, b, POND_FLOOR - 0.08) for a, b in wr] + [(a, b, POND_SURF) for a, b in wr],
+               [list(range(95, -1, -1)), list(range(96, 192))] +
+               [(k, (k + 1) % 96, 96 + (k + 1) % 96, 96 + k) for k in range(96)],
+               [[(a, b) for a, b in wr][::-1], [(a, b) for a, b in wr]] + [[(0, 0)] * 4] * 96, 0, 0.5, False,
+               P.plaza_frame(0, 0, 0, T))
+    wb.build("pond_water", [mat_pond_water("pond_water")], coll)
+    # the natural stone edge: flat edge stones straddling the rim, a few mossy boulders, ferns
+    rocks = [meshes[f"rock_moss_set_01_rock0{i}"] for i in range(1, 7)]
+    ferns = [meshes[f"fern_02_{v}"] for v in "abcd"]
+    eb = MB()
+    th = 0.0
+    while th < 2 * pi - 0.05:                             # irregular, rounded stones of mixed sizes
+        w = rng.uniform(0.32, 0.85)
+        r = pond_r(th) + rng.uniform(-0.02, 0.1)
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.5)
+        for v in bm.verts:
+            n = mnoise.fractal(v.co * 2.5 + Vector((th * 3, 0, 0)), 0.6, 2.0, 3)
+            v.co = v.co + v.co.normalized() * n * 0.12
+        uv_box(bm, (1, 1, 1))
+        fr = P.plaza_frame(cos(th) * r, POND_B + sin(th) * r, math.degrees(th) + 90 + rng.uniform(-30, 30), T - 0.06)
+        eb.add_bm(bm, fr @ Matrix.Diagonal((w, w * rng.uniform(0.55, 0.8), rng.uniform(0.22, 0.38), 1.0)), 0, rng.random())
+        th += (w * 0.82) / max(pond_r(th), 0.5)
+    stone = mat_stone("pond_stone", "rock_surface", (0.92, 0.9, 0.84), moss=1.0, value=0.62, scale=0.8)
+    eb.build("pond_edge", [stone], coll)
+    for th, s_ in ((2.2, 0.8), (2.9, 0.55), (0.35, 0.7), (4.2, 0.5), (5.6, 0.6), (1.2, 0.45), (3.6, 0.5)):
+        r = pond_r(th) + 0.25
+        q = P.plaza(cos(th) * r, POND_B + sin(th) * r)
+        inst(coll, rng.choice(rocks), (q.x, q.y, T - 0.05), rng.uniform(0, 6.3), s_, "pond_rock")
+        for _ in range(2):
+            q2 = P.plaza(cos(th) * (r + 0.35) + rng.uniform(-0.3, 0.3), POND_B + sin(th) * (r + 0.35) + rng.uniform(-0.3, 0.3))
+            inst(coll, rng.choice(ferns), (q2.x, q2.y, T), rng.uniform(0, 6.3), rng.uniform(0.8, 1.1), "pond_fern")
+    # stepping stones from the path's end into the pond
+    sb = MB()
+    nb = POND_B - pond_r(-pi / 2)
+    for (a, b, r_) in ((0.15, nb + 0.75, 0.3), (-0.35, nb + 1.5, 0.27)):
+        bm = cyl_bm(r_, r_ * 1.08, 0.02 - POND_FLOOR, 11, rng)
+        for vv in bm.verts:
+            vv.co.x *= 1 + 0.12 * mnoise.noise(vv.co * 5)
+            vv.co.y *= 1 + 0.12 * mnoise.noise(vv.co * 5 + Vector((3, 1, 0)))
+        sb.add_bm(bm, P.plaza_frame(a, b, rng.uniform(0, 90), T + (0.02 + POND_FLOOR) / 2), 0, rng.random())
+    sb.build("stepping_stones", [stone], coll)
+    # lily pads (and one bud)
+    lb = MB()
+    for (a, b, r_) in ((1.9, POND_B + 1.1, 0.24), (2.2, POND_B + 0.6, 0.18), (1.6, POND_B + 1.5, 0.15),
+                       (-2.0, POND_B - 0.6, 0.22), (-2.3, POND_B - 0.15, 0.16), (-0.6, POND_B + 1.9, 0.2)):
+        bm = cyl_bm(r_, r_, 0.006, 28, rng)
+        notch = [vv for vv in bm.verts if math.atan2(vv.co.y, vv.co.x) > -0.2 and math.atan2(vv.co.y, vv.co.x) < 0.2
+                 and math.hypot(vv.co.x, vv.co.y) > 0.5 * r_]
+        for vv in notch:                                 # the pad's slit, pulled to the centre
+            vv.co.x *= 0.05
+            vv.co.y *= 0.05
+        lb.add_bm(bm, P.plaza_frame(a, b, rng.uniform(0, 360), T + POND_SURF + 0.004), 0, rng.random())
+    lb.add_bm(cyl_bm(0.05, 0.015, 0.09, 10, rng), P.plaza_frame(1.95, POND_B + 1.05, 0, T + POND_SURF + 0.05), 1)
+    lb.build("lily_pads", [mat_lily("lily_pad"), mat_plain("lily_bud", (0.85, 0.42, 0.55), rough=0.5)], coll)
+    # koi: kohaku, sanke and ogon, swimming at a few depths
+    kb = MB()
+    kinds = ["kohaku", "sanke", "ogon", "kohaku", "sanke", "kohaku", "ogon", "sanke"]
+    placed = []
+    for i, kind in enumerate(kinds):
+        for _ in range(60):
+            th = rng.uniform(0, 2 * pi)
+            r = pond_r(th) * rng.uniform(0.15, 0.7)
+            a, b = cos(th) * r, POND_B + sin(th) * r
+            if all(math.hypot(a - pa, b - pb) > 0.55 for pa, pb in placed):
+                break
+        placed.append((a, b))
+        L = rng.uniform(0.58, 0.82)                      # grown koi, 60-80 cm
+        z = T + rng.uniform(-0.3, -0.18)
+        koi(kb, P.plaza_frame(a, b, rng.uniform(0, 360), z), L, rng.uniform(-0.5, 0.5), ("kohaku", "sanke", "ogon").index(kind), rng)
+    kb.build("koi", [mat_koi("koi_kohaku", 0), mat_koi("koi_sanke", 1), mat_koi("koi_ogon", 2), mat_koi_fin("koi_fin")], coll)
+    print(f"koi pond: {len(kinds)} koi, 6 lily pads, 2 stepping stones")
+
+
+def koi(mb, fr, L, bend, kind, rng):
+    """A low-poly koi (original): a tapered, slightly bent body along +X (head), a forked tail and
+    two pectoral fins. `kind` 0 kohaku, 1 sanke, 2 ogon (material index); fins use index 3."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=0.5)
+    for v in bm.verts:
+        t = v.co.x + 0.5                                 # 0 tail .. 1 head
+        f = 0.32 + 0.68 * float(smooth(t, 0.0, 0.55))
+        x = v.co.x * L
+        v.co = Vector((x, v.co.y * 0.22 * L * f, v.co.z * 0.18 * L * f))   # half-width 0.11 L, half-height 0.09 L
+        v.co.y += bend * (x / L) ** 2 * L * 0.6
+    for f_ in bm.faces:
+        f_.smooth = True
+    uv_box(bm, (L, 0.2, 0.2))
+    mb.add_bm(bm, fr, kind, rng.random())
+    tx, ty = -L / 2, bend * 0.25 * L * 0.6
+    tail = [(tx + 0.01, ty, 0.0), (tx - 0.16 * L / 0.5, ty + 0.11 * L / 0.5 + bend * 0.04, 0.012),
+            (tx - 0.09 * L / 0.5, ty, 0.0), (tx - 0.16 * L / 0.5, ty - 0.11 * L / 0.5 + bend * 0.04, -0.012)]
+    mb.add_raw(tail, [(0, 1, 2, 3)], [[(0, 0), (1, 0), (1, 1), (0, 1)]], 3, 0.5, False, fr)
+    for sy in (-1, 1):
+        px, py = 0.16 * L, sy * 0.06 * L
+        fin = [(px, py, -0.01), (px - 0.07 * L, py + sy * 0.12 * L, -0.03), (px - 0.12 * L, py + sy * 0.03 * L, -0.02)]
+        mb.add_raw(fin, [(0, 1, 2) if sy > 0 else (2, 1, 0)], [[(0, 0), (1, 0), (1, 1)]], 3, 0.5, False, fr)
+
+
+def mat_koi(name, kind):
+    """Koi skin: kohaku (white, red patches), sanke (kohaku + small black spots), ogon (gold, metallic)."""
+    m = new_mat(name)
+    g = G(m)
+    o = g.coords()["Object"]
+    if kind == 2:
+        sheen = g.mapr(g.noise(o, 30.0, 3, 0.5), 0.3, 0.7, 0.0, 1.0)
+        col = g.mix(sheen, (0.62, 0.36, 0.06), (0.85, 0.6, 0.16))
+        g.out(g.bsdf(color=col, metal=0.75, rough=0.28, coat=0.6, coat_rough=0.08))
+        return m
+    white, red, black = (0.82, 0.8, 0.74), (0.62, 0.07, 0.02), (0.02, 0.018, 0.016)
+    patch = g.mapr(g.noise(o, 5.5, 2, 0.5, dist=0.4), 0.5, 0.56)
+    col = g.mix(patch, white, red)
+    if kind == 1:
+        spot = g.mapr(g.noise(o, 14.0, 2, 0.5, dist=0.3), 0.64, 0.68)
+        col = g.mix(spot, col, black)
+    scale = g.mapr(g.n("ShaderNodeTexVoronoi", {"Scale": 140.0}).outputs["Distance"], 0.0, 0.6, 0.0, 1.0)
+    g.out(g.bsdf(color=col, rough=0.35, coat=0.7, coat_rough=0.05, sss=0.1, sss_radius=(0.1, 0.05, 0.03),
+                 normal=g.bump(scale, 0.15, 0.002)))
+    return m
+
+
+def mat_koi_fin(name):
+    m = new_mat(name)
+    g = G(m)
+    g.out(g.bsdf(color=(0.85, 0.8, 0.72), rough=0.4, trans=0.5, alpha=0.75))
+    return m
+
+
+def mat_lily(name):
+    m = new_mat(name)
+    g = G(m)
+    o = g.coords()["Object"]
+    vein = g.n("ShaderNodeTexWave", {"Scale": 30.0, "Distortion": 2.0}, wave_type="RINGS")
+    g.link(o, vein.inputs["Vector"])
+    col = g.mix(g.mapr(g.noise(o, 8.0, 3, 0.5), 0.3, 0.7), (0.05, 0.13, 0.03), (0.12, 0.22, 0.05))
+    g.out(g.bsdf(color=col, rough=0.3, coat=0.5, normal=g.bump(vein.outputs["Fac"], 0.1, 0.002)))
+    return m
+
+
+def mat_pond_floor(name):
+    """Dark pebbled floor, mossy toward the walls, with a faked caustic net (two voronoi edge layers
+    drifting against each other) brightening it where the sun reaches through the water."""
+    m = new_mat(name)
+    g = G(m)
+    o = g.coords()["Object"]
+    vec = g.vmath("SCALE", o, scale=0.9)
+    col, rough, nor, _ = pbr(g, "rock_surface", vec, 1.2)
+    col = g.mix(0.45, col, (0.08, 0.075, 0.05), "MULTIPLY")
+    col = g.mix(g.mapr(g.noise(o, 1.2, 3, 0.6), 0.4, 0.7, 0.0, 0.7), col, (0.02, 0.05, 0.012))
+    cs = []
+    for sc, off in ((3.2, (0.0, 0.0, 0.0)), (4.1, (1.7, 0.6, 0.3))):
+        v = g.n("ShaderNodeTexVoronoi", {"Scale": sc}, feature="DISTANCE_TO_EDGE")
+        g.link(g.vmath("ADD", o, off), v.inputs["Vector"])
+        cs.append(g.mapr(v.outputs["Distance"], 0.0, 0.06, 1.0, 0.0))
+    caustic = g.math("MULTIPLY", g.math("ADD", cs[0], cs[1]), float(A.get("caustic", "2.2")))
+    col = g.mix(g.math("MINIMUM", caustic, 1.0), col, g.mix(0.5, col, (1.0, 0.9, 0.7), "MULTIPLY"), "ADD")
+    g.out(g.bsdf(color=col, rough=0.8, normal=nor))
+    return m
+
+
+def mat_pond_water(name):
+    """Still water: a glass surface (IOR 1.333, fine ripples) that reflects the sky and the stalls,
+    transparent to shadow rays (no caustic paths needed: the floor fakes them), and a green-brown
+    absorption volume for depth."""
+    m = new_mat(name)
+    g = G(m)
+    o = g.coords()["Object"]
+    rip = g.noise(g.vmath("MULTIPLY", o, (1.0, 1.0, 0.0)), 9.0, 3, 0.55)
+    glass = g.bsdf(color=(1.0, 1.0, 1.0), rough=0.02, trans=1.0, normal=g.bump(rip, 0.06, 0.004))
+    nt = m.node_tree
+    nt.nodes[-1].inputs["IOR"].default_value = 1.333
+    lp = g.n("ShaderNodeLightPath")
+    tr = g.n("ShaderNodeBsdfTransparent").outputs[0]
+    mix = g.n("ShaderNodeMixShader")
+    g.link(lp.outputs["Is Shadow Ray"], mix.inputs[0])
+    g.link(glass, mix.inputs[1])
+    g.link(tr, mix.inputs[2])
+    vol = g.n("ShaderNodeVolumeAbsorption", {"Color": (0.3, 0.42, 0.33), "Density": float(A.get("pond_density", "1.1"))})
+    g.out(mix.outputs[0], vol.outputs[0])
+    return m
 
 
 def great_lantern(coll, M, eaves, lmb, gmb, rng):
@@ -2509,6 +2771,8 @@ def leaves(coll, rng):
         a, b = rng.uniform(-PW / 2 + 0.2, PW / 2 - 0.2), rng.uniform(-PD / 2 + 0.2, PD / 2 - 0.2)
         edge = min(PW / 2 - abs(a), PD / 2 - abs(b))
         if rng.random() > 0.25 + 0.75 * math.exp(-edge / 1.6):
+            continue
+        if CENTRE == "koi" and in_pond(a, b, 0.4):
             continue
         fr = P.plaza_frame(a, b, rng.uniform(0, 360), P.TOP + 0.012)
         L_, W_ = rng.uniform(0.04, 0.08), rng.uniform(0.025, 0.045)
