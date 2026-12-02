@@ -1,9 +1,9 @@
 import { projects, type BuildStyle, type ProjectSlug } from '@/content/projects';
-import { BEAT_VH, BEATS } from '@/content/story';
-import { HALF_WIDTH, HUB, slotPoint, type HubSlot } from './hub';
-import type { StreetVariant } from './street';
+import { SECTION_VH } from '@/content/story';
+import { HUB, slotPoint, type HubSlot } from './hub';
+import { STALL, STALL_OPENING } from './plaza';
 import { NEXT_SHOP_X } from './street';
-import { LAYOUTS, LINEAR_NEXT, SPIKE_CLOCK as T, WINDOW, clearFrame, createFrame, frameAt, linearNext, type CameraPose, type FilmFrame, type Layout, type Vec3 } from './timeline';
+import { LAYOUTS, LINEAR_NEXT, SPIKE_CLOCK as T, WINDOW, aliveFrameAt, clearFrame, createFrame, linearNext, spikeFrameAt, type CameraPose, type FilmFrame, type Layout, type Vec3 } from './timeline';
 
 /*
  * A stall's story (spec §8f/§8g): tapped on the plaza, the camera flies to
@@ -22,9 +22,7 @@ import { LAYOUTS, LINEAR_NEXT, SPIKE_CLOCK as T, WINDOW, clearFrame, createFrame
  * window the camera is in the world, in front of the stall (any slot of the
  * plaza, whichever way it faces); past it, it is in the build's own space
  * (where Build.ts and Paper.ts draw it), the jump hidden behind the pane
- * turned to light. Le Tigre's story is the film's own first dive and build:
- * its stall is the lead shop, at the origin, and it faces it from the
- * night's first frame.
+ * turned to light.
  */
 
 /** A stall with a story: its slot on the plaza and how its site builds. */
@@ -45,21 +43,9 @@ export function storyOf(slug: string | null | undefined): Story | null {
   return STORY_STORIES.find((s) => s.slug === slug) ?? null;
 }
 
-/**
- * Each kit's shop window, the pane you dive through, in its slot's frame
- * (x across the frontage, z out of it; centre, glass front, size, m): the
- * shop kit's `window_screen` and each street variant's largest pane
- * (COLOR_0 slot 5), measured from the GLBs (assets.test.ts).
- */
-export const STALL_WINDOW: Record<'lead' | StreetVariant, { x: number; y: number; z: number; w: number; h: number } | null> = {
-  lead: { x: WINDOW.x, y: WINDOW.y, z: WINDOW.z, w: WINDOW.w, h: WINDOW.h },
-  a: { x: -0.55, y: 1.5, z: -1.49, w: 1.8, h: 1.76 },
-  b: null,
-  c: { x: 0.675, y: 1.525, z: -1.49, w: 1.25, h: 1.55 },
-  d: { x: -0.425, y: 1.45, z: -1.49, w: 1.15, h: 1.7 },
-};
-/** The window a slot's story dives through (a variant without one, the shuttered `b`, falls back to `a`'s). */
-export const windowOf = (slot: HubSlot) => STALL_WINDOW[slot.kind === 'lead' ? 'lead' : slot.variant] ?? STALL_WINDOW.a!;
+/** The opening a slot's story dives through, in its own frame (plaza.ts), across its frontage. */
+const OPENING_INSET = STALL.w - STALL_OPENING.w;
+export const windowOf = (slot: HubSlot) => (slot.width === STALL.w ? STALL_OPENING : { ...STALL_OPENING, w: slot.width - OPENING_INSET });
 
 /* ---------------------------------------------------------------- the clock */
 
@@ -68,7 +54,7 @@ export const windowOf = (slot: HubSlot) => STALL_WINDOW[slot.kind === 'lead' ? '
  * dive as the film's, the build the reference section, the hold Le Tigre's,
  * and the way out as long as the hold.
  */
-export const STORY_VH = { dive: BEAT_VH.dive, build: BEAT_VH.build, hold: BEAT_VH.alive, out: BEAT_VH.alive } as const;
+export const STORY_VH = { dive: SECTION_VH.dive, build: SECTION_VH.build, hold: SECTION_VH.alive, out: SECTION_VH.alive } as const;
 const RUN_VH = STORY_VH.dive + STORY_VH.build + STORY_VH.hold + STORY_VH.out;
 /** The story's scroll wrapper, in viewport heights (the scroll runs over all but the last one). */
 export const STORY_HEIGHT_VH = RUN_VH + 1;
@@ -77,13 +63,6 @@ const B = A + STORY_VH.build / RUN_VH;
 const C = B + STORY_VH.hold / RUN_VH;
 /** The sections on the story's clock q. */
 export const SHOP_STORY = { dive: [0, A], build: [A, B], hold: [B, C], out: [C, 1] } as const;
-
-const DIVE = BEATS.find((b) => b.id === 'dive')!;
-const BUILD = BEATS.find((b) => b.id === 'build')!;
-const ALIVE = BEATS.find((b) => b.id === 'alive')!;
-/** The film's p for a spike clock s in the dive or the build (the inverse of timeline's clockAt). */
-const filmP = (s: number) =>
-  s < T.pl ? DIVE.from + ((s - T.p0) / (T.pl - T.p0)) * (DIVE.to - DIVE.from) : BUILD.from + ((Math.min(s, T.end) - T.pl) / (T.end - T.pl)) * (BUILD.to - BUILD.from);
 
 /** Where the way out passes the glass (a share of the out section). */
 const OUT_CROSS = 0.45;
@@ -100,12 +79,16 @@ const section = (q: number, [a, b]: readonly [number, number]) => clamp01((q - a
 
 /* ---------------------------------------------------------------- the stall */
 
-/** How far out from a wing's kerb the camera may stand: short of the opposite wing (m). */
-const WING_REACH = 2 * HALF_WIDTH - 2.4;
-/** Where the camera looks on a stall (its own frame): the shop's centre, as the night's first frame. */
-const LOOK = { y: 1.75, z: -1.6 } as const;
-/** How far out in front of the stall the camera faces it (m, its own frame). */
-const faceDistance = (slot: HubSlot, layout: Layout) => (slot.rotY === 0 ? LAYOUTS[layout].startZ : Math.min(LAYOUTS[layout].startZ, WING_REACH));
+/** Where the camera looks on a stall (its own frame): the middle of its front, under the eave. */
+const LOOK = { y: 1.6, z: 0 } as const;
+/** The eye height in front of a stall (m). */
+const EYE = 1.75;
+/**
+ * How far out in front of a stall's front the camera faces it (m): the stall and a little of its
+ * neighbours across the view's width, short of the pond.
+ */
+const FACE = { mobile: 8.5, desktop: 6.5 } as const;
+const faceDistance = (layout: Layout) => STALL.front + FACE[layout];
 
 const local: Vec3 = [0, 0, 0];
 const put = (slot: HubSlot, x: number, y: number, z: number, out: Vec3) => {
@@ -115,17 +98,15 @@ const put = (slot: HubSlot, x: number, y: number, z: number, out: Vec3) => {
   out[2] = local[2];
 };
 
-/**
- * The camera facing a stall: out in front of it at eye height, looking at its
- * shop. For the lead shop (Le Tigre) it is exactly the film's opening frame.
- */
+/** The camera facing a stall: out in front of it at eye height, looking at its front. */
 export function facingPose(slot: HubSlot, layout: Layout, out?: CameraPose): CameraPose {
   const L = LAYOUTS[layout];
   const pose = out ?? { position: [0, 0, 0], target: [0, 0, 0], fov: L.fov, roll: 0 };
-  put(slot, 0, L.startY, faceDistance(slot, layout), pose.position);
+  put(slot, 0, EYE, faceDistance(layout), pose.position);
   put(slot, 0, LOOK.y, LOOK.z, pose.target);
   pose.fov = L.fov;
   pose.roll = 0;
+  pose.cover = undefined;
   return pose;
 }
 
@@ -151,14 +132,13 @@ export function shopFrameAt(slug: string, q: number, layout: Layout, out: FilmFr
 export function storyFrameAt(story: Story, q: number, layout: Layout, out: FilmFrame = createFrame()): FilmFrame {
   q = clamp01(q);
   const { slot, build } = story;
-  const L = LAYOUTS[layout];
   const W = windowOf(slot);
-  const D = faceDistance(slot, layout);
+  const D = faceDistance(layout);
 
   if (q < SHOP_STORY.build[1]) {
     // The dive and the build share the film's spike clock: the approach, the glass, the landing, the build.
     const s = q < SHOP_STORY.dive[1] ? lerp(T.p0, T.pl, section(q, SHOP_STORY.dive)) : lerp(T.pl, T.end, section(q, SHOP_STORY.build));
-    if (s < T.pc || build === 'fly') frameAt(filmP(s), layout, out);
+    if (s < T.pc || build === 'fly') spikeFrameAt(s, layout, out);
     else {
       // Paper: from the glass to the settled sheet, Task 3's linear beat 5 past its glass.
       const w = (s - T.pc) / (T.end - T.pc);
@@ -171,7 +151,7 @@ export function storyFrameAt(story: Story, q: number, layout: Layout, out: FilmF
       const u = clamp01((s - T.p0) / (T.pc - T.p0));
       const e = Math.pow(u, 2.6);
       const k = smooth(0, 0.8, u);
-      put(slot, lerp(0, W.x, k), lerp(L.startY, W.y, k), lerp(D, W.z, e), out.camera.position);
+      put(slot, lerp(0, W.x, k), lerp(EYE, W.y, k), lerp(D, W.z, e), out.camera.position);
       put(slot, lerp(0, W.x, k), lerp(LOOK.y, W.y, k), lerp(LOOK.z, W.z - 30, k), out.camera.target);
       out.street = 1;
       out.paper = false;
@@ -180,7 +160,7 @@ export function storyFrameAt(story: Story, q: number, layout: Layout, out: FilmF
   } else if (q < SHOP_STORY.out[0]) {
     // The hold: the built site, explorable.
     const t = section(q, SHOP_STORY.hold);
-    if (build === 'fly') frameAt(lerp(ALIVE.from, ALIVE.to, t), layout, out);
+    if (build === 'fly') aliveFrameAt(t, layout, out);
     else {
       clearFrame(out);
       linearNext(lerp(LINEAR_NEXT.settled, 1, t), layout, out);
@@ -191,7 +171,7 @@ export function storyFrameAt(story: Story, q: number, layout: Layout, out: FilmF
     outOf(story, section(q, SHOP_STORY.out), layout, out);
   }
 
-  /* never the night's, never the plaza's */
+  /* never the journey's, never the plaza's */
   out.shop = true;
   out.name = out.cue = out.idle = 0;
   out.hub = out.pill = 0;
@@ -206,9 +186,9 @@ function outOf(story: Story, o: number, layout: Layout, out: FilmFrame): void {
   const { slot, build } = story;
   const L = LAYOUTS[layout];
   const W = windowOf(slot);
-  const D = faceDistance(slot, layout);
+  const D = faceDistance(layout);
   // The settled page, as the hold left it (its explore already faded out); its camera is where the way out starts.
-  if (build === 'fly') frameAt(ALIVE.to - 1e-9, layout, out);
+  if (build === 'fly') aliveFrameAt(1, layout, out);
   else {
     clearFrame(out);
     linearNext(1, layout, out);
@@ -245,7 +225,7 @@ function outOf(story: Story, o: number, layout: Layout, out: FilmFrame): void {
     const v = (o - X) / (1 - X);
     const e = 1 - Math.pow(1 - v, 2.2);
     const k = smooth(0, 1, v);
-    put(slot, lerp(W.x, 0, e), lerp(W.y, L.startY, e), lerp(W.z + 0.02, D, e), pos);
+    put(slot, lerp(W.x, 0, e), lerp(W.y, EYE, e), lerp(W.z + 0.02, D, e), pos);
     put(slot, lerp(W.x, 0, k), lerp(W.y, LOOK.y, k), lerp(W.z - 8, LOOK.z, k), look);
     out.crossed = false;
     out.paper = false;

@@ -12,7 +12,6 @@ import {
   type Camera,
   type Texture,
 } from 'three';
-import { BEATS } from '@/content/story';
 import { HUD_COUNT, LAYOUTS, PIECE_COUNT, fitFov, PIECE_NAMES, landing, pageCentre, type FilmFrame, type Layout, type PieceName } from '../timeline';
 import { COLORSPACE, own, seeded, type Owned } from './common';
 
@@ -302,7 +301,8 @@ const HUD_ANCHORS: readonly { piece: number; x: number; y: number }[] = [
 ];
 /** How far each piece lifts off the page when disarmed (world units at a 5-unit page). */
 const LIFT = [0.55, 0.3, 0.8, 1.05, 1.15];
-const BUILD_FROM = BEATS.find((b) => b.id === 'build')!.from;
+/** The outlines come in just before the landing (the last eighth of a story's dive), and stay through the build, the hold and the way out. */
+const outlinesOn = (f: FilmFrame) => f.beat === 'build' || f.beat === 'alive' || f.beat === 'exit' || (f.beat === 'dive' && f.local >= 0.875);
 
 interface Page {
   group: Group;
@@ -485,7 +485,7 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       g.rotation.set(f.pageRot[0] + 0.16 * lean.y - 0.04 * disarm, f.pageRot[1] + 0.3 * lean.x - 0.1 * disarm, 0);
 
       const om = page.outline.material.uniforms;
-      page.outline.visible = f.p >= BUILD_FROM - 0.02;
+      page.outline.visible = outlinesOn(f);
       for (let i = 0; i < OUTLINES; i++) {
         om.uDraw.value[i] = f.draw[i];
         om.uGlow.value[i] = f.glow[i];

@@ -1,27 +1,27 @@
 import type { Page } from '@playwright/test';
-import { BEATS, beatMid } from '@/content/story';
-import { nightShopBox } from '@/features/film/loader';
 import { CLOSE } from '@/features/film/liveTransition';
-import { HUD_COUNT, frameAt, type Layout } from '@/features/film/timeline';
+import { SHOP_STORY } from '@/features/film/shopTimeline';
+import { HUD_COUNT, SPIKE_CLOCK as T, spikeFrameAt, type Layout } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
 
-// Task 2b, the Igloo-grade polish (spec §8e, items 2-5): the wireframe loader,
-// the blueprint HUD during the build, the disarm on hover or hold, and the warm
-// open and close of the real site. (Item 1, the blueprint lens, was removed by
-// the owner: beat 1 keeps its warm light that follows the finger or cursor.)
+// Task 2b, the Igloo-grade polish (spec §8e, items 3-5), now in Le Tigre's
+// stall story (spec §8g: the journey replaced the guided first story): the
+// blueprint HUD during the build, the disarm on hover or hold, and the warm
+// open and close of the real site. (The opening's loader is the torii loader
+// now: journey.spec.ts.)
 
 test.describe.configure({ timeout: 120_000 });
 const READY = { timeout: 60_000 };
 const LIVE = 'https://le-tigre-cakes.vercel.app';
-const ALIVE = BEATS.find((b) => b.id === 'alive')!;
-const BUILD = BEATS.find((b) => b.id === 'build')!;
+const STORY = '?tienda=le-tigre-cakes';
+const HOLD = (SHOP_STORY.hold[0] + SHOP_STORY.hold[1]) / 2;
 
 const waitReady = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-stage', 'ready', READY);
 const state = (page: Page) =>
   page.evaluate(() => {
     const f = window.__film!;
     return {
-      p: f.p,
+      p: f.shop.q,
       layout: f.layout,
       disarm: f.disarm,
       explore: f.frame.explore,
@@ -36,23 +36,31 @@ async function stubClient(page: Page) {
   );
 }
 
-/** Scrolls the film to progress p and waits for the damped p to arrive. */
-async function scrollTo(page: Page, p: number) {
-  await page.evaluate((t) => {
-    const el = document.querySelector('[data-film]')!;
-    const r = el.getBoundingClientRect();
-    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
-  }, p);
-  await expect.poll(async () => Math.abs((await state(page)).p - p), READY).toBeLessThan(0.0005);
+/** Opens Le Tigre's story (a link to it), the camera's fly landed. */
+async function atStory(page: Page) {
+  await page.goto(`/${STORY}`);
+  await waitReady(page);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying), READY).toBe(true);
 }
 
-/** A p in the build where every HUD label is fully shown (from the pure timeline). */
+/** Scrolls the story to progress q and waits for its drawn q to arrive. */
+async function scrollTo(page: Page, q: number) {
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-shop-story]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, q);
+  await expect.poll(async () => Math.abs((await state(page)).p - q), READY).toBeLessThan(0.0005);
+}
+
+/** A story q in the build where every HUD label is fully shown (from the pure timeline: the build on the spike clock). */
 function hudPeak(layout: Layout): number {
-  for (let p = BUILD.from; p < BUILD.to; p += 1e-4) {
-    const f = frameAt(p, layout);
-    if (f.hud.every((h) => h === 1) && f.decode.every((d) => d === 1)) return p + 2e-4;
+  const [a, b] = SHOP_STORY.build;
+  for (let s = T.pl; s < T.end; s += 1e-4) {
+    const f = spikeFrameAt(s, layout);
+    if (f.hud.every((h) => h === 1) && f.decode.every((d) => d === 1)) return a + ((s - T.pl) / (T.end - T.pl)) * (b - a) + 2e-4;
   }
-  throw new Error('no p shows the whole HUD');
+  throw new Error('no q shows the whole HUD');
 }
 
 const SIZES = [
@@ -60,86 +68,12 @@ const SIZES = [
   { name: '1440', viewport: { width: 1440, height: 900 }, layout: 'desktop' as Layout, size: '1440' },
 ] as const;
 
-/* ------------------------------------------------------------ item 2: the loader */
-
-for (const { name, viewport } of SIZES) {
-  test(`the loader draws the shopfront as a wireframe where the 3D shop appears, then hands over (${name})`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    // Hold the shop back so the loader is seen.
-    await page.route('**/shop/shop.glb', async (route) => {
-      await new Promise((done) => setTimeout(done, 2500));
-      await route.continue();
-    });
-    await page.goto('/');
-    const wire = page.locator('[data-film-wire]');
-    await expect(page.locator('html')).toHaveAttribute('data-stage', 'pending');
-    await expect(wire).toBeVisible();
-    await expect(wire).toHaveAttribute('aria-hidden', 'true');
-    // The old sign loader is gone from the film.
-    await expect(page.locator('.film-loader [data-sign-loader]')).toHaveCount(0);
-    // Stroke by stroke: many strokes, drawing.
-    expect(await wire.locator('[data-stroke]').count()).toBeGreaterThanOrEqual(10);
-    await expect.poll(() => wire.locator('[data-stroke]').first().evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
-    // Over the hero area, exactly where the shop will stand.
-    const box = (await wire.locator('svg').boundingBox())!;
-    const shop = nightShopBox(viewport);
-    expect(Math.abs(box.x - shop.x)).toBeLessThan(3);
-    expect(Math.abs(box.y - shop.y)).toBeLessThan(3);
-    expect(Math.abs(box.width - shop.width)).toBeLessThan(3);
-    expect(Math.abs(box.height - shop.height)).toBeLessThan(3);
-    // Then the lit 3D shop takes over and the wireframe fades.
-    await waitReady(page);
-    await expect(wire).toHaveCSS('opacity', '0', READY);
-  });
-}
-
-// Run alone (`PERF=1 npx playwright test --project=perf`): parallel tests would skew the timing.
-test('@perf throttled like a mid-range phone, the loader hands over in under 2 s (median of 3 loads)', async ({ browser, browserName, baseURL }, testInfo) => {
-  test.skip(browserName !== 'chromium', 'CPU throttling needs the Chrome DevTools Protocol');
-  const runs: number[] = [];
-  for (let i = 0; i < 3; i++) {
-    // A fresh context per load: nothing cached from the run before.
-    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
-    const page = await context.newPage();
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-    await cdp.send('Network.enable');
-    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 9e6 / 8, uploadThroughput: 3e6 / 8 });
-    // Stamped in the page, the moment each stage is set (no polling delay).
-    await page.addInitScript(() => {
-      const at: Record<string, number> = {};
-      (window as unknown as { __stages: Record<string, number> }).__stages = at;
-      new MutationObserver(() => {
-        const stage = document.documentElement?.dataset.stage;
-        if (stage && at[stage] === undefined) at[stage] = performance.now();
-      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-stage'] });
-    });
-    await page.goto('/');
-    await page.waitForFunction(() => {
-      const at = (window as unknown as { __stages: Record<string, number> }).__stages;
-      return at.ready !== undefined || at.failed !== undefined;
-    }, null, { timeout: 60_000 });
-    const at = await page.evaluate(() => (window as unknown as { __stages: Record<string, number> }).__stages);
-    await context.close();
-    expect(at.ready, JSON.stringify(at)).toBeDefined();
-    expect(at.pending, JSON.stringify(at)).toBeDefined();
-    runs.push(at.ready - at.pending);
-  }
-  runs.sort((x, y) => x - y);
-  const median = runs[1];
-  testInfo.annotations.push({ type: 'loader pending → ready (ms)', description: `${runs.map(Math.round).join(', ')} · median ${Math.round(median)}` });
-  // The budget is 2 s; SwiftShader's shader linking is noisy, so the hard gate is 2.5 s.
-  expect.soft(median, 'the 2 s budget').toBeLessThan(2000);
-  expect(median).toBeLessThan(2500);
-});
-
 /* ------------------------------------------------------------ item 3: the HUD */
 
 for (const { name, viewport, layout, size } of SIZES) {
   test(`the blueprint HUD labels the pieces during the build, then fades (${name})`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto('/');
-    await waitReady(page);
+    await atStory(page);
     const hud = page.locator('[data-film-hud]');
     await expect(hud).toHaveAttribute('aria-hidden', 'true');
     await scrollTo(page, hudPeak(layout));
@@ -157,7 +91,7 @@ for (const { name, viewport, layout, size } of SIZES) {
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
     }
     // Gone once the page has settled.
-    await scrollTo(page, beatMid(ALIVE));
+    await scrollTo(page, HOLD);
     for (let i = 0; i < HUD_COUNT; i++) await expect(labels.nth(i)).toHaveCSS('opacity', '0');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
@@ -165,8 +99,9 @@ for (const { name, viewport, layout, size } of SIZES) {
 
 test('the HUD speaks the visitor’s language', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/en/');
+  await page.goto(`/en/${STORY}`);
   await waitReady(page);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.slug === 'le-tigre-cakes' && !window.__film!.shop.flying), READY).toBe(true);
   await scrollTo(page, hudPeak('desktop'));
   await expect(page.locator('[data-film-hud] [data-hud-text]')).toHaveText(['HEADER', 'IMAGE', 'TEXT', 'BUTTONS ✓', '1440']);
 });
@@ -174,9 +109,11 @@ test('the HUD speaks the visitor’s language', async ({ page }) => {
 /* ------------------------------------------------------------ item 4: the disarm */
 
 async function atAlive(page: Page) {
-  await page.goto('/#vida');
-  await waitReady(page);
+  await atStory(page);
+  await scrollTo(page, HOLD);
   await expect.poll(async () => (await state(page)).explore, READY).toBe(1);
+  // Settled (the story's q damps toward the scroll): the frame a close must come back to.
+  await expect.poll(() => page.evaluate(() => Math.abs(window.__film!.shop.q - window.__film!.shop.target)), READY).toBeLessThan(1e-6);
 }
 
 const pageCentre = async (page: Page) => {
@@ -238,7 +175,7 @@ test.describe('on a phone (touch)', () => {
       );
       await page.waitForTimeout(400);
       await expect(page.locator('dialog[data-live-site]')).toBeHidden();
-      expect(new URL(page.url()).search).toBe('');
+      expect(new URL(page.url()).search).toBe(STORY);
     }
   });
 
@@ -305,6 +242,32 @@ for (const { name, viewport } of SIZES) {
     await expect(page.locator('[data-live-burst], .live__burn')).toHaveCount(0);
   });
 }
+
+// The blueprint HUD needs the fly build's page: with a slow shot the story holds at the end of its dive (no
+// label shows over an empty blueprint), then the labels decode as the page flies in.
+test('a slow shot: no HUD label over an empty blueprint; the story holds, then builds with its labels', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let release: () => void = () => undefined;
+  const arrived = new Promise<void>((done) => (release = done));
+  await page.route('**/film/shots/le-tigre-cakes.*', async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await atStory(page);
+  const peak = hudPeak('desktop');
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-shop-story]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, peak);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.held), READY).toBe(true);
+  await page.waitForTimeout(600);
+  const labels = page.locator('[data-film-hud] [data-hud-label]');
+  for (let i = 0; i < HUD_COUNT; i++) await expect(labels.nth(i)).toHaveCSS('opacity', '0');
+  release();
+  await expect.poll(async () => Math.abs((await state(page)).p - peak), READY).toBeLessThan(0.0005);
+  for (let i = 0; i < HUD_COUNT; i++) await expect(labels.nth(i)).toHaveCSS('opacity', '1');
+});
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });

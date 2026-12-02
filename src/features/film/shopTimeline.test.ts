@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { getProject, projects } from '@/content/projects';
-import { BEATS, FILM_HEIGHT_VH } from '@/content/story';
-import { FACE_Z, HALF_WIDTH, HUB, project, slotPoint } from './hub';
-import { SHOP_STORY, STALL_WINDOW, STORY_HEIGHT_VH, STORY_STORIES, facingPose, shopFrameAt, storyFrameAt, storyOf } from './shopTimeline';
-import { LAYOUTS, createFrame, type FilmFrame, type Layout } from './timeline';
+import { SECTION_VH } from '@/content/story';
+import { HUB, project, slotPoint } from './hub';
+import { FWD, PLAZA_HALF, POND, RIGHT, STALL } from './plaza';
+import { SHOP_STORY, STORY_HEIGHT_VH, STORY_STORIES, facingPose, shopFrameAt, storyFrameAt, storyOf, windowOf } from './shopTimeline';
+import { createFrame, type FilmFrame, type Layout } from './timeline';
 
 const LAYOUT_NAMES: Layout[] = ['mobile', 'desktop'];
 const VIEW: Record<Layout, { w: number; h: number }> = { mobile: { w: 390, h: 844 }, desktop: { w: 1440, h: 900 } };
@@ -49,8 +50,14 @@ describe('the stories (spec §8f/§8g: every client with film media has one, its
     expect(folded.unfold).toBe(1);
   });
 
-  it('every stall with a story has a window to dive through, measured from the kit (assets.test.ts)', () => {
-    for (const s of STORY_STORIES) expect(STALL_WINDOW[s.slot.kind === 'lead' ? 'lead' : s.slot.variant], s.slug).toBeTruthy();
+  it('every stall with a story has an opening to dive through: under its noren, across its front', () => {
+    for (const s of STORY_STORIES) {
+      const w = windowOf(s.slot);
+      expect(w.z, s.slug).toBe(STALL.front);
+      expect(w.w, s.slug).toBeLessThan(s.slot.width);
+      expect(w.y - w.h / 2, s.slug).toBeGreaterThan(0.5);
+      expect(w.y + w.h / 2, s.slug).toBeLessThan(2.3);
+    }
   });
 });
 
@@ -91,20 +98,26 @@ describe.each(LAYOUT_NAMES)('shopFrameAt (%s)', (layout) => {
       expect(f.crossed || f.paper).toBe(false);
     }
     // Facing it: the front's centre is near the middle of the view, the camera out in front of its facade.
-    const front = project(pose, VIEW[layout], slotPoint(story.slot, 0, 1.75, FACE_Z));
+    const front = project(pose, VIEW[layout], slotPoint(story.slot, 0, 1.75, STALL.front));
     expect(front.depth).toBeGreaterThan(3);
     expect(Math.abs(front.x - VIEW[layout].w / 2)).toBeLessThan(VIEW[layout].w * 0.2);
     expect(Math.abs(front.y - VIEW[layout].h / 2)).toBeLessThan(VIEW[layout].h * 0.25);
   });
 
-  it('a wing stall is faced from inside the plaza, never from behind the opposite wing', () => {
-    const story = storyOf('los-3-toboganes')!;
-    expect(story.slot.rotY).not.toBe(0);
+  it.each(STORY_STORIES.map((s) => s.slug))('%s: faced from inside the plaza, in front of it, never over the pond', (slug) => {
+    const story = storyOf(slug)!;
     const pose = facingPose(story.slot, layout);
-    // Its distance out from its own kerb, across the plaza.
-    const out = Math.abs(pose.position[0] - story.slot.x);
+    const [x, , z] = pose.position;
+    const across = x * RIGHT[0] + z * RIGHT[2];
+    const along = x * FWD[0] + z * FWD[2];
+    expect(Math.abs(across)).toBeLessThan(PLAZA_HALF.across);
+    expect(Math.abs(along)).toBeLessThan(PLAZA_HALF.along);
+    const da = (x - POND.centre[0]) * RIGHT[0] + (z - POND.centre[2]) * RIGHT[2];
+    const db = (x - POND.centre[0]) * FWD[0] + (z - POND.centre[2]) * FWD[2];
+    expect((da / POND.ra) ** 2 + (db / POND.rb) ** 2, 'outside the pond').toBeGreaterThan(1);
+    const out = Math.hypot(x - story.slot.x, z - story.slot.z);
     expect(out).toBeGreaterThan(4);
-    expect(out).toBeLessThan(2 * HALF_WIDTH - 1);
+    expect(out).toBeLessThan(12);
   });
 
   it.each(STORY_STORIES.map((s) => s.slug))('%s: dives, builds, holds explorable, comes back out; never the night, never the plaza', (slug) => {
@@ -136,27 +149,22 @@ describe.each(LAYOUT_NAMES)('shopFrameAt (%s)', (layout) => {
     expect(late.crossed || late.paper).toBe(false);
   });
 
-  it('Le Tigre\'s story builds exactly as the film\'s guided first build does', () => {
-    const lead = HUB.find((s) => s.kind === 'lead')!;
-    expect(storyOf('le-tigre-cakes')!.slot).toBe(lead);
-    // Its facing pose is the night's opening frame: the same shop, the same distance.
-    const pose = facingPose(lead, layout);
-    expect(pose.position[2]).toBeCloseTo(LAYOUTS[layout].startZ, 9);
-    expect(pose.position[1]).toBeCloseTo(LAYOUTS[layout].startY, 9);
+  it('Le Tigre\'s story is its stall on the plaza: the business wing\'s first place', () => {
+    const slot = storyOf('le-tigre-cakes')!.slot;
+    expect(slot).toBe(HUB.find((s) => s.slug === 'le-tigre-cakes'));
+    expect(slot.wing).toBe('business');
+    expect(slot.index).toBe(0);
   });
 });
 
 describe('pacing (owner: each section about the same scroll)', () => {
-  const RUN = FILM_HEIGHT_VH - 1;
-  const BUILD = BEATS.find((b) => b.id === 'build')!;
-  const ALIVE = BEATS.find((b) => b.id === 'alive')!;
   const storyRun = STORY_HEIGHT_VH - 1;
   const px = (share: number, run: number) => share * run * 844;
 
-  it('the build takes the reference section (2281 px at 390), the hold Le Tigre\'s', () => {
-    expect(px(SHOP_STORY.build[1] - SHOP_STORY.build[0], storyRun)).toBeCloseTo(px(BUILD.to - BUILD.from, RUN), 0);
+  it('the build takes the reference section (2281 px at 390), the hold the approved one', () => {
+    expect(px(SHOP_STORY.build[1] - SHOP_STORY.build[0], storyRun)).toBeCloseTo(SECTION_VH.build * 844, 0);
     expect(px(SHOP_STORY.build[1] - SHOP_STORY.build[0], storyRun)).toBeCloseTo(2281, -1);
-    expect(px(SHOP_STORY.hold[1] - SHOP_STORY.hold[0], storyRun)).toBeCloseTo(px(ALIVE.to - ALIVE.from, RUN), 0);
+    expect(px(SHOP_STORY.hold[1] - SHOP_STORY.hold[0], storyRun)).toBeCloseTo(SECTION_VH.alive * 844, 0);
   });
 
   it('the sections run in order and cover the story', () => {

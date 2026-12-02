@@ -39,7 +39,6 @@ export const pondGLSL = (p) => /* glsl */ `
 export function buildPond({ meta, right, fwd, envTex, sun }) {
   const p = meta.pond;
   const C = new THREE.Vector3(...p.centre);
-  const up = new THREE.Vector3(0, 1, 0);
   const group = new THREE.Group();
   const uTime = { value: 0 };
 

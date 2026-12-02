@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/ssr';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { DRESSINGS } from '@/content/dressings';
 import { getProject } from '@/content/projects';
 import { SITE_NAME } from '@/content/site';
 import type { ProjectSlug } from '@/content/projects';
@@ -23,8 +22,7 @@ import { WhatsAppPill } from './WhatsAppPill';
 
 /** The existing renders that stand in for a beat on the static tier (the real stills come in Task 6). */
 const STILLS: Partial<Record<BeatId, SectionId>> = {
-  night: 'hero',
-  alive: 'le-tigre-cakes',
+  foot: 'hero',
   hub: 'los-3-toboganes',
   finale: 'contact',
 };
@@ -32,9 +30,9 @@ const STILLS: Partial<Record<BeatId, SectionId>> = {
 /**
  * One beat of the film as HTML (spec §8d): its text is visually hidden while
  * the film plays (no visible subtitles) and reads as a calm page on the
- * static tier. Each sits in the film's wrapper at the middle of its beat, so
- * an anchor lands there. Beat 1's heading is the page's h1: his name, the one
- * visible word of the night, fixed top left while the film plays.
+ * static tier. Each sits in the film's wrapper where a link to it lands. The
+ * first beat's heading is the page's h1: his name, the one visible word of the
+ * opening, fixed top left while the film plays.
  */
 async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
   const t = await getTranslations({ locale, namespace: `film.beats.${beat.id}` });
@@ -48,7 +46,7 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
       className="beat"
       style={{ '--mid': beatMid(beat) } as CSSProperties}
     >
-      {beat.id === 'night' ? (
+      {beat.id === 'foot' ? (
         <h1 id={heading} tabIndex={-1} className="beat__title">
           <span data-film-name className="film-name">
             {SITE_NAME}
@@ -61,17 +59,15 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
         </h2>
       )}
       <p className="beat__body beat__sr">{t('body', beatValues(beat.id, locale))}</p>
-      {still && <StageStill id={still} locale={locale} priority={beat.id === 'night'} />}
-      {beat.id === 'alive' && beat.project && (
-        <ExploreCue slug={beat.project} cueKey={FILM_CUE} title={t('title')} locale={locale} />
-      )}
+      {still && <StageStill id={still} locale={locale} />}
+      {beat.project && <ExploreCue slug={beat.project} cueKey={FILM_CUE} title={t('title')} locale={locale} />}
       {beat.id === 'hub' && <HubList locale={locale} />}
     </section>
   );
 }
 
 /**
- * The explore cue of beats 4 and 5 (owner, 2026-12-01): once the site is built, the page
+ * The explore cue of a story's built site (owner, 2026-12-01): once the site is built, the page
  * itself is the way in (a click or a tap on it opens the real site, Film.tsx).
  * Visible: the client's name, tiny, top left (where his own name sat in beat
  * 1), and a small label under the page, "Toca para explorar" (or "Clic" on a
@@ -144,10 +140,11 @@ async function Stories({ locale }: { locale: Locale }) {
 }
 
 /**
- * The home: Dentro del escaparate (spec §6), one short film driven by the
- * scroll. The film's wrapper holds one section per beat (the story's text,
- * for screen readers, search and the static tier); the 3D scene is fixed
- * behind it. The scroll ends on the plaza (the hub), the end of the page
+ * The home: Dentro del escaparate (spec §6, §8g), one short film driven by
+ * the scroll: up the torii path, above the clouds and down onto the plaza.
+ * The film's wrapper holds one section per beat (the story's text, for
+ * screen readers, search and the static tier); the journey's frames and the
+ * plaza's 3D are fixed behind it. The scroll ends on the plaza (the hub), the end of the page
  * while the film plays: its overlay and compact footer bar sit over it. After
  * the film, the contact form and the footer, for no-JS, the static tier,
  * screen readers and search (visually hidden while the film plays).
@@ -180,12 +177,11 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
       <noscript>
-        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-loader,.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar{display:none}.hub-list ul{position:static;translate:none;flex-wrap:wrap}.hub-list__key{position:static!important;width:auto!important;height:auto!important;min-height:2.75rem!important;padding:0 1rem!important;clip-path:none!important}'}</style>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.journey,.torii-loader,.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar{display:none}.hub-list ul{position:static;translate:none;flex-wrap:wrap}.hub-list__key{position:static!important;width:auto!important;height:auto!important;min-height:2.75rem!important;padding:0 1rem!important;clip-path:none!important}'}</style>
       </noscript>
       <main aria-label={tFilm('label')}>
         <Film
           locale={locale}
-          signText={DRESSINGS.neutral.sign.text[locale]}
           hud={{ header: tHud('header'), image: tHud('image'), text: tHud('text'), buttons: tHud('buttons') }}
           stories={<Stories locale={locale} />}
         >
@@ -197,7 +193,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
         <HubBar locale={locale} />
         <FilmContact locale={locale} />
       </main>
-      <HubOverlay locale={locale} />
+      <HubOverlay />
       <div
         data-dock
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-end gap-2 px-3 pb-[var(--dock-pad)] md:px-6"

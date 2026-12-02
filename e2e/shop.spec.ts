@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
 import { getProject } from '@/content/projects';
-import { HUB, darkSlot, hubPanBounds, hubPose } from '@/features/film/hub';
+import { HUB, hubPose } from '@/features/film/hub';
 import { SHOP_STORY, facingPose, storyOf } from '@/features/film/shopTimeline';
 import type { Layout } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
+import { panToward } from './plaza';
 
 // Task 5, stall stories on tap (spec §8f/§8g): a tap (or the keyboard's list) on a
 // lit stall flies the camera to face it and the scroll plays its own story: the
@@ -62,7 +63,7 @@ const back = (page: Page) => page.locator('[data-shop-back]');
 async function atPlaza(page: Page, path = '/#plaza') {
   await page.goto(path);
   await waitReady(page);
-  await expect.poll(async () => (await state(page)).loaded.street, READY).toBe(true);
+  await expect.poll(async () => (await state(page)).loaded.plaza, READY).toBe(true);
   await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
   await expect.poll(() => page.evaluate(() => window.__film!.hub.hinted && window.__film!.hub.peek === 0), READY).toBe(true);
 }
@@ -71,9 +72,7 @@ async function atPlaza(page: Page, path = '/#plaza') {
 async function bringOnScreen(page: Page, slug: Slug, z = 0) {
   const slot = HUB.find((s) => s.slug === slug)!;
   const view = page.viewportSize()!;
-  const bounds = hubPanBounds(HUB, { w: view.width, h: view.height });
-  const x = Math.min(Math.max(slot.x - darkSlot(HUB).x, bounds.x[0]), bounds.x[1]);
-  const px = slot.rotY === 0 ? 0 : x;
+  const px = panToward(slot, view, z).x;
   await page.evaluate(([x, z]) => {
     window.__film!.hub.target.x = x;
     window.__film!.hub.target.z = z;
@@ -95,7 +94,11 @@ async function tapStall(page: Page, slug: Slug, { touch = false, z = 0 } = {}) {
   if (touch) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
   await expect.poll(async () => (await state(page)).shop.slug).toBe(slug);
-  await expect.poll(async () => (await state(page)).shop.flying, READY).toBe(false);
+  // The fly asked for has been taken up by the scene (on its next frame, later on a busy machine) and has landed.
+  await expect.poll(async () => {
+    const { shop } = await state(page);
+    return shop.fly === null && !shop.flying;
+  }, READY).toBe(true);
   return pan;
 }
 
@@ -133,7 +136,7 @@ async function expectPlaza(page: Page, before: { y: number; target: number; pan:
   // The camera flew back over the plaza, to the pan it left.
   await expect.poll(async () => (await state(page)).shop.flying, READY).toBe(false);
   const layout = at.layout as Layout;
-  const pose = hubPose(HUB, layout, before.pan);
+  const pose = hubPose(layout, before.pan);
   await expect.poll(async () => near((await state(page)).eye, pose.position, 0.05), READY).toBe(true);
 }
 

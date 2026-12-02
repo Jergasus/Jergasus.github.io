@@ -28,3 +28,6 @@ assets/font-src/
 
 # Blender kit build output (raw GLB + lightmap PNG; public/shop/ holds the shipped files)
 art/blender/out/
+
+# placeholder journey frames (scripts/journey-placeholder.ts) until the real Cycles sequence lands
+public/film/journey/

@@ -6,7 +6,6 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
 import shots from '@/content/shots/le-tigre-cakes.json';
 import { SLOTS } from './scene/Street';
-import { STALL_WINDOW } from './shopTimeline';
 import { TILE, VARIANT_WIDTH } from './street';
 import { FACADE_Z, PIECE_NAMES, SHOT_LAYOUT, WINDOW } from './timeline';
 
@@ -120,34 +119,6 @@ describe('the street kit', () => {
     expect(max[1]).toBeCloseTo(0.14, 2);
   });
 
-  // The shop stories dive through a stall's window (shopTimeline.ts): its largest pane of glass (slot 5).
-  it.each(Object.keys(VARIANT_WIDTH))('street_%s: the window a story dives through is its largest pane', (v) => {
-    const prim = street.getRoot().listNodes().find((n) => n.getName() === `street_${v}`)!.getMesh()!.listPrimitives()[0];
-    const pos = prim.getAttribute('POSITION')!;
-    const color = prim.getAttribute('COLOR_0')!;
-    const panes: { x0: number; x1: number; y0: number; y1: number; z: number }[] = [];
-    const a: number[] = [];
-    const c: number[] = [];
-    const glass: number[][] = [];
-    for (let i = 0; i < pos.getCount(); i++) if (Math.round(color.getElement(i, c)[0] * 15) === SLOTS.shopWindow) glass.push([...pos.getElement(i, a)]);
-    // Four corners per pane.
-    for (let i = 0; i + 3 < glass.length; i += 4) {
-      const quad = glass.slice(i, i + 4);
-      panes.push({ x0: Math.min(...quad.map((p) => p[0])), x1: Math.max(...quad.map((p) => p[0])), y0: Math.min(...quad.map((p) => p[1])), y1: Math.max(...quad.map((p) => p[1])), z: quad[0][2] });
-    }
-    const win = STALL_WINDOW[v as keyof typeof STALL_WINDOW];
-    if (!panes.length) {
-      expect(win, v).toBeNull();
-      return;
-    }
-    const big = panes.reduce((m, p) => ((p.x1 - p.x0) * (p.y1 - p.y0) > (m.x1 - m.x0) * (m.y1 - m.y0) ? p : m));
-    expect(win, v).not.toBeNull();
-    expect(win!.x).toBeCloseTo((big.x0 + big.x1) / 2, 2);
-    expect(win!.y).toBeCloseTo((big.y0 + big.y1) / 2, 2);
-    expect(win!.w).toBeCloseTo(big.x1 - big.x0, 2);
-    expect(win!.h).toBeCloseTo(big.y1 - big.y0, 2);
-    expect(win!.z).toBeCloseTo(big.z, 2);
-  });
 
   it('dresses by slot: COLOR_0 holds the part slots of street.ts SLOTS', () => {
     const slots = new Set<number>();

@@ -66,8 +66,8 @@ let awaiting = false;
 let homeKey: string | null = null;
 /** Set once a close is under way (Back sent, popstate pending): a second Esc, click or tap must not go Back again. */
 let closing = false;
-/** The scroll lock: where the page was, and the film's progress and the view's size then (a resize while open). */
-let locked: { y: number; ios: boolean; gutter: string; p: number; width: number; height: number } | null = null;
+/** The scroll lock: where the page was, the progress of what the scroll plays (a story's or the film's) and the view's size then (a resize while open). */
+let locked: { y: number; ios: boolean; gutter: string; p: number; story: boolean; width: number; height: number } | null = null;
 /** The page's own history scroll restoration, put back a while after a close. */
 let restoration: ScrollRestoration | null = null;
 let restorationTimer = 0;
@@ -97,7 +97,9 @@ function lockScroll(): void {
   const body = document.body;
   const y = window.scrollY;
   const ios = isIOS();
-  locked = { y, ios, gutter: html.style.scrollbarGutter, p: filmState.target, width: window.innerWidth, height: window.innerHeight };
+  // The progress of what the scroll plays: a stall's story (its own scroll), or the film.
+  const story = filmState.shop.slug !== null;
+  locked = { y, ios, gutter: html.style.scrollbarGutter, p: story ? filmState.shop.target : filmState.target, story, width: window.innerWidth, height: window.innerHeight };
   html.dataset.live = '';
   // A classic scrollbar would vanish with overflow hidden and shift the page: keep its gutter.
   if (window.innerWidth - html.clientWidth > 0) html.style.scrollbarGutter = 'stable';
@@ -127,9 +129,9 @@ function unlockScroll(): void {
     body.style.right = '';
   }
   // The view changed size while it was open (a rotated phone, a resized window): the same scroll is no
-  // longer the same frame, so go back to the same film progress instead.
+  // longer the same frame, so go back to the same progress (the story's, or the film's) instead.
   let top = y;
-  const film = document.querySelector<HTMLElement>('[data-film]');
+  const film = document.querySelector<HTMLElement>(locked0.story ? '[data-shop-story]' : '[data-film]');
   if (film && (window.innerWidth !== locked0.width || window.innerHeight !== locked0.height)) {
     const rect = film.getBoundingClientRect();
     top = scrollForProgress(locked0.p, rect.top + window.scrollY, rect.height, window.innerHeight);

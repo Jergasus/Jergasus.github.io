@@ -1,5 +1,6 @@
 import type { Tier } from '@/features/stage/tier';
 import { HUB, pickable, type ScreenQuad } from './hub';
+import type { Format, JourneyManifest } from './sequence';
 import { HUD_COUNT, createFrame, frameAt, type FilmFrame, type Layout } from './timeline';
 
 /**
@@ -36,14 +37,44 @@ export const filmState = {
   resumes: 0,
   /** True once the scene drew its first frame. */
   ready: false,
-  /** Act 2's lazy assets, once in the scene: the hub's venue (the street kit today), and which story's shot is printed (its slug). */
-  loaded: { street: false, story: null as string | null },
+  /**
+   * The real-time plaza's loads, once in the scene: what the hand-off frame needs (`plaza`), the pan
+   * environment (`env`, after the hand-off), the fly build (its shot: after the environment, or as a fly story
+   * starts), and which story's shot is printed (its slug).
+   */
+  loaded: { plaza: false, env: false, build: false, story: null as string | null },
+  /**
+   * The journey's frame sequence (JourneyPlayer.tsx): its manifest and format, how many frames are in, when
+   * the real load the opening waits for (the poster and the first keyframes) completed (ms, performance.now;
+   * -1 before), a failure (no manifest: the poster stays), and the frames last drawn (`a`, `b`, the
+   * cross-fade `w`, and the frames that stood in for them while missing: the nearest loaded).
+   */
+  journey: {
+    manifest: null as JourneyManifest | null,
+    format: 'phone' as Format,
+    count: 0,
+    loaded: 0,
+    readyAt: -1,
+    failed: false,
+    drawn: { a: -1, b: -1, w: 0, shownA: -1, shownB: -1 },
+    draws: 0,
+    /** The frames asked for, in order (the progressive load order, e2e). */
+    asked: [] as number[],
+    /** The manifest's hand-off camera is not the one the plaza was baked for (plaza.ts setHandoff). */
+    handoffMismatch: false,
+  },
+  /** The camera as drawn: its orientation and vertical fov (e2e: the plaza's camera at the hand-off is the manifest's). */
+  view: { quaternion: [0, 0, 0, 1] as [number, number, number, number], fov: 0 },
+  /** The torii loader (ToriiLoader.tsx): when its strokes were drawn, when it opened, and whether it was skipped (reduced motion). */
+  loader: { drawnAt: -1, openedAt: -1, skipped: false },
+  /** The real-time canvas is on top of the journey's (the hand-off happened, or a story plays), and when it first was (ms, -1 before). */
+  glShown: false,
+  glShownAt: -1,
   /**
    * The hub (spec §8f/§8g): interaction state, never story state. The 2D pan
    * over the plaza (`target` where input asked, `pan` as drawn, damped by the
    * scene), the hovered slot, each slot's front on screen (written by the
-   * scene for picking and the overlay), when the visitor last did anything
-   * (the idle flicker waits ~4 s), and the dark stall's flicker as drawn.
+   * scene for picking and the overlay), and when the visitor last did anything.
    */
   hub: {
     target: { x: 0, z: 0 },
@@ -51,9 +82,6 @@ export const filmState = {
     hover: -1,
     quads: pickable(HUB).map((s): ScreenQuad => ({ index: s.index, depth: -1, pts: new Array(8).fill(0) })),
     idleAt: 0,
-    flicker: 0,
-    /** How many times the dead sign has tried to start (e2e). */
-    flickers: 0,
     /** The visitor has panned (a drag, a wheel): the arrival's pan hint is no longer needed. */
     panned: false,
     /** The arrival's pan hint, once per visit: `playing` while it drifts, `hinted` once it is over (or skipped); `peek` is its drift as drawn (m). */
@@ -77,13 +105,13 @@ export const filmState = {
     /** The last fly's length as it played (ms, wall clock; 0 with reduced motion). */
     flyMs: 0,
     returning: false,
+    /** A fly story waiting at the end of its dive for its page's shot (FilmScene.tsx). */
+    held: false,
   },
   /** Where the camera is as drawn (world, m), written by the scene each frame (e2e: the fly lands in front of the stall). */
   eye: [0, 0, 0] as [number, number, number],
   /** Keyboard focus is in the contact block or the footer (shown when focused): the plaza's chrome steps aside. */
   away: false,
-  /** The finale (Task 5b): asked for by a tap on the dark stall. */
-  finale: null as 'requested' | null,
   /** False while the tab is hidden. */
   active: true,
   /** The built page's rectangle on screen (CSS px, from the scene's camera): where the live site opens on a desktop. Width 0 when unknown. */
@@ -109,10 +137,12 @@ export const filmState = {
     explore: new Map<string, HTMLElement>(),
     /** Beat 3's blueprint HUD (BuildHud.tsx). */
     hud: null as HTMLElement | null,
-    /** The hub's overlay (HubOverlay.tsx): the dark stall's cue, the hover outline and name. */
+    /** The hub's overlay (HubOverlay.tsx): the hover outline and name. */
     hub: null as HTMLElement | null,
     /** The plaza's compact footer bar (HubBar.tsx): shown with the hub, like the pill. */
     bar: null as HTMLElement | null,
+    /** The real-time canvas's box (`data-shown` once it is over the journey's). */
+    canvas: null as HTMLElement | null,
   },
 };
 
@@ -130,23 +160,27 @@ export function resetFilmState(): void {
   filmState.frames = 0;
   filmState.canvas = false;
   filmState.ready = false;
-  filmState.loaded.street = false;
+  filmState.loaded.plaza = false;
+  filmState.loaded.env = false;
+  filmState.loaded.build = false;
   filmState.loaded.story = null;
+  Object.assign(filmState.journey, { manifest: null, count: 0, loaded: 0, readyAt: -1, failed: false, draws: 0, asked: [], handoffMismatch: false });
+  Object.assign(filmState.journey.drawn, { a: -1, b: -1, w: 0, shownA: -1, shownB: -1 });
+  Object.assign(filmState.loader, { drawnAt: -1, openedAt: -1, skipped: false });
+  filmState.glShown = false;
+  filmState.glShownAt = -1;
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
   filmState.hub.hover = -1;
   for (const q of filmState.hub.quads) q.depth = -1;
   filmState.hub.idleAt = 0;
-  filmState.hub.flicker = 0;
-  filmState.hub.flickers = 0;
   filmState.hub.panned = false;
   filmState.hub.playing = false;
   filmState.hub.hinted = false;
   filmState.hub.peek = 0;
-  Object.assign(filmState.shop, { slug: null, target: 0, q: 0, snap: false, fly: null, flying: false, flyMs: 0, returning: false });
+  Object.assign(filmState.shop, { slug: null, target: 0, q: 0, snap: false, fly: null, flying: false, flyMs: 0, returning: false, held: false });
   filmState.eye[0] = filmState.eye[1] = filmState.eye[2] = 0;
   filmState.away = false;
-  filmState.finale = null;
   filmState.active = true;
   filmState.pointer.active = false;
   filmState.hold = false;

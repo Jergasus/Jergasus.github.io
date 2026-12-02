@@ -1,31 +1,31 @@
 /*
- * Dentro del escaparate (spec §6, §8f): the home is one short film driven by
+ * Dentro del escaparate (spec §8g, §8h): the home is one short film driven by
  * the scroll. Its progress p runs 0 → 1 over the film's tall wrapper, and each
- * beat is a range of p. The camera never cuts between them, and the beat's
- * text lives in the page as an sr-only section (spec §8d): no visible
- * subtitles, so no beat has one now (`subtitle` stays for a later call).
+ * beat is a range of p; the beat's text lives in the page as an sr-only
+ * section (spec §8d: no visible subtitles).
  *
- * Act 1 is guided: night, the dive, featured[0]'s build and its explorable
- * hold. Act 2 (spec §8f, revised by the owner): out through its glass
- * (`exit`) and up over the hub, a plaza where every client is a stall, where
- * the scroll ENDS (`hub`, a short settle): the plaza is the end of the page.
- * The finale (your business) takes no scroll: a tap on the dark stall asks
- * for it, so its section sits on the plaza at p = 1 (`#contacto` lands there).
+ * The journey opens the site: a Cycles-rendered frame sequence scrubbed by the
+ * scroll, from the foot of a torii path by day, through the first torii and
+ * up the tunnel, the climb, out above the clouds and slowly down through
+ * them, to the plaza seen from above. At the sequence's last frame the
+ * real-time plaza takes over (the hand-off), and the scroll ENDS there: the
+ * plaza is the end of the page (`hub`). The finale takes no scroll: its
+ * section sits on the plaza at p = 1 (`#contacto` lands there).
  */
 
 import type { Locale } from '@/i18n/routing';
-import { getProject, projects, type ProjectSlug } from './projects';
+import { projects, type ProjectSlug } from './projects';
 
-export type BeatId = 'night' | 'dive' | 'build' | 'alive' | 'exit' | 'hub' | 'finale';
+export type BeatId = 'foot' | 'tunnel' | 'climb' | 'clouds' | 'descent' | 'hub' | 'finale';
 
 export interface Beat {
   id: BeatId;
-  /** The section id, the same in every locale (deep links: `/#construccion`). */
+  /** The section id, the same in every locale (deep links: `/#subida`). */
   anchor: string;
   from: number;
   to: number;
   subtitle?: string;
-  /** Where a deep link lands within the beat (0..1, default the middle): the build lands on the finished site. */
+  /** Where a deep link lands within the beat (0..1, default the middle). */
   land?: number;
   /** The featured case the beat shows (spec §8c: chosen by data, so a better case is a one-line swap). */
   project?: ProjectSlug;
@@ -33,28 +33,33 @@ export interface Beat {
 
 /**
  * The featured cases, in the data's order (spec §8c: a `featured` flag, 1-3 of
- * them): featured[0] is the guided first story (beats 2-4). The others are
- * lit stalls on the plaza like every client (their stories are opt-in, Task 5).
+ * them). Each is a stall on the plaza whose story plays on a tap.
  */
 export const FEATURED: readonly ProjectSlug[] = projects.filter((p) => p.featured).map((p) => p.slug);
 
 /**
- * Each beat's length in viewport heights of scroll (owner, 2026-12-01: "each
- * section about the same scroll"). Beats 1-4 keep the lengths the owner
- * approved (their old share of a 13 vh run); the reference section is the
- * build (2.7027 vh). The exit (out through the glass and up over the plaza)
- * is one section; the plaza settles over half of beat 4's hold and the scroll
- * ends there. The finale takes no scroll (a tap on the dark stall).
+ * The stall stories' sections in viewport heights (shopTimeline.ts): the dive
+ * and the build as the approved act 1 had them (their old share of a 13 vh
+ * run), and the built site's explorable hold. The build is the reference
+ * section of the owner's pacing rule ("each section about the same scroll").
  */
-const BUILD_VH = 0.2079 * 13;
-const ALIVE_VH = 0.0771 * 13;
+export const SECTION_VH = { dive: 0.16 * 13, build: 0.2079 * 13, alive: 0.0771 * 13 } as const;
+
+/**
+ * Each beat's length in viewport heights of scroll (owner: each section about
+ * the same scroll, the Le Tigre build as the reference): the journey's six
+ * beats one build each (the frame sequence runs linearly over them, as the
+ * art renders them at equal weight), and the plaza's adds a short hold where
+ * the real-time plaza takes over and goes live. The finale takes no scroll.
+ */
+const HOLD_VH = 0.08;
 export const BEAT_VH: Readonly<Record<BeatId, number>> = {
-  night: 0.035 * 13,
-  dive: 0.16 * 13,
-  build: BUILD_VH,
-  alive: ALIVE_VH,
-  exit: BUILD_VH,
-  hub: 0.5 * ALIVE_VH,
+  foot: SECTION_VH.build,
+  tunnel: SECTION_VH.build,
+  climb: SECTION_VH.build,
+  clouds: SECTION_VH.build,
+  descent: SECTION_VH.build,
+  hub: SECTION_VH.build + HOLD_VH,
   finale: 0,
 };
 
@@ -64,13 +69,17 @@ const RUN_VH = Object.values(BEAT_VH).reduce((a, b) => a + b, 0);
 /** The film wrapper's height in viewport heights: the scroll runs over all but the last one. */
 export const FILM_HEIGHT_VH = RUN_VH + 1;
 
+/** Where the frame sequence ends (its last frame, the hand-off): the hold before the end of the scroll. */
+export const JOURNEY_END = 1 - HOLD_VH / RUN_VH;
+
 const ORDER: readonly { id: BeatId; anchor: string; land?: number; project?: ProjectSlug }[] = [
-  { id: 'night', anchor: 'noche' },
-  { id: 'dive', anchor: 'cristal' },
-  { id: 'build', anchor: 'construccion', land: 0.74 },
-  { id: 'alive', anchor: 'vida', project: FEATURED[0] },
-  { id: 'exit', anchor: 'salida' },
-  // The plaza lands on the arrival frame, at the very end of the scroll (the camera settles until then).
+  // The top of the page is the poster, the journey's first frame.
+  { id: 'foot', anchor: 'inicio', land: 0 },
+  { id: 'tunnel', anchor: 'tunel' },
+  { id: 'climb', anchor: 'subida' },
+  { id: 'clouds', anchor: 'nubes' },
+  { id: 'descent', anchor: 'descenso' },
+  // The plaza lands at the very end of the scroll, live.
   { id: 'hub', anchor: 'plaza', land: 1 },
   { id: 'finale', anchor: 'contacto' },
 ];
@@ -87,7 +96,7 @@ export const BEATS: readonly Beat[] = (() => {
 /** The beats the scroll runs through (the finale takes none: it sits at p = 1, on the plaza). */
 export const SCROLL_BEATS: readonly Beat[] = BEATS.filter((b) => b.to > b.from);
 
-/** The featured case the film dives into first: the one that builds and comes alive (beats 2-4). */
+/** The first featured case (its shot loads with the scene: the fly build is made for it). */
 export const FIRST_CASE: ProjectSlug = FEATURED[0];
 
 /** The beat at progress p (clamped; p = 1 is the plaza, where the scroll ends). */
@@ -108,12 +117,10 @@ const LIST_LOCALE: Record<Locale, string> = { es: 'es', ca: 'ca', en: 'en-GB' };
 
 /**
  * The values a beat's copy takes from the data, so it grows with the clients
- * and never hard-codes a name: the exit names the lead (featured[0]), the hub
- * lists every client and every product.
+ * and never hard-codes a name: the plaza lists every client and every product.
  */
 export function beatValues(id: BeatId, locale: Locale): Record<string, string> {
   const list = (names: string[]) => new Intl.ListFormat(LIST_LOCALE[locale], { type: 'conjunction' }).format(names);
-  if (id === 'exit') return { lead: getProject(FEATURED[0])?.name ?? '' };
   if (id === 'hub') {
     return {
       clients: list(projects.filter((p) => p.kind === 'business').map((p) => p.name)),
