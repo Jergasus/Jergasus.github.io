@@ -43,8 +43,9 @@ for f in far.?.png; do
   webp "$f" "far.$k.phone.webp" 78 "$(half "$f")"
 done
 # baked maps: KTX2 + fallbacks
-for m in atlas sheet props; do
-  src="$(eza -1 $m.*.png | rg "^$m\.[0-9]+\.png$" | tail -1)"
+for m in atlas sheet props ring; do
+  src="$(eza -1 $m.*.png 2>/dev/null | rg "^$m\.[0-9]+\.png$" | tail -1 || true)"
+  [ -n "$src" ] || continue
   ktx_desk "$src" "$m.desktop.ktx2" R8G8B8_SRGB
   ktx_phone "$src" "$m.phone.ktx2" R8G8B8_SRGB
   webp "$src" "$m.desktop.webp" 82
@@ -73,4 +74,5 @@ for v in meta["far"]["views"]:
 PY
 npx --yes gltfpack -i stalls.raw.glb -o stalls.glb -cc -kn -ke -kv -vtf >/dev/null   # noren stay apart (sway)
 npx --yes gltfpack -i props.raw.glb -o props.glb -cc -kv -vtf >/dev/null           # one material: one merged mesh
+[ -e ring.raw.glb ] && npx --yes gltfpack -i ring.raw.glb -o ring.glb -cc -kv -vtf >/dev/null
 eza -l --no-user --no-time --sort=name -- *.ktx2 *.avif *.webp *.bin *.glb | rg -v "raw"

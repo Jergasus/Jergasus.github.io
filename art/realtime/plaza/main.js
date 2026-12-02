@@ -122,7 +122,8 @@ const bin = (name) => fetch(B + name).then((r) => r.arrayBuffer());
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const photo = fmt === 'ktx2' ? 'avif' : fmt; // photographic layers stay AVIF/WebP; the baked maps go KTX2
 const far = meta.far.views;
-const [plateTex, plateDepth, groundPlaza, groundRing, ringBin, atlas, sheet, propsTex, stallsGlb, propsGlb, farTex, farBin, impTex] =
+const hasRing = !!meta.bake?.ring; // the enclosure's shrub ring (its own bake)
+const [plateTex, plateDepth, groundPlaza, groundRing, ringBin, atlas, sheet, propsTex, stallsGlb, propsGlb, farTex, farBin, impTex, hedgeTex, hedgeGlb] =
   await Promise.all([
     usePlate ? tex(`plate.${layout}.${photo}`) : null,
     usePlate ? bin(`depth.${layout}.bin`) : null,
@@ -137,6 +138,8 @@ const [plateTex, plateDepth, groundPlaza, groundRing, ringBin, atlas, sheet, pro
     Promise.all(far.map((v) => tex(`far.${v.k}.${tier}.${photo}`))),
     Promise.all(far.map((v) => bin(`far.${v.k}${tier === 'phone' ? '.phone' : ''}.bin`))),
     Promise.all(meta.impostors.types.map((t, i) => tex(`imp.${i}.${tier}.${fmt === 'ktx2' ? 'ktx2' : 'webp'}`))),
+    hasRing ? tex(`ring.${tier}.${fmt}`) : null,
+    hasRing ? gltf.loadAsync(B + 'ring.glb') : null,
   ]);
 
 /* ---------------------------------------------------------------- shared: projected layers */
@@ -327,6 +330,9 @@ meta.impostors.types.forEach((t, ti) => {
       uMap: { value: map }, uHaze: { value: HAZE }, uFwd: { value: fwd }, uShade: { value: t.kind === 'camphor' ? 1 : 0.62 },
       uGain: { value: t.kind === 'camphor' ? 1 : TREE_GAIN }, uHazeMax: { value: HAZE_MAX },
       uTrunk: { value: t.kind === 'camphor' || /fern/.test(t.kind) ? 1 : num('trunk', 0.35) },
+      // the camphor model carries its own earth mound, which sits inside the moss bed in the scene
+      // but rendered alone it is a black disc: cut the card at the bed's kerb height
+      uClipY: { value: t.kind === 'camphor' ? num('clip', 0.3) : -1e4 },
       uFlip: { value: map.isCompressedTexture ? 1 : 0 }, // KTX2 is never flipped on upload
       ...FOG,
     },
@@ -351,11 +357,12 @@ meta.impostors.types.forEach((t, ti) => {
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uMap; uniform vec3 uHaze; uniform float uShade; uniform float uFlip; uniform float uGain; uniform float uHazeMax; uniform float uTrunk;
+      uniform sampler2D uMap; uniform vec3 uHaze; uniform float uShade; uniform float uFlip; uniform float uGain; uniform float uHazeMax; uniform float uTrunk; uniform float uClipY;
       varying vec2 vUv; varying float vK0; varying float vKf; varying float vVis; varying float vB; varying vec3 vW;
       ${FOG_GLSL}
       vec4 view(float k) { k = mod(k, 8.0); return texture2D(uMap, vec2((k + vUv.x) / 8.0, mix(vUv.y, 1.0 - vUv.y, uFlip))); }
       void main() {
+        if (vW.y < uClipY) discard;
         vec4 c = mix(view(vK0), view(vK0 + 1.0), vKf);
         if (c.a < 0.45) discard;
         vec3 col = c.rgb * uGain * mix(uShade, 1.0, vVis); // shade the cards the canopy keeps out of the sun
@@ -383,6 +390,36 @@ for (const t of [atlas, sheet, propsTex]) {
 const propsMat = new THREE.MeshBasicMaterial({ map: propsTex, toneMapped: false });
 propsGlb.scene.traverse((o) => o.isMesh && (o.material = propsMat));
 scene.add(propsGlb.scene);
+if (hasRing) {
+  // the fence's shrub ring: baked like the props, one merged mesh
+  hedgeTex.flipY = false;
+  hedgeTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const hedgeMat = new THREE.MeshBasicMaterial({ map: hedgeTex, toneMapped: false });
+  // the bake has ~30 texels a metre on 330 shrubs: too few for the leaf cells, which read as smooth
+  // lumps. A world-space leaf-cell term (as the Cycles shrub's voronoi, 22 cells/m) restores them.
+  hedgeMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vHW;
+        float cellD(vec3 p) {                    // distance to the nearest jittered cell centre
+          vec3 i = floor(p); float d = 8.0;
+          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+            vec3 c = i + vec3(x, y, z);
+            vec3 o = fract(sin(vec3(dot(c, vec3(127.1, 311.7, 74.7)), dot(c, vec3(269.5, 183.3, 246.1)), dot(c, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+            d = min(d, length(c + o - p));
+          }
+          return d;
+        }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float leaf = cellD(vHW * ${num('leaf', 9).toFixed(1)});
+        diffuseColor.rgb *= mix(1.25, 0.62, smoothstep(0.15, 0.85, leaf));`);
+  };
+  hedgeGlb.scene.traverse((o) => o.isMesh && (o.material = hedgeMat));
+  scene.add(hedgeGlb.scene);
+}
 
 // the plate (on top while the camera is at rest; it fades out as the pan starts)
 let plate = null;
@@ -470,7 +507,7 @@ const gpuBytes = (t) => {
   const bpp = t.isCompressedTexture ? 1 : 4; // ASTC 4x4 / BC7 / ETC2-RGBA: 8 bits a texel
   return width * height * bpp * (t.isCompressedTexture || t.generateMipmaps !== false ? 4 / 3 : 1);
 };
-const textures = [plateTex, groundPlaza, groundRing, atlas, sheet, propsTex, ...farTex, ...impTex];
+const textures = [plateTex, groundPlaza, groundRing, atlas, sheet, propsTex, hedgeTex, ...farTex, ...impTex];
 const res = performance.getEntriesByType('resource').filter((e) => e.name.includes('/plaza/build/'));
 const stats = {
   layout,
@@ -484,7 +521,7 @@ const stats = {
   triangles: renderer.info.render.triangles,
   textureMB: +(textures.reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
   textureMBByLayer: {
-    baked: +([atlas, sheet, propsTex].reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
+    baked: +([atlas, sheet, propsTex, hedgeTex].reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
     photo: +([plateTex, groundPlaza, groundRing, ...farTex].reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
     impostors: +(impTex.reduce((a, t) => a + gpuBytes(t), 0) / 2 ** 20).toFixed(1),
   },

@@ -235,8 +235,10 @@ def prepare_bake():
     size = int(A.get("size", "3072"))
     psize = int(A.get("props_size", "2048"))
     stalls = [o for o in bpy.data.objects if is_stall(o)]
-    props = [o for o in bpy.data.objects if is_prop(o)]
-    print("stalls:", len(stalls), "props:", len(props))
+    props = [o for o in bpy.data.objects if is_prop(o) and base(o.name) != "ring_shrubs"]
+    ring = [o for o in bpy.data.objects if o.type == "MESH" and base(o.name) == "ring_shrubs"]
+    rsize = int(A.get("ring_size", "2048"))
+    print("stalls:", len(stalls), "props:", len(props), "ring:", len(ring))
     dg = bpy.context.evaluated_depsgraph_get()
     # the noren keep their 4 mm cloth (as in the stills): apply the solidify; only the front shell
     # gets the lettering band (sheet_bands), so translucency and saturation match the stills
@@ -249,7 +251,7 @@ def prepare_bake():
     # props: single-user meshes (instances share one) and their own material copies (a material can
     # target one image per bake, and the stalls use the same cedar and granite)
     copies = {}
-    for o in props:
+    for o in props + ring:
         if o.data.users > 1:
             o.data = o.data.copy()
         for slot in o.material_slots:
@@ -260,7 +262,7 @@ def prepare_bake():
                 slot.material = copies[m.name]
     sheet_objs = [o for o in stalls if o.name.endswith(("_noren", "_sign"))]
     atlas_objs = [o for o in stalls if o not in sheet_objs]
-    for o in stalls + props:
+    for o in stalls + props + ring:
         uvl = o.data.uv_layers
         if "UVMap" not in uvl:
             uvl.new(name="UVMap")
@@ -271,7 +273,7 @@ def prepare_bake():
     sheet_w = int(A.get("sheet", "1024"))
     sheet_h = sheet_bands(sheet_objs, sheet_w)
     t = time.time()
-    for group in (atlas_objs, props):
+    for group in [g_ for g_ in (atlas_objs, props, ring) if g_]:
         bpy.ops.object.select_all(action="DESELECT")
         for o in group:
             o.select_set(True)
@@ -283,7 +285,7 @@ def prepare_bake():
         bpy.ops.object.mode_set(mode="OBJECT")
     print(f"UV in {time.time() - t:.1f}s")
     return dict(sc=sc, cam=cam, size=size, psize=psize, stalls=stalls, props=props, sheet_objs=sheet_objs,
-                atlas_objs=atlas_objs, sheet_w=sheet_w, sheet_h=sheet_h)
+                atlas_objs=atlas_objs, sheet_w=sheet_w, sheet_h=sheet_h, ring=ring, rsize=rsize)
 
 
 def bake():
@@ -295,8 +297,11 @@ def bake():
     sc, cam, size, psize = S["sc"], S["cam"], S["size"], S["psize"]
     stalls, props, sheet_objs, atlas_objs = S["stalls"], S["props"], S["sheet_objs"], S["atlas_objs"]
     sheet_w, sheet_h = S["sheet_w"], S["sheet_h"]
+    ring, rsize = S["ring"], S["rsize"]
     targets = {"atlas": (atlas_objs, size, size), "sheet": (sheet_objs, sheet_w, sheet_h),
                "props": (props, psize, psize)}
+    if ring:                                       # the enclosure's shrub ring: its own atlas (seen from afar)
+        targets["ring"] = (ring, rsize, rsize)
     imgs, nodes = {}, {}
     for key, (objs, w, h) in targets.items():
         imgs[key] = bpy.data.images.new(f"rt_{key}", w, h, alpha=False, float_buffer=True)
@@ -315,9 +320,11 @@ def bake():
     if A.get("bake", "1") != "1":                         # smart_project is deterministic: re-export only
         export_glb(stalls, "stalls", "rt_atlas")
         export_glb(props, "props", "rt_props")
+        if ring:
+            export_glb(ring, "ring", "rt_ring")
         return
     bpy.ops.object.select_all(action="DESELECT")
-    for o in stalls + props:
+    for o in stalls + props + ring:
         o.select_set(True)
     bpy.context.view_layer.objects.active = stalls[0]
     sc.cycles.samples = int(A.get("samples", "40"))
@@ -339,24 +346,16 @@ def bake():
     sc.render.image_settings.file_format = "PNG"
     sc.render.image_settings.color_mode = "RGB"
     sc.render.image_settings.color_depth = "8"
-    names = {"atlas": f"atlas.{size}.png", "sheet": f"sheet.{sheet_w}.png", "props": f"props.{psize}.png"}
-    for key, img in imgs.items():
-        c, a_, o_ = (os.path.join(OUT, f"_{key}.{x}.pfm") for x in ("color", "alb", "out"))
-        write_pfm(albs[key], a_)
-        t = time.time()
-        if A.get("denoise", "1") == "1":
-            import subprocess
-            subprocess.run(["oidnDenoise", "-d", "cpu", "-f", "RT", "--hdr", c, "--alb", a_, "-o", o_, "-q", "high"],
-                           check=True, capture_output=True)
-            img.pixels.foreach_set(read_pfm(o_).ravel())
-            print(f"DENOISED {key} in {time.time() - t:.0f}s")
-        img.save_render(os.path.join(OUT, names[key]), scene=sc)   # through AgX + look, like the stills
-        for f in (c, a_, o_):
-            if os.path.exists(f):
-                os.remove(f)
+    names = {"atlas": f"atlas.{size}.png", "sheet": f"sheet.{sheet_w}.png", "props": f"props.{psize}.png",
+             "ring": f"ring.{rsize}.png"}
+    for key in imgs:
+        write_pfm(albs[key], os.path.join(OUT, f"_{key}.alb.pfm"))
+    finish(sc, names)
     export_glb(stalls, "stalls", "rt_atlas")
     export_glb(props, "props", "rt_props")
-    write_meta(bake=dict(size=size, sheet=[sheet_w, sheet_h], props=psize, samples=int(A.get("samples", "40")),
+    if ring:
+        export_glb(ring, "ring", "rt_ring")
+    write_meta(bake=dict(size=size, sheet=[sheet_w, sheet_h], props=psize, ring=rsize if ring else None, samples=int(A.get("samples", "40")),
                          seconds=round(tb), objects=[o.name for o in stalls], props_objects=[o.name for o in props],
                          projects={o.name: o.get("project") for o in stalls if o.get("project")}),
                glows=[to_yup(Vector(g[i:i + 3]) - origin())
@@ -404,6 +403,8 @@ def reproject():
     # texel positions: EMIT bake of Geometry > Position into float images, one per target
     targets = {"atlas": (S["atlas_objs"], S["size"], S["size"]), "sheet": (S["sheet_objs"], S["sheet_w"], S["sheet_h"]),
                "props": (S["props"], S["psize"], S["psize"])}
+    if S["ring"]:
+        targets["ring"] = (S["ring"], S["rsize"], S["rsize"])
     pos = {}
     for key, (objs, w, h) in targets.items():
         pos[key] = bpy.data.images.new(f"rp_{key}", w, h, alpha=False, float_buffer=True)
@@ -418,7 +419,7 @@ def reproject():
             node.image = pos[key]
             nt.nodes.active = node
     bpy.ops.object.select_all(action="DESELECT")
-    for o in S["stalls"] + S["props"]:
+    for o in S["stalls"] + S["props"] + S["ring"]:
         o.select_set(True)
     bpy.context.view_layer.objects.active = S["stalls"][0]
     sc.cycles.samples = 1
@@ -429,7 +430,8 @@ def reproject():
     print(f"RP positions in {time.time() - t:.0f}s")
     R = np.array(cam.rotation_euler.to_matrix())
     L = np.array(loc)
-    names = {"atlas": f"atlas.{S['size']}.png", "sheet": f"sheet.{S['sheet_w']}.png", "props": f"props.{S['psize']}.png"}
+    names = {"atlas": f"atlas.{S['size']}.png", "sheet": f"sheet.{S['sheet_w']}.png", "props": f"props.{S['psize']}.png",
+             "ring": f"ring.{S['rsize']}.png"}
     for key, img in pos.items():
         w, h = img.size
         P = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., :3].reshape(-1, 3)
@@ -463,6 +465,48 @@ def reproject():
         out.save()
         print(f"RP {key}: {ok.sum()} of {has.sum()} texels from the frame ({100 * ok.sum() / max(has.sum(), 1):.0f}%)")
     os.remove(beauty_p)
+
+
+def finish(sc=None, names=None):
+    """Denoise the baked PFMs (OIDN CLI, RT filter, albedo guided, CPU) and save each through the
+    stills' AgX view. Without `oidnDenoise` on the PATH (the Windows tower) the PFMs stay in
+    build/ and `--mode finish` completes the job where it is installed (the Mac): no rendering."""
+    import shutil
+    import subprocess
+    if sc is None:
+        sc, _ = open_scene()
+        meta = json.load(open(os.path.join(OUT, "camera.json")))["bake"]
+        names = {"atlas": f"atlas.{meta['size']}.png", "sheet": f"sheet.{meta['sheet'][0]}.png",
+                 "props": f"props.{meta['props']}.png"}
+        if meta.get("ring"):
+            names["ring"] = f"ring.{meta['ring']}.png"
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGB"
+    sc.render.image_settings.color_depth = "8"
+    oidn = shutil.which("oidnDenoise")
+    if oidn is None and A.get("denoise", "1") == "1":
+        print("DENOISE_PENDING: oidnDenoise not found; run --mode finish where it is")
+        return
+    for key, name in names.items():
+        c, a_, o_ = (os.path.join(OUT, f"_{key}.{x}.pfm") for x in ("color", "alb", "out"))
+        if not os.path.exists(c):
+            continue
+        t = time.time()
+        src = c
+        if A.get("denoise", "1") == "1":
+            subprocess.run([oidn, "-d", "cpu", "-f", "RT", "--hdr", c, "--alb", a_, "-o", o_, "-q", "high"],
+                           check=True, capture_output=True)
+            src = o_
+            print(f"DENOISED {key} in {time.time() - t:.0f}s")
+        px = read_pfm(src)
+        h, w = px.shape[:2]
+        img = bpy.data.images.new(f"fin_{key}", w, h, alpha=False, float_buffer=True)
+        img.pixels.foreach_set(px.ravel())
+        img.save_render(os.path.join(OUT, name), scene=sc)          # through AgX + look, like the stills
+        for f in (c, a_, o_):
+            if os.path.exists(f):
+                os.remove(f)
+        print(f"SAVED {name}")
 
 
 def write_pfm(img, path):
@@ -575,11 +619,11 @@ def export_glb(stalls, name="stalls", image="rt_atlas"):
 #             (the plate machinery, 360 degrees), so hills and outer forest keep their parallax;
 #   props   - lanterns, benches, basin, crates... baked like the stalls (bake mode).
 NEAR_R = float(A.get("near_r", "110"))   # 46 m left the 46-110 m forest in the far views: it smeared at the pans
-TREE_KINDS = ("fir", "broadleaf", "dapple", "understorey", "plaza_small_tree", "camphor")
+TREE_KINDS = ("fir", "broadleaf", "dapple", "understorey", "plaza_small_tree", "camphor", "ring_tree")
 PLAZA_FERNS = ("bed_fern", "fern", "pot_fern", "garden_fern")
 PROPS = ("plaza_lanterns", "wing_lanterns", "slot_lanterns", "lantern_glow", "benches", "garden_benches",
          "bench_cloth", "chozubachi", "chozu_water", "bamboo", "crates", "baskets", "stand_signs", "pot",
-         "tamamono", "dark_platform", "wing_walls")
+         "tamamono", "dark_platform", "wing_walls", "fence", "ring_shrubs")
 FAR_H = 13.4               # far views: height above the paving (the hand-off camera's)
 
 
@@ -659,6 +703,7 @@ def ground():
         sc.render.filepath = os.path.join(OUT, f"ground.{name}.png")
         t = time.time()
         bpy.ops.render.render(write_still=True)
+        fill_holes(sc.render.filepath)
         print(f"GROUND {name} {res}px {extent} m in {time.time() - t:.0f}s")
         meta[name] = dict(extent=extent, res=res)
     # the ring's height field (plaza-local grid, metres above the paving), uint16 = (h + 20) * 1000
@@ -674,6 +719,29 @@ def ground():
     np.round((np.clip(Z, -20, 45) + 20) * 1000).astype("<u2").tofile(os.path.join(OUT, "ground.ring.bin"))
     meta["ring"].update(grid=n, half=half)
     write_meta(env=dict(ground=meta, right=to_yup(right), fwd=to_yup(fwd), near_r=NEAR_R))
+
+
+def fill_holes(path, thresh=0.006):   # byte-image pixels are sRGB-encoded: 8-bit 0 or 1 only
+    """Ground renders: a point under a hidden standing mesh (the camphor's earth mound, a trunk) sits
+    inside it, so it gets no light at all and renders pure black. Fill those holes from the colour
+    around them (bleed), so the moss bed reads whole under the camphor card."""
+    im = bpy.data.images.load(path)
+    w, h = im.size
+    a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    hole = a[..., :3].max(axis=2) < thresh
+    if hole.any():
+        a[..., 3] = np.where(hole, 0.0, 1.0)
+        a = bleed(a, passes=400)
+        rgb = a[..., :3]
+        for _ in range(40):                    # relax the fill (bleed alone leaves straight streaks)
+            avg = (np.roll(rgb, 1, 0) + np.roll(rgb, -1, 0) + np.roll(rgb, 1, 1) + np.roll(rgb, -1, 1)) / 4
+            rgb[hole] = avg[hole]
+        a[..., :3] = rgb
+        a[..., 3] = 1.0
+        im.pixels.foreach_set(a.ravel())
+        im.save()
+    print(f"HOLES {os.path.basename(path)}: {int(hole.sum())} px filled")
+    bpy.data.images.remove(im)
 
 
 def far():
@@ -912,5 +980,10 @@ elif MODE == "impostors":
     impostors()
 elif MODE == "reproject":
     reproject()
+elif MODE == "finish":
+    finish()
+elif MODE == "holes":                       # re-run the ground hole fill on existing renders
+    for n in ("plaza", "ring"):
+        fill_holes(os.path.join(OUT, f"ground.{n}.png"))
 else:
     raise SystemExit(f"unknown --mode {MODE}")
