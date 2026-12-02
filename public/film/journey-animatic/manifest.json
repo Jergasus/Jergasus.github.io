@@ -1,0 +1,47 @@
+{
+ "version": 1,
+ "handoff": {
+  "phone": {
+   "position": [
+    -2.30761,
+    15.64425,
+    25.35892
+   ],
+   "quaternion": [
+    -0.2249399,
+    -0.0097435,
+    -0.0022495,
+    0.9743214
+   ],
+   "fov": 55.1056
+  },
+  "desktop": {
+   "position": [
+    -0.45797,
+    13.44945,
+    22.89542
+   ],
+   "quaternion": [
+    -0.2249398,
+    -0.0097435,
+    -0.0022495,
+    0.9743214
+   ],
+   "fov": 46.7955
+  }
+ },
+ "phone": {
+  "width": 292,
+  "height": 633,
+  "count": 192,
+  "poster": "phone/0000.avif",
+  "keyStride": 8
+ },
+ "desktop": {
+  "width": 1080,
+  "height": 675,
+  "count": 192,
+  "poster": "desktop/0000.avif",
+  "keyStride": 8
+ }
+}
