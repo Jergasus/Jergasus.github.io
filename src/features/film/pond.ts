@@ -28,9 +28,34 @@ let opener: HTMLElement | null = null;
 const panel = () => document.querySelector<HTMLElement>('[data-pond-panel]');
 const ours = () => (window.history.state as Record<string, unknown> | null)?.[POND_PARAM] === true;
 
+/** What was made inert while the panel is open (everything beside the panel's branch), to give back. */
+let inerted: HTMLElement[] = [];
+
+/**
+ * The scene draws the dive (FilmScene sets html[data-pond] as it goes); with no 3D (reduced motion, the calm page)
+ * there is no dive: the panel cross-fades in and out itself (globals.css), the same content, the same ways out.
+ */
+const hasScene = () => filmState.canvas;
+
 function show(on: boolean) {
   const p = panel();
   if (!p) return;
+  // A modal while it is open: nothing behind it takes the focus or the pointer (it covers all of it).
+  for (const el of inerted) el.inert = false;
+  inerted = [];
+  if (on) {
+    for (let node: HTMLElement | null = p; node && node !== document.body; node = node.parentElement) {
+      for (const sib of node.parentElement?.children ?? []) {
+        if (sib === node || !(sib instanceof HTMLElement) || sib.inert || sib.tagName === 'SCRIPT') continue;
+        sib.inert = true;
+        inerted.push(sib);
+      }
+    }
+  }
+  if (!hasScene()) {
+    if (on) document.documentElement.dataset.pond = 'open';
+    else delete document.documentElement.dataset.pond;
+  }
   // A dialog while it is open (its own heading names it); the contact block it holds is the page's otherwise.
   if (on) {
     p.setAttribute('role', 'dialog');
@@ -53,15 +78,14 @@ export function openPond(from: HTMLElement | null = null): void {
   url.searchParams.set(POND_PARAM, '');
   window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), [POND_PARAM]: true }, '', url.pathname + url.search.replace(`${POND_PARAM}=`, POND_PARAM) + url.hash);
   // The focus goes under the water with the view, on its heading, once the panel shows (it cannot take the
-  // focus while hidden).
-  const t0 = performance.now();
+  // focus while hidden): however long the dive takes to start (the film may still be on its way to the plaza).
   const focusIn = () => {
     if (!filmState.pond.open) return;
     if (document.documentElement.dataset.pond === 'open') {
       window.setTimeout(() => document.getElementById('pond-heading')?.focus({ preventScroll: true }), 0);
       return;
     }
-    if (performance.now() - t0 < 5000) requestAnimationFrame(focusIn);
+    requestAnimationFrame(focusIn);
   };
   requestAnimationFrame(focusIn);
 }
@@ -84,10 +108,20 @@ function surface() {
     url.searchParams.delete(POND_PARAM);
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   }
-  // Back where it was: the key that dived, once the panel has gone (a frame on).
+  // Back where it was: the key that dived, once the panel has gone (a frame on); after a tap, the plaza's list
+  // of places (so the focus is never lost on the page's body).
   const back = opener;
   opener = null;
-  if (back) requestAnimationFrame(() => back.focus({ preventScroll: true }));
+  requestAnimationFrame(() => {
+    if (back) back.focus({ preventScroll: true });
+    else {
+      const list = document.querySelector<HTMLElement>('[data-hub-list]');
+      if (list && document.activeElement && (document.activeElement === document.body || !document.activeElement.checkVisibility?.())) {
+        list.tabIndex = -1;
+        list.focus({ preventScroll: true });
+      }
+    }
+  });
 }
 
 /** Mounted with the film: Back, Esc and the close button surface; a stale `?estanque` goes. */
@@ -96,6 +130,30 @@ export function connectPond(): () => void {
     if (filmState.pond.open && !ours()) surface();
   };
   const onKey = (e: KeyboardEvent) => {
+    // The key is a button while the film plays: Space dives as Enter does.
+    const key = e.key === ' ' && e.target instanceof Element ? e.target.closest<HTMLElement>('[data-pond-key][role="button"]') : null;
+    if (key && !filmState.pond.open) {
+      e.preventDefault();
+      openPond(key);
+      return;
+    }
+    // A modal: Tab from its last control comes round to its first (and Shift+Tab the other way), never out.
+    if (e.key === 'Tab' && filmState.pond.open) {
+      const p = panel();
+      const all = p ? [...p.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hasAttribute('disabled') && el.checkVisibility?.() !== false) : [];
+      if (all.length) {
+        const [first, last] = [all[0], all[all.length - 1]];
+        const at = document.activeElement;
+        if (e.shiftKey && (at === first || !p!.contains(at))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (at === last || !p!.contains(at))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
     if (e.key !== 'Escape' || !filmState.pond.open || e.defaultPrevented) return;
     e.preventDefault();
     closePond();
@@ -108,9 +166,9 @@ export function connectPond(): () => void {
       return;
     }
     const key = t?.closest<HTMLElement>('[data-pond-key]');
-    const stage = document.documentElement.dataset.stage;
-    // On the calm page the key is a plain link to the contact; while the film plays it dives.
-    if (key && (stage === 'ready' || stage === 'pending') && document.documentElement.dataset.hub !== undefined && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+    // While the film plays it dives; on the calm page (reduced motion, no WebGL) the same panel cross-fades in.
+    // Without JavaScript it stays a plain link to the contact.
+    if (key && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       e.preventDefault();
       openPond(e.detail === 0 ? key : null);
     }

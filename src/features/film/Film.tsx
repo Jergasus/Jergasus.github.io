@@ -297,6 +297,12 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       pointer.active = true;
     };
     const onPointer = (e: PointerEvent) => set(e.clientX, e.clientY);
+    // A lifted finger, or a cursor gone from the window, leaves no ink behind (the strokes, the words).
+    const onLeave = (e: PointerEvent) => {
+      if (e.type === 'pointerout' && e.relatedTarget) return;
+      if (e.type !== 'pointerout' && e.pointerType === 'mouse') return;
+      pointer.active = false;
+    };
     const onTouch = (e: TouchEvent) => {
       const t = e.touches[0];
       if (t) set(t.clientX, t.clientY);
@@ -306,7 +312,13 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     window.addEventListener('pointerdown', onPointer, opts);
     window.addEventListener('touchstart', onTouch, opts);
     window.addEventListener('touchmove', onTouch, opts);
+    window.addEventListener('pointerup', onLeave, opts);
+    window.addEventListener('pointercancel', onLeave, opts);
+    window.addEventListener('pointerout', onLeave, opts);
     return () => {
+      window.removeEventListener('pointerup', onLeave);
+      window.removeEventListener('pointercancel', onLeave);
+      window.removeEventListener('pointerout', onLeave);
       window.removeEventListener('pointermove', onPointer);
       window.removeEventListener('pointerdown', onPointer);
       window.removeEventListener('touchstart', onTouch);

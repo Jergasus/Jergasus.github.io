@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { HUB } from '@/features/film/hub';
+import { POND } from '@/features/film/plaza';
 import { expect, test } from './fixtures';
 
 // Task 5b (spec §8h/§8i): the koi pond dive. A tap on the pond (or its key in the plaza's list) drops ink in
@@ -18,7 +20,16 @@ const LOCALES = [
 ];
 
 const state = (page: Page) =>
-  page.evaluate(() => ({ open: window.__film!.pond.open, t: window.__film!.pond.t, pond: document.documentElement.dataset.pond ?? '', pan: { ...window.__film!.hub.target }, calls: window.__film!.drawCalls, maxCalls: window.__film!.maxDrawCalls }));
+  page.evaluate(() => ({
+    open: window.__film!.pond.open,
+    t: window.__film!.pond.t,
+    pond: document.documentElement.dataset.pond ?? '',
+    pan: { ...window.__film!.hub.target },
+    calls: window.__film!.drawCalls,
+    maxCalls: window.__film!.maxDrawCalls,
+    eye: [...window.__film!.eye],
+    koi: { ...window.__film!.pond.koi },
+  }));
 
 async function atPlaza(page: Page, prefix = '') {
   await page.goto(`${prefix}/#plaza`);
@@ -119,4 +130,80 @@ test('the footer: email, Instagram, LinkedIn, GitHub, the work and the language 
   for (const href of ['mailto:', 'instagram.com', 'linkedin.com', 'github.com', '/trabajos/']) expect(await footer.locator(`a[href*="${href}"]`).count(), href).toBeGreaterThan(0);
   await expect(footer.getByText('_.jergasus._')).toHaveCount(1);
   for (const href of ['/ca/', '/en/']) expect(await footer.locator(`a[href^="${href}"]`).count(), href).toBeGreaterThan(0);
+});
+
+test('the dive goes under the water: the camera below the surface, the underwater view showing through the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  await dive(page);
+  await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.97);
+  const s = await state(page);
+  // POND.centre's height is 0: under it
+  expect(s.eye[1]).toBeLessThan(-0.5);
+  expect(s.maxCalls).toBeLessThan(60);
+  // the panel is a veil over the scene, never an opaque ground (the canvas behind it is drawn and shown)
+  const ground = await page.locator('[data-pond-panel]').evaluate((e) => getComputedStyle(e).backgroundImage);
+  for (const alpha of ground.match(/rgba\([^)]*,\s*([\d.]+)\)/g) ?? []) expect(Number(alpha.match(/([\d.]+)\)$/)![1])).toBeLessThan(0.85);
+  expect(ground).not.toMatch(/rgb\(\d+, \d+, \d+\)/);
+  await expect(page.locator('[data-film-canvas]')).toHaveCSS('visibility', 'visible');
+});
+
+test('the koi gather on the side of the lit stall', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const tigre = HUB.find((x) => x.slug === 'le-tigre-cakes')!;
+  const q = await page.evaluate((i) => window.__film!.hub.quads[i].pts, tigre.index);
+  await page.mouse.move((q[0] + q[2] + q[4] + q[6]) / 4, (q[1] + q[3] + q[5] + q[7]) / 4);
+  await expect.poll(async () => (await state(page)).koi.w, READY).toBeGreaterThan(0.8);
+  // toward the stall from the pond's centre
+  await expect
+    .poll(async () => {
+      const k = (await state(page)).koi;
+      const d = [tigre.x - POND.centre[0], tigre.z - POND.centre[2]];
+      return (k.x * d[0] + k.z * d[1]) / (Math.hypot(k.x, k.z) * Math.hypot(d[0], d[1]) || 1);
+    }, READY)
+    .toBeGreaterThan(0.95);
+  // and they let go once nothing calls them
+  await page.mouse.move(5, 450);
+  await expect.poll(async () => (await state(page)).koi.w, READY).toBeLessThan(0.1);
+});
+
+test('the panel holds the focus while it is open: Tab and Shift+Tab never leave it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  await dive(page);
+  await expect(page.locator('#pond-heading')).toBeFocused();
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest('[data-pond-panel]'));
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    expect(await inside(), `Tab ${i}`).toBe(true);
+  }
+  await page.locator('[data-pond-close]').focus();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Shift+Tab');
+    expect(await inside(), `Shift+Tab ${i}`).toBe(true);
+  }
+});
+
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+  test('no dive: the same panel cross-fades in from the pond\'s key, and Esc closes it', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
+    const key = page.locator('[data-pond-key]');
+    await expect(key).toHaveAttribute('href', '#hablemos');
+    await key.click();
+    await expect(page.locator('html')).toHaveAttribute('data-pond', 'open');
+    const panel = page.locator('[data-pond-panel]');
+    await expect(panel).toHaveAttribute('role', 'dialog');
+    // a cross-fade: opacity alone, 300 ms
+    const t = await panel.evaluate((e) => ({ p: getComputedStyle(e).transitionProperty, d: getComputedStyle(e).transitionDuration }));
+    expect(t.p).toContain('opacity');
+    expect(t.d).toContain('0.3s');
+    await expect(panel.getByRole('heading', { level: 2, name: 'Jesús García' })).toBeVisible();
+    await expect(panel.locator('form')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).not.toHaveAttribute('data-pond', /.*/);
+    await expect(panel).not.toHaveAttribute('role', 'dialog');
+  });
 });

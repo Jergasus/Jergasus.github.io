@@ -1,6 +1,7 @@
 /*
- * The cursor in ink on words (spec §8h, §8i): headings and key words brighten like wet ink as the cursor (or a
- * finger) comes near, the nearer the brighter, so the light seems to follow it. Decoration only: nothing is
+ * The cursor in ink on words (spec §8h, §8i): headings and key words take a wet-ink sheen as the cursor (or a
+ * finger) comes near, the nearer the stronger, so it seems to follow it: a halo of the word's own colour (light
+ * words glow brighter, dark ink bleeds deeper), its glyphs' colour and contrast untouched. Decoration only: nothing is
  * revealed by it (the words are there, readable and reachable, either way). Under reduced motion it never
  * tracks; a word only takes a static highlight while hovered or focused (globals.css).
  */
@@ -26,18 +27,27 @@ export function connectInkWords(root: Document = document): () => void {
   let at: { x: number; y: number } | null = null;
   let frame = 0;
   const lit = new Set<HTMLElement>();
+  // The words, found once and again only when the page may have changed (a resize, a story, a new section):
+  // never a whole-document query on every pointer frame.
+  let words: HTMLElement[] = [];
+  let foundAt = -Infinity;
+  const find = () => {
+    words = [...root.querySelectorAll<HTMLElement>(INK_WORDS)];
+    foundAt = performance.now();
+  };
   const paint = () => {
     frame = 0;
-    const next = new Set<HTMLElement>();
+    if (performance.now() - foundAt > 1500) find();
+    // Read every box first, then write: no layout forced between the two.
+    const next = new Map<HTMLElement, number>();
     if (at) {
-      for (const el of root.querySelectorAll<HTMLElement>(INK_WORDS)) {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      for (const el of words) {
         const r = el.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0) continue;
+        // hidden, visually hidden (a 1 px clip), or off screen: not a word anyone sees
+        if (r.width <= 1 || r.height <= 1 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
         const a = inkAmount(boxDistance(at.x, at.y, r));
-        if (a <= 0) continue;
-        el.style.setProperty('--ink-a', a.toFixed(3));
-        el.dataset.inkLit = '';
-        next.add(el);
+        if (a > 0) next.set(el, a);
       }
     }
     for (const el of lit) {
@@ -46,7 +56,11 @@ export function connectInkWords(root: Document = document): () => void {
       delete el.dataset.inkLit;
     }
     lit.clear();
-    for (const el of next) lit.add(el);
+    for (const [el, a] of next) {
+      el.style.setProperty('--ink-a', a.toFixed(3));
+      el.dataset.inkLit = '';
+      lit.add(el);
+    }
   };
   const ask = () => {
     if (!frame) frame = requestAnimationFrame(paint);
@@ -68,8 +82,10 @@ export function connectInkWords(root: Document = document): () => void {
   window.addEventListener('pointerup', leave, opts);
   window.addEventListener('pointercancel', leave, opts);
   window.addEventListener('pointerout', leave, opts);
-  // The words move under a still cursor as the page scrolls.
+  // The words move under a still cursor as the page scrolls; a resize may change which there are.
   window.addEventListener('scroll', ask, opts);
+  const refind = () => (foundAt = -Infinity);
+  window.addEventListener('resize', refind, opts);
   return () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerdown', move);
@@ -77,6 +93,7 @@ export function connectInkWords(root: Document = document): () => void {
     window.removeEventListener('pointercancel', leave);
     window.removeEventListener('pointerout', leave);
     window.removeEventListener('scroll', ask);
+    window.removeEventListener('resize', refind);
     cancelAnimationFrame(frame);
     at = null;
     paint();

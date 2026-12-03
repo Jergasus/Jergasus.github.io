@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Color, NeutralToneMapping, PerspectiveCamera, SRGBColorSpace, Scene, TextureLoader, Vector3, WebGLRenderer, type Texture } from 'three';
+import { Color, NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, TextureLoader, Vector2, Vector3, WebGLRenderer, type Texture } from 'three';
 import type { ProjectSlug } from '@/content/projects';
 import { FIRST_CASE } from '@/content/story';
 import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
@@ -9,6 +9,7 @@ import { applyChrome } from '../chrome';
 import { dampDisarm, disarmTarget } from '../explore';
 import { HUB, coverFov, frontCorners, panOffset, pickable } from '../hub';
 import { POND } from '../plaza';
+import { koiAim, type PondShape } from '../koi';
 import { applyHubOverlay } from '../hubOverlay';
 import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
@@ -59,7 +60,13 @@ const PICKABLE = pickable(HUB);
 const PEEK = { after: 0.9, length: 2.4, reach: { mobile: 1.9, desktop: 1.2 }, release: 10 } as const;
 const firstWing = PICKABLE[0];
 const PEEK_SIDE = firstWing ? Math.sign(firstWing.x) || -1 : -1;
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const POND_SHAPE: PondShape = { cx: POND.centre[0], cz: POND.centre[2], ra: POND.ra, rb: POND.rb };
+/** The reduced-motion query, read once (its `.matches` is live); never `matchMedia` per frame. */
+let motionQuery: MediaQueryList | null = null;
+const reducedMotion = () => {
+  if (!motionQuery && typeof matchMedia === 'function') motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  return motionQuery?.matches ?? false;
+};
 /** How fast a story's drawn progress catches up with its scroll (as the film's p). */
 const STORY_LAG = LAG;
 /**
@@ -260,6 +267,11 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const flyFrom = { position: new Vector3(), target: new Vector3(), fov: 40 };
   const flyTo = new Vector3();
   const flyLook = new Vector3();
+  const diveTo = new Vector3();
+  const ray = new Raycaster();
+  const ndc = new Vector2();
+  const hit = new Vector3();
+  const pondPlane = new Plane(new Vector3(0, 1, 0), -POND.centre[1]);
   const forward = new Vector3();
   /** When the fly started (ms, wall clock: a slow frame never stretches it past its second). */
   let flyStart = 0;
@@ -466,22 +478,45 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
           shop.flyMs = performance.now() - flyBegan;
         }
       }
-      // The koi pond dive (Task 5b): an ink drop falls into the pond and spreads, and the camera sinks after it
-      // into the water; surfacing, it rises back to the plaza, at the pan it left.
+      // The koi pond dive (Task 5b): an ink drop falls into the pond and spreads, the camera sinks after it,
+      // through the surface, into the ink-wash under the water (uUnder); surfacing, it rises back to the plaza
+      // at the pan it left. With reduced motion there is no scene at all (the calm page cross-fades, pond.ts).
       const pond = filmState.pond;
       const diving = pond.open && frame.hub > 0.5 && !story;
-      pond.t = reducedMotion() ? (diving ? 1 : 0) : damp(pond.t, diving ? 1 : 0, diving ? 1.6 : 2.4, dt);
+      pond.t = damp(pond.t, diving ? 1 : 0, diving ? 1.4 : 2.2, dt);
       shared.uDrop.value = Math.min(1, pond.t * 1.6);
+      const [cx, cy, cz] = POND.centre;
       if (pond.t > 0) {
-        const e = pond.t * pond.t * (3 - 2 * pond.t);
-        const [cx, , cz] = POND.centre;
-        flyTo.set(cx, 0.25 + 1.4 * (1 - e), cz + 0.8 * (1 - e) + 0.05);
-        camera.position.lerp(flyTo, e);
-        flyLook.set(cx, 0, cz - 0.6);
+        // down to just over the water as the drop spreads, then through it, looking out under the surface
+        const a = Math.min(pond.t / 0.62, 1);
+        const b = Math.max((pond.t - 0.62) / 0.38, 0);
+        const ea = a * a * (3 - 2 * a);
+        const eb = b * b * (3 - 2 * b);
+        flyTo.set(cx, cy + 0.45, cz + 0.9).lerp(diveTo.set(cx, cy - 1.15, cz + 1.9), eb);
+        camera.position.lerp(flyTo, ea);
         forward.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position);
-        flyLook.lerpVectors(forward, flyLook, e);
+        flyLook.set(cx, cy, cz - 0.6).lerp(diveTo.set(cx, cy - 0.55, cz - 2.6), eb);
+        flyLook.lerpVectors(forward, flyLook, ea);
         camera.lookAt(flyLook);
       }
+      const under = camera.position.y < cy ? Math.min(1, (cy - camera.position.y) / 0.35) : 0;
+      ink?.under(under);
+      // The koi gather on the lit stall's side, else under the cursor or finger over the pond (koi.ts).
+      let pointerOnPond: { x: number; z: number } | null = null;
+      const pt = filmState.pointer;
+      if (pt.active && frame.hub > 0.5 && !story && !pond.open) {
+        ray.setFromCamera(ndc.set(pt.x, pt.y), camera);
+        if (ray.ray.intersectPlane(pondPlane, hit)) pointerOnPond = { x: hit.x, z: hit.z };
+      }
+      const litStall = filmState.hub.lit >= 0 ? HUB.find((x) => x.index === filmState.hub.lit) : undefined;
+      const aim = koiAim(POND_SHAPE, litStall && filmState.hub.glow > 0.3 ? litStall : null, pointerOnPond);
+      const koi = pond.koi;
+      koi.w = damp(koi.w, aim.w, 2.5, dt);
+      if (aim.w > 0) {
+        koi.x = damp(koi.x, aim.x, 1.8, dt);
+        koi.z = damp(koi.z, aim.z, 1.8, dt);
+      }
+      shared.uKoi.value.set(koi.x, koi.z, koi.w);
       const html = document.documentElement;
       const pondState = pond.open ? (pond.t > 0.8 ? 'open' : 'diving') : pond.t > 0 ? 'surfacing' : '';
       if ((html.dataset.pond ?? '') !== pondState) {
@@ -580,20 +615,24 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         // the stall under it sways its noren and lights its lantern (eased in and out).
         const pt = filmState.pointer;
         if (pt.active) shared.uPointer.value.set(((pt.x + 1) / 2) * shared.uBuf.value.x, ((pt.y + 1) / 2) * shared.uBuf.value.y);
+        else shared.uPointer.value.set(-1e5, -1e5);
         shared.uPointerR.value = 140 * size.dpr;
         const hub = filmState.hub;
         const want = frame.hub > 0.5 && !story ? hub.hover : -1;
-        if (want >= 0 && want !== hub.lit) {
-          hub.lit = want;
+        // one lit stall at a time: another is taken only once the last has faded out (never snapped off)
+        if (want >= 0 && hub.lit < 0) hub.lit = want;
+        const toward = want >= 0 && want === hub.lit ? 1 : 0;
+        hub.glow = damp(hub.glow, toward, 9, dt);
+        if (hub.glow < 0.02 && !toward) {
           hub.glow = 0;
+          hub.lit = want;
         }
-        hub.glow = damp(hub.glow, want >= 0 ? 1 : 0, 9, dt);
-        if (hub.glow === 0) hub.lit = -1;
         const litSlot = hub.lit >= 0 ? HUB.find((x) => x.index === hub.lit) : undefined;
         ink?.light(litSlot ? { x: litSlot.x, z: litSlot.z, rotY: litSlot.rotY } : null, hub.glow);
-        const check = filmState.inkCheck;
-        ink?.show(check);
-        setUniforms(story || frame.plaza ? 1 : frame.seq, check.time >= 0 ? check.time : time);
+        // E2E only (inlined away in the deploy build): what of the world is drawn, and a held clock.
+        const check = process.env.NEXT_PUBLIC_E2E === '1' ? filmState.inkCheck : null;
+        if (check) ink?.show(check);
+        setUniforms(story || frame.plaza ? 1 : frame.seq, check && check.time >= 0 ? check.time : time);
         gl.render(scene, camera);
         if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';
       }
@@ -793,6 +832,18 @@ export default function FilmScene(props: FilmSceneProps) {
     };
     const observer = new ResizeObserver(measure);
     observer.observe(host);
+    // A pixel ratio change alone (the window moved to another screen) resizes nothing: listen for it too.
+    let dprQuery: MediaQueryList | null = null;
+    const onDpr = () => {
+      dprQuery?.removeEventListener('change', onDpr);
+      resize();
+      dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      dprQuery.addEventListener('change', onDpr);
+    };
+    if (typeof matchMedia === 'function') {
+      dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      dprQuery.addEventListener('change', onDpr);
+    }
     if (!gl) fail();
     else {
       measure();
@@ -805,6 +856,7 @@ export default function FilmScene(props: FilmSceneProps) {
       cancelAnimationFrame(readyFrame);
       canvas.removeEventListener('webglcontextlost', fail);
       observer.disconnect();
+      dprQuery?.removeEventListener('change', onDpr);
       filmState.canvas = false;
       filmState.glShown = false;
       filmState.chrome.canvas?.removeAttribute('data-shown');

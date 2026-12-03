@@ -54,7 +54,33 @@ export const shared = {
   uLit: { value: 0 },
   // the pond dive (Task 5b): an ink drop falls into the pond and spreads (0 none .. 1 the water all ink)
   uDrop: { value: 0 },
+  // under the pond's water (0 above .. 1 under): the ink-wash underwater view, and the water's surface height
+  uUnder: { value: 0 },
+  uSurface: { value: 0 },
+  // the koi's gathering point (pond-relative x, z) and how strongly they gather there (0..1)
+  uKoi: { value: new Vector3() },
 };
+
+/**
+ * Under the pond's water (Task 5b, spec §8i): everything sinks into a deep blue-grey ink with distance, and
+ * bands of light, rippling from the surface, play over what is near. Mixed in by uUnder (0 above the water).
+ */
+export const UNDER_GLSL = /* glsl */ `
+uniform float uUnder, uSurface;
+const vec3 UNDER_DEEP = vec3(0.085, 0.11, 0.125);
+float underBands(vec3 w, float t){
+  float a = 0.5 + 0.5 * sin(w.x * 2.1 + sin(w.z * 1.3 + t * 0.6) * 1.8 + t * 0.9);
+  float b = 0.5 + 0.5 * sin(w.z * 2.7 - t * 0.7 + sin(w.x * 1.1 + t * 0.3) * 1.5);
+  return pow(a * b, 2.0);
+}
+vec3 underwater(vec3 col, vec3 w, float dist, float t){
+  if (uUnder <= 0.0) return col;
+  // nothing above the surface is seen from under it (the water's own edge hides it): all deep ink
+  float fog = max(smoothstep(0.4, 6.5, dist), step(uSurface + 0.05, w.y));
+  vec3 tint = col * vec3(0.42, 0.5, 0.52);
+  vec3 lit = tint + vec3(0.5, 0.56, 0.55) * underBands(w, t) * 0.45 * (1.0 - fog);
+  return mix(col, mix(lit, UNDER_DEEP, fog), uUnder);
+}`;
 
 const NOISE = /* glsl */ `
 float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -88,6 +114,7 @@ vec3 clouded(vec3 col, vec3 P){
 }`;
 
 const COMMON = /* glsl */ `
+${UNDER_GLSL}
 uniform vec3 uSun, uInk, uPaperCol, uRevealC;
 uniform sampler2D uPaper;
 uniform float uPaperPx, uRevealR, uPx;
@@ -244,6 +271,7 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         // sunk into the cloud: gone to paper by fog 0.55, then not drawn at all, so it stops
         // occluding the cloud masses behind it (no hard edge where a card meets a faded gate)
         col = mix(col, P, fogUp(vW, vDist));
+        col = underwater(col, vW, vDist, uTime);
         gl_FragColor = vec4(col, 1.0);
       }`,
     side,
@@ -282,7 +310,7 @@ export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0 }: { px?: number
         float a = r * (1.0 - m) * uDark * (0.7 + 0.3 * dry) * (1.0 - cloudAmt());
         a *= 1.0 - fogUp(vW, vDist);
         if (a < 0.02) discard;
-        gl_FragColor = vec4(mix(paper(), uInk, a), 1.0);
+        gl_FragColor = vec4(underwater(mix(paper(), uInk, a), vW, vDist, uTime), 1.0);
       }`,
     side: BackSide,
   });
@@ -326,7 +354,7 @@ export function strokeMaterial(brushTex: Texture, { px = 5 }: { px?: number } = 
         a = min(1.0, a * (1.0 + 0.45 * (1.0 - smoothstep(0.25, 1.0, distance(gl_FragCoord.xy, uPointer) / uPointerR))));
         float r = reveal(vW);
         float m = mist(vW, vDist);
-        a *= r * (1.0 - m) * (1.0 - cloudAmt()) * (1.0 - fogUp(vW, vDist));
+        a *= r * (1.0 - m) * (1.0 - cloudAmt()) * (1.0 - fogUp(vW, vDist)) * (1.0 - uUnder);
         if (a < 0.03) discard;
         gl_FragColor = vec4(uInk, a);
       }`,
@@ -408,7 +436,7 @@ export function washMaterial(map: Texture, { ink = 0.25, alpha = 0.8, paperTint 
         vec3 P = paper();
         vec3 col = mix(P * uPT, uInk, uInkAmt * (0.6 + 0.8 * rim));
         float r = uUseReveal > 0.5 ? reveal(vW) : 1.0;
-        float alpha = a * uAlpha * r;
+        float alpha = a * uAlpha * r * (1.0 - uUnder);
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(col, alpha);
       }`,
@@ -430,7 +458,11 @@ export function backgroundMaterial() {
       void main(){
         vec3 P = paper();
         float w = uSky * (0.06 + 0.1 * vn(vec3(vUv * vec2(3.0, 1.5), uTime * 0.01))) * smoothstep(0.3, 1.0, vUv.y);
-        gl_FragColor = vec4(mix(P, uInk, w), 1.0);
+        vec3 col = mix(P, uInk, w);
+        // under the water: deep ink below, the light of the surface above, its bands rippling
+        vec3 water = mix(UNDER_DEEP, vec3(0.3, 0.36, 0.38), smoothstep(0.2, 1.0, vUv.y));
+        water += vec3(0.35, 0.4, 0.4) * underBands(vec3(vUv.x * 6.0, 0.0, vUv.y * 3.0), uTime) * smoothstep(0.45, 1.0, vUv.y) * 0.5;
+        gl_FragColor = vec4(mix(col, water * mix(vec3(1.0), P / uPaperCol, 0.35), uUnder), 1.0);
       }`,
     depthWrite: false,
     depthTest: false,

@@ -360,8 +360,10 @@ test('the keyboard: the list of stalls brings the film to the plaza and calls th
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await film(page)).shop, READY).toBeNull();
   await expect(enter).toBeFocused();
-  // The last stall, then the full work list.
+  // The last stall, then the pond (Task 5b: the plaza's centre, after its stalls), then the full work list.
   await page.locator('[data-hub-list] [data-hub-slot]').last().focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-hub-list] [data-pond-key]')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: COPY.es.allWork })).toBeFocused();
 });
@@ -779,7 +781,10 @@ test('the cursor in ink reveals nothing: a hover adds no content, every stall is
   const b = (await word.boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await expect(word).toHaveAttribute('data-ink-lit', '', READY);
-  // lit like wet ink: a sheen and a halo, its colour (and so its contrast) unchanged
-  expect(await word.evaluate((e) => getComputedStyle(e).color)).toBe(colour);
+  // lit like wet ink: a halo of its own colour; its glyphs' colour unchanged and no filter, so its contrast holds
+  const sheen = await word.evaluate((e) => ({ colour: getComputedStyle(e).color, filter: getComputedStyle(e).filter, shadow: getComputedStyle(e).textShadow }));
+  expect(sheen.colour).toBe(colour);
+  expect(sheen.filter).toBe('none');
+  expect(sheen.shadow).not.toBe('none');
   expect(await page.locator('body').ariaSnapshot()).toBe(before);
 });

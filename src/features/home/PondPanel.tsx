@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
-import { ArrowUpIcon, GithubLogoIcon, LinkedinLogoIcon } from '@phosphor-icons/react/ssr';
+import { ArrowUpIcon } from '@phosphor-icons/react/ssr';
 import { SITE_NAME } from '@/content/site';
-import { contact } from '@/content/contact';
 import type { Locale } from '@/i18n/routing';
-import { status } from '@/lib/status';
+import { Bio, Building, Channels } from './AboutParts';
 
 /**
  * Under the koi pond (Task 5b, spec §8h/§8i): who I am, what I am building now, and the contact (the
@@ -13,14 +12,7 @@ import { status } from '@/lib/status';
  * show only then. On the calm page it is just the contact block.
  */
 export async function PondPanel({ locale, children }: { locale: Locale; children: ReactNode }) {
-  const [t, tAbout, tFooter, tHub] = await Promise.all([
-    getTranslations({ locale, namespace: 'film.pond' }),
-    getTranslations({ locale, namespace: 'about' }),
-    getTranslations({ locale, namespace: 'footer' }),
-    getTranslations({ locale, namespace: 'film.hub' }),
-  ]);
-  const building = status.currentlyBuilding[locale].trim();
-  const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
+  const t = await getTranslations({ locale, namespace: 'film.pond' });
   return (
     <div data-pond-panel className="pond-panel">
       <button type="button" data-pond-close className="pond-close" aria-label={t('close')} title={t('close')}>
@@ -30,26 +22,12 @@ export async function PondPanel({ locale, children }: { locale: Locale; children
         <h2 id="pond-heading" tabIndex={-1} className="pond-about__name">
           {SITE_NAME}
         </h2>
-        <p className="pond-about__bio">{tAbout('bio')}</p>
-        {building && (
-          <p className="pond-about__building">
-            <span>{tFooter('building')}</span>
-            <strong>{building}</strong>
-          </p>
-        )}
-        <nav aria-label={t('find')}>
-          <ul className="pond-about__links">
-            <li>
-              <a href={contact.linkedin} aria-label={tHub('linkedin')} {...external}>
-                <LinkedinLogoIcon aria-hidden="true" size={22} /> LinkedIn
-              </a>
-            </li>
-            <li>
-              <a href={contact.github} aria-label={tHub('github')} {...external}>
-                <GithubLogoIcon aria-hidden="true" size={22} /> GitHub
-              </a>
-            </li>
-          </ul>
+        <Bio locale={locale} className="pond-about__bio" />
+        <div className="pond-about__building">
+          <Building locale={locale} />
+        </div>
+        <nav aria-label={t('find')} className="pond-about__links">
+          <Channels locale={locale} kinds={['linkedin', 'github']} />
         </nav>
       </section>
       {children}

@@ -353,7 +353,8 @@ test.describe('budgets', () => {
       const at = js.find((e) => e.name.endsWith(name))!.startTime;
       return js.filter((e) => e.startTime >= at).map((e) => new URL(e.name).pathname.split('/').pop()!);
     }, scene[0].split('/').pop()!);
-    const worker = files.filter((f) => /turbopack-worker/.test(f) || (readFileSync(join(dir, f), 'utf8').includes('getImageData') && readFileSync(join(dir, f), 'utf8').length < 20_000));
+    // the tree atlas's worker (trees.worker.ts marks itself `inkTreesWorker`) and Turbopack's worker bootstrap
+    const worker = files.filter((f) => /turbopack-worker/.test(f) || readFileSync(join(dir, f), 'utf8').includes('inkTreesWorker'));
     const parts = [...new Set([...loaded, ...worker.map((f) => f.split('/').pop()!)])].map((f) => [f, gz(files.find((x) => x.endsWith(f))!)] as const);
     const total = parts.reduce((sum, [, b]) => sum + b, 0);
     const note = `3D load ${total} B gzip (${parts.map(([f, b]) => `${f} ${b}`).join(', ')})`;

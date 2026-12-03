@@ -2806,27 +2806,32 @@ html[data-hub] [data-whatsapp-pill] {
 }
 
 /*
- * The cursor in ink on words (spec §8h, inkWords.ts): a heading or key word near the cursor or a finger
- * brightens like wet ink (a sheen and a soft halo; its colour, and so its contrast, unchanged). Decoration
- * only. Under reduced motion nothing tracks: a word takes a static highlight while hovered or focused.
+ * The cursor in ink on words (spec §8h, inkWords.ts): a heading or key word near the cursor or a finger takes a
+ * wet-ink sheen, a halo of its own colour (a light word glows brighter, dark ink bleeds deeper). Its glyphs keep
+ * their colour, so their contrast with the ground never drops (no filter). Decoration only. Under reduced motion
+ * nothing tracks: a word takes the same sheen, static, while hovered or focused.
  */
 [data-ink-lit] {
-  filter: brightness(calc(1 + var(--ink-a, 0) * 0.28)) saturate(calc(1 + var(--ink-a, 0) * 0.35));
-  text-shadow: 0 0 calc(var(--ink-a, 0) * 0.6em) rgb(255 240 214 / calc(var(--ink-a, 0) * 0.7));
+  text-shadow:
+    0 0 calc(var(--ink-a, 0) * 0.45em) color-mix(in srgb, currentColor calc(var(--ink-a, 0) * 75%), transparent),
+    0 0 calc(var(--ink-a, 0) * 0.12em) color-mix(in srgb, currentColor calc(var(--ink-a, 0) * 60%), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
   :is(h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]):is(:hover, :focus-visible) {
-    filter: brightness(1.2);
-    text-shadow: 0 0 0.5em rgb(255 240 214 / 0.6);
+    text-shadow:
+      0 0 0.45em color-mix(in srgb, currentColor 75%, transparent),
+      0 0 0.12em color-mix(in srgb, currentColor 60%, transparent);
   }
 }
 
 /*
  * Under the koi pond (Task 5b, PondPanel.tsx): the bio and the close show only in the dive. While diving
  * (html[data-pond="diving"]) the camera sinks after the ink drop; once under the water ("open") the panel
- * rises over the view on an ink-wash ground, the contact block in it shown (it is out of sight otherwise
- * while the film plays). Unlayered, after the rule that hides the contact block, so it wins.
+ * rises over the underwater view: a veil, darker behind the text, through which the scene shows (the
+ * contact block in it shown: it is out of sight otherwise while the film plays). With no 3D (the calm page:
+ * reduced motion, no WebGL) there is no dive: the same panel cross-fades in on an ink-wash ground of its own.
+ * Unlayered, after the rule that hides the contact block, so it wins.
  */
 .pond-close,
 .pond-about {
@@ -2841,10 +2846,10 @@ html[data-pond] .pond-panel {
   overscroll-behavior: contain;
   padding: max(1.25rem, env(safe-area-inset-top)) var(--gutter) 3rem;
   color: var(--paper);
+  /* the calm page: no scene behind it, so a ground of its own (ink under water) */
   background:
     radial-gradient(ellipse 60% 45% at 28% 18%, rgb(92 104 112 / 0.5), transparent 70%),
     radial-gradient(ellipse 55% 50% at 78% 70%, rgb(58 70 80 / 0.55), transparent 72%),
-    radial-gradient(ellipse 40% 30% at 60% 35%, rgb(150 160 160 / 0.16), transparent 70%),
     linear-gradient(180deg, #1d2529 0%, #12181b 55%, #0b0f11 100%);
   opacity: 0;
   visibility: hidden;
@@ -2853,10 +2858,32 @@ html[data-pond] .pond-panel {
     visibility 0s linear 600ms;
 }
 
+/* With the scene: the underwater view shows through (only the text's side is veiled darker, for reading). */
+html[data-stage="ready"][data-pond] .pond-panel {
+  background: linear-gradient(90deg, rgb(10 14 16 / 0.78) 0%, rgb(10 14 16 / 0.66) 55%, rgb(10 14 16 / 0.5) 100%);
+}
+
 html[data-pond="open"] .pond-panel {
   opacity: 1;
   visibility: visible;
   transition: opacity 600ms var(--ease-out);
+}
+
+/* Reduced motion: no dive anywhere; the panel only cross-fades (300 ms, opacity alone). */
+@media (prefers-reduced-motion: reduce) {
+  html[data-pond] .pond-panel {
+    transition:
+      opacity 300ms linear,
+      visibility 0s linear 300ms;
+  }
+  html[data-pond="open"] .pond-panel {
+    transition: opacity 300ms linear;
+  }
+}
+
+/* Under the water the plaza's bar and the pill stay up on the plaza (they are inert behind the panel too). */
+html[data-pond] :is([data-dock], .hub-bar, .hub-overlay) {
+  visibility: hidden;
 }
 
 html[data-pond] .pond-close {
@@ -2895,33 +2922,13 @@ html[data-pond] .pond-about {
 
 .pond-about__building {
   margin-top: 1.25rem;
-  border-left: 2px solid var(--glow);
-  padding-left: 1rem;
-}
-
-.pond-about__building > span {
-  display: block;
-  font: 500 0.75rem/1.4 var(--font-mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--paper-soft);
 }
 
 .pond-about__links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-  margin-top: 1.25rem;
+  margin-top: 1rem;
 }
 
-.pond-about__links a {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  gap: 0.6rem;
-  color: var(--paper);
-}
-
+html[data-pond] .pond-panel .film-after,
 html[data-stage="ready"][data-pond] .pond-panel .film-after {
   position: relative;
   width: auto;
@@ -2934,8 +2941,3 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   background: transparent;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html[data-pond] .pond-panel {
-    transition: none;
-  }
-}

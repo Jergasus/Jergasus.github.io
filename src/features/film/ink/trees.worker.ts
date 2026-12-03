@@ -4,6 +4,9 @@
  */
 import { drawTreeAtlas, TREE_ATLAS } from './brushwork';
 
+/** A stable marker the 3D budget test finds this worker's chunk by (a property name survives minifying). */
+(self as unknown as { inkTreesWorker: boolean }).inkTreesWorker = true;
+
 self.onmessage = (e: MessageEvent<{ seed: number }>) => {
   const c = new OffscreenCanvas(TREE_ATLAS.w, TREE_ATLAS.h);
   const g = c.getContext('2d')!;

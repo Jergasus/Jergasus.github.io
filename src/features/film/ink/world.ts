@@ -41,7 +41,7 @@ import {
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { backgroundMaterial, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
+import { backgroundMaterial, UNDER_GLSL, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
 import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiMatrix } from './clouds';
@@ -233,6 +233,8 @@ export interface InkWorld {
    * lantern, `amount` 0..1 (null: none).
    */
   light(at: { x: number; z: number; rotY: number } | null, amount: number): void;
+  /** Under the pond's water (0 above .. 1 under, Task 5b): the ink-wash underwater view and its bubbles. */
+  under(amount: number): void;
   /** For checks (E2E): hides the climb's clouds or the torii (to find what each covers on screen). */
   show(what: { clouds?: boolean; gates?: boolean }): void;
   dispose(): void;
@@ -352,7 +354,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
   g.add(strokes);
   await idle();
   // the pond and its koi
-  buildPond(g, data.pond);
+  const { bubbles } = buildPond(g, data.pond);
   await idle();
   // the cloud sea the climb rises into: camera-facing ink-wash cards on and around the stairs
   const cloudTex = wash(512, 41, 14);
@@ -389,6 +391,11 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
       (climbClouds.material as ShaderMaterial).uniforms.uVis.value = debug.clouds ? a.climbClouds : 0;
       if (plazaClouds) (plazaClouds.material as ShaderMaterial).uniforms.uVis.value = a.plazaClouds;
       bgU.uSky.value = a.sky;
+    },
+    under(amount) {
+      shared.uUnder.value = amount;
+      shared.uSurface.value = data.pond.c[1];
+      bubbles.visible = amount > 0;
     },
     light(at, amount) {
       shared.uLit.value = at ? amount : 0;
@@ -447,6 +454,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
     fragmentShader: /* glsl */ `
       uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR, uDrop;
       ${CLOUD_GLSL}
+      ${UNDER_GLSL}
       varying float vRim; varying vec3 vW;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -466,6 +474,16 @@ function buildPond(group: Group, pond: InkData['pond']) {
         float blot = smoothstep(spread + 0.25, spread - 0.25, edge) * step(0.001, uDrop);
         float wet = blot * (1.0 - smoothstep(0.0, 0.5, spread - edge));
         d = mix(d, 0.97, blot) + wet * 0.03;
+        if (cameraPosition.y < vW.y) {
+          // the surface from below: light coming through it in rippling bands, and the ink drop billowing in
+          // the water as dark clouds; far off it sinks into the deep
+          float b = underBands(vW, uTime);
+          vec3 surf = mix(vec3(0.3, 0.36, 0.38), vec3(0.78, 0.82, 0.8), b * 0.85);
+          float ink = blot * (0.55 + 0.45 * vn(vW * 1.3 + vec3(0.0, uTime * 0.15, 0.0)));
+          surf = mix(surf, UNDER_DEEP * 0.6, ink * 0.8);
+          gl_FragColor = vec4(mix(surf, UNDER_DEEP, smoothstep(1.5, 10.0, distance(vW, cameraPosition))), 1.0);
+          return;
+        }
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
         gl_FragColor = vec4(clouded(mix(P, uInk, d * r), P), 1.0);
       }`,
@@ -522,22 +540,29 @@ function buildPond(group: Group, pond: InkData['pond']) {
     uniforms: { ...shared, uC: { value: C } },
     vertexShader: /* glsl */ `
       attribute float part; attribute vec4 iPath; attribute vec4 iSwim; attribute float iKind;
-      uniform float uTime; uniform vec3 uC;
+      uniform float uTime, uUnder; uniform vec3 uC, uKoi;
       varying vec3 vL; varying float vPart, vKind; varying vec3 vW;
       void main(){
         float L = iSwim.z, t = uTime * iSwim.x + iSwim.y;
-        vec2 pp = iPath.xy + vec2(iPath.z * cos(t), iPath.w * sin(t));
-        vec2 tg = normalize(vec2(-iPath.z * sin(t), iPath.w * cos(t)));
+        // they gather where the cursor or finger is over the pond, or on the side of the lit stall (koi.ts):
+        // each fish's loop drawn toward that point and tightened, some keener than others
+        float pull = uKoi.z * (0.6 + 0.4 * fract(iSwim.y * 3.7));
+        vec2 centre = mix(iPath.xy, uKoi.xy + iPath.xy * 0.3, pull);
+        vec2 rad = iPath.zw * mix(1.0, 0.5, pull);
+        vec2 pp = centre + vec2(rad.x * cos(t), rad.y * sin(t));
+        vec2 tg = normalize(vec2(-rad.x * sin(t), rad.y * cos(t)));
         vec3 f = vec3(tg.x, 0.0, tg.y), s = normalize(cross(vec3(0.0, 1.0, 0.0), f));
         vec3 l = position;
         l.z += 0.08 * clamp(0.5 - l.x, 0.0, 1.3) * sin(l.x * 7.0 - uTime * 5.0 + iSwim.y);
-        vec3 w = uC + vec3(pp.x, 0.02, pp.y) + (f * l.x + s * l.z + vec3(0.0, l.y * 0.3, 0.0)) * L;
+        // just under the film of the water: seen from above through it, from below against its light
+        vec3 w = uC + vec3(pp.x, mix(0.02, -0.32, uUnder), pp.y) + (f * l.x + s * l.z + vec3(0.0, l.y * 0.3, 0.0)) * L;
         vL = position; vPart = part; vKind = iKind; vW = w;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uInk, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR;
       ${CLOUD_GLSL}
+      ${UNDER_GLSL}
       varying vec3 vL; varying float vPart, vKind; varying vec3 vW;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -552,14 +577,54 @@ function buildPond(group: Group, pond: InkData['pond']) {
         if (vPart > 0.5) col = mix(col, white, 0.55);
         col = mix(col, vec3(0.2, 0.24, 0.22), 0.08);                                // a breath of water above them
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
-        gl_FragColor = vec4(clouded(mix(P, col, r), P), 1.0);
+        vec3 c = clouded(mix(P, col, r), P);
+        // from below, their colours stay (they are near and lit by the surface), only a little sunk
+        gl_FragColor = vec4(mix(c, underwater(c, vW, distance(vW, cameraPosition), uTime), 0.55), 1.0);
       }`,
     side: DoubleSide,
   }));
   koi.frustumCulled = false;
   koi.renderOrder = 2;
   group.add(koi);
-  return { water, koi };
+  // a few bubbles rising from the bed of the pond, seen only under the water (Task 5b): one draw call
+  const NB = 16;
+  const bub = new InstancedBufferGeometry().copy(new PlaneGeometry(1, 1) as unknown as InstancedBufferGeometry);
+  const seeds = new Float32Array(NB * 4);
+  reseed(91);
+  for (let i = 0; i < NB; i++) seeds.set([(rnd() - 0.5) * ext * 0.9, (rnd() - 0.5) * ext * 0.7, rnd(), 0.03 + rnd() * 0.05], i * 4);
+  bub.setAttribute('iSeed', new InstancedBufferAttribute(seeds, 4));
+  bub.instanceCount = NB;
+  const bubbles = new Mesh(bub, new ShaderMaterial({
+    uniforms: { ...shared, uC: { value: C } },
+    vertexShader: /* glsl */ `
+      attribute vec4 iSeed; uniform float uTime; uniform vec3 uC;
+      varying vec2 vUv;
+      void main(){
+        float k = fract(uTime * (0.08 + 0.05 * iSeed.z) + iSeed.z);
+        vec3 c = uC + vec3(iSeed.x + 0.06 * sin(uTime * 2.0 + iSeed.z * 9.0), -1.7 + 1.55 * k, iSeed.y);
+        vec3 toCam = cameraPosition - c;
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
+        vec3 up = normalize(cross(toCam, right));
+        vec3 w = c + (right * position.x + up * position.y) * iSeed.w * 2.0;
+        vUv = uv;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uUnder; varying vec2 vUv;
+      void main(){
+        float r = length(vUv - 0.5) * 2.0;
+        float a = (smoothstep(1.0, 0.8, r) * smoothstep(0.45, 0.8, r) * 0.7 + smoothstep(0.35, 0.0, length(vUv - vec2(0.38, 0.62)) * 2.0) * 0.5) * uUnder;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(vec3(0.82, 0.88, 0.86), a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+  }));
+  bubbles.frustumCulled = false;
+  bubbles.renderOrder = 3;
+  bubbles.visible = false;
+  group.add(bubbles);
+  return { water, koi, bubbles };
 }
 
 /**
@@ -602,7 +667,7 @@ function treeSprites(rows: number[][], atlas: Texture) {
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR;
+      uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR, uUnder;
       uniform vec2 uMist; uniform vec3 uFogUp;
       ${CLOUD_GLSL}
       varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
@@ -618,7 +683,7 @@ function treeSprites(rows: number[][], atlas: Texture) {
         float x = m * 3.0 + (vn(vW * 0.07) - 0.5) * 0.9;
         m = clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC) + (vn(vW * 0.18) - 0.5) * 9.0);
-        float d = a * vTone * (1.0 - m) * r * (1.0 - cloudAmt());
+        float d = a * vTone * (1.0 - m) * r * (1.0 - cloudAmt()) * (1.0 - uUnder);
         if (d < 0.01) discard;
         // ink is layered, never covered: the wash MULTIPLIES what is already on the paper
         gl_FragColor = vec4(mix(vec3(1.0), uInk / vec3(0.95, 0.915, 0.835), d), 1.0);

@@ -41,4 +41,9 @@ export function enhanceHubLinks(on: boolean): void {
     if (on && slotActs(Number(el.dataset.hubSlot))) el.setAttribute('role', 'button');
     else el.removeAttribute('role');
   }
+  // The pond's key dives while the film plays (pond.ts): a button then, a link to the contact on the calm page.
+  for (const el of document.querySelectorAll<HTMLElement>('[data-pond-key]')) {
+    if (on) el.setAttribute('role', 'button');
+    else el.removeAttribute('role');
+  }
 }
