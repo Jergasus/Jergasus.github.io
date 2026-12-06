@@ -568,7 +568,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // Under the pond only in its dive (the climb's foot is far below the plaza's level too: never there).
       const under = pond.clock > 0 ? dv.under : 0;
       ink?.under(under);
-      ink?.dive({ ripple: dv.ripple, at: [diveAt3.x - cx, diveAt3.z - cz], burst: reducedMotion() ? 0 : dv.burst, burstT: pond.clock - DIVE.cross[0], shafts: filmState.lite ? 0 : 1 });
+      ink?.dive({ ripple: dv.ripple, at: [diveAt3.x - cx, diveAt3.z - cz], burst: reducedMotion() ? 0 : dv.burst, burstT: pond.clock - DIVE.cross[0], shafts: filmState.lite ? 0 : 1, settled: Math.min(1, Math.max(0, dv.sink)) });
       const lineFade = 1 - Math.min(1, Math.max(0, (pond.clock - DIVE.cross[1]) / 0.22));
       waterline.update(dv.cross, lineFade, time, camera);
       // for checks: whether the crossing's waterline is on the view

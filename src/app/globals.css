@@ -2888,11 +2888,14 @@ html[data-pond] .pond-panel {
   overscroll-behavior: contain;
   padding: max(1.25rem, env(safe-area-inset-top)) var(--gutter) 3rem;
   color: var(--paper);
-  /* the calm page: no scene behind it, so a ground of its own (ink under water) */
+  /* the calm page: no scene behind it, so a ground of its own (under the pond, still): the surface's light at the
+   * top, a few soft slanting shafts from it, the deep ink blue-green below */
   background:
-    radial-gradient(ellipse 60% 45% at 28% 18%, rgb(92 104 112 / 0.5), transparent 70%),
-    radial-gradient(ellipse 55% 50% at 78% 70%, rgb(58 70 80 / 0.55), transparent 72%),
-    linear-gradient(180deg, #1d2529 0%, #12181b 55%, #0b0f11 100%);
+    linear-gradient(180deg, rgb(118 146 146 / 0.32) 0%, rgb(70 98 100 / 0.12) 16%, transparent 34%),
+    repeating-linear-gradient(104deg, transparent 0 7%, rgb(150 182 180 / 0.045) 9%, transparent 12% 23%, rgb(150 182 180 / 0.03) 25%, transparent 27% 38%),
+    radial-gradient(ellipse 60% 45% at 28% 18%, rgb(80 108 112 / 0.4), transparent 70%),
+    radial-gradient(ellipse 55% 50% at 78% 70%, rgb(50 74 80 / 0.45), transparent 72%),
+    linear-gradient(180deg, #1c2a2c 0%, #11191b 55%, #0a1011 100%);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -2902,7 +2905,15 @@ html[data-pond] .pond-panel {
 
 /* With the scene: the underwater view shows through (only the text's side is veiled darker, for reading). */
 html[data-stage="ready"][data-pond] .pond-panel {
-  background: linear-gradient(90deg, rgb(10 14 16 / 0.78) 0%, rgb(10 14 16 / 0.66) 55%, rgb(10 14 16 / 0.5) 100%);
+  background: linear-gradient(90deg, rgb(8 13 15 / 0.71) 0%, rgb(8 13 15 / 0.57) 55%, rgb(8 13 15 / 0.34) 100%);
+}
+
+/* A phone's text runs the whole width, under the surface's light at the top: veiled evenly, a touch more up there
+ * (the body text keeps 7:1 at its brightest, Task 5f). */
+@media (max-width: 47.99rem) {
+  html[data-stage="ready"][data-pond] .pond-panel {
+    background: linear-gradient(180deg, rgb(8 13 15 / 0.74) 0%, rgb(8 13 15 / 0.66) 40%, rgb(8 13 15 / 0.6) 100%);
+  }
 }
 
 html[data-pond="open"] .pond-panel {
