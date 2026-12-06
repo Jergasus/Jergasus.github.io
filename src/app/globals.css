@@ -1505,11 +1505,24 @@
 }
 
 /*
- * While the film plays, the plaza is the end of the page: the contact block and the full footer stay
- * in the document (for screen readers, search, and a keyboard that tabs into them, which shows them)
- * but out of sight. Unlayered, so it wins over the footer's own utilities.
+ * The film's first paint needs one face for its text, the mono name (and the text face of the languages): the display
+ * face only sets text out of sight while the film plays (the beats' clipped titles, the pond's bio, the contact and
+ * the footer after the film, visually hidden), so it is not fetched before that paint (task 6a fix round 1, the LCP):
+ * that text takes the text face until it shows (a dive, a keyboard in it), by then the display face is in (Film.tsx
+ * loads it once the film is ready).
  */
-html[data-stage="ready"] :is(.film-after, [data-site-footer]):not(:focus-within) {
+html:not([data-stage="static"]):not([data-stage="failed"]) .beat__sr,
+html:not([data-stage="static"]):not([data-stage="failed"]):not([data-pond]) :is(.pond-panel, [data-site-footer]):not(:focus-within) :is(h2, h3, legend, p, em) {
+  font-family: var(--ff-text), system-ui, sans-serif;
+}
+
+/*
+ * While the film plays, the plaza is the end of the page: the pond's bio (until a dive shows it), the contact
+ * block and the footer stay in the document (for screen readers, search, and a keyboard that tabs into them,
+ * which shows them) but out of sight. Unlayered, so it wins over the footer's own utilities.
+ */
+html[data-stage="ready"] :is(.film-after, [data-site-footer]):not(:focus-within),
+html[data-stage="ready"]:not([data-pond]) .pond-about:not(:focus-within) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1579,8 +1592,7 @@ html[data-hub] [data-whatsapp-pill] {
  * reduced motion, no WebGL) there is no dive: the same panel cross-fades in on an ink-wash ground of its own.
  * Unlayered, after the rule that hides the contact block, so it wins.
  */
-.pond-close,
-.pond-about {
+.pond-close {
   display: none;
 }
 
@@ -2188,14 +2200,6 @@ html:is([data-stage="static"], [data-stage="failed"]) {
     box-shadow: 0 -1px 0 rgb(255 255 255 / 0.08);
   }
 
-  /* the footer's bio and channels are the pond's, just above: the footer keeps its links and languages */
-  & [data-site-footer] > div:first-child {
-    display: none;
-  }
-
-  & [data-site-footer] > p:first-of-type {
-    margin-top: 0;
-  }
 }
 
 /* A calm page's link: sumi, a vermilion underline; on hover and focus the ink runs vermilion. */

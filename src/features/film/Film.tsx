@@ -696,6 +696,10 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     if (!live.current) return;
     filmState.ready = true;
     document.documentElement.dataset.stage = 'ready';
+    // The display face sets nothing the first paint shows (globals.css): fetched now, the film in, before a dive or
+    // the end of the page needs it.
+    const display = getComputedStyle(document.documentElement).getPropertyValue('--ff-display').trim();
+    if (display) document.fonts?.load(`800 1em ${display}`).catch(() => undefined);
     setStage((s) => (s.status === 'loading' ? { ...s, status: 'ready' } : s));
   }, []);
 

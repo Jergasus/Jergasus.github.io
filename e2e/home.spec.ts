@@ -38,14 +38,20 @@ for (const { locale, prefix } of LOCALES) {
     await expect(block.locator(`a[href="${contact.instagram}"]`)).toContainText(contact.instagramHandle);
   });
 
-  test(`${locale}: the footer carries every channel and what is being built`, async ({ page }) => {
+  test(`${locale}: the pond's block carries the bio, every channel and what is being built; the footer, his name and the way on`, async ({ page }) => {
     await page.goto(`${prefix}/`);
+    const about = page.locator('#estanque');
+    await expect(about.locator(`a[href="${contact.github}"]`)).toHaveCount(1);
+    await expect(about.locator(`a[href="${contact.linkedin}"]`)).toHaveCount(1);
+    await expect(about).toContainText(status.currentlyBuilding[locale]);
+    const block = page.locator('#hablemos');
+    await expect(block.locator(`a[href="mailto:${contact.email}"]`)).toContainText(contact.email);
+    await expect(block.locator(`a[href="${contact.instagram}"]`)).toContainText(contact.instagramHandle);
     const footer = page.locator('footer');
-    await expect(footer.locator(`a[href="mailto:${contact.email}"]`)).toContainText(contact.email);
-    await expect(footer.locator(`a[href="${contact.github}"]`)).toHaveCount(1);
-    await expect(footer.locator(`a[href="${contact.linkedin}"]`)).toHaveCount(1);
-    await expect(footer.locator(`a[href="${contact.instagram}"]`)).toContainText(contact.instagramHandle);
-    await expect(footer).toContainText(status.currentlyBuilding[locale]);
+    await expect(footer).toContainText('Jesús García');
+    await expect(footer.locator('a[href="#inicio"]')).toHaveCount(1);
+    // never twice on the page: one bio, one of each channel's links outside the form and the plaza's bar
+    await expect(page.locator('footer a[href^="mailto:"], footer a[href*="github.com"]')).toHaveCount(0);
   });
 }
 

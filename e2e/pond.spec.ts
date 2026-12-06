@@ -126,13 +126,15 @@ test('axe finds nothing under the water', async ({ page }) => {
   expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`))).toEqual([]);
 });
 
-test('the footer: email, Instagram, LinkedIn, GitHub, the work and the language switcher', async ({ page }) => {
+test('the pond and the contact carry email, Instagram, LinkedIn and GitHub; the footer, the work and the language switcher', async ({ page }) => {
   await page.goto('/');
   const footer = page.locator('[data-site-footer]');
-  for (const href of ['mailto:', 'instagram.com', 'linkedin.com', 'github.com', '/trabajos/']) expect(await footer.locator(`a[href*="${href}"]`).count(), href).toBeGreaterThan(0);
-  await expect(footer.getByText('_.jergasus._')).toHaveCount(1);
+  const ways = page.locator('#estanque, #hablemos');
+  for (const href of ['mailto:', 'instagram.com', 'linkedin.com', 'github.com']) expect(await ways.locator(`a[href*="${href}"]`).count(), href).toBeGreaterThan(0);
+  expect(await footer.locator('a[href*="/trabajos/"]').count()).toBeGreaterThan(0);
+  await expect(page.locator('#hablemos').getByText('_.jergasus._')).toHaveCount(1);
   // a link that opens a new tab says so (re-review m2), and the footer's switcher has its own name (m3)
-  for (const href of ['instagram.com', 'linkedin.com', 'github.com']) await expect(footer.locator(`a[href*="${href}"] .sr-only`).first(), href).toHaveText(/pestaña/);
+  for (const href of ['instagram.com', 'linkedin.com', 'github.com']) await expect(ways.locator(`a[href*="${href}"] .sr-only`).first(), href).toHaveText(/pestaña/);
   const names = await page.locator('nav').evaluateAll((navs) => navs.map((n) => n.getAttribute('aria-label')).filter(Boolean));
   expect(new Set(names).size).toBe(names.length);
   for (const href of ['/ca/', '/en/']) expect(await footer.locator(`a[href^="${href}"]`).count(), href).toBeGreaterThan(0);

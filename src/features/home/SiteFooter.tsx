@@ -2,10 +2,12 @@ import { getTranslations } from 'next-intl/server';
 import { SITE_NAME } from '@/content/site';
 import type { Locale } from '@/i18n/routing';
 import { worksPath } from '@/i18n/localized-path';
-import { Bio, Building, Channels } from './AboutParts';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
-/** Who runs the studio, every way to reach him, and what he is building now. */
+/**
+ * The page's end: his portrait and name, the work list, the way back to the start and the languages. The bio,
+ * the channels and what he is building now are the pond's (PondPanel.tsx), just above: never twice on the page.
+ */
 export async function SiteFooter({ locale }: { locale: Locale }) {
   const [t, tAbout] = await Promise.all([
     getTranslations({ locale, namespace: 'footer' }),
@@ -14,34 +16,23 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
 
   return (
     <footer data-site-footer className="relative bg-[#0e0a15] px-[var(--gutter)] pt-16 pb-[calc(var(--dock-h)+3rem)] text-paper">
-      <div className="mx-auto grid max-w-[72rem] gap-12 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-16">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          <picture className="shrink-0">
-            <source type="image/avif" srcSet="/about/jesus-garcia.avif" />
-            <img
-              src="/about/jesus-garcia.webp"
-              alt={tAbout('photoAlt')}
-              width={800}
-              height={1000}
-              loading="lazy"
-              decoding="async"
-              className="w-24 rounded-[14px]"
-            />
-          </picture>
-          <div>
-            <p className="font-display text-[1.75rem] leading-none font-extrabold tracking-[-0.03em]">{SITE_NAME}</p>
-            <Bio locale={locale} className="mt-3 max-w-[58ch] text-paper-soft" />
-          </div>
-        </div>
-
-        <div className="grid gap-8">
-          <nav aria-label={t('channels')}>
-            <Channels locale={locale} kinds={['email', 'whatsapp', 'instagram', 'github', 'linkedin']} />
-          </nav>
-          <Building locale={locale} />
-        </div>
+      {/* A signature: who he is, every way to reach him and what he is building are the pond's, just above. */}
+      <div className="mx-auto flex max-w-[72rem] items-center gap-4">
+        <picture className="shrink-0">
+          <source type="image/avif" srcSet="/about/jesus-garcia.avif" />
+          <img
+            src="/about/jesus-garcia.webp"
+            alt={tAbout('photoAlt')}
+            width={800}
+            height={1000}
+            loading="lazy"
+            decoding="async"
+            className="w-14 rounded-[10px]"
+          />
+        </picture>
+        <p className="font-display text-[1.375rem] leading-none font-extrabold tracking-[-0.03em]">{SITE_NAME}</p>
       </div>
-      <p className="mx-auto mt-12 flex max-w-[72rem] flex-wrap gap-x-6 gap-y-2">
+      <p className="mx-auto mt-8 flex max-w-[72rem] flex-wrap gap-x-6 gap-y-2">
         <a className="link-quiet text-paper-soft underline" href={worksPath(locale)}>
           {t('work')}
         </a>
