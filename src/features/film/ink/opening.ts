@@ -72,6 +72,12 @@ const PAINT_W = 1024, PAINT_H = 2048;   // the painting's pixels
  * the bough and the inscription, less paving).
  */
 const SKY = 0.64;
+/** The ways to paint, in order: multisampled at full size, then plain, then plain at half size (painting black). */
+const PAINT_WAYS = [
+  { samples: 4, scale: 1 },
+  { samples: 0, scale: 1 },
+  { samples: 0, scale: 0.5 },
+] as const;
 /** Where the pool of light on the wall is brightest (world y): just above the scroll's top. */
 const LIGHT_Y = TOP + 0.2;
 /** The nail the cord hangs from (world y, above the top roller). */
@@ -183,6 +189,8 @@ export class Opening {
   })();
   /** The multisampled target the world is drawn into (only while painting: its programs compile for it too). */
   private msaa: WebGLRenderTarget | null = null;
+  /** How the last painting was drawn (samples x scale, and whether its target was incomplete), for checks. */
+  paintedWith = '';
 
   constructor(renderer: WebGLRenderer, paperCanvas: HTMLCanvasElement, { reduced, view }: { reduced: boolean; view: () => View }) {
     this.r = renderer;
@@ -389,8 +397,9 @@ export class Opening {
     return cam;
   }
 
+  /** A small target of the painting's kind: its programs compile for it (they do not depend on its size or samples). */
   private target4x(): WebGLRenderTarget {
-    this.msaa ??= new WebGLRenderTarget(PAINT_W, PAINT_H, { samples: 4 });
+    this.msaa ??= new WebGLRenderTarget(8, 16, { samples: 4 });
     return this.msaa;
   }
 
@@ -406,33 +415,51 @@ export class Opening {
   }
 
   /**
-   * Paint the scroll: the live view at the foot through a wider frustum (on the GPU: drawn into the
-   * multisampled target, copied into the mipmapped painting), then, the first time, the name and seal.
+   * Paint the scroll: the live view at the foot through a wider frustum (on the GPU: drawn into a target, copied into
+   * the mipmapped painting), then, the first time, the name and seal.
+   *
+   * The 4x multisampled target is ~64 MB: on a busy GPU its storage can fail to allocate, the framebuffer is then
+   * incomplete, every draw into it is dropped and the painting would stay black for the whole visit (the black
+   * painting, Task 5d). So the framebuffer is checked before drawing and the result after (a few pixels read back,
+   * once): failing either, it is painted again without multisampling, then at half size. Returns whether a painting
+   * is on the scroll (if every way failed, the scroll shows its plain washi, never black).
    */
-  paint(scene: Scene, liveCam: PerspectiveCamera, revealR: number) {
+  paint(scene: Scene, liveCam: PerspectiveCamera, revealR: number): boolean {
     const v = this.view();
     const { sx, sy } = this.target();
     const cam = this.paintCamera(liveCam);
     const keep = { res: shared.uRes.value.clone(), pp: shared.uPaperPx.value, rr: shared.uRevealR.value };
     shared.uRes.value.set(v.width * sx, v.height * sy);
-    shared.uPaperPx.value = keep.pp * ((v.height * this.r.getPixelRatio() * sy) / PAINT_H);
     shared.uRevealR.value = revealR;
-    const rt = this.target4x();
-    this.r.setRenderTarget(rt);
-    this.r.render(scene, cam);
-    this.copy.mat.uniforms.uSrc.value = rt.texture;
-    this.r.setRenderTarget(this.painting);
-    this.r.render(this.copy.scene, this.copy.cam);
-    this.r.setRenderTarget(null);
-    this.copy.mat.uniforms.uSrc.value = null;
-    // The multisampled target (~70 MB on the GPU) only lives while painting.
-    rt.dispose();
+    const gl = this.r.getContext();
+    let ok = false;
+    for (const { samples, scale } of PAINT_WAYS) {
+      shared.uPaperPx.value = keep.pp * ((v.height * this.r.getPixelRatio() * sy) / (PAINT_H * scale));
+      const rt = new WebGLRenderTarget(PAINT_W * scale, PAINT_H * scale, { samples });
+      this.r.setRenderTarget(rt);
+      const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (complete) {
+        this.r.render(scene, cam);
+        this.copy.mat.uniforms.uSrc.value = rt.texture;
+        this.r.setRenderTarget(this.painting);
+        this.r.render(this.copy.scene, this.copy.cam);
+        this.copy.mat.uniforms.uSrc.value = null;
+        ok = this.paperBright();
+      }
+      this.r.setRenderTarget(null);
+      // the drawing target only lives while painting
+      rt.dispose();
+      this.paintedWith = complete ? `${samples}x${scale}` : `${samples}x${scale} incomplete`;
+      if (ok) break;
+    }
+    this.msaa?.dispose();
     this.msaa = null;
     shared.uRes.value.copy(keep.res);
     shared.uPaperPx.value = keep.pp;
     shared.uRevealR.value = keep.rr;
     this.painting.texture.anisotropy = 8;
-    this.u.uPaint.value = this.painting.texture;
+    // a painting on the scroll, or (every way failed) its plain washi: never a black one
+    this.u.uPaint.value = ok ? this.painting.texture : this.u.uWashi.value;
     if (!this.painted) {
       // the inscription: the name brushed in two lines in the empty sky at the top left (never on the path),
       // the red seal under it, as a painter signs a hanging scroll
@@ -451,6 +478,18 @@ export class Opening {
       this.owned.push(ot);
     }
     this.painted = true;
+    return ok;
+  }
+
+  /** Whether the painting came out: a few of its pixels read back (once a paint), at least two paper-bright. */
+  private paperBright(): boolean {
+    const px = new Uint8Array(4);
+    let bright = 0;
+    for (const [u, w] of [[0.5, 0.92], [0.12, 0.6], [0.88, 0.6], [0.5, 0.35], [0.3, 0.08]] as const) {
+      this.r.readRenderTargetPixels(this.painting, Math.floor(u * PAINT_W), Math.floor(w * PAINT_H), 1, 1, px);
+      if (0.3 * px[0] + 0.59 * px[1] + 0.11 * px[2] > 80) bright++;
+    }
+    return bright >= 2;
   }
 
   /** The scroll and the push: `push` 0 (the whole scroll) .. 1 (the live view's part of the painting fills the view). */

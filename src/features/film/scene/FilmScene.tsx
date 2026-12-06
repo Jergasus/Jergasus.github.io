@@ -207,6 +207,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const paintScroll = () => {
     toFoot();
     opening.paint(scene, camera, PAINT_R);
+    filmState.opening.way = opening.paintedWith;
     paintedFor = `${size.width}x${size.height}`;
   };
   /** The view the painting was made for: another (a resize, a rotation) paints it again before it shows. */

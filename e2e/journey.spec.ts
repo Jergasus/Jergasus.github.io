@@ -93,6 +93,27 @@ test.describe('the opening: the hanging scroll is the loader', () => {
     await expect.poll(async () => (await film(page)).onScroll).toBe(true);
   });
 
+  // The black painting (Task 5d): the 4x multisampled target's storage failing to allocate (a busy GPU) left the
+  // painting black for the whole visit while the loader said ready. Its storage is made to fail here.
+  test('the painting is never black: a failed multisampled target is painted again without it', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+      WebGL2RenderingContext.prototype.renderbufferStorageMultisample = function () {};
+    });
+    await page.goto('/');
+    await waitReady(page);
+    await expect.poll(async () => (await film(page)).opening.open, READY).toBe(1);
+    await page.waitForTimeout(800);
+    // the painting's middle, on screen: paper and ink, never black
+    const png = await page.screenshot({ clip: { x: 690, y: 500, width: 60, height: 60 } });
+    const px = await rgb(png, 60, 60);
+    let mean = 0;
+    for (const v of px) mean += v / px.length;
+    test.info().annotations.push({ type: 'painting middle', description: `${mean.toFixed(0)} (${await page.evaluate(() => window.__film!.opening.way)})` });
+    expect(mean).toBeGreaterThan(90);
+    expect(await page.evaluate(() => window.__film!.opening.way)).toBe('0x1');
+  });
+
   test.describe('with reduced motion', () => {
     test.use({ reducedMotion: 'reduce' });
     test('there is no opening at all: the calm page, no 3D, nothing of the ink world fetched', async ({ page }) => {
