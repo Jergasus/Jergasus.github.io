@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { FILM_HEIGHT_VH, FIRST_CASE, beatByAnchor, beatMid, type Beat } from '@/content/story';
+import { FILM_HEIGHT_VH, FIRST_CASE, beatAt, beatByAnchor, beatMid, type Beat } from '@/content/story';
 import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
 import { connectInkCursor } from './inkCursor';
@@ -22,7 +22,7 @@ import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
 import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
-import { cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop, takePlazaPlace } from './shopStore';
+import { SHOP_PARAM, cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop, takePlazaPlace } from './shopStore';
 import { SHOP_STORY, shopFrameAt } from './shopTimeline';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
@@ -33,13 +33,32 @@ const INK_PAPER = [242, 233, 213];
 
 const FilmScene = dynamic(() => import('./scene/FilmScene'), { ssr: false });
 
-/** The calm page (static tier, a failed scene) shows the stall stories as sections; returns the way back. */
-function showStoriesCalm(on: boolean): () => void {
-  const els = Array.from(document.querySelectorAll<HTMLElement>('[data-shop-story], [data-shop-story] [data-story]'));
-  for (const el of els) el.hidden = !on;
-  return () => {
-    for (const el of els) el.hidden = true;
-  };
+/**
+ * Where the calm page (the static tier, a failed scene) opens: the place the visitor asked for, kept across the
+ * switch from the film's tall wrapper to the calm sections (spec §2: no scroll intent lost). A selector or an
+ * element; nothing (the top of the page) when it names nothing on the page.
+ */
+function landCalm(target: string | Element | null): void {
+  let el: Element | null = null;
+  try {
+    el = typeof target === 'string' ? (target ? document.querySelector(target) : null) : target;
+  } catch {
+    el = null;
+  }
+  // The opening is the top of the page.
+  if (!el || el.id === 'inicio') {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+  el.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+
+/** What the visitor was looking at while the film played: the pond, a stall's story, or the beat under the scroll. */
+function filmPlace(): Element | null {
+  if (filmState.pond.open) return document.getElementById('estanque');
+  const slug = filmState.shop.slug;
+  if (slug) return document.querySelector(`[data-calm-stall="${CSS.escape(slug)}"]`);
+  return document.getElementById(beatAt(filmState.p).anchor);
 }
 
 type Status = 'off' | 'loading' | 'ready' | 'failed';
@@ -113,14 +132,12 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     if (tier === 'static') {
       html.dataset.stage = 'static';
       resetChrome();
-      // The calm page has no stories: a link to one lands on the page as it is, and each story's text and its
-      // way into the real site read as calm sections after the plaza's.
+      // The calm page has no stories: a link to one lands on its stall, among the plaza's; a link to a beat, on
+      // its section (the browser's own jump came before the calm layout, on the film's wrapper).
+      const stall = new URL(window.location.href).searchParams.get(SHOP_PARAM);
       cleanShopUrl();
-      const calm = showStoriesCalm(true);
-      return () => {
-        calm();
-        teardown();
-      };
+      landCalm(stall ? `[data-calm-stall="${CSS.escape(stall)}"]` : location.hash ? `#${CSS.escape(decodeURIComponent(location.hash.slice(1)))}` : null);
+      return teardown;
     }
     html.dataset.stage = 'pending';
     // Shop mode (shopStore.ts): its history entry, Esc and "← plaza".
@@ -670,16 +687,19 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
   }, []);
 
   const onError = useCallback(() => {
-    if (!live.current) return;
-    // A story cannot play without the scene: back to the page, at the plaza's place.
+    if (!live.current || document.documentElement.dataset.stage === 'failed') return;
+    // Where the visitor was (read before anything closes): the calm page opens there.
+    const place = filmPlace();
+    // A story cannot play without the scene: back to the page (the story closes, the plaza's place restored).
     finishReturn();
     filmState.ready = false;
     filmState.canvas = false;
     document.documentElement.dataset.stage = 'failed';
-    showStoriesCalm(true);
     enhanceHubLinks(false);
     resetChrome();
     setStage((s) => ({ ...s, status: 'failed' }));
+    // Once the scene is gone (its canvas unmounted, a dive surfaced) and the calm sections laid out.
+    requestAnimationFrame(() => landCalm(place));
   }, []);
 
   // The real site is open: the film rests until it closes (scroll locked, so its frame cannot

@@ -320,6 +320,13 @@
         "body": "Escriu-me per WhatsApp o per correu i parlem del teu projecte."
       }
     },
+    "stills": {
+      "foot": "Un rotlle penjat en una paret fosca: un muntatge de brocat blau fosc al voltant d’una pintura a tinta d’un torii vermell al peu d’un camí de pedra entre pins, signada «Jesús García» amb un petit segell vermell.",
+      "climb": "Dibuix a tinta d’un torii vermell al peu d’una escala de pedra, amb més portes vermelles que pugen al darrere entre cedres pintats a pinzell.",
+      "clouds": "Dins d’un túnel de torii vermells molt junts sobre graons de pedra que pugen cap a una boira blanca.",
+      "descent": "Núvols de tinta que s’obren sobre una plaça tancada vista des de dalt: parades de fusta, un estany rodó i fosc i un camí de pedra.",
+      "hub": "Una plaça dibuixada a tinta vista des de dalt: parades de fusta amb noren de colors al voltant d’un estany rodó amb carpes, un gran camforer al darrere i una tanca baixa al voltant."
+    },
     "live": {
       "explore": "Explora el web de {name}",
       "tap": "Toca per explorar",

@@ -2352,123 +2352,6 @@
   footer {
     z-index: 1;
   }
-
-  /* The static tier (and a failed scene): the beats as a calm page, one after the other. */
-  :is(html[data-stage="static"], html[data-stage="failed"]) {
-    & .film {
-      height: auto;
-      padding: 5.5rem 0 3rem;
-    }
-
-    & .beat {
-      position: static;
-      height: auto;
-      max-width: 44rem;
-      margin-inline: auto;
-      padding: 3rem var(--gutter);
-    }
-
-    & .beat__sr {
-      position: static;
-      width: auto;
-      height: auto;
-      margin: 0;
-      overflow: visible;
-      clip: auto;
-      white-space: normal;
-    }
-
-    & .beat__title {
-      font-size: clamp(1.75rem, 5vw, 2.75rem);
-      letter-spacing: -0.02em;
-    }
-
-    & .beat__body {
-      margin-top: 1rem;
-      font-size: 1.125rem;
-      color: var(--paper-soft);
-    }
-
-    & .film-name,
-    & [data-dock] {
-      opacity: 1 !important;
-      visibility: visible;
-    }
-
-    & .film-name {
-      position: static;
-      font: inherit;
-      letter-spacing: inherit;
-      color: inherit;
-    }
-
-    & .film-cue,
-    & .film-loader,
-    & .film-hud {
-      display: none;
-    }
-
-    & .film-explore__name,
-    & .film-explore__label {
-      display: none;
-    }
-
-    & .film-explore__keys {
-      position: static;
-      translate: none;
-      margin-top: 1.5rem;
-      flex-wrap: wrap;
-    }
-
-    & :is(.film-explore__key, .hub-list__key):not(:focus-visible) {
-      position: static;
-      width: auto;
-      height: auto;
-      min-height: 2.75rem;
-      padding: 0 1rem;
-      overflow: visible;
-      clip-path: none;
-    }
-
-    & .film-explore__key:first-child {
-      background: var(--glow);
-      color: var(--ink);
-      box-shadow: none;
-    }
-
-    & .hub-overlay,
-    & .hub-bar {
-      display: none;
-    }
-
-    & .hub-list {
-      position: static;
-      margin-top: 1.5rem;
-    }
-
-    & .hub-list ul {
-      position: static;
-      translate: none;
-      flex-wrap: wrap;
-      justify-content: flex-start;
-    }
-
-    /* The stall stories as calm sections after the plaza's (Film.tsx un-hides them): their text, the way into the real site, the case. */
-    & .shop-story__run {
-      height: auto;
-    }
-
-    & .shop-story__section {
-      max-width: 44rem;
-      margin-inline: auto;
-      padding: 3rem var(--gutter);
-    }
-
-    & .shop-back {
-      display: none;
-    }
-
-  }
 }
 
 /*
@@ -3092,5 +2975,475 @@ html[data-pond] .ink-trail {
   }
   html:is([data-hub-hover], [data-hub-drag], [data-explore]) .ink-tip {
     opacity: 0;
+  }
+}
+
+/*
+ * The calm page (spec §2, §8i; Task 6): reduced motion, no WebGL, or a film that failed. The same document as the
+ * film, read as a vertical page in the ink world's own language: the scroll on its dark wall to open (the film's
+ * first frame, the name and the pitch as its label), then one still of the film per beat on washi with its line,
+ * the plaza's stalls (each under its noren's dye), the call to action, and the pond's bio and contact back on the
+ * dark wall. No motion: hover and focus states only. Unlayered, after the film's rules, so it wins over them.
+ */
+.calm-still,
+[data-calm-stalls],
+.calm-cta {
+  display: none;
+}
+
+:root {
+  --calm-washi: #f2e9d5;
+  --calm-washi-light: #f8f2e4;
+  --calm-sumi: #15110e;
+  --calm-sumi-soft: #4b4036;
+  --calm-vermilion: #b8301b;
+  --calm-wall: #1e1814;
+  --calm-rule: rgb(60 44 28 / 0.2);
+  /* a brushed vermilion stroke (the plaza's woken-stall tag, .hub-name) */
+  --calm-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.2C18 2.6 52 2.2 84 3.1 101 3.6 112 4.4 119 5.6 111 6.4 98 6.7 82 7 50 7.6 21 8.3 3 8.9 0.4 8.4 0 6.6 1 5.2Z' fill='%23b8301b'/%3E%3C/svg%3E");
+}
+
+html:is([data-stage="static"], [data-stage="failed"]) {
+  --focus: var(--calm-sumi);
+  background: var(--calm-washi);
+  color: var(--calm-sumi);
+
+  & .film {
+    height: auto;
+    background: var(--calm-washi);
+    counter-reset: calm-beat;
+  }
+
+  & .beat {
+    position: relative;
+    top: auto;
+    height: auto;
+  }
+
+  & .beat__sr {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
+  & :is(.film-cue, .film-hud, .film-fps, .hub-overlay, .hub-bar, .hub-list, .shop-story, .film-explore) {
+    display: none;
+  }
+
+  & :is(.calm-still, [data-calm-stalls]) {
+    display: block;
+  }
+
+  & .calm-still img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* --- the opening: the scroll on its wall, the name and the pitch as its label ---------------------------- */
+  & .beat[data-beat="foot"] {
+    --focus: var(--glow);
+    height: 100lvh;
+    overflow: hidden;
+    color: var(--calm-washi);
+    /* the scroll's wall (as .film-canvas draws it before the film's first frame), under the still as it loads */
+    background:
+      radial-gradient(70vmax 110vmax at 50% 20%, rgb(51 39 29) 0%, rgb(35 28 22) 50%, rgb(19 15 12) 100%),
+      rgb(17 14 11);
+  }
+
+  & .calm-still--cover {
+    position: absolute;
+    inset: 0;
+    /* the whole first screen (never the largest paint: the LCP stays the name) */
+    height: 100lvh;
+  }
+
+  & .beat[data-beat="foot"] .beat__text {
+    position: absolute;
+    z-index: 1;
+    top: max(1rem, env(safe-area-inset-top, 0px));
+    left: max(1.125rem, env(safe-area-inset-left, 0px));
+    /* clear of the languages, top right */
+    right: 10.5rem;
+  }
+
+  & .beat[data-beat="foot"] .beat__title {
+    font: inherit;
+    text-wrap: initial;
+  }
+
+  & .film-name {
+    position: static;
+    display: block;
+    font: 500 11px/1.3 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #b8ab95;
+    opacity: 1 !important;
+  }
+
+  & .beat__comma {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  & .beat__pitch {
+    display: block;
+    max-width: 14em;
+    margin-top: 0.5rem;
+    font: 800 clamp(1.125rem, 4.8vw, 1.625rem) / 1.08 var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    color: var(--calm-washi);
+  }
+
+  & .beat__pitch::first-letter {
+    text-transform: uppercase;
+  }
+
+  /* the opening's own line tells the film's unrolling: the calm page has none (the still's alt describes it) */
+  & .beat[data-beat="foot"] .beat__body {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* --- a beat: its still and its line ---------------------------------------------------------------------- */
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+    counter-increment: calm-beat;
+    display: grid;
+    gap: 1.5rem;
+    /* the same column as the pond's and the contact's below (72rem) */
+    max-width: calc(72rem + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: 4.5rem var(--gutter) 0;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .calm-still {
+    aspect-ratio: 3 / 5;
+    overflow: hidden;
+    border-radius: 2px;
+    background: #e6dcc6;
+    box-shadow:
+      0 0 0 1px var(--calm-rule),
+      0 18px 40px -24px rgb(40 28 16 / 0.45);
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title {
+    font-size: clamp(2rem, 7vw, 3rem);
+    letter-spacing: -0.025em;
+    line-height: 1;
+  }
+
+  /* the beat's number, a vermilion seal beside it, then its title over a brushed stroke */
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text::before {
+    content: counter(calm-beat, decimal-leading-zero);
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-bottom: 1rem;
+    font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.16em;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title::after {
+    content: "";
+    display: block;
+    width: 4.5rem;
+    height: 0.45rem;
+    margin-top: 0.875rem;
+    background: var(--calm-brush) no-repeat center / 100% 100%;
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__body {
+    max-width: 36ch;
+    margin-top: 1.25rem;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    color: var(--calm-sumi-soft);
+  }
+
+  @media (min-width: 48rem) {
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .calm-still {
+      aspect-ratio: 16 / 10;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+      align-items: end;
+      column-gap: clamp(2.5rem, 5vw, 5rem);
+      padding-top: 7rem;
+    }
+
+    /* every other beat turns the page: the still on the right */
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    }
+
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) :is(.calm-still, .beat__text) {
+      grid-row: 1;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .calm-still {
+      grid-column: 2;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__text {
+      grid-column: 1;
+    }
+
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text {
+      padding-bottom: 0.5rem;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__text {
+      text-align: right;
+      justify-self: end;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__body {
+      margin-left: auto;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__text::before {
+      justify-content: flex-end;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__title::after {
+      margin-left: auto;
+      scale: -1 1;
+    }
+  }
+
+  /* --- the plaza's stalls ---------------------------------------------------------------------------------- */
+  & .calm-stalls {
+    grid-column: 1 / -1;
+    margin-top: 2.5rem;
+  }
+
+  & .calm-stalls__grid {
+    display: grid;
+    gap: 1rem;
+  }
+
+  @media (min-width: 40rem) {
+    & .calm-stalls__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* the plaza's two wings: the clients' two stalls, then the products' three */
+  @media (min-width: 64rem) {
+    & .calm-stalls__grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    & .calm-stall[data-kind="business"] {
+      grid-column: span 3;
+    }
+
+    & .calm-stall[data-kind="product"] {
+      grid-column: span 2;
+    }
+  }
+
+  & .calm-stall {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 2.25rem 1.25rem 1rem;
+    border-radius: 2px;
+    background: var(--calm-washi-light);
+    box-shadow: 0 0 0 1px var(--calm-rule);
+  }
+
+  /* its noren: the stall's own dye, in three panels (two slits), as it hangs over the stall's front */
+  & .calm-stall::before {
+    content: "";
+    position: absolute;
+    inset: 0 0.75rem auto;
+    height: 1.125rem;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(90deg, var(--noren) 0 32.5%, transparent 32.5% 33.75%, var(--noren) 33.75% 66.25%, transparent 66.25% 67.5%, var(--noren) 67.5%);
+  }
+
+  & .calm-tag {
+    font: 500 0.6875rem/1.4 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .calm-stall__name {
+    margin-top: 0.5rem;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+  }
+
+  & .calm-stall__line {
+    margin-top: 0.5rem;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .calm-stall__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+  }
+
+  & .calm-stalls__more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
+    margin-top: 1.25rem;
+  }
+
+  /* --- the call to action ---------------------------------------------------------------------------------- */
+  & .beat[data-beat="finale"] {
+    /* the same column as the pond's and the contact's below (72rem) */
+    max-width: calc(72rem + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: 7rem var(--gutter) 6rem;
+  }
+
+  & .beat[data-beat="finale"] .beat__title {
+    font-size: clamp(2.75rem, 11vw, 5.5rem);
+  }
+
+  & .calm-cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.75rem;
+    margin-top: 2rem;
+  }
+
+  & .calm-cta__main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 3.25rem;
+    padding: 0 1.5rem;
+    border-radius: 999px;
+    background: var(--calm-sumi);
+    color: var(--calm-washi);
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 160ms var(--ease-out);
+  }
+
+  & .calm-cta__main:active {
+    background: var(--calm-vermilion);
+  }
+
+  /* --- the pond's bio and contact, back on the scroll's dark wall ------------------------------------------ */
+  & .pond-panel {
+    --focus: var(--glow);
+    background: var(--calm-wall);
+    color: var(--paper);
+    padding: 0 var(--gutter);
+  }
+
+  & .pond-about {
+    display: block;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-top: 6rem;
+  }
+
+  & .pond-close {
+    display: none;
+  }
+
+  & .film-after {
+    padding-inline: 0;
+    background: transparent;
+  }
+
+  & [data-site-footer] {
+    --focus: var(--glow);
+    background: var(--calm-wall);
+    box-shadow: 0 -1px 0 rgb(255 255 255 / 0.08);
+  }
+
+  /* the footer's bio and channels are the pond's, just above: the footer keeps its links and languages */
+  & [data-site-footer] > div:first-child {
+    display: none;
+  }
+
+  & [data-site-footer] > p:first-of-type {
+    margin-top: 0;
+  }
+}
+
+/* A calm page's link: sumi, a vermilion underline; on hover and focus the ink runs vermilion. */
+.calm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--calm-vermilion) 70%, transparent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .calm-link:hover {
+    color: var(--calm-vermilion);
+    text-decoration-color: currentColor;
+  }
+
+  html:is([data-stage="static"], [data-stage="failed"]) .calm-cta__main:hover {
+    background: var(--calm-vermilion);
+  }
+}
+
+/* A wide view: the label sits on the wall beside the scroll, the name over the pitch, set large. */
+@media (orientation: landscape) and (min-width: 48rem) {
+  html:is([data-stage="static"], [data-stage="failed"]) .beat[data-beat="foot"] .beat__text {
+    top: 50%;
+    right: auto;
+    left: var(--gutter);
+    translate: 0 -50%;
+    /* the wall left of the scroll: the still covers max(100vw, 160lvh) wide, the scroll its middle 24 % */
+    max-width: calc(50vw - 0.12 * max(100vw, 160lvh) - var(--gutter) - 2rem);
+  }
+
+  html:is([data-stage="static"], [data-stage="failed"]) .beat__pitch {
+    max-width: 11em;
+    margin-top: 1rem;
+    font-size: clamp(1.75rem, 3.4vw, 3.25rem);
+    line-height: 1.02;
+  }
+
+  html:is([data-stage="static"], [data-stage="failed"]) .film-name {
+    font-size: 12px;
   }
 }

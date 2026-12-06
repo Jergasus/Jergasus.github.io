@@ -320,6 +320,13 @@
         "body": "Escríbeme por WhatsApp o por correo y hablamos de tu proyecto."
       }
     },
+    "stills": {
+      "foot": "Un rollo colgante en una pared oscura: un montaje de brocado azul oscuro alrededor de una pintura a tinta de un torii rojo al pie de un camino de piedra entre pinos, firmada «Jesús García» con un pequeño sello rojo.",
+      "climb": "Dibujo a tinta de un torii rojo al pie de una escalera de piedra, con más puertas rojas subiendo detrás entre cedros pintados a pincel.",
+      "clouds": "Dentro de un túnel de torii rojos muy juntos sobre escalones de piedra que suben hacia una niebla blanca.",
+      "descent": "Nubes de tinta que se abren sobre una plaza cercada vista desde arriba: puestos de madera, un estanque redondo y oscuro y un camino de piedra.",
+      "hub": "Una plaza dibujada a tinta vista desde arriba: puestos de madera con noren de colores alrededor de un estanque redondo con carpas, un gran alcanforero detrás y una valla baja alrededor."
+    },
     "live": {
       "explore": "Explorar la web de {name}",
       "tap": "Toca para explorar",

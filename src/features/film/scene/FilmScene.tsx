@@ -268,6 +268,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
     return done;
   };
   const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
+  /** The last resort (spec §2, §8b): lite still under 20 fps for ~4 s, the film gives way to the calm page. */
+  const rescue = createPerfMonitor({ threshold: 20, windowMs: 4000 });
   /** The stall woken on the plaza (Task 5e): its glow, its brush mark, its noren's swing. */
   const wake = createWake();
   let resumes = filmState.resumes;
@@ -364,12 +366,22 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       if (resumes !== filmState.resumes) {
         resumes = filmState.resumes;
         monitor.resume();
+        rescue.resume();
       }
       monitor.sample(rawDt * 1000);
       filmState.fps = monitor.fps();
       if (!filmState.lite && !filmState.holdTier && monitor.shouldDowngrade()) {
         filmState.lite = true;
         host.setDpr(1);
+      }
+      // Its own window starts once lite is on and the world is in (a load's long frames are not a trend), with its
+      // warm-up: the downgrade's first frames are not one either.
+      if (ready && filmState.lite && !filmState.holdTier && !filmState.noRescue) {
+        rescue.sample(rawDt * 1000);
+        if (rescue.shouldDowngrade()) {
+          hooks.onError();
+          return;
+        }
       }
 
       // A stall's story: which, and how its site builds (its data).
@@ -893,6 +905,8 @@ export default function FilmScene(props: FilmSceneProps) {
       last = t;
       if (start < 0) start = t;
       try {
+        // E2E only (inlined away in the deploy build): a thrown frame, the scene's failure path.
+        if (process.env.NEXT_PUBLIC_E2E === '1' && window.__filmThrow) throw new Error('E2E: a thrown frame');
         world?.update((t - start) / 1000, dt);
       } catch {
         fail();

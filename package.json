@@ -13,7 +13,7 @@
     "icons": "node scripts/generate-icons.mjs",
     "shop": "node scripts/optimize-shop.mjs",
     "street": "node scripts/optimize-shop.mjs art/blender/out/street/street.raw.glb public/street",
-    "stills": "tsx scripts/render-stills.ts",
+    "stills": "tsx scripts/capture-stills.ts",
     "og": "tsx scripts/generate-og.ts"
   },
   "dependencies": {

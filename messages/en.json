@@ -320,6 +320,13 @@
         "body": "Message me on WhatsApp or by email and let’s talk about your project."
       }
     },
+    "stills": {
+      "foot": "A hanging scroll on a dark wall: a dark blue brocade mounting around an ink painting of a red torii at the foot of a stone path between pines, signed “Jesús García” with a small red seal.",
+      "climb": "An ink drawing of a red torii at the foot of a stone stairway, more red gates rising behind it between brush-painted cedars.",
+      "clouds": "Inside a tunnel of red torii set close together over stone steps that climb into a white mist.",
+      "descent": "Ink clouds parting over a walled plaza seen from above: wooden stalls, a dark round pond and a stone path.",
+      "hub": "A plaza drawn in ink, seen from above: wooden stalls with coloured noren around a round koi pond, a large camphor tree behind it and a low fence all around."
+    },
     "live": {
       "explore": "Explore the {name} website",
       "tap": "Tap to explore",

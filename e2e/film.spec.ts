@@ -188,7 +188,7 @@ test.describe('reduced motion', () => {
     await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(0);
     expect((await film(page))!.canvas).toBe(false);
     for (const beat of BEATS) await expect(page.locator(`#${beat.anchor} :is(h1, h2)`), beat.id).toBeVisible();
-    await expect(page.locator('#inicio [data-stage-still]')).toBeVisible();
+    await expect(page.locator('#inicio [data-calm-still="foot"]')).toBeVisible();
     await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
   });
 });

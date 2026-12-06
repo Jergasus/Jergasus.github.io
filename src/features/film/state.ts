@@ -14,6 +14,11 @@ export const filmState = {
   lite: false,
   /** E2E only (`window.__filmHoldTier`): the runtime monitor never drops the tier, so a budget test measures the tier it asked for. */
   holdTier: false,
+  /**
+   * E2E only (`window.__filmNoRescue`, set for every test by e2e/fixtures.ts): the monitor's last resort (lite
+   * still too slow: the calm page) never fires, so a suite under parallel load never loses its film.
+   */
+  noRescue: false,
   /** The scroll's exact progress, 0..1 (filmProgress). */
   target: 0,
   /** The rendered progress: damped toward `target`, the only damped value of the film. */
@@ -255,6 +260,9 @@ declare global {
   interface Window {
     __film?: FilmState;
     __filmHoldTier?: boolean;
+    __filmNoRescue?: boolean;
+    /** E2E only: the next frame throws (the scene's failure path). */
+    __filmThrow?: boolean;
     /** E2E only: mounts the film's 3D scene anew (its old one unmounted first). */
     __filmRemount?: () => void;
   }
@@ -268,4 +276,5 @@ export function exposeFilmDebug(): void {
   if (process.env.NEXT_PUBLIC_E2E !== '1') return;
   window.__film = filmState;
   filmState.holdTier = window.__filmHoldTier === true;
+  filmState.noRescue = window.__filmNoRescue === true;
 }

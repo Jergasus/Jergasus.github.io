@@ -4,8 +4,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getProject } from '@/content/projects';
 import { SITE_NAME } from '@/content/site';
 import type { ProjectSlug } from '@/content/projects';
-import type { SectionId } from '@/content/showcase';
-import { BEATS, beatMid, beatValues, type Beat, type BeatId } from '@/content/story';
+import { BEATS, beatMid, beatValues, type Beat } from '@/content/story';
 import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 import { FILM_CUE } from '@/features/film/chrome';
@@ -14,19 +13,19 @@ import { STORY_HEIGHT_VH, STORY_STORIES, type Story } from '@/features/film/shop
 import { LiveSite, LiveSiteButton, type LiveItem } from '@/features/film/LiveSite';
 import { StructuredData } from '@/features/seo/StructuredData';
 import { personJsonLd } from '@/features/seo/jsonld';
+import { WhatsappLogoIcon, EnvelopeSimpleIcon } from '@phosphor-icons/react/ssr';
+import { contact, mailtoHref, whatsappHref } from '@/content/contact';
+import { CalmStalls } from './CalmStalls';
+import { CalmStill } from './CalmStill';
 import { FilmContact } from './FilmContact';
 import { HubBar, HubList, HubOverlay } from './HubParts';
 import { PondPanel } from './PondPanel';
 import { SiteFooter } from './SiteFooter';
-import { StageStill } from './StageStill';
+import { stillOf } from './stills';
 import { WhatsAppPill } from './WhatsAppPill';
 
-/** The existing renders that stand in for a beat on the static tier (the real stills come in Task 6). */
-const STILLS: Partial<Record<BeatId, SectionId>> = {
-  foot: 'hero',
-  hub: 'los-3-toboganes',
-  finale: 'contact',
-};
+/** How wide a beat's still shows on a wider view (globals.css `.calm-still`): its column, or the whole first screen. */
+const STILL_SIZES = { beat: '(min-width: 64rem) 58vw, 92vw', cover: 'max(100vw, 160lvh)' } as const;
 
 /**
  * One beat of the film as HTML (spec §8d): its text is visually hidden while
@@ -37,8 +36,10 @@ const STILLS: Partial<Record<BeatId, SectionId>> = {
  */
 async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
   const t = await getTranslations({ locale, namespace: `film.beats.${beat.id}` });
-  const still = STILLS[beat.id];
+  const tStill = await getTranslations({ locale, namespace: 'film.stills' });
+  const still = stillOf(beat.id);
   const heading = `${beat.anchor}-heading`;
+  const opening = beat.id === 'foot';
   return (
     <section
       id={beat.anchor}
@@ -47,23 +48,60 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
       className="beat"
       style={{ '--mid': beatMid(beat) } as CSSProperties}
     >
-      {beat.id === 'foot' ? (
-        <h1 id={heading} tabIndex={-1} className="beat__title">
-          <span data-film-name className="film-name">
-            {SITE_NAME}
-          </span>
-          <span className="beat__sr">, {t('title')}</span>
-        </h1>
-      ) : (
-        <h2 id={heading} tabIndex={-1} className="beat__title beat__sr">
-          {t('title')}
-        </h2>
+      {/* The calm page (spec §2, §8i): one still of the film per beat, its box in the HTML so nothing shifts. */}
+      {still && (
+        <div className={opening ? 'calm-still calm-still--cover' : 'calm-still'}>
+          <CalmStill
+            still={still}
+            alt={tStill(beat.id as 'foot')}
+            sizes={opening ? STILL_SIZES.cover : STILL_SIZES.beat}
+            cover={opening}
+          />
+        </div>
       )}
-      <p className="beat__body beat__sr">{t('body', beatValues(beat.id, locale))}</p>
-      {still && <StageStill id={still} locale={locale} />}
+      <div className="beat__text">
+        {opening ? (
+          <h1 id={heading} tabIndex={-1} className="beat__title">
+            <span data-film-name className="film-name">
+              {SITE_NAME}
+            </span>
+            <span className="beat__sr">
+              <span className="beat__comma">, </span>
+              <span className="beat__pitch">{t('title')}</span>
+            </span>
+          </h1>
+        ) : (
+          <h2 id={heading} tabIndex={-1} className="beat__title beat__sr">
+            {t('title')}
+          </h2>
+        )}
+        <p className="beat__body beat__sr">{t('body', beatValues(beat.id, locale))}</p>
+        {beat.id === 'finale' && <CalmCta locale={locale} />}
+      </div>
       {beat.project && <ExploreCue slug={beat.project} cueKey={FILM_CUE} title={t('title')} locale={locale} />}
       {beat.id === 'hub' && <HubList locale={locale} />}
+      {beat.id === 'hub' && <CalmStalls locale={locale} />}
     </section>
+  );
+}
+
+/** The calm page's call to action, under "Hablemos" (the film's is the WhatsApp pill): WhatsApp, then email. */
+async function CalmCta({ locale }: { locale: Locale }) {
+  const [tHome, tContact] = await Promise.all([
+    getTranslations({ locale, namespace: 'home' }),
+    getTranslations({ locale, namespace: 'contact' }),
+  ]);
+  return (
+    <p className="calm-cta">
+      <a className="calm-cta__main" href={whatsappHref(tContact('whatsappMessage'))}>
+        <WhatsappLogoIcon aria-hidden="true" size={22} weight="fill" />
+        {tHome('whatsappCta')}
+      </a>
+      <a className="calm-link" href={mailtoHref()}>
+        <EnvelopeSimpleIcon aria-hidden="true" size={18} />
+        {contact.email}
+      </a>
+    </p>
   );
 }
 

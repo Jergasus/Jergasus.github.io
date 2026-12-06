@@ -669,12 +669,13 @@ test('a failed shot: the story is never held, it reaches its hold without the pa
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('the static tier keeps the explore button and the case link in the calm page', async ({ page }) => {
+  test('the calm page keeps the way into the real site and the case link, on the stall', async ({ page }) => {
     await stubClient(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
-    await expect(cue(page).getByRole('link', { name: /Leer el caso/ })).toBeVisible();
-    const button = exploreButton(page);
+    const stall = page.locator(`[data-calm-stall="${SLUG}"]`);
+    await expect(stall.getByRole('link', { name: /Leer el caso/ })).toBeVisible();
+    const button = stall.getByRole('button', { name: 'Explorar la web de Le Tigre Cakes' });
     await expect(button).toBeVisible();
     await button.click();
     await expect(frame(page)).toHaveAttribute('src', LIVE);

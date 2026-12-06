@@ -192,24 +192,18 @@ test('the panel holds the focus while it is open: Tab and Shift+Tab never leave 
 
 test.describe('with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
-  test('no dive: the same panel cross-fades in from the pond\'s key, and Esc closes it', async ({ page }) => {
+  test('no dive: the calm page reads the pond\'s bio and contact in place; its way there is a plain link', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
-    const key = page.locator('[data-pond-key]');
-    await expect(key).toHaveAttribute('href', '#hablemos');
+    const key = page.locator('[data-calm-stalls] a[href="#estanque"]');
     await key.click();
-    await expect(page.locator('html')).toHaveAttribute('data-pond', 'open');
-    const panel = page.locator('[data-pond-panel]');
-    await expect(panel).toHaveAttribute('role', 'dialog');
-    // a cross-fade: opacity alone, 300 ms
-    const t = await panel.evaluate((e) => ({ p: getComputedStyle(e).transitionProperty, d: getComputedStyle(e).transitionDuration }));
-    expect(t.p).toContain('opacity');
-    expect(t.d).toContain('0.3s');
-    await expect(panel.getByRole('heading', { level: 2, name: 'Jesús García' })).toBeVisible();
-    await expect(panel.locator('form')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/#estanque$/);
     await expect(page.locator('html')).not.toHaveAttribute('data-pond', /.*/);
+    const panel = page.locator('[data-pond-panel]');
     await expect(panel).not.toHaveAttribute('role', 'dialog');
+    await expect(panel.getByRole('heading', { level: 2, name: 'Jesús García' })).toBeInViewport();
+    await expect(panel.locator('form')).toBeVisible();
+    await expect(panel.locator('[data-pond-close]')).toBeHidden();
   });
 });
 

@@ -18,7 +18,7 @@ export async function PondPanel({ locale, children }: { locale: Locale; children
       <button type="button" data-pond-close className="pond-close" aria-label={t('close')} title={t('close')}>
         <ArrowUpIcon aria-hidden="true" size={22} weight="bold" />
       </button>
-      <section aria-labelledby="pond-heading" className="pond-about">
+      <section id="estanque" aria-labelledby="pond-heading" className="pond-about">
         <h2 id="pond-heading" tabIndex={-1} className="pond-about__name">
           {SITE_NAME}
         </h2>

@@ -7,6 +7,11 @@ const HYDRATION = /hydrat|did not match|Minified React error #(418|419|421|422|4
 
 export const test = base.extend({
   page: async ({ page }, run) => {
+    // The film's last resort (lite still too slow: the calm page) stays off under the suite's parallel load;
+    // film.spec.ts turns it back on where it tests it.
+    await page.addInitScript(() => {
+      (window as Window & { __filmNoRescue?: boolean }).__filmNoRescue = true;
+    });
     const errors: string[] = [];
     page.on('console', (message) => {
       if (message.type() === 'error' && HYDRATION.test(message.text())) errors.push(message.text());

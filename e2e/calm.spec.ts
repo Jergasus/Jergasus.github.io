@@ -1,0 +1,289 @@
+import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { BEATS, beatValues } from '@/content/story';
+import { projects } from '@/content/projects';
+import { STILLS } from '@/features/home/stills';
+import { expect, test } from './fixtures';
+
+// The calm page (spec §2, §8i; Task 6): reduced motion, no WebGL, or a film that fails read the same story as a
+// calm vertical page: the still of the open scroll with the name and the pitch, one still of the film per beat
+// with its line, the stalls as links, the call to action, the pond's bio and contact. And every way the film can
+// fail lands there, where the visitor was, with no canvas left behind.
+
+test.describe.configure({ timeout: 120_000 });
+const READY = { timeout: 60_000 };
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
+type Messages = {
+  film: { beats: Record<string, { title: string; body: string }>; stills: Record<string, string>; live: { explore: string } };
+  works: { readCase: string; visit: string };
+  home: { whatsappCta: string };
+};
+const LOCALES = [
+  { locale: 'es', prefix: '/', messages: readJson('messages/es.json') as Messages },
+  { locale: 'ca', prefix: '/ca/', messages: readJson('messages/ca.json') as Messages },
+  { locale: 'en', prefix: '/en/', messages: readJson('messages/en.json') as Messages },
+] as const;
+
+const html = (page: Page) => page.locator('html');
+const anchorOf = (id: string) => BEATS.find((b) => b.id === id)!.anchor;
+
+/** The film's progress → its scroll (the film's own wrapper), and waits until the film is there. */
+async function scrollFilmTo(page: Page, t: number) {
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-film]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, t);
+  await expect.poll(() => page.evaluate((at) => Math.abs(window.__film!.p - at), t), READY).toBeLessThan(0.0005);
+}
+
+/** The calm page landed where it should: the element's top within the first screen, no film left behind. */
+async function landedOn(page: Page, selector: string) {
+  await expect(page.locator('[data-film-canvas]')).toHaveCount(0);
+  await expect(page.locator('canvas:not(.ink-trail)')).toHaveCount(0);
+  await expect.poll(() => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(120);
+  await expect.poll(() => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBeGreaterThan(0);
+}
+
+test.describe('the calm page', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  for (const { locale, prefix, messages } of LOCALES) {
+    test(`${locale}: the open scroll with the name and the pitch, a still and a line per beat, the stalls, the CTA, the pond`, async ({ page }) => {
+      await page.goto(prefix);
+      await expect(html(page)).toHaveAttribute('data-stage', 'static');
+      // the opening: its still, the name and the pitch (the h1), in view
+      const h1 = page.locator('#inicio h1');
+      await expect(h1).toBeVisible();
+      await expect(h1).toContainText('Jesús García');
+      await expect(h1.locator('.beat__pitch')).toBeVisible();
+      await expect(h1.locator('.beat__pitch')).toHaveText(messages.film.beats.foot.title);
+      // one still per beat, its alt the still's own description; then its heading and its line, visible
+      for (const still of STILLS) {
+        const img = page.locator(`#${anchorOf(still.id)} [data-calm-still="${still.id}"] img`);
+        await expect(img, still.id).toHaveAttribute('alt', messages.film.stills[still.id]);
+        if (still.id === 'foot') continue;
+        const section = page.locator(`#${anchorOf(still.id)}`);
+        await expect(section.locator('h2'), still.id).toHaveText(messages.film.beats[still.id].title);
+        const values = beatValues(still.id, locale);
+        await expect(section.locator('.beat__body'), still.id).toHaveText(messages.film.beats[still.id].body.replace(/\{(\w+)\}/g, (_, k: string) => values[k]));
+        await section.locator('h2').scrollIntoViewIfNeeded();
+        await expect(section.locator('h2'), still.id).toBeVisible();
+        await expect(section.locator('.beat__body'), still.id).toBeVisible();
+      }
+      // every stall reachable: its case page, and its real site (over the page for a stall with a story, else a new tab)
+      const stalls = page.locator('[data-calm-stalls]');
+      await expect(stalls).toBeVisible();
+      for (const project of projects) {
+        const card = stalls.locator(`[data-calm-stall="${project.slug}"]`);
+        await expect(card.getByRole('heading', { level: 3 })).toHaveText(project.name);
+        if (project.hasCaseStudy) await expect(card.getByRole('link', { name: new RegExp(messages.works.readCase) })).toHaveAttribute('href', `${prefix}work/${project.slug}/`.replace(/^\/\//, '/'));
+        if (project.liveUrl && project.film)
+          await expect(card.getByRole('button', { name: messages.film.live.explore.replace('{name}', project.name) })).toBeVisible();
+        else if (project.liveUrl) await expect(card.locator(`a[href="${project.liveUrl}"]`)).toHaveAttribute('target', '_blank');
+      }
+      await expect(page.locator('[data-hub-list]')).toBeHidden();
+      // the CTA, then the pond's bio and contact, in place (no dialog)
+      const cta = page.locator('#contacto .calm-cta');
+      await expect(cta.getByRole('link', { name: messages.home.whatsappCta })).toHaveAttribute('href', /^https:\/\/wa\.me\/34633732440\?text=/);
+      await expect(page.locator('#estanque h2')).toHaveText('Jesús García');
+      await page.locator('#estanque').scrollIntoViewIfNeeded();
+      await expect(page.locator('#estanque .pond-about__bio')).toBeVisible();
+      await expect(page.locator('#hablemos form')).toBeVisible();
+      await expect(page.locator('[data-pond-panel]')).not.toHaveAttribute('role', 'dialog');
+    });
+
+    test(`${locale}: no axe violations; headings in order, one h1; landmarks`, async ({ page }) => {
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 1440, height: 900 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await page.goto(prefix);
+        await expect(html(page)).toHaveAttribute('data-stage', 'static');
+        await page.evaluate(() => document.fonts.ready);
+        const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+        expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`)), `${viewport.width}`).toEqual([]);
+      }
+      const levels = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].filter((h) => h.checkVisibility()).map((h) => Number(h.tagName[1])),
+      );
+      expect(levels[0]).toBe(1);
+      expect(levels.filter((l) => l === 1)).toHaveLength(1);
+      for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1], `heading ${i}: ${levels.join(',')}`).toBeLessThanOrEqual(1);
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await expect(page.getByRole('contentinfo')).toHaveCount(1);
+      await expect(page.locator('[data-calm-stalls]')).toHaveRole('navigation');
+    });
+  }
+
+  for (const viewport of [
+    { width: 390, height: 844, opening: /foot\.screen-\d+\./, beat: /climb\.tall-\d+\./ },
+    { width: 1440, height: 900, opening: /foot\.wide-\d+\./, beat: /climb\.wide-\d+\./ },
+  ]) {
+    test(`at ${viewport.width}: the crop for the view, the LCP is the HTML text, nothing shifts, no sideways scroll`, async ({ page, browserName }) => {
+      test.skip(browserName !== 'chromium', 'largest-contentful-paint and layout-shift are Chromium\'s');
+      await page.setViewportSize(viewport);
+      await page.addInitScript(() => {
+        const w = window as Window & { __shifts?: number; __lcp?: { tag: string; text: boolean }[] };
+        w.__shifts = 0;
+        w.__lcp = [];
+        // Shifts once the calm page is laid out (the switch from the film's wrapper happens before it).
+        new PerformanceObserver((list) => {
+          if (document.documentElement.dataset.stage !== 'static') return;
+          for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) w.__shifts! += e.value;
+        }).observe({ type: 'layout-shift', buffered: false });
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries() as (PerformanceEntry & { element?: Element })[])
+            w.__lcp!.push({ tag: e.element?.tagName ?? '', text: !(e.element instanceof HTMLImageElement) });
+        }).observe({ type: 'largest-contentful-paint', buffered: true });
+      });
+      await page.goto('/');
+      await expect(html(page)).toHaveAttribute('data-stage', 'static');
+      const opening = page.locator('[data-calm-still="foot"] img');
+      await expect.poll(() => opening.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), READY).toBe(true);
+      expect(await opening.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(viewport.opening);
+      await expect(opening).toHaveAttribute('loading', 'eager');
+      // the beats' stills wait for their beat
+      for (const still of STILLS.filter((s) => s.id !== 'foot')) await expect(page.locator(`[data-calm-still="${still.id}"] img`)).toHaveAttribute('loading', 'lazy');
+      const beat = page.locator('[data-calm-still="climb"] img');
+      await beat.scrollIntoViewIfNeeded();
+      await expect.poll(() => beat.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), READY).toBe(true);
+      expect(await beat.evaluate((el: HTMLImageElement) => el.currentSrc)).toMatch(viewport.beat);
+      // every still in, scrolled through to the end
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 400) {
+          window.scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 30));
+        }
+      });
+      for (const still of STILLS) await expect.poll(() => page.locator(`[data-calm-still="${still.id}"] img`).evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), READY).toBe(true);
+      const at = await page.evaluate(() => {
+        const w = window as Window & { __shifts?: number; __lcp?: { tag: string; text: boolean }[] };
+        return { shifts: w.__shifts!, lcp: w.__lcp!, wide: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      expect(at.shifts).toBeLessThan(0.001);
+      expect(at.lcp.length).toBeGreaterThan(0);
+      expect(at.lcp.every((e) => e.text), JSON.stringify(at.lcp)).toBe(true);
+      expect(at.wide).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('a deep link to a beat lands on its section; a link to a stall\'s story, on its stall', async ({ page }) => {
+    await page.goto('/#nubes');
+    await expect(html(page)).toHaveAttribute('data-stage', 'static');
+    await landedOn(page, '#nubes');
+    await expect(page.locator('#nubes h2')).toBeFocused();
+    await page.goto('/en/?tienda=los-3-toboganes');
+    await expect(html(page)).toHaveAttribute('data-stage', 'static');
+    await landedOn(page, '[data-calm-stall="los-3-toboganes"]');
+    expect(new URL(page.url()).search).toBe('');
+  });
+});
+
+// The film never pays for the stills (its LCP, its load): not one request for them, to the end of the scroll.
+test('the film downloads no still', async ({ page }) => {
+  const seen: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/film/stills/')) seen.push(request.url());
+  });
+  await page.goto('/');
+  await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[data-calm-still] picture, picture[data-calm-still]')).toHaveCount(0);
+  expect(seen).toEqual([]);
+});
+
+/* ------------------------------------------------------------ the film's ways out */
+
+test('no WebGL: the calm page, its stills, no canvas', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (/webgl/.test(type)) return null;
+      return (get as (...a: unknown[]) => unknown).call(this, type, ...rest);
+    } as typeof get;
+  });
+  await page.goto('/#subida');
+  await expect(html(page)).toHaveAttribute('data-stage', 'static');
+  await landedOn(page, '#subida');
+  await expect(page.locator('[data-calm-still="climb"] img')).toBeVisible();
+});
+
+test('the ink world fails to load (its GLB blocked): the calm page, on the beat the link asked for', async ({ page }) => {
+  await page.route('**/film/ink/world.pk.glb', (route) => route.abort());
+  await page.goto('/#descenso');
+  await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
+  await landedOn(page, '#descenso');
+  await expect(page.locator('[data-calm-still="descent"] img')).toBeVisible();
+});
+
+test('a WebGL context lost for good mid-journey: the calm page, on the beat the visitor was watching', async ({ page }) => {
+  await page.goto('/');
+  await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
+  await scrollFilmTo(page, 0.46);
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-film-canvas] canvas')!;
+    const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGLRenderingContext;
+    gl.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
+  await landedOn(page, '#nubes');
+  await expect(page.locator('[data-calm-still="clouds"] img')).toBeVisible();
+});
+
+test('a frame that throws on the plaza: the calm page, on the plaza\'s stalls', async ({ page }) => {
+  await page.goto('/#plaza');
+  await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
+  await page.evaluate(() => ((window as Window & { __filmThrow?: boolean }).__filmThrow = true));
+  await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
+  await landedOn(page, '#plaza');
+  await expect(page.locator('[data-calm-stalls]')).toBeVisible();
+});
+
+test('a frame that throws inside a stall\'s story: the calm page, on that stall', async ({ page }) => {
+  await page.goto('/?tienda=le-tigre-cakes');
+  await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
+  await expect.poll(() => page.evaluate(() => window.__film!.shop.slug), READY).toBe('le-tigre-cakes');
+  await page.evaluate(() => ((window as Window & { __filmThrow?: boolean }).__filmThrow = true));
+  await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
+  await landedOn(page, '[data-calm-stall="le-tigre-cakes"]');
+  await expect(page.locator('[data-shop-story]')).toBeHidden();
+});
+
+// The runtime monitor (spec §8b): ~2 s under 40 fps drops the film to lite; lite still under 20 fps for ~4 s is its
+// last resort, the calm page. Every frame made slow on purpose (a busy main thread in each animation frame).
+for (const busy of [{ ms: 25, ends: 'lite' }, { ms: 80, ends: 'calm' }] as const) {
+  test(`frames of ${busy.ms} ms: the monitor ${busy.ends === 'lite' ? 'drops to lite and the film plays on' : 'drops to lite, then gives way to the calm page'}`, async ({ page }) => {
+    await page.addInitScript((ms) => {
+      (window as Window & { __filmNoRescue?: boolean }).__filmNoRescue = false;
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) =>
+        raf((t) => {
+          if (document.documentElement.dataset.stage === 'ready') {
+            const end = performance.now() + ms;
+            while (performance.now() < end) {
+              /* a slow frame */
+            }
+          }
+          cb(t);
+        });
+    }, busy.ms);
+    await page.goto('/#subida');
+    await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
+    await expect.poll(() => page.evaluate(() => window.__film!.lite), { timeout: 15_000 }).toBe(true);
+    if (busy.ends === 'lite') {
+      await page.waitForTimeout(8000);
+      await expect(html(page)).toHaveAttribute('data-stage', 'ready');
+      expect(await page.evaluate(() => window.__film!.fps)).toBeGreaterThan(20);
+    } else {
+      await expect(html(page)).toHaveAttribute('data-stage', 'failed', { timeout: 20_000 });
+      await landedOn(page, '#subida');
+    }
+  });
+}
