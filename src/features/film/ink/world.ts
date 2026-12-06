@@ -10,6 +10,7 @@ import {
   CatmullRomCurve3,
   CustomBlending,
   DataTexture,
+  DynamicDrawUsage,
   DoubleSide,
   Float32BufferAttribute,
   Group,
@@ -244,6 +245,10 @@ export interface InkWorld {
   light(at: { x: number; z: number; rotY: number } | null, wake: { glow: number; draw: number; swing: number }): void;
   /** Under the pond's water (0 above .. 1 under, Task 5b): the ink-wash underwater view and its bubbles. */
   under(amount: number): void;
+  /** The pond dive's frame (Task 5f): the ripple from the struck point, the bubbles' burst and its clock, the shafts. */
+  dive(d: { ripple: number; at: readonly [number, number]; burst: number; burstT: number; shafts: number }): void;
+  /** The koi as the school has them now (school.ts): where each is, its heading, its beat, its kind and length. */
+  koi(fish: readonly { x: number; z: number; h: number; phase: number; kind: number; len: number }[]): void;
   /** For checks (E2E): hides the climb's clouds or the torii (to find what each covers on screen). */
   show(what: { clouds?: boolean; gates?: boolean }): void;
   dispose(): void;
@@ -435,7 +440,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   g.add(strokes);
   await idle();
   // the pond and its koi
-  const { bubbles } = buildPond(g, data.pond);
+  const { bubbles, koiState, koiLook } = buildPond(g, data.pond);
   await idle();
   // the cloud sea the climb rises into: camera-facing ink-wash cards on and around the stairs
   const cloudTex = mistNoise();
@@ -495,6 +500,25 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       bgU.uSky.value = a.sky;
       shared.uFar.value = a.far;
       far.visible = a.far > 0;
+    },
+    dive(d) {
+      shared.uDiveRipple.value = d.ripple;
+      shared.uDiveAt.value.set(d.at[0], d.at[1]);
+      shared.uShafts.value = d.shafts;
+      const bu = (bubbles.material as ShaderMaterial).uniforms;
+      bu.uBurst.value = d.burst;
+      bu.uBurstT.value = d.burstT;
+    },
+    koi(fish) {
+      const st = koiState.array as Float32Array;
+      const lk = koiLook.array as Float32Array;
+      fish.slice(0, 9).forEach((f, i) => {
+        st.set([f.x, f.z, f.h, f.phase], i * 4);
+        lk[i * 2] = f.kind;
+        lk[i * 2 + 1] = f.len;
+      });
+      koiState.needsUpdate = true;
+      koiLook.needsUpdate = true;
     },
     under(amount) {
       shared.uUnder.value = amount;
@@ -598,7 +622,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
     vertexShader: /* glsl */ `attribute float rim; varying float vRim; varying vec3 vW;
       void main(){ vRim = rim; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR, uDrop, uPondWake;
+      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR, uDrop, uPondWake, uDiveRipple; uniform vec2 uDiveAt;
       ${CLOUD_GLSL}
       ${UNDER_GLSL}
       varying float vRim; varying vec3 vW;
@@ -614,10 +638,20 @@ function buildPond(group: Group, pond: InkData['pond']) {
         float rr = length(vW.xz - uC.xz);
         float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vn(vW * 0.8) * 3.0)) * 0.22 * deep;
         d = max(0.0, d - ring);
+        // the dive (Task 5f): a ring of lighter water from where it was struck, and the surface alive as the camera
+        // comes near: fine rings round that point, a pale reflection of the sky toward the far side, the trees' dark
+        vec2 dq = vW.xz - (uC.xz + uDiveAt);
+        float dr = length(dq);
+        float R0 = uDiveRipple * 5.5;
+        d = max(0.0, d - exp(-pow((dr - R0) * 4.0, 2.0)) * (1.0 - uDiveRipple) * 0.7 * step(0.001, uDiveRipple));
+        d = max(0.0, d - smoothstep(0.7, 1.0, sin(dr * 11.0 - uTime * 4.5 + vn(vW * 2.0) * 1.5)) * 0.26 * exp(-dr * 0.45) * step(0.001, uDiveRipple + uPondWake));
+        vec3 V = normalize(cameraPosition - vW);
+        float sky = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
+        d = mix(d, d * 0.72, sky * 0.6) + 0.05 * smoothstep(0.55, 0.8, vn(vW * vec3(0.6, 0.0, 0.6) + 3.0)) * (1.0 - deep * 0.5);
         // woken (Task 5e): rings of lighter water spreading from its heart while the pond is hovered or focused
         for (int k = 0; k < 2; k++) {
           float R = fract(uTime * 0.42 + float(k) * 0.5) * 4.4;
-          d = max(0.0, d - exp(-pow((rr - R) * 4.0, 2.0)) * (1.0 - R / 4.4) * 0.42 * uPondWake);
+          d = max(0.0, d - exp(-pow((rr - R) * 3.2, 2.0)) * (1.0 - R / 4.4) * 0.62 * uPondWake);
         }
         // the dive's ink drop: a blot spreading from the centre with a ragged, wet edge and a darker ring
         float spread = uDrop * 6.5;
@@ -642,8 +676,10 @@ function buildPond(group: Group, pond: InkData['pond']) {
   }));
   water.frustumCulled = false;
   group.add(water);
-  // koi: one fish, instanced, swimming in the vertex shader
-  const body = new SphereGeometry(0.5, 12, 7);
+  // koi (Task 5f): one fish, instanced, nine in one draw call; where each swims, its heading and its body's beat come
+  // from the school's simulation (school.ts, stepped by the scene) every frame. A smooth body and a forked tail
+  // with curved edges, so it holds up close (the dive passes near them).
+  const body = new SphereGeometry(0.5, 28, 14);
   const bp = body.attributes.position;
   const P: number[] = [];
   const part: number[] = [];
@@ -655,7 +691,8 @@ function buildPond(group: Group, pond: InkData['pond']) {
   }
   const I = Array.from(body.index!.array as ArrayLike<number>);
   body.dispose();
-  const tri = (vs: number[][]) => {
+  /** A fin as a fan of points round a root (its first), drawn both sides. */
+  const fan = (vs: number[][]) => {
     const b = P.length / 3;
     for (const v of vs) {
       P.push(v[0], v[1], v[2]);
@@ -663,51 +700,51 @@ function buildPond(group: Group, pond: InkData['pond']) {
     }
     for (let i = 1; i < vs.length - 1; i++) I.push(b, b + i, b + i + 1, b, b + i + 1, b + i);
   };
-  tri([[-0.48, 0, 0], [-0.84, 0.01, 0.24], [-0.68, 0, 0], [-0.84, -0.01, -0.24]]);
-  for (const s of [-1, 1]) tri([[0.16, -0.01, s * 0.06], [0.09, -0.03, s * 0.19], [0.04, -0.02, s * 0.09]]);
+  // the tail: a forked, curved fan
+  const tail: number[][] = [[-0.46, 0, 0]];
+  for (let k = 0; k <= 16; k++) {
+    const t = k / 16; // round the fork, one lobe to the other
+    const z = (t - 0.5) * 0.52;
+    const notch = 0.13 * Math.exp(-((t - 0.5) ** 2) / 0.012);
+    tail.push([-0.84 + notch + 0.05 * Math.sin(t * Math.PI), 0.01 * (t - 0.5), z]);
+  }
+  fan(tail);
+  // the pectoral fins: small rounded fans
+  for (const s2 of [-1, 1]) {
+    const fin: number[][] = [[0.15, -0.01, s2 * 0.06]];
+    for (let k = 0; k <= 8; k++) {
+      const t = k / 8;
+      fin.push([0.15 - 0.12 * t, -0.03, s2 * (0.07 + 0.12 * Math.sin(t * Math.PI))]);
+    }
+    fan(fin);
+  }
   const kg = new InstancedBufferGeometry();
   kg.setAttribute('position', new Float32BufferAttribute(P, 3));
   kg.setAttribute('part', new Float32BufferAttribute(part, 1));
   kg.setIndex(I);
-  reseed(13);
-  const KINDS = [0, 1, 2, 0, 1, 0, 2, 0, 1];
-  const N = KINDS.length;
-  const ext = pond.outline.reduce((m, p) => Math.max(m, Math.hypot(p[0] - C.x, p[2] - C.z)), 0);
-  const path = new Float32Array(N * 4);
-  const swim = new Float32Array(N * 4);
-  const kind = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    const rx = ext * (0.18 + 0.22 * rnd());
-    const rz = ext * (0.14 + 0.18 * rnd());
-    path.set([(rnd() - 0.5) * ext * 0.5, (rnd() - 0.5) * ext * 0.35, rx, rz * (rnd() < 0.5 ? -1 : 1)], i * 4);
-    swim.set([(0.4 + 0.3 * rnd()) / Math.max(rx, rz), rnd() * 6.283, 0.8 + 0.25 * rnd(), 0.0], i * 4);
-    kind[i] = KINDS[i];
-  }
-  kg.setAttribute('iPath', new InstancedBufferAttribute(path, 4));
-  kg.setAttribute('iSwim', new InstancedBufferAttribute(swim, 4));
-  kg.setAttribute('iKind', new InstancedBufferAttribute(kind, 1));
+  const N = 9;
+  const koiState = new InstancedBufferAttribute(new Float32Array(N * 4), 4);
+  koiState.setUsage(DynamicDrawUsage);
+  const koiLook = new InstancedBufferAttribute(new Float32Array(N * 2), 2);
+  kg.setAttribute('iState', koiState);
+  kg.setAttribute('iLook', koiLook);
   kg.instanceCount = N;
   const koi = new Mesh(kg, new ShaderMaterial({
     uniforms: { ...shared, uC: { value: C } },
     vertexShader: /* glsl */ `
-      attribute float part; attribute vec4 iPath; attribute vec4 iSwim; attribute float iKind;
-      uniform float uTime, uUnder; uniform vec3 uC, uKoi;
+      attribute float part; attribute vec4 iState; attribute vec2 iLook;
+      uniform float uTime, uUnder; uniform vec3 uC;
       varying vec3 vL; varying float vPart, vKind; varying vec3 vW;
       void main(){
-        float L = iSwim.z, t = uTime * iSwim.x + iSwim.y;
-        // they gather where the cursor or finger is over the pond, or on the side of the lit stall (koi.ts):
-        // each fish's loop drawn toward that point and tightened, some keener than others
-        float pull = uKoi.z * (0.6 + 0.4 * fract(iSwim.y * 3.7));
-        vec2 centre = mix(iPath.xy, uKoi.xy + iPath.xy * 0.3, pull);
-        vec2 rad = iPath.zw * mix(1.0, 0.5, pull);
-        vec2 pp = centre + vec2(rad.x * cos(t), rad.y * sin(t));
-        vec2 tg = normalize(vec2(-rad.x * sin(t), rad.y * cos(t)));
-        vec3 f = vec3(tg.x, 0.0, tg.y), s = normalize(cross(vec3(0.0, 1.0, 0.0), f));
+        // iState: x, z (pond-relative), heading, the swim's phase; iLook: kind, length
+        float L = iLook.y;
+        vec3 f = vec3(cos(iState.z), 0.0, sin(iState.z)), s = normalize(cross(vec3(0.0, 1.0, 0.0), f));
         vec3 l = position;
-        l.z += 0.08 * clamp(0.5 - l.x, 0.0, 1.3) * sin(l.x * 7.0 - uTime * 5.0 + iSwim.y);
+        // the body's beat: a wave down it, stronger toward the tail, its rate the simulation's
+        l.z += 0.08 * clamp(0.5 - l.x, 0.0, 1.3) * sin(l.x * 7.0 - iState.w);
         // just under the film of the water: seen from above through it, from below against its light
-        vec3 w = uC + vec3(pp.x, mix(0.02, -0.32, uUnder), pp.y) + (f * l.x + s * l.z + vec3(0.0, l.y * 0.3, 0.0)) * L;
-        vL = position; vPart = part; vKind = iKind; vW = w;
+        vec3 w = uC + vec3(iState.x, mix(0.02, -0.32, uUnder), iState.y) + (f * l.x + s * l.z + vec3(0.0, l.y * 0.3, 0.0)) * L;
+        vL = position; vPart = part; vKind = iLook.x; vW = w;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -737,36 +774,60 @@ function buildPond(group: Group, pond: InkData['pond']) {
   koi.frustumCulled = false;
   koi.renderOrder = 2;
   group.add(koi);
-  // a few bubbles rising from the bed of the pond, seen only under the water (Task 5b): one draw call
-  const NB = 16;
+  // the bubbles (Task 5f), one draw call: a sparse few rising from the bed while under the water, and the crossing's
+  // burst (uBurst 0..1, its clock uBurstT s) streaming up past the camera as it goes under. Ink, not rings: a soft,
+  // uneven rim, a paler body, a glint, varied sizes, each rising with its own wobble.
+  const ext = pond.outline.reduce((m, p) => Math.max(m, Math.hypot(p[0] - C.x, p[2] - C.z)), 0);
+  const NB = 12, NBURST = 34;
   const bub = new InstancedBufferGeometry().copy(new PlaneGeometry(1, 1) as unknown as InstancedBufferGeometry);
-  const seeds = new Float32Array(NB * 4);
+  const seeds = new Float32Array((NB + NBURST) * 4);
   reseed(91);
-  for (let i = 0; i < NB; i++) seeds.set([(rnd() - 0.5) * ext * 0.9, (rnd() - 0.5) * ext * 0.7, rnd(), 0.03 + rnd() * 0.05], i * 4);
+  for (let i = 0; i < NB; i++) seeds.set([(rnd() - 0.5) * ext * 0.9, (rnd() - 0.5) * ext * 0.7, rnd(), 0.02 + rnd() * 0.05], i * 4);
+  // the burst's: -1 in the last slot marks them; their place in front of the camera (x across, z ahead)
+  for (let i = NB; i < NB + NBURST; i++) seeds.set([(rnd() - 0.5) * 2.4, 0.5 + rnd() * 2.6, rnd(), -(0.012 + rnd() * rnd() * 0.07)], i * 4);
   bub.setAttribute('iSeed', new InstancedBufferAttribute(seeds, 4));
-  bub.instanceCount = NB;
+  bub.instanceCount = NB + NBURST;
   const bubbles = new Mesh(bub, new ShaderMaterial({
-    uniforms: { ...shared, uC: { value: C } },
+    uniforms: { ...shared, uC: { value: C }, uBurst: { value: 0 }, uBurstT: { value: 0 } },
     vertexShader: /* glsl */ `
-      attribute vec4 iSeed; uniform float uTime; uniform vec3 uC;
-      varying vec2 vUv;
+      attribute vec4 iSeed; uniform float uTime, uBurst, uBurstT; uniform vec3 uC;
+      varying vec2 vUv; varying float vA, vK;
       void main(){
-        float k = fract(uTime * (0.08 + 0.05 * iSeed.z) + iSeed.z);
-        vec3 c = uC + vec3(iSeed.x + 0.06 * sin(uTime * 2.0 + iSeed.z * 9.0), -1.7 + 1.55 * k, iSeed.y);
+        float burst = iSeed.w < 0.0 ? 1.0 : 0.0;
+        float size = abs(iSeed.w);
+        vec3 c;
+        if (burst > 0.5) {
+          // in front of the camera, streaming up past it: fast first, slower as they rise
+          vec3 fwd = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+          vec3 rgt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+          float rise = uBurstT * (1.6 + 1.4 * iSeed.z) - 1.4 + iSeed.z * 1.2;
+          c = cameraPosition + fwd * iSeed.y + rgt * (iSeed.x + 0.08 * sin(uBurstT * 9.0 + iSeed.z * 20.0)) + vec3(0.0, rise, 0.0);
+          vA = uBurst * smoothstep(-1.6, -0.6, rise - 0.0) * (1.0 - smoothstep(0.6, 1.4, rise));
+        } else {
+          float k = fract(uTime * (0.06 + 0.05 * iSeed.z) + iSeed.z);
+          c = uC + vec3(iSeed.x + 0.07 * sin(uTime * 1.7 + iSeed.z * 9.0), -1.7 + 1.55 * k, iSeed.y + 0.05 * cos(uTime * 1.3 + iSeed.z * 5.0));
+          vA = smoothstep(0.0, 0.15, k) * (1.0 - smoothstep(0.85, 1.0, k));
+        }
         vec3 toCam = cameraPosition - c;
         vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
         vec3 up = normalize(cross(toCam, right));
-        vec3 w = c + (right * position.x + up * position.y) * iSeed.w * 2.0;
-        vUv = uv;
+        vec3 w = c + (right * position.x + up * position.y * (1.0 + 0.12 * sin(uTime * 7.0 + iSeed.z * 30.0))) * size * 2.0;
+        vUv = uv; vK = iSeed.z;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uUnder; varying vec2 vUv;
+      uniform float uUnder; varying vec2 vUv; varying float vA, vK;
       void main(){
-        float r = length(vUv - 0.5) * 2.0;
-        float a = (smoothstep(1.0, 0.8, r) * smoothstep(0.45, 0.8, r) * 0.7 + smoothstep(0.35, 0.0, length(vUv - vec2(0.38, 0.62)) * 2.0) * 0.5) * uUnder;
+        vec2 q = vUv - 0.5;
+        float ang = atan(q.y, q.x);
+        float r = length(q) * 2.0 * (1.0 + 0.06 * sin(ang * 3.0 + vK * 12.0));
+        // a soft, uneven rim of light, a paler body, a glint up and to the left
+        float rim = smoothstep(1.0, 0.82, r) * smoothstep(0.5, 0.85, r) * (0.55 + 0.45 * smoothstep(-1.0, 1.0, sin(ang + vK * 6.0)));
+        float body = smoothstep(1.0, 0.6, r) * 0.12;
+        float glint = smoothstep(0.32, 0.0, length(vUv - vec2(0.36, 0.64)) * 2.0) * 0.55;
+        float a = (rim * 0.6 + body + glint) * vA * uUnder;
         if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(0.82, 0.88, 0.86), a);
+        gl_FragColor = vec4(vec3(0.84, 0.88, 0.86), a);
       }`,
     transparent: true,
     depthWrite: false,
@@ -775,7 +836,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
   bubbles.renderOrder = 3;
   bubbles.visible = false;
   group.add(bubbles);
-  return { water, koi, bubbles };
+  return { water, koi, bubbles, koiState, koiLook };
 }
 
 /**

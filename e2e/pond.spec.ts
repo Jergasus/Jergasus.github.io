@@ -234,7 +234,7 @@ test('a wheel straight after the dive click: the dive goes on (the page beneath 
   }
 });
 
-test('the panel\'s text keeps 4.5:1 over the live underwater scene, at its brightest', async ({ page }) => {
+test('the panel\'s text keeps 7:1 over the live underwater scene, at its brightest (Task 5f)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await atPlaza(page);
   await dive(page);
@@ -272,5 +272,43 @@ test('the panel\'s text keeps 4.5:1 over the live underwater scene, at its brigh
   }
   test.info().annotations.push({ type: 'pond text contrast (worst)', description: worst.toFixed(2) });
   console.log(`pond panel text: worst contrast ${worst.toFixed(2)}:1`);
-  expect(worst).toBeGreaterThanOrEqual(4.5);
+  expect(worst).toBeGreaterThanOrEqual(7);
+});
+
+// Task 5f: the dive's crossing: the waterline sweeps the view while the camera goes under, and is gone once it settles
+// (and again on the way back); the content arrives only after it.
+test('the dive crosses the water: the waterline on the view while it goes under, gone once it settles, and back up the same way', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  // the page's own clock: when the waterline showed, when the content arrived
+  await page.evaluate(() => {
+    const w = window as unknown as { __cross: { line: number[]; open: number } };
+    w.__cross = { line: [], open: -1 };
+    const t0 = performance.now();
+    const tick = () => {
+      const t = performance.now() - t0;
+      if (window.__film!.pond.waterline) w.__cross.line.push(t);
+      if (w.__cross.open < 0 && document.documentElement.dataset.pond === 'open') w.__cross.open = t;
+      if (t < 6000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await dive(page);
+  await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.99);
+  await page.waitForTimeout(300);
+  const c = await page.evaluate(() => (window as unknown as { __cross: { line: number[]; open: number } }).__cross);
+  expect(c.line.length).toBeGreaterThan(3);
+  // the content arrives once the line has crossed
+  expect(c.open).toBeGreaterThan(Math.min(...c.line));
+  expect(await page.evaluate(() => window.__film!.pond.waterline)).toBe(false);
+  // and back up: the line again on the way, gone on the plaza
+  let seen = false;
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 60 && !seen; i++) {
+    seen = await page.evaluate(() => window.__film!.pond.waterline);
+    await page.waitForTimeout(25);
+  }
+  expect(seen).toBe(true);
+  await expect.poll(async () => (await state(page)).pond, READY).toBe('');
+  expect(await page.evaluate(() => window.__film!.pond.waterline)).toBe(false);
 });

@@ -2911,6 +2911,31 @@ html[data-pond="open"] .pond-panel {
   transition: opacity 600ms var(--ease-out);
 }
 
+/* Into the dive the panel is out at once (Task 5f): while the film plays it showed as the page's contact block, and
+ * a fade out from there would flash it over the plaza at the click. It fades in when the dive settles ("open"). */
+html[data-pond="diving"] .pond-panel {
+  transition: none;
+}
+
+/* Task 5f: with the scene, the content arrives once the dive settles: its blocks rise and fade in, a short stagger. */
+html[data-stage="ready"][data-pond] :is(.pond-about > *, .pond-panel > .film-after) {
+  opacity: 0;
+  translate: 0 14px;
+  transition:
+    opacity 380ms var(--ease-out),
+    translate 520ms var(--ease-out);
+}
+
+html[data-stage="ready"][data-pond="open"] :is(.pond-about > *, .pond-panel > .film-after) {
+  opacity: 1;
+  translate: 0 0;
+}
+
+html[data-stage="ready"][data-pond="open"] .pond-about > :nth-child(2) { transition-delay: 60ms; }
+html[data-stage="ready"][data-pond="open"] .pond-about > :nth-child(3) { transition-delay: 120ms; }
+html[data-stage="ready"][data-pond="open"] .pond-about > :nth-child(4) { transition-delay: 180ms; }
+html[data-stage="ready"][data-pond="open"] .pond-panel > .film-after { transition-delay: 240ms; }
+
 /* Reduced motion: no dive anywhere; the panel only cross-fades (300 ms, opacity alone). */
 @media (prefers-reduced-motion: reduce) {
   html[data-pond] .pond-panel {
@@ -2920,6 +2945,10 @@ html[data-pond="open"] .pond-panel {
   }
   html[data-pond="open"] .pond-panel {
     transition: opacity 300ms linear;
+  }
+  html[data-pond] :is(.pond-about > *, .pond-panel > .film-after) {
+    translate: none !important;
+    transition-delay: 0ms !important;
   }
 }
 
@@ -3003,6 +3032,14 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   /* inside the film's canvas host (z 1): over the 3D canvas, under everything else on the page */
   z-index: 1;
   pointer-events: none;
+  /* Task 5f: drawn opaque from the paper's white toward ink, multiplied onto the page: ink on paper */
+  mix-blend-mode: multiply;
+}
+
+/* under the pond's dark water: light ink (the same strokes inverted, screened onto the dark) */
+html[data-pond] .ink-trail {
+  filter: invert(1);
+  mix-blend-mode: screen;
 }
 
 .ink-tip {
@@ -3010,11 +3047,13 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   top: 0;
   left: 0;
   z-index: 70;
-  width: 24px;
-  height: 24px;
-  margin: -2px 0 0 -2px;
+  width: 30px;
+  height: 30px;
+  margin: -1px 0 0 -1px;
   pointer-events: none;
   opacity: 0;
+  /* it leans and presses about its point (inkCursor.ts) */
+  transform-origin: 1px 1px;
   transition: opacity 120ms linear;
 }
 

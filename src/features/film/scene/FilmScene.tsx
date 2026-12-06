@@ -25,6 +25,9 @@ import { createDive } from './Dive';
 import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
 import { createWake, wakeStep } from '../wake';
+import { KOI_POND, createSchool, scatter, stepSchool } from '../school';
+import { DIVE, diveAt, diveClock } from '../diveTimeline';
+import { createWaterline } from './Waterline';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
 import { shared } from '../ink/materials';
@@ -147,6 +150,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
    */
   let build: Build | null = null;
   const dive = createDive(camera);
+  const waterline = createWaterline(camera);
   const explore = createExplore(initial);
   const outside = createOutside();
   // The paper build (Task 3's), for the stories that unfold (their shot comes in as the story starts).
@@ -275,6 +279,13 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const flyTo = new Vector3();
   const flyLook = new Vector3();
   const diveTo = new Vector3();
+  /** The pond dive (Task 5f): where the camera left from, where the water was struck, its settled place, its frame. */
+  const diveFrom = { position: new Vector3(), look: new Vector3() };
+  const diveAt3 = new Vector3();
+  const settled = new Vector3();
+  const diveFrame = diveAt(0);
+  /** The koi (Task 5f, school.ts): their own minds, stepped every frame. */
+  const school = createSchool(13);
   /** How long the pond has been open off the plaza (s). */
   let offPlaza = 0;
   const ray = new Raycaster();
@@ -498,32 +509,60 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         offPlaza = 0;
         closePond();
       }
-      pond.t = damp(pond.t, diving ? 1 : 0, diving ? 1.4 : 2.2, dt);
-      shared.uDrop.value = Math.min(1, pond.t * 1.6);
       const [cx, cy, cz] = POND.centre;
-      if (pond.t > 0) {
-        // down to just over the water as the drop spreads, then through it, looking out under the surface
-        const a = Math.min(pond.t / 0.62, 1);
-        const b = Math.max((pond.t - 0.62) / 0.38, 0);
-        const ea = a * a * (3 - 2 * a);
-        const eb = b * b * (3 - 2 * b);
-        flyTo.set(cx, cy + 0.45, cz + 0.9).lerp(diveTo.set(cx, cy - 1.15, cz + 1.9), eb);
-        camera.position.lerp(flyTo, ea);
-        forward.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position);
-        flyLook.set(cx, cy, cz - 0.6).lerp(diveTo.set(cx, cy - 0.55, cz - 2.6), eb);
-        flyLook.lerpVectors(forward, flyLook, ea);
+      // The pointer's point on the water (the koi's food; where a dive strikes it).
+      let pointerOnPond: { x: number; z: number } | null = null;
+      const pt = filmState.pointer;
+      if (pt.active && frame.hub > 0.5 && !story && pond.clock === 0) {
+        ray.setFromCamera(ndc.set(pt.x, pt.y), camera);
+        if (ray.ray.intersectPlane(pondPlane, hit) && Math.hypot((hit.x - cx) / POND.ra, (hit.z - cz) / POND.rb) < 1.25) pointerOnPond = { x: hit.x, z: hit.z };
+      }
+      // Task 5f: the dive on its own clock (diveTimeline.ts), from the camera where it was, through where the water
+      // was struck (the pointer's point on it, else its middle); it turns round wherever it is.
+      if (diving && pond.clock === 0) {
+        diveFrom.position.copy(camera.position);
+        camera.getWorldDirection(forward);
+        diveFrom.look.copy(camera.position).addScaledVector(forward, Math.max(2, (camera.position.y - cy) / Math.max(0.2, -forward.y)));
+        // (kept well inside the pond: the fall never grazes its rim)
+        const at = pointerOnPond ?? { x: cx, z: cz };
+        const e = Math.hypot((at.x - cx) / POND.ra, (at.z - cz) / POND.rb);
+        const k = e > 0.5 ? 0.5 / e : 1;
+        diveAt3.set(cx + (at.x - cx) * k, cy, cz + (at.z - cz) * k);
+        // and clear of the stepping stones (the camera comes down close to the water there)
+        for (const [sx, sz, r] of KOI_POND.stones) {
+          const dx = diveAt3.x - (cx + sx), dz = diveAt3.z - (cz + sz);
+          const d = Math.hypot(dx, dz) || 1e-3;
+          if (d < r + 1.1) diveAt3.set(cx + sx + (dx / d) * (r + 1.1), cy, cz + sz + (dz / d) * (r + 1.1));
+        }
+        scatter(school, { x: at.x - cx, z: at.z - cz }, reducedMotion());
+      }
+      pond.clock = diveClock(pond.clock, diving, dt);
+      pond.t = pond.clock / DIVE.end;
+      const dv = diveAt(pond.clock, diveFrame);
+      if (pond.clock > 0) {
+        // the fall: a curve from where it was, over the struck point, to just under the water (eased in)
+        const A = diveAt3;
+        flyTo.set(A.x, cy + 3.2, A.z + 1.4);
+        diveTo.set(A.x, cy + 0.1, A.z + 0.15); // just over the water: it goes under in the settle, behind the waterline
+        const f = dv.fall;
+        camera.position.copy(diveFrom.position).multiplyScalar((1 - f) * (1 - f)).addScaledVector(flyTo, 2 * f * (1 - f)).addScaledVector(diveTo, f * f);
+        // the settle: on to its place under the water, past it a little and back (a buoyant overshoot)
+        settled.set(cx, cy - 1.15, cz + 1.9);
+        if (dv.sink !== 0) camera.position.lerpVectors(camera.position, settled, dv.sink);
+        // where it looks: from where it looked, to the struck point, to out under the surface
+        flyLook.lerpVectors(diveFrom.look, A, Math.min(1, f * 1.4));
+        flyLook.lerp(diveTo.set(cx, cy - 0.15, cz - 2.6), Math.min(1, Math.max(0, dv.sink))); // a little up: the surface and the koi against it
         camera.lookAt(flyLook);
       }
       // Under the pond only in its dive (the climb's foot is far below the plaza's level too: never there).
-      const under = pond.t > 0 && camera.position.y < cy ? Math.min(1, (cy - camera.position.y) / 0.35) : 0;
+      const under = pond.clock > 0 ? dv.under : 0;
       ink?.under(under);
-      // The koi gather on the lit stall's side, else under the cursor or finger over the pond (koi.ts).
-      let pointerOnPond: { x: number; z: number } | null = null;
-      const pt = filmState.pointer;
-      if (pt.active && frame.hub > 0.5 && !story && !pond.open) {
-        ray.setFromCamera(ndc.set(pt.x, pt.y), camera);
-        if (ray.ray.intersectPlane(pondPlane, hit)) pointerOnPond = { x: hit.x, z: hit.z };
-      }
+      ink?.dive({ ripple: dv.ripple, at: [diveAt3.x - cx, diveAt3.z - cz], burst: reducedMotion() ? 0 : dv.burst, burstT: pond.clock - DIVE.cross[0], shafts: filmState.lite ? 0 : 1 });
+      const lineFade = 1 - Math.min(1, Math.max(0, (pond.clock - DIVE.cross[1]) / 0.22));
+      waterline.update(dv.cross, lineFade, time, camera);
+      // for checks: whether the crossing's waterline is on the view
+      pond.waterline = dv.cross > 0 && lineFade > 0.01;
+      // The koi (school.ts): their own minds; the food is the lit stall's side of the pond, else the pointer on it.
       const litStall = filmState.hub.lit >= 0 ? HUB.find((x) => x.index === filmState.hub.lit) : undefined;
       const aim = koiAim(POND_SHAPE, litStall && filmState.hub.glow > 0.3 ? litStall : null, pointerOnPond);
       const koi = pond.koi;
@@ -533,8 +572,10 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         koi.z = damp(koi.z, aim.z, 1.8, dt);
       }
       shared.uKoi.value.set(koi.x, koi.z, koi.w);
+      stepSchool(school, Math.min(dt, 0.1), aim.w > 0.5 && pond.clock === 0 ? { x: aim.x, z: aim.z } : null, reducedMotion());
+      ink?.koi(school.fish);
       const html = document.documentElement;
-      const pondState = pond.open ? (pond.t > 0.8 ? 'open' : 'diving') : pond.t > 0 ? 'surfacing' : '';
+      const pondState = pond.open ? (dv.content ? 'open' : 'diving') : pond.clock > 0 ? 'surfacing' : '';
       if ((html.dataset.pond ?? '') !== pondState) {
         if (pondState) html.dataset.pond = pondState;
         else delete html.dataset.pond;
@@ -683,6 +724,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         build.dispose();
       }
       dive.dispose();
+      waterline.dispose();
       paper.dispose();
       explore.dispose();
       outside.dispose();

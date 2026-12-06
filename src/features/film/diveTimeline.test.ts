@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { DIVE, diveAt, diveClock } from './diveTimeline';
+
+/*
+ * Owner (Task 5f): "mejorar la animación de meterse dentro del agua". The dive, about 1.6-2.0 s from the click to
+ * readable content: a ripple and the koi scattering (~150 ms), the fall (ease in), the crossing (~300-400 ms, the
+ * waterline sweeping up), the settle (a buoyant overshoot), and only then the content. The way back is the same,
+ * reversed and quicker (~1.0-1.2 s).
+ */
+const S = (from: number, to: number, step = 0.01) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
+
+describe('the dive into the pond', () => {
+  it('takes 1.6-2.0 s from the click to readable content, the content only once the settle has begun', () => {
+    expect(DIVE.end).toBeGreaterThanOrEqual(1.6);
+    expect(DIVE.end).toBeLessThanOrEqual(2.0);
+    const first = S(0, DIVE.end).find((s) => diveAt(s).content)!;
+    expect(first).toBeGreaterThanOrEqual(DIVE.cross[1]);
+    expect(first).toBeLessThanOrEqual(DIVE.end);
+    expect(diveAt(DIVE.end).content).toBe(true);
+  });
+
+  it('opens with ~150 ms of anticipation: the ripple spreads before the camera moves', () => {
+    expect(DIVE.fall[0]).toBeCloseTo(0.15, 2);
+    expect(diveAt(0.1).ripple).toBeGreaterThan(0);
+    expect(diveAt(0.1).fall).toBe(0);
+  });
+
+  it('falls with ease-in: slow at first, quickening toward the water', () => {
+    const [a, b] = DIVE.fall;
+    const q = (k: number) => diveAt(a + (b - a) * k).fall;
+    expect(q(0.25) - q(0)).toBeLessThan(q(1) - q(0.75));
+    for (const k of S(0, 1, 0.05).slice(1)) expect(q(k)).toBeGreaterThanOrEqual(q(k - 0.05));
+  });
+
+  it('crosses in ~300-400 ms: the waterline sweeps up the whole view, the burst of bubbles with it, then the view is under', () => {
+    const [a, b] = DIVE.cross;
+    expect(b - a).toBeGreaterThanOrEqual(0.3);
+    expect(b - a).toBeLessThanOrEqual(0.4);
+    expect(diveAt(a - 0.01).cross).toBe(0);
+    expect(diveAt(b + 0.01).cross).toBe(1);
+    expect(diveAt((a + b) / 2).burst).toBeGreaterThan(0.5);
+    expect(diveAt(a - 0.05).under).toBe(0);
+    expect(diveAt(b + 0.01).under).toBe(1);
+    // the line is still on the view while the scene changes beneath it: the switch is hidden
+    for (const s of S(a, b, 0.005)) if (diveAt(s).under > 0 && diveAt(s).under < 1) expect(diveAt(s).cross).toBeGreaterThan(0.8);
+  });
+
+  it('settles with a buoyant overshoot: sinks a little too far, floats back', () => {
+    const ys = S(DIVE.cross[1], DIVE.end, 0.01).map((s) => diveAt(s).sink);
+    expect(Math.max(...ys)).toBeGreaterThan(1.02);
+    expect(diveAt(DIVE.end).sink).toBeCloseTo(1, 5);
+  });
+
+  it('returns the same way reversed, in ~1.0-1.2 s, and is interruptible either way (the clock turns round where it is)', () => {
+    let s: number = DIVE.end;
+    let t = 0;
+    while (s > 0) {
+      s = diveClock(s, false, 1 / 60);
+      t += 1 / 60;
+    }
+    expect(t).toBeGreaterThanOrEqual(1.0);
+    expect(t).toBeLessThanOrEqual(1.2);
+    // turned round mid-way: from where it was, no jump
+    const mid = diveClock(0.9, true, 1 / 60);
+    expect(diveClock(mid, false, 1 / 60)).toBeLessThan(mid);
+    expect(Math.abs(diveClock(0.9, false, 1 / 60) - 0.9)).toBeLessThan(0.05);
+  });
+});

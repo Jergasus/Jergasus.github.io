@@ -64,6 +64,11 @@ export const shared = {
   uLitDraw: { value: 0 },
   // the pond woken (Task 5e): hovered or its key focused, it ripples (0..1)
   uPondWake: { value: 0 },
+  // the pond dive (Task 5f): the ripple from where the water was struck (0..1 out), that point (pond-relative x, z),
+  // and the light shafts under the water (1, 0 in the lite tier)
+  uDiveRipple: { value: 0 },
+  uDiveAt: { value: new Vector2() },
+  uShafts: { value: 1 },
   uLitSwing: { value: 0 },
   // the ground's canopy shade (Task 5e): a soft top-down map of the grove's shade over a box (x0, z0, w, d), and the mist's noise for its dapples
   uCanopy: { value: null as Texture | null },
@@ -746,7 +751,7 @@ export function backgroundMaterial() {
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      uniform float uSky;
+      uniform float uSky, uShafts;
       varying vec2 vUv;
       void main(){
         vec3 P = paper();
@@ -755,6 +760,10 @@ export function backgroundMaterial() {
         // under the water: deep ink below, the light of the surface above, its bands rippling
         vec3 water = mix(UNDER_DEEP, vec3(0.3, 0.36, 0.38), smoothstep(0.2, 1.0, vUv.y));
         water += vec3(0.35, 0.4, 0.4) * underBands(vec3(vUv.x * 6.0, 0.0, vUv.y * 3.0), uTime) * smoothstep(0.45, 1.0, vUv.y) * 0.5;
+        // light shafts from the surface (Task 5f): soft slanting beams, swaying slowly, fading as they go down
+        float sx = vUv.x + (1.0 - vUv.y) * 0.32;
+        float shaft = pow(0.5 + 0.5 * sin(sx * 9.0 + sin(uTime * 0.21) * 1.3), 6.0) * 0.6 + pow(0.5 + 0.5 * sin(sx * 23.0 - uTime * 0.17 + 1.7), 10.0) * 0.4;
+        water += vec3(0.34, 0.4, 0.4) * shaft * smoothstep(0.05, 0.95, vUv.y) * uShafts;
         gl_FragColor = vec4(mix(col, water * mix(vec3(1.0), P / uPaperCol, 0.35), uUnder), 1.0);
       }`,
     depthWrite: false,
