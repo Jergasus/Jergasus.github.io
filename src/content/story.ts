@@ -45,9 +45,10 @@ export const FEATURED: readonly ProjectSlug[] = projects.filter((p) => p.feature
 export const SECTION_VH = { dive: 0.16 * 13, build: 0.2079 * 13, alive: 0.0771 * 13 } as const;
 
 /**
- * The journey's scroll, as the owner approved it in the ink spike (art/realtime/ink, LAN :4181): 8 viewport
- * heights, and its marks as shares of it (the ink path's own, film/ink/path.ts): the push into the painting
- * done, the cloud sea closing in, the hidden cut, the plaza in view under the parting clouds.
+ * The journey's scroll in viewport heights, and its marks as shares of it (the ink path's own, film/ink/path.ts):
+ * the push into the painting done, the cloud sea closing in, the hidden cut, the plaza in view under the parting
+ * clouds. The owner approved the spike's 8 (art/realtime/ink, LAN :4181); Task 5d shortened the torii climb (the
+ * push and the descent keep their lengths), so 6.45.
  */
 export const JOURNEY_VH = 6.45;
 export const JOURNEY_MARKS = { swap: 0.149, sea: 0.428, cut: 0.505, plaza: 0.815 } as const;
