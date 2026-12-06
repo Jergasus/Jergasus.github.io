@@ -45,7 +45,7 @@ import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
-import { TREE_ATLAS } from './brushwork';
+import { BOUGH, TREE_ATLAS } from './brushwork';
 import { brush, mistNoise, reseed, rnd, splat, treeAtlas } from './textures';
 
 /** Where the ink world's files are. */
@@ -152,8 +152,13 @@ export interface InkAssets {
   world: GLTF;
   torii: GLTF;
   noren: Texture;
-  /** The tree atlas (painted in a worker while the files load). */
-  trees: Texture;
+  /** The tree atlas and the foreground bough's sheet (painted in a worker while the files load). */
+  trees: TreeTextures;
+}
+
+export interface TreeTextures {
+  atlas: Texture;
+  bough: Texture;
 }
 
 /** The ink world's files (≈ 450 KB gzipped): `onProgress` gets the share in, 0..1. */
@@ -189,9 +194,9 @@ export async function loadInkAssets(onProgress?: (f: number) => void): Promise<I
  * thread only where no worker can paint (no OffscreenCanvas). Asked for as the load starts: it is ready
  * by the time the world's files are in.
  */
-export function loadTreeAtlas(seed = 51): Promise<Texture> {
+export function loadTreeAtlas(seed = 51): Promise<TreeTextures> {
   if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return Promise.resolve(treeAtlas(seed));
-  return new Promise<Texture>((done) => {
+  return new Promise<TreeTextures>((done) => {
     const worker = new Worker(new URL('./trees.worker.ts', import.meta.url), { type: 'module' });
     const fallback = () => {
       worker.terminate();
@@ -199,18 +204,21 @@ export function loadTreeAtlas(seed = 51): Promise<Texture> {
     };
     worker.onerror = fallback;
     worker.onmessageerror = fallback;
-    worker.onmessage = (e: MessageEvent<ArrayBuffer>) => {
+    worker.onmessage = (e: MessageEvent<{ atlas: ArrayBuffer; bough: ArrayBuffer }>) => {
       worker.terminate();
-      const t = new DataTexture(new Uint8Array(e.data), TREE_ATLAS.w, TREE_ATLAS.h, RGBAFormat);
-      // as the canvas texture it replaces: the canvas's top row first, flipped on upload; mipmapped, linear
-      t.flipY = true;
-      t.colorSpace = NoColorSpace;
-      t.magFilter = LinearFilter;
-      t.minFilter = LinearMipmapLinearFilter;
-      t.generateMipmaps = true;
-      t.anisotropy = 4;
-      t.needsUpdate = true;
-      done(t);
+      const sheet = (buf: ArrayBuffer, { w, h }: { w: number; h: number }) => {
+        const t = new DataTexture(new Uint8Array(buf), w, h, RGBAFormat);
+        // as the canvas texture it replaces: the canvas's top row first, flipped on upload; mipmapped, linear
+        t.flipY = true;
+        t.colorSpace = NoColorSpace;
+        t.magFilter = LinearFilter;
+        t.minFilter = LinearMipmapLinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = 4;
+        t.needsUpdate = true;
+        return t;
+      };
+      done({ atlas: sheet(e.data.atlas, TREE_ATLAS), bough: sheet(e.data.bough, BOUGH) });
     };
     worker.postMessage({ seed });
   });
@@ -249,7 +257,7 @@ const idle = (): Promise<void> => {
  * Builds the ink world from its files, in steps (each short: the main thread is handed back between them,
  * review 4d I1), so the page stays responsive while the world goes together.
  */
-export async function buildInkWorld({ data: raw, world, torii, noren, trees: atlas }: InkAssets): Promise<InkWorld> {
+export async function buildInkWorld({ data: raw, world, torii, noren, trees: { atlas, bough } }: InkAssets): Promise<InkWorld> {
   const data = toPlaza(raw);
   const O = raw.plazaCentre;
   const shift: V3 = [-O[0], -O[1], -O[2]];
@@ -274,7 +282,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
     const tp = terrain.attributes.position;
     for (let i = 0; i < tp.count; i++) if (Math.hypot(tp.getX(i) - C[0], tp.getZ(i) - C[2]) < 7.5) tp.setY(i, tp.getY(i) - 2.0);
   }
-  both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3 }), null);
+  both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3, hole: true }), null);
   await idle();
   both(g, flat(byName.stairs, shift), inkMaterial({ tone: 0.0, shade: 0.15, stone: true }), hullThin); // stones: line and a light wash (Task 5d)
   await idle();
@@ -382,7 +390,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
   // the foreground pine bough at the foot (Task 5d): over the forecourt, coming in from the right, before the big gate
   const bigGate = data.torii.find((t) => t.gate);
   if (bigGate) treeRows.push([bigGate.p[0] + 2.5, bigGate.p[1] + 3.0, bigGate.p[2] + 6.2, 2.9, 2.9, 3]);
-  g.add(treeSprites(treeRows, atlas));
+  g.add(treeSprites(treeRows, atlas, bough));
   await idle();
   // the sacred camphor, prominent at the head of the plaza
   if (data.camphor) {
@@ -401,7 +409,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
       const d = (k === 0 ? 0 : 0.45 + rnd() * 0.35) * c.r * 1.1;
       blots.push([c.p[0] + Math.cos(a) * d, c.p[1] + c.h * (0.3 + rnd() * 0.1), c.p[2] + Math.sin(a) * d * 0.7 + 1.5, c.h * (0.42 + rnd() * 0.1), c.r * (0.85 + rnd() * 0.3), 2]);
     }
-    g.add(treeSprites(blots, atlas));
+    g.add(treeSprites(blots, atlas, bough));
   }
   // the brush strokes
   const strokes = new Mesh(strokeGeometry(data.lines), strokeMaterial(brush(), { px: 4.2 }));
@@ -512,7 +520,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
         m.geometry.dispose();
         (m.material as Material).dispose();
       });
-      for (const t of [atlas, cloudTex, sp, noren]) t.dispose();
+      for (const t of [atlas, bough, cloudTex, sp, noren]) t.dispose();
     },
   };
 }
@@ -747,7 +755,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
  * Brush-painted trees: one camera-facing (about the vertical) quad per tree, its painting from
  * the atlas (kind 0 cedar, 1 broadleaf, 2 a broadleaf blot for the camphor, 3 the foreground bough), one draw call.
  */
-function treeSprites(rows: number[][], atlas: Texture) {
+function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   const n = rows.length;
   const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const geo = new InstancedBufferGeometry().copy(plane as unknown as InstancedBufferGeometry);
@@ -768,34 +776,33 @@ function treeSprites(rows: number[][], atlas: Texture) {
   geo.setAttribute('iCell', new InstancedBufferAttribute(V, 2));
   geo.instanceCount = n;
   const m = new Mesh(geo, new ShaderMaterial({
-    uniforms: { ...shared, uAtlas: { value: atlas } },
+    uniforms: { ...shared, uAtlas: { value: atlas }, uBough: { value: bough } },
     vertexShader: /* glsl */ `
       attribute vec3 iPos; attribute vec2 iSize, iCell;
-      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy; varying float vBough;
       void main(){
         vCanopy = iCell.y > 1.5 && iCell.y < 2.5 ? uv.y : 1.0;
         vec3 toCam = cameraPosition - iPos;
         vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
         vec3 w = iPos + right * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
-        // the atlas's rows (brushwork.ts): cedars, broadleaves (and the camphor's blots), the bough two cells wide
-        float row = iCell.y > 2.5 ? 2.0 : min(iCell.y, 1.0);
-        float span = iCell.y > 2.5 ? 2.0 : 1.0;
-        vUv = vec2((uv.x * span + iCell.x) / 4.0, 1.0 - ((1.0 - uv.y) + row) / 3.0);
+        // the atlas's rows (brushwork.ts): cedars, broadleaves (and the camphor's blots); the bough has its own sheet
+        vBough = iCell.y > 2.5 ? 1.0 : 0.0;
+        vUv = vBough > 0.5 ? uv : vec2((uv.x + iCell.x) / 4.0, 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0);
         vW = w; vDist = distance(w, cameraPosition);
         vTone = iCell.y > 1.5 ? 1.0 : 0.72 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR, uUnder;
+      uniform sampler2D uAtlas, uBough, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR, uUnder;
       uniform vec2 uMist; uniform vec3 uFogUp;
       ${CLOUD_GLSL}
-      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy; varying float vBough;
       float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
                    mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       void main(){
-        float a = texture2D(uAtlas, vUv).a;
+        float a = vBough > 0.5 ? texture2D(uBough, vUv).a : texture2D(uAtlas, vUv).a;
         a = smoothstep(0.03, 0.9, a) * smoothstep(0.42, 0.55, vCanopy);   // the camphor's blots: canopy only, its own trunk is 3D
         float m = smoothstep(uMist.x, uMist.y, vDist);
         m = max(m, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist));
@@ -851,27 +858,24 @@ function cloudCards(cards: number[][], noise: Texture, { near = [1.5, 8.0], drif
 }
 
 /**
- * The cloud layers over the plaza that the descent sinks through (Task 5d): five layers of medium and small
- * bands between where the descent starts and a little above where it lands, spread around the line it sinks
- * along, denser near its start (where the hidden cut falls). They part as it sinks (cloudMaterial `uPart`).
+ * The cloud layers over the plaza that the descent sinks through (Task 5d): four layers of a few large, soft,
+ * clearly separate forms, clean paper between them, centred on the line of sight down to the plaza, all of them
+ * above where the descent lands (so above the camphor's canopy: a cloud behind its sprites would paint over them).
+ * They part as it sinks (cloudMaterial `uPart`), the plaza clear by about 60 % of the scroll.
  */
 function plazaClouds_(data: InkData, start: Vector3) {
   reseed(81);
   const out: number[][] = [];
-  // four layers the camera sinks through (above where it lands, 22 m below the start), then two below it,
-  // between it and the plaza: those part as it lands
-  const heights = [start.y - 2, start.y - 6.5, start.y - 11, start.y - 15.5, start.y - 25, start.y - 28];
+  const heights = [start.y - 2, start.y - 7, start.y - 12, start.y - 17];
   heights.forEach((y, li) => {
-    const below = li >= 4;
-    const n = below ? 50 : 50;
-    for (let i = 0; i < n; i++) {
-      const a = rnd() * Math.PI * 2;
-      const d = Math.sqrt(rnd()) * (below ? 30 : 20 + li * 4);
-      const w = 2.4 + rnd() * 5.5 + li * 0.7;
-      // centred on the line of sight down to the plaza: where the view meets the layer, the lower the further on
-      const f = below ? 0.82 : 0.3 + li * 0.1;
+    for (let i = 0; i < 11; i++) {
+      // spread on a loose ring so the forms stay apart, a few nearer the middle
+      const a = (i / 11) * Math.PI * 2 + li * 0.9 + rnd() * 0.5;
+      const d = (i % 3 === 0 ? 0.25 : 0.55 + rnd() * 0.45) * (26 + li * 4);
+      const w = 9 + rnd() * 10;
+      const f = 0.3 + li * 0.12;
       const cx = start.x + (data.plazaCentre[0] - start.x) * f, cz = start.z + (data.plazaCentre[2] - start.z) * f;
-      out.push([cx + Math.cos(a) * d, y + (rnd() - 0.5) * 2.2, cz + Math.sin(a) * d * 0.7, w, w * (0.16 + rnd() * 0.09)]);
+      out.push([cx + Math.cos(a) * d, y + (rnd() - 0.5) * 1.5, cz + Math.sin(a) * d * 0.7, w, w * (0.2 + rnd() * 0.08)]);
     }
   });
   for (let i = 0; i < 40; i++) {                // a knot of small bands around the descent's start (the hidden cut)

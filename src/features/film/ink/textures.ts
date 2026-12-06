@@ -1,12 +1,12 @@
 /*
  * Hand-made textures for the ink world (spec §8i), drawn once on a canvas at load, so none is
- * downloaded: washi, a brush stroke, ink splatters, ink-wash cloud blots, the sumi-e tree atlas, a
+ * downloaded: washi, a brush stroke, ink splatters, the mist's noise, the sumi-e tree atlas, a
  * brushed name and a red seal. All values are display values (the ink materials skip colour
  * management). Ported from the approved spike (art/realtime/ink/textures.js).
  */
 import { CanvasTexture, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping } from 'three';
 
-import { brushStroke, drawTreeAtlas, reseed, rnd, TREE_ATLAS } from './brushwork';
+import { BOUGH, brushStroke, drawBough, drawTreeAtlas, reseed, rnd, TREE_ATLAS } from './brushwork';
 
 export { brushStroke, reseed, rnd };
 
@@ -181,22 +181,6 @@ export function mistNoise(size = 128, s = 5) {
   return t;
 }
 
-/** Soft ink-wash blots with a darker, drier rim (for clouds and mist), white in alpha. */
-export function wash(size = 512, s = 21, blots = 16) {
-  reseed(s);
-  const [c, g] = canvas(size, size);
-  g.filter = 'blur(10px)';
-  for (let i = 0; i < blots; i++) {
-    const x = size * (0.15 + rnd() * 0.7), y = size * (0.3 + rnd() * 0.4), rx = size * (0.08 + rnd() * 0.16);
-    g.fillStyle = `rgba(255,255,255,${0.35 + rnd() * 0.4})`;
-    g.beginPath();
-    g.ellipse(x, y, rx * 1.8, rx * 0.7, (rnd() - 0.5) * 0.3, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.filter = 'none';
-  return tex(c);
-}
-
 /** The owner's name, brushed: several jittered passes, a wet bleed, then dry-brush breaks. */
 export function brushedName(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number) {
   g.save();
@@ -250,11 +234,15 @@ export function seal(g: CanvasRenderingContext2D, x: number, y: number, s: numbe
   g.restore();
 }
 
-/** The sumi-e tree atlas (brushwork.ts), painted here on the main thread (where no worker can: world.ts). */
+/** The sumi-e tree atlas and the bough's sheet (brushwork.ts), painted here on the main thread (where no worker can: world.ts). */
 export function treeAtlas(s = 51) {
   const [c, g] = canvas(TREE_ATLAS.w, TREE_ATLAS.h);
   drawTreeAtlas(g, s);
-  const t = tex(c);
-  t.generateMipmaps = true;
-  return t;
+  const atlas = tex(c);
+  atlas.generateMipmaps = true;
+  const [b, bg] = canvas(BOUGH.w, BOUGH.h);
+  drawBough(bg, 0, 0, BOUGH.w, BOUGH.h);
+  const bough = tex(b);
+  bough.generateMipmaps = true;
+  return { atlas, bough };
 }

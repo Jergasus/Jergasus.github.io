@@ -214,9 +214,14 @@ export interface InkOptions {
   stone?: boolean;
   /** With an accent (the torii): where its beams start (m, in its own frame), so the brush runs along each member. */
   beamY?: number;
+  /**
+   * The terrain only (Task 5d): where it is not painted yet, it is not drawn while the far mountains show. A
+   * define, so every other opaque draw keeps its early depth test (no discard in its program).
+   */
+  hole?: boolean;
 }
 
-export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide, sway = false, stone = false, beamY = 2.2 }: InkOptions = {}) {
+export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide, sway = false, stone = false, beamY = 2.2, hole = false }: InkOptions = {}) {
   return new ShaderMaterial({
     uniforms: {
       ...shared,
@@ -228,7 +233,7 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
       uBeamY: { value: beamY },
     },
     defines: { ...(accent ? { USE_ACCENT: '' } : {}), ...(map ? { USE_MAP: '' } : {}), ...(vertexTone ? { USE_TONE: '' } : {}),
-      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}), ...(sway ? { USE_SWAY: '' } : {}), ...(stone ? { USE_STONE: '' } : {}) },
+      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}), ...(sway ? { USE_SWAY: '' } : {}), ...(stone ? { USE_STONE: '' } : {}), ...(hole ? { USE_HOLE: '' } : {}) },
     vertexShader: VERT,
     fragmentShader: /* glsl */ `
       ${COMMON}
@@ -269,8 +274,11 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         band *= mix(1.0, 0.72 + 0.4 * smoothstep(0.25, 0.75, streak), smoothstep(0.35, 0.7, band));
         float r = reveal(vW);
         float m = mist(vW, vDist);
-        // not painted yet (beyond the brush front, or lost in the mist) while the far mountains show: not drawn
+        #ifdef USE_HOLE
+        // not painted yet (beyond the brush front, or lost in the mist) while the far mountains show: not drawn,
+        // so the hills' paper never covers them (only the terrain has this: review 5d, I2, early-Z elsewhere)
         if (uFar > 0.0 && r * (1.0 - m) < 0.01) discard;
+        #endif
         vec3 P = paper();
         float dens = clamp(band, 0.0, 1.0) * (1.0 - m) * r;
         float front = r * (1.0 - r) * 4.0 * (1.0 - m);          // the wet edge of the advancing brush
@@ -525,6 +533,8 @@ export function mountainMaterial() {
         float peakW = mix(150.0, 420.0, k * 0.5);
         float peak = exp(-pow((vW.x - peakX) / peakW, 2.0)) * mix(0.7, 1.25, k * 0.5);
         float base = uFarBase.x;
+        // above the highest a crest can reach (0.35 + 0.65 + 1.25 amp, its wet edge): sky, nothing to compute
+        if (vW.y > base + amp * 2.25 + 40.0 || uFar <= 0.0) discard;
         float top = base + amp * (0.35 + 0.65 * crest(vW.x, k)) + amp * peak;
         float y = vW.y + (vn(vW * vec3(0.03, 0.03, 0.0)) - 0.5) * 9.0 * (1.0 + k);   // a wet, wandering edge
         float inside = smoothstep(top + 2.5 + 3.0 * k, top - 3.0 - 4.0 * k, y);
@@ -601,7 +611,7 @@ export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: 
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
         // inside, a pale mottle where the mist thins (never one flat white), and the underside's grey wash
         float thin = smoothstep(0.62, 0.3, n) * smoothstep(0.05, 0.5, dens);
-        vec3 col = mix(P * 1.015, uInk, (0.015 + 0.035 * thin + 0.22 * under * smoothstep(0.05, 0.6, dens)) * (1.0 - 0.6 * vSoft));
+        vec3 col = mix(P * 1.015, uInk, (0.012 + 0.018 * thin + 0.2 * under * smoothstep(0.05, 0.6, dens)) * (1.0 - 0.6 * vSoft));
         col = mix(col, P, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist) * 0.85);   // the sea swallows the far ones too
         // a wisp between the pillars is felt near: far up the tunnel it is gone (never pasted on the gates ahead)
         float alpha = a * (1.0 - 0.35 * vSoft) * smoothstep(uNear.x, uNear.y, vDist) * (1.0 - vSoft * smoothstep(6.0, 12.0, vDist)) * uVis;
@@ -614,11 +624,13 @@ export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: 
 }
 
 /**
- * The veil (Task 5d): inside the cloud bank, mist over the whole view that streams outward from ahead, as
- * forward motion through cloud does (three layers of the field, each zooming from one to two and fading in and
- * out, so the stream never ends), always textured (paper-white masses, pale grey gaps, grey undersides), never a
- * flat white. Its phase (uFlow) follows the scroll, so it runs on unbroken across the hidden cut it covers; uVeil
- * is how much of the view it takes (1: all of it).
+ * The veil (Task 5d): flying through the cloud bank. A bright wash of paper over the whole view, a hint of light
+ * ahead, and three layers of mist streaming outward from ahead at their own pace, as forward motion through
+ * cloud does: each zooms from one to two and fades in and out (so the stream never ends), the farther a layer
+ * the smaller its forms and the greyer its wash, the nearer the larger, near-white wisps over it; a grey wash
+ * on each mass's underside (from its screen derivative: no second pass). Six noise fetches a pixel. Its phase
+ * (uFlow) follows the scroll, so it runs on unbroken across the hidden cut it covers; uVeil is how much of the
+ * view it takes (1: all of it, paper-bright, never a flat grey).
  */
 export function veilMaterial(noise: Texture) {
   return new ShaderMaterial({
@@ -627,31 +639,39 @@ export function veilMaterial(noise: Texture) {
     fragmentShader: /* glsl */ `
       uniform sampler2D uPaper; uniform vec3 uInk; uniform float uPaperPx, uVeil, uFlow, uTime; uniform vec2 uBuf;
       ${MIST_GLSL}
-      // the field at a view point, as the three zooming layers see it (q: centred, in the view's shorter side)
-      float stream(vec2 q){
-        float d = 0.0, ws = 0.0;
-        for (int i = 0; i < 3; i++) {
-          float ph = fract(uFlow + float(i) / 3.0);
-          float w = sin(ph * 3.14159);
-          vec2 p = q / exp2(ph) * vec2(0.42, 1.05) * 0.8 + vec2(float(i) * 0.37 + uTime * 0.004, float(i) * 0.61);
-          d += w * mistField(p);
-          ws += w;
-        }
-        return (d / ws - 0.5) * 1.7 + 0.5;    // the layers' average, its contrast given back
-      }
+      // one layer laid over (premultiplied colour c, coverage a)
+      void over(inout vec3 c, inout float a, vec3 col, float k){ c = mix(c, col, k); a = k + a * (1.0 - k); }
       void main(){
-        vec2 q = (gl_FragCoord.xy - uBuf * vec2(0.5, 0.52)) / min(uBuf.x, uBuf.y);   // in the view's shorter side: a phone sees as many masses across
-        float d = stream(q);
-        float above = stream(q + vec2(0.0, 0.07));
-        float t = mix(1.0, -0.45, uVeil);
-        // a haze over everything as it comes in (the world dims evenly, never seen through holes), masses over it
-        float a = max(smoothstep(t, t + 0.7, d), smoothstep(0.0, 0.8, uVeil) * 0.7);
-        float mass = smoothstep(0.32, 0.72, d);
-        float under = smoothstep(0.0, 0.3, above - d) * mass;     // the field rises above: a mass's underside
+        // in the view's shorter side, centred a little above the middle (where the climb looks)
+        vec2 q = (gl_FragCoord.xy - uBuf * vec2(0.5, 0.52)) / min(uBuf.x, uBuf.y);
+        float r = length(q);
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
-        vec3 col = mix(P * 1.015, uInk, 0.035 + 0.16 * (1.0 - mass) + 0.3 * under);
+        // the bank's own light: paper-bright, brightest ahead, a breath of grey toward the edges
+        vec3 c = P * mix(0.955, 1.03, exp(-r * r * 2.2));
+        float a = smoothstep(0.0, 0.85, uVeil) * 0.85;
+        // the three layers (each keeps its own patch of mist as it streams), then laid farthest first
+        float ps[3]; vec3 cs[3]; float ks[3];
+        for (int i = 0; i < 3; i++) {
+          float p = fract(uFlow + float(i) / 3.0);
+          float w = sin(p * 3.14159);
+          vec2 pq = q / exp2(p) * vec2(0.42, 1.05) * 0.8 + vec2(float(i) * 0.37 + uTime * (0.003 + 0.004 * p), float(i) * 0.61);
+          float d = mistField(pq);
+          float mass = smoothstep(0.36, 0.68, d);
+          float under = smoothstep(0.0, 0.25, dFdy(d) * min(uBuf.x, uBuf.y) * 0.07) * mass;
+          // far: a pale grey wash; near: near-white wisps (the paper, brighter); undersides a little greyer
+          ps[i] = p;
+          cs[i] = mix(mix(P * 0.86, P * 1.05, p * p), uInk, 0.12 * under);
+          ks[i] = mass * w * mix(0.6, 0.95, p) * clamp(uVeil * 1.4, 0.0, 1.0);
+        }
+        int i0 = ps[0] <= ps[1] && ps[0] <= ps[2] ? 0 : ps[1] <= ps[2] ? 1 : 2;
+        int i2 = ps[0] > ps[1] && ps[0] > ps[2] ? 0 : ps[1] > ps[2] ? 1 : 2;
+        int i1 = 3 - i0 - i2;
+        for (int n = 0; n < 3; n++) {
+          int i = n == 0 ? i0 : n == 1 ? i1 : i2;
+          over(c, a, i == 0 ? cs[0] : i == 1 ? cs[1] : cs[2], i == 0 ? ks[0] : i == 1 ? ks[1] : ks[2]);
+        }
         if (a < 0.01) discard;
-        gl_FragColor = vec4(col, a);
+        gl_FragColor = vec4(min(c, vec3(1.0)), a);
       }`,
     transparent: true,
     depthWrite: false,

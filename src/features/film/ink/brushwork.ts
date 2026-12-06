@@ -11,11 +11,10 @@ let seed = 1;
 export const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 export const reseed = (s: number) => (seed = s);
 
-/**
- * The tree atlas's size (px), in 512 px rows: row 0 cedars, row 1 broadleaves (four of each), row 2 the
- * foreground pine bough at the foot (two cells wide, Task 5d).
- */
-export const TREE_ATLAS = { w: 2048, h: 1536 } as const;
+/** The tree atlas's size (px): row 0 cedars, row 1 broadleaves, four of each. */
+export const TREE_ATLAS = { w: 2048, h: 1024 } as const;
+/** The foreground pine bough's own small sheet (px, Task 5d): kept out of the atlas, so it never grows. */
+export const BOUGH = { w: 1024, h: 512 } as const;
 
 /**
  * One brush stroke painted bristle by bristle from (x0, y0) to (x1, y1): w wide at the press,
@@ -65,9 +64,8 @@ export function brushStroke(
  */
 export function drawTreeAtlas(g: Ctx2D, s = 51) {
   reseed(s);
-  const { w: W } = TREE_ATLAS;
-  const cw = W / 4, ch = W / 4;
-  const H = 2 * ch; // the trees' two rows (the bough's row is below them)
+  const { w: W, h: H } = TREE_ATLAS;
+  const cw = W / 4, ch = H / 2;
   const trunk = (x0: number, y0: number, y1: number, w: number, lean = 0) => {
     for (let k = 0; k < 3; k++) {
       const ox = (k - 1) * w * 0.28;
@@ -128,7 +126,6 @@ export function drawTreeAtlas(g: Ctx2D, s = 51) {
       }
     }
   }
-  drawBough(g, 0, 2 * ch, 2 * cw, ch);
 }
 
 /**
