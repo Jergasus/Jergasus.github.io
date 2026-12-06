@@ -229,46 +229,56 @@ test('a wheel straight after the dive click: the dive goes on (the page beneath 
   }
 });
 
-test('the panel\'s text keeps 7:1 over the live underwater scene, at its brightest (Task 5f)', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await atPlaza(page);
-  await dive(page);
-  await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.97);
-  // the text's boxes and colours, then the ground behind them with the text hidden (the veil over the scene)
-  const boxes = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('.pond-about__name, .pond-about__bio, .pond-about__building, .pond-about__links a, .film-after__statement, #hablemos h3, #hablemos li a')]
-      .filter((e) => e.getBoundingClientRect().width > 0)
-      .map((e) => {
-        const r = e.getBoundingClientRect();
-        return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), colour: getComputedStyle(e).color };
-      }),
-  );
-  expect(boxes.length).toBeGreaterThan(5);
-  await page.addStyleTag({ content: '[data-pond-panel] * { visibility: hidden !important; }' });
-  const sharp = (await import('sharp')).default;
-  const { contrast, parseRgb } = await import('@/features/film/inkWords');
-  let worst = Infinity;
-  // the light bands move: the brightest of a few moments
-  for (let k = 0; k < 4; k++) {
-    const png = await page.screenshot();
-    const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    for (const b of boxes) {
-      let bright: number[] = [0, 0, 0];
-      let L = -1;
-      for (let y = b.y; y < Math.min(b.y + b.h, info.height); y += 2)
-        for (let x = b.x; x < Math.min(b.x + b.w, info.width); x += 2) {
-          const i = (y * info.width + x) * 3;
-          const l = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
-          if (l > L) [L, bright] = [l, [data[i], data[i + 1], data[i + 2]]];
-        }
-      worst = Math.min(worst, contrast(parseRgb(b.colour), bright));
+// Task 5f, re-review 2 C2: the light drifts on long cycles (the shafts' sway about 48 s, a koi every 17-29 s), so the
+// shader clock is held at moments spread over the shafts' whole cycle (the e2e build's `inkCheck.time`), and the
+// brightest ground behind each piece of text is measured at each, at three widths.
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 390, height: 844 },
+]) {
+  test(`the panel's text keeps 7:1 over the live underwater scene at its brightest, the light held at its peaks (${viewport.width})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await atPlaza(page);
+    await dive(page);
+    await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.97);
+    await page.addStyleTag({ content: '[data-pond-panel] * { visibility: hidden !important; }' });
+    const sharp = (await import('sharp')).default;
+    const { contrast, parseRgb } = await import('@/features/film/inkWords');
+    let worst = Infinity;
+    let at = -1;
+    for (let held = 0; held < 48; held += 4) {
+      // the text's boxes as they are now (a phone's panel may have reflowed), then the ground behind them
+      await page.evaluate((t) => (window.__film!.inkCheck.time = t), held);
+      const frames = await page.evaluate(() => window.__film!.frames);
+      await expect.poll(() => page.evaluate(() => window.__film!.frames), READY).toBeGreaterThan(frames + 2);
+      const boxes = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.pond-about__name, .pond-about__bio, .pond-about__building, .pond-about__links a, .film-after__statement, .film-after p, #hablemos h3, #hablemos li a')]
+          .map((e) => ({ r: e.getBoundingClientRect(), colour: getComputedStyle(e).color }))
+          .filter(({ r }) => r.width > 0 && r.bottom > 0 && r.top < window.innerHeight)
+          .map(({ r, colour }) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), colour })),
+      );
+      expect(boxes.length).toBeGreaterThan(3);
+      const png = await page.screenshot();
+      const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      for (const b of boxes) {
+        let bright: number[] = [0, 0, 0];
+        let L = -1;
+        for (let y = Math.max(0, b.y); y < Math.min(b.y + b.h, info.height); y += 2)
+          for (let x = Math.max(0, b.x); x < Math.min(b.x + b.w, info.width); x += 2) {
+            const i = (y * info.width + x) * 3;
+            const l = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+            if (l > L) [L, bright] = [l, [data[i], data[i + 1], data[i + 2]]];
+          }
+        const c = contrast(parseRgb(b.colour), bright);
+        if (c < worst) [worst, at] = [c, held];
+      }
     }
-    await page.waitForTimeout(400);
-  }
-  test.info().annotations.push({ type: 'pond text contrast (worst)', description: worst.toFixed(2) });
-  console.log(`pond panel text: worst contrast ${worst.toFixed(2)}:1`);
-  expect(worst).toBeGreaterThanOrEqual(7);
-});
+    test.info().annotations.push({ type: `pond text contrast (worst, ${viewport.width})`, description: `${worst.toFixed(2)} at t = ${at} s` });
+    console.log(`pond panel text at ${viewport.width}: worst contrast ${worst.toFixed(2)}:1 (t = ${at} s)`);
+    expect(worst).toBeGreaterThanOrEqual(7);
+  });
+}
 
 // Task 5f: the dive's crossing: the waterline sweeps the view while the camera goes under, and is gone once it settles
 // (and again on the way back); the content arrives only after it.
