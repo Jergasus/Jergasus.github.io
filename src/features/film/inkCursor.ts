@@ -26,12 +26,13 @@ export const wetness = (age: number): number => (age >= DRY ? 0 : age <= 0 ? 1 :
 export const wetDabs = (dabs: readonly Dab[], now: number): Dab[] => dabs.filter((d) => now - d.t < DRY);
 
 /** What the native cursor keeps (the tip steps aside over it). */
-const NATIVE = 'a, button, [role="button"], input, select, textarea, label, summary, [contenteditable]';
+const NATIVE = 'a, button, [role="button"], input, select, textarea, label, summary, [contenteditable], p, li';
 
 export function connectInkCursor(): () => void {
   if (typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => undefined;
   const html = document.documentElement;
-  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+  // (never over a visitor's own enlarged or high-contrast cursor: globals.css hides nothing there either)
+  const fine = matchMedia('(hover: hover) and (pointer: fine) and (not (forced-colors: active)) and (not (prefers-contrast: more))');
 
   /* the trail: one canvas over the page, its own size in device pixels */
   const canvas = document.createElement('canvas');
@@ -41,9 +42,10 @@ export function connectInkCursor(): () => void {
   canvas.className = 'ink-trail';
   document.body.append(canvas);
   const g = canvas.getContext('2d');
+  // A soft wash needs no retina: one backing pixel per CSS pixel at most.
   let dpr = 1;
   const size = () => {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 1);
     canvas.width = Math.round(window.innerWidth * dpr);
     canvas.height = Math.round(window.innerHeight * dpr);
   };
@@ -51,14 +53,22 @@ export function connectInkCursor(): () => void {
   let dabs: Dab[] = [];
   let frame = 0;
   const now = () => performance.now() / 1000;
+  /** What the last frame drew on (CSS px), cleared before the next: never the whole layer. */
+  let dirty: { x0: number; y0: number; x1: number; y1: number } | null = null;
   const draw = () => {
     frame = 0;
     if (!g) return;
     const t = now();
     dabs = wetDabs(dabs, t);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, canvas.width, canvas.height);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (dirty) g.clearRect(dirty.x0, dirty.y0, dirty.x1 - dirty.x0, dirty.y1 - dirty.y0);
+    dirty = null;
+    for (const d of dabs) {
+      const pad = d.r * 2.4 + 2;
+      dirty = dirty
+        ? { x0: Math.min(dirty.x0, d.x - pad), y0: Math.min(dirty.y0, d.y - pad), x1: Math.max(dirty.x1, d.x + pad), y1: Math.max(dirty.y1, d.y + pad) }
+        : { x0: d.x - pad, y0: d.y - pad, x1: d.x + pad, y1: d.y + pad };
+    }
     g.lineCap = 'butt'; // segments meet without overlapping (no beads of doubled wash)
     g.lineJoin = 'round';
     for (let i = 1; i < dabs.length; i++) {
@@ -99,7 +109,10 @@ export function connectInkCursor(): () => void {
   tip.innerHTML =
     '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M2 2 C 8 3, 16 9, 21 18 C 22.5 21, 19.5 23, 17.5 21 C 12 16, 5 9, 2 2 Z" fill="#14100d" stroke="#f6efe0" stroke-width="1.4" stroke-linejoin="round"/></svg>';
   document.body.append(tip);
+  let tipOn = false;
   const setTip = (on: boolean) => {
+    if (on === tipOn) return; // written only when it changes, never on every move
+    tipOn = on;
     if (on) html.dataset.inkTip = '';
     else delete html.dataset.inkTip;
   };

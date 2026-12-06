@@ -289,7 +289,8 @@
     "channels": "Find me",
     "building": "Building now",
     "back": "Back to the entrance",
-    "work": "All my work"
+    "work": "All my work",
+    "switcher": "Language, in the footer"
   },
   "film": {
     "label": "The story",

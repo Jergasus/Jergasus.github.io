@@ -10,6 +10,7 @@ import { dampDisarm, disarmTarget } from '../explore';
 import { HUB, coverFov, frontCorners, panOffset, pickable } from '../hub';
 import { POND } from '../plaza';
 import { koiAim, type PondShape } from '../koi';
+import { closePond } from '../pond';
 import { applyHubOverlay } from '../hubOverlay';
 import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
@@ -268,6 +269,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const flyTo = new Vector3();
   const flyLook = new Vector3();
   const diveTo = new Vector3();
+  /** How long the pond has been open off the plaza (s). */
+  let offPlaza = 0;
   const ray = new Raycaster();
   const ndc = new Vector2();
   const hit = new Vector3();
@@ -483,6 +486,12 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // at the pan it left. With reduced motion there is no scene at all (the calm page cross-fades, pond.ts).
       const pond = filmState.pond;
       const diving = pond.open && frame.hub > 0.5 && !story;
+      // Open but off the plaza (it cannot dive there) for half a second: it surfaces, never stranding the page.
+      offPlaza = pond.open && !diving ? offPlaza + dt : 0;
+      if (offPlaza > 0.5) {
+        offPlaza = 0;
+        closePond();
+      }
       pond.t = damp(pond.t, diving ? 1 : 0, diving ? 1.4 : 2.2, dt);
       shared.uDrop.value = Math.min(1, pond.t * 1.6);
       const [cx, cy, cz] = POND.centre;
@@ -873,6 +882,8 @@ export default function FilmScene(props: FilmSceneProps) {
       }
       canvas.remove();
       forgetFailedShots();
+      // The scene gone (a failure, an unmount) with the pond open: it surfaces, nothing left inert.
+      if (filmState.pond.open) closePond();
     };
   }, []);
 

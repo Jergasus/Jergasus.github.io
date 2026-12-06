@@ -34,7 +34,11 @@ export async function Building({ locale }: { locale: Locale }) {
 
 /** The channels asked for, in that order, as a list (the caller names its navigation). */
 export async function Channels({ locale, kinds }: { locale: Locale; kinds: readonly ChannelKind[] }) {
-  const tContact = await getTranslations({ locale, namespace: 'contact' });
+  const [tContact, tWorks] = await Promise.all([
+    getTranslations({ locale, namespace: 'contact' }),
+    getTranslations({ locale, namespace: 'works' }),
+  ]);
+  const newTab = tWorks('newTab');
   const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
   const all: Record<ChannelKind, ReactNode> = {
     email: (
@@ -48,17 +52,17 @@ export async function Channels({ locale, kinds }: { locale: Locale; kinds: reado
       </Channel>
     ),
     instagram: (
-      <Channel href={contact.instagram} icon={<InstagramLogoIcon aria-hidden="true" size={20} />} {...external}>
+      <Channel href={contact.instagram} icon={<InstagramLogoIcon aria-hidden="true" size={20} />} newTab={newTab} {...external}>
         {contact.instagramHandle}
       </Channel>
     ),
     github: (
-      <Channel href={contact.github} icon={<GithubLogoIcon aria-hidden="true" size={20} />} {...external}>
+      <Channel href={contact.github} icon={<GithubLogoIcon aria-hidden="true" size={20} />} newTab={newTab} {...external}>
         GitHub
       </Channel>
     ),
     linkedin: (
-      <Channel href={contact.linkedin} icon={<LinkedinLogoIcon aria-hidden="true" size={20} />} {...external}>
+      <Channel href={contact.linkedin} icon={<LinkedinLogoIcon aria-hidden="true" size={20} />} newTab={newTab} {...external}>
         LinkedIn
       </Channel>
     ),
@@ -72,11 +76,12 @@ export async function Channels({ locale, kinds }: { locale: Locale; kinds: reado
   );
 }
 
-function Channel({ href, icon, children, target, rel }: { href: string; icon: ReactNode; children: ReactNode; target?: '_blank'; rel?: string }) {
+function Channel({ href, icon, children, target, rel, newTab }: { href: string; icon: ReactNode; children: ReactNode; target?: '_blank'; rel?: string; newTab?: string }) {
   return (
     <a href={href} target={target} rel={rel} className="group flex min-h-11 w-fit items-center gap-3 text-[1.0625rem] no-underline">
       <span className="text-glow">{icon}</span>
       <span className="underline decoration-paper/30 underline-offset-[0.25em] group-hover:decoration-paper">{children}</span>
+      {target === '_blank' && newTab && <span className="sr-only"> ({newTab})</span>}
     </a>
   );
 }

@@ -73,6 +73,8 @@ export function openPond(from: HTMLElement | null = null): void {
   if (filmState.pond.open || filmState.shop.slug || filmState.live) return;
   opener = from;
   filmState.pond.open = true;
+  // At once (the scene moves it on from here): the page beneath is locked (globals.css) from the first frame.
+  if (hasScene()) document.documentElement.dataset.pond = 'diving';
   show(true);
   const url = new URL(window.location.href);
   url.searchParams.set(POND_PARAM, '');
@@ -170,7 +172,8 @@ export function connectPond(): () => void {
     // Without JavaScript it stays a plain link to the contact.
     if (key && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       e.preventDefault();
-      openPond(e.detail === 0 ? key : null);
+      // a key press gets the focus back on surfacing; so does a click on the calm page (there it follows the click)
+      openPond(e.detail === 0 || !hasScene() ? key : null);
     }
   };
   const url = new URL(window.location.href);

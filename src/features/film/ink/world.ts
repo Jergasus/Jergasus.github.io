@@ -533,7 +533,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
         float blot = smoothstep(spread + 0.25, spread - 0.25, edge) * step(0.001, uDrop);
         float wet = blot * (1.0 - smoothstep(0.0, 0.5, spread - edge));
         d = mix(d, 0.97, blot) + wet * 0.03;
-        if (cameraPosition.y < vW.y) {
+        if (uUnder > 0.0 && cameraPosition.y < vW.y) {
           // the surface from below: light coming through it in rippling bands, and the ink drop billowing in
           // the water as dark clouds; far off it sinks into the deep
           float b = underBands(vW, uTime);

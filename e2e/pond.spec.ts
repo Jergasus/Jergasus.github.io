@@ -129,6 +129,10 @@ test('the footer: email, Instagram, LinkedIn, GitHub, the work and the language 
   const footer = page.locator('[data-site-footer]');
   for (const href of ['mailto:', 'instagram.com', 'linkedin.com', 'github.com', '/trabajos/']) expect(await footer.locator(`a[href*="${href}"]`).count(), href).toBeGreaterThan(0);
   await expect(footer.getByText('_.jergasus._')).toHaveCount(1);
+  // a link that opens a new tab says so (re-review m2), and the footer's switcher has its own name (m3)
+  for (const href of ['instagram.com', 'linkedin.com', 'github.com']) await expect(footer.locator(`a[href*="${href}"] .sr-only`).first(), href).toHaveText(/pestaña/);
+  const names = await page.locator('nav').evaluateAll((navs) => navs.map((n) => n.getAttribute('aria-label')).filter(Boolean));
+  expect(new Set(names).size).toBe(names.length);
   for (const href of ['/ca/', '/en/']) expect(await footer.locator(`a[href^="${href}"]`).count(), href).toBeGreaterThan(0);
 });
 
@@ -206,4 +210,65 @@ test.describe('with reduced motion', () => {
     await expect(page.locator('html')).not.toHaveAttribute('data-pond', /.*/);
     await expect(panel).not.toHaveAttribute('role', 'dialog');
   });
+});
+
+// Re-review 1, R1: a scroll straight after the dive click never strands the page (locked beneath, or surfaced).
+test('a wheel straight after the dive click: the dive goes on (the page beneath stays put), or it surfaces clean', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const y = await page.evaluate(() => window.scrollY);
+  const c = await pondCentre(page);
+  await page.mouse.click(c.x, c.y);
+  await page.mouse.wheel(0, 2000);
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(1500);
+  const s = await state(page);
+  if (s.open) {
+    await expect(page.locator('html')).toHaveAttribute('data-pond', 'open', READY);
+    expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  } else {
+    expect(s.pond).toBe('');
+    expect(await page.locator('[inert]').count()).toBe(0);
+  }
+});
+
+test('the panel\'s text keeps 4.5:1 over the live underwater scene, at its brightest', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  await dive(page);
+  await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.97);
+  // the text's boxes and colours, then the ground behind them with the text hidden (the veil over the scene)
+  const boxes = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.pond-about__name, .pond-about__bio, .pond-about__building, .pond-about__links a, .film-after__statement, #hablemos h3, #hablemos li a')]
+      .filter((e) => e.getBoundingClientRect().width > 0)
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), colour: getComputedStyle(e).color };
+      }),
+  );
+  expect(boxes.length).toBeGreaterThan(5);
+  await page.addStyleTag({ content: '[data-pond-panel] * { visibility: hidden !important; }' });
+  const sharp = (await import('sharp')).default;
+  const { contrast, parseRgb } = await import('@/features/film/inkWords');
+  let worst = Infinity;
+  // the light bands move: the brightest of a few moments
+  for (let k = 0; k < 4; k++) {
+    const png = await page.screenshot();
+    const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (const b of boxes) {
+      let bright: number[] = [0, 0, 0];
+      let L = -1;
+      for (let y = b.y; y < Math.min(b.y + b.h, info.height); y += 2)
+        for (let x = b.x; x < Math.min(b.x + b.w, info.width); x += 2) {
+          const i = (y * info.width + x) * 3;
+          const l = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+          if (l > L) [L, bright] = [l, [data[i], data[i + 1], data[i + 2]]];
+        }
+      worst = Math.min(worst, contrast(parseRgb(b.colour), bright));
+    }
+    await page.waitForTimeout(400);
+  }
+  test.info().annotations.push({ type: 'pond text contrast (worst)', description: worst.toFixed(2) });
+  console.log(`pond panel text: worst contrast ${worst.toFixed(2)}:1`);
+  expect(worst).toBeGreaterThanOrEqual(4.5);
 });

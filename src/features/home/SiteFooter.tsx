@@ -7,10 +7,9 @@ import { LanguageSwitcher } from './LanguageSwitcher';
 
 /** Who runs the studio, every way to reach him, and what he is building now. */
 export async function SiteFooter({ locale }: { locale: Locale }) {
-  const [t, tAbout, tSwitcher] = await Promise.all([
+  const [t, tAbout] = await Promise.all([
     getTranslations({ locale, namespace: 'footer' }),
     getTranslations({ locale, namespace: 'about' }),
-    getTranslations({ locale, namespace: 'switcher' }),
   ]);
 
   return (
@@ -50,7 +49,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
           {t('back')}
         </a>
       </p>
-      <nav aria-label={tSwitcher('label')} className="mx-auto mt-6 max-w-[72rem]">
+      <nav aria-label={t('switcher')} className="mx-auto mt-6 max-w-[72rem]">
         <LanguageSwitcher currentLocale={locale} embedded />
       </nav>
     </footer>

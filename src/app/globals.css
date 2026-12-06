@@ -2891,6 +2891,13 @@ html[data-pond="open"] .pond-panel {
   }
 }
 
+/* While the pond is open the page beneath never scrolls (a scroll would take the film off the plaza, under an
+ * inert page); the gutter is kept so nothing shifts. */
+html[data-pond] {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 /* Under the water the plaza's bar and the pill stay up on the plaza (they are inert behind the panel too). */
 html[data-pond] :is([data-dock], .hub-bar, .hub-overlay) {
   visibility: hidden;
@@ -2979,15 +2986,18 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   transition: opacity 120ms linear;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
   html[data-ink-tip] .ink-tip {
     opacity: 1;
   }
-  /* (not while the plaza or the built page asks for its own: a stall's pointer, a drag's grab, the page's link) */
-  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]),
-  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]) body,
-  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]) body :not(a, a *, button, button *, [role="button"], [role="button"] *, input, select, textarea, label, label *, summary, [contenteditable]) {
+  /* The tip replaces the plain arrow only: links, buttons and fields keep their own cursor (the UA's wins over an
+   * inherited one), prose keeps its text cursor, and a visitor's enlarged or high-contrast cursor is never hidden
+   * (the media query). Not while the plaza or the built page asks for its own. */
+  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]) body {
     cursor: none;
+  }
+  html[data-ink-tip] body :is(p, li) {
+    cursor: auto;
   }
   html:is([data-hub-hover], [data-hub-drag], [data-explore]) .ink-tip {
     opacity: 0;

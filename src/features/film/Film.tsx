@@ -531,6 +531,11 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     const LINE = 16;
     const onWheel = (e: WheelEvent) => {
       awake();
+      // Under the pond only its panel scrolls: a wheel anywhere else is the page's, and the page stays put.
+      if (filmState.pond.open) {
+        if (!(e.target instanceof Element && e.target.closest('[data-pond-panel]'))) e.preventDefault();
+        return;
+      }
       // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza.
       if (!onPlaza() || e.ctrlKey) return;
       const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? window.innerHeight : 1;
