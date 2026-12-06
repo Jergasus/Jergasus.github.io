@@ -48,7 +48,7 @@ import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
-import { GROVE_KEEP, balanceGrove, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
+import { GROVE_KEEP, balanceGrove, exportVariants, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
 import { BOUGH, TREE_ATLAS } from './brushwork';
 import { brush, mistNoise, reseed, rnd, splat, treeAtlas } from './textures';
 
@@ -404,12 +404,16 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   // what must stay in view, each toned by depth (near wet black, a mid row, a far pale wash)
   const groundAt = heightField(terrain.attributes.position as BufferAttribute);
   const views = [groveView('desktop'), groveView('mobile')];
-  const grove = balanceGrove(data.trees as TreeRow[], GROVE_KEEP, views, groundAt);
+  // each exported tree keeps the brush variant the approved painting and climb drew it with (exportVariants)
+  const variants = exportVariants(data.trees.length);
+  const exported = (data.trees as TreeRow[]).map(([x, y, z, h, r, kind], i): TreeRow => [x, y, z, h, r, kind, variants[i]]);
+  const grove = balanceGrove(exported, GROVE_KEEP, views, groundAt);
   // (review 5e, I2 and M5: the tone by depth is the plaza's only, one for each view, the phone's from the phone's;
   // the climb's trees keep their 5d tone)
-  const treeRows = grove.map(([x, y, z, h, r, kind]): number[] => {
+  // (a row: x, y, z, height, radius, kind, variant (-1: drawn at random), then its two tones near the plaza)
+  const treeRows = grove.map(([x, y, z, h, r, kind, variant]): number[] => {
     const t: TreeRow = [x, y, z, h, r, kind];
-    const row = [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind];
+    const row = [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind, variant ?? -1];
     return nearPlaza(t) ? [...row, groveTone(t, views[0]), groveTone(t, views[1])] : row;
   });
   // the ground's canopy shade under them (soft, filtered: no texels), and the noise its dapples break into
@@ -418,7 +422,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   shared.uShadeBox.value.copy(canopy.box);
   // the foreground pine bough at the foot (Task 5d): over the forecourt, coming in from the right, before the big gate
   const bigGate = data.torii.find((t) => t.gate);
-  if (bigGate) treeRows.push([bigGate.p[0] + 2.5, bigGate.p[1] + 3.0, bigGate.p[2] + 6.2, 2.9, 2.9, 3]);
+  if (bigGate) treeRows.push([bigGate.p[0] + 2.5, bigGate.p[1] + 3.0, bigGate.p[2] + 6.2, 2.9, 2.9, 3, -1]);
   g.add(treeSprites(treeRows, atlas, bough));
   await idle();
   // the sacred camphor, prominent at the head of the plaza
@@ -861,13 +865,14 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   const V = new Float32Array(n * 2);
   reseed(77);
   const T = new Float32Array(n * 2);
-  rows.forEach(([x, y, z, h, r, kind, tone, phoneTone], i) => {
+  rows.forEach(([x, y, z, h, r, kind, variant = -1, tone, phoneTone], i) => {
     P.set([x, y, z], i * 3);
     S.set([r * 2.0, h], i * 2);
     // its tone: given by depth (the grove), else a little varied; the camphor and the bough full ink
     // (-1: the climb's trees as approved in Task 5d, toned on the GPU by a hash of their place)
     T.set(kind >= 2 ? [1, 1] : [tone ?? -1, phoneTone ?? tone ?? -1], i * 2);
-    const col = Math.floor(rnd() * 4);
+    // its brush variant: kept from the export (grove.ts exportVariants), else drawn here (the camphor's blots, added trees)
+    const col = variant >= 0 ? variant : Math.floor(rnd() * 4);
     // 2 = the camphor (row 1, full ink), 3 = the foreground bough (row 2, two cells wide, full ink)
     V.set([kind === 3 ? 0 : col, kind === 0 ? 0 : kind === 2 ? 2 : kind === 3 ? 3 : 1], i * 2);
   });

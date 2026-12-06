@@ -11,8 +11,19 @@ import { reseed, rnd } from './brushwork';
  * the far row a pale wash. Pure: the scene passes the ground's height.
  */
 
-/** x, y, z, height, radius, kind (0 cedar, 1 broadleaf), in the plaza's coordinates. */
-export type TreeRow = [number, number, number, number, number, number];
+/** x, y, z, height, radius, kind (0 cedar, 1 broadleaf), in the plaza's coordinates; then its brush variant, if kept. */
+export type TreeRow = [number, number, number, number, number, number, variant?: number];
+
+/**
+ * The brush variant (the atlas's column, 0..3) of each exported tree, as the approved 5d build drew them: seeded 77,
+ * one draw per export row, in export order. Kept with each row (its 7th element) through the grove's balance, which
+ * drops and adds rows: drawn in row order after it, 189 of the climb's 244 trees took another tree's silhouette
+ * (re-review 5e, I2).
+ */
+export function exportVariants(n: number): number[] {
+  reseed(77);
+  return Array.from({ length: n }, () => Math.floor(rnd() * 4));
+}
 
 /** What must stay clear of trees (m, the plaza's coordinates). */
 export interface Keep {
@@ -49,7 +60,7 @@ export function groveView(layout: Layout): GroveView {
 }
 
 /** Round the plaza (its views see no further): the grove's balance, tones and keep-clear stop there; the climb is as approved. */
-export const nearPlaza = (t: readonly number[]): boolean => t[2] <= 45 && Math.abs(t[0]) <= 70;
+export const nearPlaza = (t: { readonly 0: number; readonly 2: number }): boolean => t[2] <= 45 && Math.abs(t[0]) <= 70;
 
 /**
  * The terrain's height under a point (m), from its vertices (x, y, z triples): averaged in 3 m cells, a little under
