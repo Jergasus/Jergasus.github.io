@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { JOURNEY_VH } from '@/content/story';
 import { HANDOFF } from '../plaza';
 import type { CameraPose, Layout } from '../timeline';
 
@@ -23,6 +24,10 @@ export const CUT = 0.505;
 export const PAINT_R = 19.5;
 /** The tunnel's gates kept (of the export's 106): the climb's own, and as many again lost in its mist. */
 export const TUNNEL_GATES = 44;
+/** One viewport height of scroll, in the journey's u. */
+const ONE_VH = 1 / JOURNEY_VH;
+/** Where the plaza's clouds part (u after the cut): from as the veil thins to the plaza in clear view. */
+const PART = [0.035, 0.1] as const;
 /** The veil's stream: how many of its layers pass per unit of the journey (~one every 0.25 vh of scroll). */
 const VEIL_FLOW = 26;
 /** The gate the climb ends at (the cut falls there, inside the cloud). */
@@ -126,11 +131,15 @@ export function createInkPath(data: InkData): InkPath {
     }
     const P = new CatmullRomCurve3(pos, false, 'centripetal');
     const T = new CatmullRomCurve3(tgt, false, 'centripetal');
-    // arc lengths: the approach (to the first tunnel gate, the 3rd point) and the whole
-    const lengths = P.getLengths(600);
-    const total = lengths[600];
+    // arc lengths: the approach (to the first tunnel gate, the 3rd point) and the whole. One table for the lengths
+    // and the lookup (getUtoTmapping reads the curve's own, at arcLengthDivisions): a shorter one ran off its end
+    // just before the cut (review 5d, I1)
+    const N = 600;
+    P.arcLengthDivisions = N;
+    const lengths = P.getLengths();
+    const total = lengths[N];
     let approach = 0;
-    for (let i = 0; i <= 600; i++) if (P.getPoint(i / 600).z >= gates[0].z) approach = lengths[i];
+    for (let i = 0; i <= N; i++) if (P.getPoint(i / N).z >= gates[0].z) approach = lengths[i];
     const vClimb = (total - approach) / (CUT - TUNNEL_IN); // m per u, up the stairs
     const span = TUNNEL_IN - SWAP;
     /**
@@ -164,7 +173,7 @@ export function createInkPath(data: InkData): InkPath {
       const pose = out ?? { position: [0, 0, 0], target: [0, 0, 0], fov: 50, roll: 0 };
       if (u < CUT) {
         const c = climbs[layout];
-        const k = c.P.getUtoTmapping(0, c.along(u));
+        const k = c.P.getUtoTmapping(0, Math.min(c.along(u), c.total));
         c.P.getPoint(k, p);
         c.T.getPoint(k, t);
         pose.fov = c.fov;
@@ -215,7 +224,7 @@ export interface Atmosphere {
 export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   const a = out ?? { revealR: 0, mist: [0, 0], fogUp: [0, 0, 0], climbClouds: 0, plazaClouds: 0, sky: 0, far: 0, veil: 0, flow: 0 };
   // the brush front opens out over the first ~1 vh of the climb
-  a.revealR = u < SWAP ? PAINT_R : u < CUT ? PAINT_R + (46 - PAINT_R) * smooth(SWAP, SWAP + 0.149, u) : 90;
+  a.revealR = u < SWAP ? PAINT_R : u < CUT ? PAINT_R + (46 - PAINT_R) * smooth(SWAP, SWAP + ONE_VH, u) : 90;
   a.mist[0] = u < CUT ? 14 : 26;
   a.mist[1] = u < CUT ? 55 : 63;
   // inside the sea the visible distance closes in as the camera climbs: 22-60 m when it starts, 0.4-3.5 m at the cut
@@ -226,14 +235,14 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   // the climb's clouds (clouds.ts) come in only once the camera is inside the tunnel (TUNNEL_IN), full a
   // few gates in: none at the foot, none in the scroll's painting
   a.climbClouds = u < CUT ? smooth(TUNNEL_IN + 0.004, TUNNEL_IN + 0.045, u) : 0;
-  // the plaza's clouds: the camera sinks through their upper layers, and the lower ones (between it and the
-  // plaza) part over the descent's last ~1.4 vh, drifting sideways and thinning, gone as it lands
-  a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT + 0.25, CUT + 0.47, u);
+  // the plaza's clouds: the camera sinks into their layers, which part as it goes (drifting sideways, thinning),
+  // from as the veil thins until ~0.55 vh later: the plaza clear by about 60 % of the film's scroll
+  a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT + PART[0], CUT + PART[1], u);
   a.sky = u < CUT ? 0.4 : 0.7;
   a.far = u < CUT ? 1 - smooth(SEA - 0.04, SEA + 0.01, u) : 0;
   // the veil comes in over the last ~0.4 vh of the climb, takes the whole view across the cut, and thins away
   // over the first ~0.45 vh of the descent, as the plaza's layers take over; its stream: a layer every ~0.25 vh
-  a.veil = u < CUT ? smooth(SEA + 0.015, CUT - 0.003, u) : 1 - smooth(CUT + 0.004, CUT + 0.07, u);
+  a.veil = u < CUT ? smooth(SEA + 0.015, CUT - 0.003, u) : 1 - smooth(CUT + 0.004, CUT + 0.05, u);
   a.flow = u * VEIL_FLOW;
   return a;
 }

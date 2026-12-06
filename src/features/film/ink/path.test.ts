@@ -140,6 +140,18 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
     expect(out).toEqual(pose(0.4));
   });
 
+  // Review 5d, I1: the climb's arc-length table and its lookup were built at different resolutions, and every
+  // pose in the last ~5e-7 of the climb threw (NaN), which ends the film. Swept densely up to the cut.
+  it('gives a finite pose everywhere, right up to the cut', () => {
+    const finite = (q: CameraPose) => [...q.position, ...q.target].every(Number.isFinite);
+    for (let u = SWAP; u < CUT; u += 1e-4) expect(finite(pose(u)), `u ${u}`).toBe(true);
+    for (let k = 1; k <= 20_000; k++) {
+      const u = CUT - k * 5e-8;
+      expect(finite(pose(u)), `u ${u}`).toBe(true);
+    }
+    for (const u of [CUT - Number.EPSILON, CUT - 1e-12, CUT - 1e-9]) expect(finite(pose(u)), `u ${u}`).toBe(true);
+  });
+
   it('never rolls: up is always +y, and it never looks straight up or down', () => {
     for (const u of us(0, 1)) {
       const p = pose(u);
@@ -226,6 +238,8 @@ describe('the atmosphere along the journey', () => {
     expect(atmosphere(SEA).climbClouds).toBe(1);
     expect(atmosphere(CUT + 0.05).climbClouds).toBe(0);
     expect(atmosphere(0.95).plazaClouds).toBeLessThan(1);
+    // the plaza clear by about 60 % of the film's scroll (lead's note, Task 5d fix round)
+    expect(atmosphere(0.6 / JOURNEY_END).plazaClouds).toBe(0);
     expect(atmosphere(1).plazaClouds).toBe(0);
     expect(atmosphere(1).fogUp[2]).toBe(0);
   });
@@ -242,7 +256,7 @@ describe('the atmosphere along the journey', () => {
   it('veils the whole view across the hidden cut, only inside the bank, ramping in and out without a pop', () => {
     for (let u = 0; u <= SEA; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
     for (const u of [CUT - 0.002, CUT - 1e-6, CUT, CUT + 0.002]) expect(atmosphere(u).veil, `u ${u}`).toBeGreaterThan(0.97);
-    for (let u = CUT + 0.07; u <= 1; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
+    for (let u = CUT + 0.05; u <= 1; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
     let prev = atmosphere(0);
     for (let u = 1e-4; u <= 1; u += 1e-4) {
       const a = atmosphere(u);
