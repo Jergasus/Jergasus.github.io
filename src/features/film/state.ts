@@ -84,6 +84,8 @@ export const filmState = {
     pts: [] as number[],
     school: { feeding: 0, x: 0, z: 0, fish: [] as number[] },
     bubbles: { burst: 0, drops: 0 },
+    /** The ring on the water as drawn (0..1 out): the strike's, or the rise's on the way back. */
+    ripple: 0,
   },
   /**
    * The hub (spec §8f/§8g): interaction state, never story state. The 2D pan
@@ -193,7 +195,7 @@ export function resetFilmState(): void {
   filmState.onScroll = true;
   Object.assign(filmState.opening, { open: 0, load: 0, paintedAt: -1, way: '' });
   Object.assign(filmState.inkCheck, { clouds: true, gates: true, time: -1 });
-  Object.assign(filmState.pond, { open: false, t: 0, clock: 0, waterline: false, pts: [], school: { feeding: 0, x: 0, z: 0, fish: [] }, bubbles: { burst: 0, drops: 0 } });
+  Object.assign(filmState.pond, { open: false, t: 0, clock: 0, waterline: false, pts: [], school: { feeding: 0, x: 0, z: 0, fish: [] }, bubbles: { burst: 0, drops: 0 }, ripple: 0 });
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
   filmState.hub.hover = -1;

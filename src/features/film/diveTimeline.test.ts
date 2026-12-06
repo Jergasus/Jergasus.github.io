@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIVE, DROPS_S, RISE_BREAK, riseAt, diveAt, diveClock } from './diveTimeline';
+import { DIVE, DIVE_ARC, GLIDE_M, DROPS_S, RISE_BREAK, riseAt, diveAt, diveClock } from './diveTimeline';
 
 /*
  * Owner (Task 5f): "mejorar la animación de meterse dentro del agua". The dive, about 1.6-2.0 s from the click to
@@ -43,6 +43,36 @@ describe('the dive into the pond', () => {
     expect(diveAt(b + 0.01).under).toBe(1);
     // the line is still on the view while the scene changes beneath it: the switch is hidden
     for (const s of S(a, b, 0.005)) if (diveAt(s).under > 0 && diveAt(s).under < 1) expect(diveAt(s).cross).toBeGreaterThan(0.8);
+  });
+
+  // Review 5f m7, re-review 2: the fall ended at ~9.4 m/s and the glide began at ~1.5 m/s, 35° off. The camera's path
+  // (the fall's curve, then the glide along its end heading) is continuous in place and in velocity where they meet.
+  it('the fall hands over to the glide with no step in place, speed or heading', () => {
+    const over = DIVE_ARC.over, water = DIVE_ARC.water;
+    const from = [4, 9, 12]; // anywhere the camera starts: it does not reach the fall's end
+    const len = Math.hypot(...water.map((v, i) => v - over[i]));
+    const dir = water.map((v, i) => (v - over[i]) / len);
+    const at = (s: number) => {
+      const d = diveAt(s);
+      const f = d.fall;
+      return from.map((p0, i) => (1 - f) ** 2 * p0 + 2 * f * (1 - f) * over[i] + f * f * water[i] + dir[i] * GLIDE_M * d.glide);
+    };
+    const end = DIVE.fall[1];
+    const h = 1e-4;
+    const v = (s: number) => at(s + h).map((p, i) => (p - at(s - h)[i]) / (2 * h));
+    // place: no jump
+    at(end - 1e-6).forEach((p, i) => expect(p).toBeCloseTo(at(end + 1e-6)[i], 4));
+    // velocity just before and just after the hand-over (one-sided, a few ms each side)
+    const before = at(end - h).map((p, i) => (p - at(end - 2 * h)[i]) / h);
+    const after = at(end + 2 * h).map((p, i) => (p - at(end + h)[i]) / h);
+    const speed = (u: number[]) => Math.hypot(...u);
+    expect(Math.abs(speed(before) - speed(after)) / speed(before)).toBeLessThan(0.02);
+    const cos = before.reduce((a, b, i) => a + b * after[i], 0) / (speed(before) * speed(after));
+    expect(cos).toBeGreaterThan(0.9999);
+    // and still moving there: it never stops dead over the water
+    expect(speed(v(end))).toBeGreaterThan(0.5);
+    // the glide stays over the water (the camera goes under in the settle, behind the waterline)
+    expect(at(DIVE.cross[1])[1]).toBeGreaterThan(0);
   });
 
   it('never stops dead before going under: the fall glides on into the crossing, eased out', () => {

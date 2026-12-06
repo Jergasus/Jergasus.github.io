@@ -20,8 +20,9 @@ export interface DiveFrame {
   /** How far along the fall (0..1, eased in). */
   fall: number;
   /**
-   * After the fall, on into the crossing: the last few centimetres over the water, eased out (0 at the fall's end ..
-   * 1 at the crossing's), so the camera never stops dead before it goes under (review 5f, m7).
+   * After the fall, on into the crossing: the last few centimetres over the water along the fall's heading (GLIDE_M),
+   * eased out (0 at the fall's end .. 1 at the crossing's), so the camera never stops dead before it goes under, and
+   * never jumps in speed or heading where the fall ends (review 5f, m7).
    */
   glide: number;
   /** The waterline's sweep up the view (0 none .. 1 past the top), and the burst of bubbles (0..1). */
@@ -35,6 +36,21 @@ export interface DiveFrame {
   content: boolean;
 }
 
+/**
+ * The fall's arc (FilmScene.tsx), relative to the struck point at the water's height (x, y up, z toward the camera):
+ * a quadratic curve from where the camera was, over the point, to just over the water.
+ */
+export const DIVE_ARC = { over: [0, 3.2, 1.4], water: [0, 0.1, 0.15] } as const;
+/** How far it glides on into the crossing (m), along the fall's own heading as it ends: still just over the water. */
+export const GLIDE_M = 0.09;
+const ARC_END = Math.hypot(...DIVE_ARC.water.map((v, i) => v - DIVE_ARC.over[i]));
+/**
+ * The fall's speed as it ends (its easing's slope there, in progress per second), set so that it meets the glide's
+ * first speed (review 5f, m7): no step between the two. The curve's end speed is 2·|water − over|·f′, the glide's
+ * first is GLIDE_M·2/(the glide's length in s).
+ */
+const FALL_END_SLOPE = (GLIDE_M * (2 / (DIVE.cross[1] - DIVE.fall[1]))) / (2 * ARC_END / (DIVE.fall[1] - DIVE.fall[0]));
+
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a: number, b: number, x: number) => {
   const t = clamp01((x - a) / (b - a));
@@ -46,7 +62,9 @@ export function diveAt(s: number, out?: DiveFrame): DiveFrame {
   // the ripple: its ring spreads over 0.9 s; the water stays rippling round the point until the crossing
   f.ripple = s <= 0 || s >= DIVE.cross[1] ? 0 : Math.min(1, s / 0.9);
   const k = clamp01((s - DIVE.fall[0]) / (DIVE.fall[1] - DIVE.fall[0]));
-  f.fall = k * k * (1.6 - 0.6 * k); // ease in: slow away, quickening into the water (ends at 1, still moving)
+  // ease in: slow away, quickening, then easing onto the water at the glide's own speed (a cubic from rest, its slope
+  // FALL_END_SLOPE at the end)
+  f.fall = k * k * (3 - FALL_END_SLOPE + (FALL_END_SLOPE - 2) * k);
   const g = clamp01((s - DIVE.fall[1]) / (DIVE.cross[1] - DIVE.fall[1]));
   f.glide = 1 - (1 - g) * (1 - g);
   const c = clamp01((s - DIVE.cross[0]) / (DIVE.cross[1] - DIVE.cross[0]));

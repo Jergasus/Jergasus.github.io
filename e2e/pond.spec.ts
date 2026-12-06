@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { HUB } from '@/features/film/hub';
+import { RISE_BREAK } from '@/features/film/diveTimeline';
 import { POND } from '@/features/film/plaza';
 import { expect, test } from './fixtures';
 
@@ -279,6 +280,36 @@ for (const viewport of [
     expect(worst).toBeGreaterThanOrEqual(7);
   });
 }
+
+// Re-review 2, D1: a dive closed before it went under never broke the surface: no drops thrown up on the way back,
+// and the strike's ring keeps spreading (it never restarts from zero, nor rewinds) until the plaza is back.
+test('a dive closed before going under throws no drops, and its ring never restarts', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const c = await pondCentre(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { __early: { ripple: number[]; drops: number; peak: number } };
+    w.__early = { ripple: [], drops: 0, peak: 0 };
+    const t0 = performance.now();
+    const tick = () => {
+      const p = window.__film!.pond;
+      w.__early.peak = Math.max(w.__early.peak, p.clock);
+      if (p.clock > 0) w.__early.ripple.push(p.ripple);
+      w.__early.drops = Math.max(w.__early.drops, p.bubbles.drops);
+      if (performance.now() - t0 < 4000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.mouse.click(c.x, c.y);
+  await expect.poll(() => page.evaluate(() => window.__film!.pond.clock), READY).toBeGreaterThan(0.4);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await state(page)).pond, READY).toBe('');
+  await page.waitForTimeout(600);
+  const early = await page.evaluate(() => (window as unknown as { __early: { ripple: number[]; drops: number; peak: number } }).__early);
+  expect(early.peak).toBeLessThan(RISE_BREAK);
+  expect(early.drops).toBe(0);
+  for (let i = 1; i < early.ripple.length; i++) expect(early.ripple[i], `frame ${i}`).toBeGreaterThanOrEqual(early.ripple[i - 1] - 1e-6);
+});
 
 // Task 5f: the dive's crossing: the waterline sweeps the view while the camera goes under, and is gone once it settles
 // (and again on the way back); the content arrives only after it.

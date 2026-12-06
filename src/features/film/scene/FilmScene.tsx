@@ -26,7 +26,7 @@ import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
 import { createWake, wakeStep } from '../wake';
 import { KOI_POND, createSchool, scatter, stepSchool } from '../school';
-import { DIVE, RISE_BREAK, diveAt, diveClock, riseAt } from '../diveTimeline';
+import { DIVE, DIVE_ARC, GLIDE_M, RISE_BREAK, diveAt, diveClock, riseAt } from '../diveTimeline';
 import { createWaterline } from './Waterline';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
@@ -281,6 +281,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const flyTo = new Vector3();
   const flyLook = new Vector3();
   const diveTo = new Vector3();
+  const glideDir = new Vector3();
   /** The pond dive (Task 5f): where the camera left from, where the water was struck, its settled place, its frame. */
   const diveFrom = { position: new Vector3(), look: new Vector3() };
   const diveAt3 = new Vector3();
@@ -290,6 +291,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   let burstT = 0;
   let riseT = -1;
   let wasOpen = false;
+  /** How deep into its timeline this dive went (s), and how long since its water was struck (s, forward only). */
+  let divePeak = 0;
+  let strikeT = 0;
   /** The koi (Task 5f, school.ts): their own minds, stepped every frame. */
   const school = createSchool(13);
   /** How long the pond has been open off the plaza (s). */
@@ -562,13 +566,15 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       if (pond.clock > 0) {
         // the fall: a curve from where it was, over the struck point, to just under the water (eased in)
         const A = diveAt3;
-        flyTo.set(A.x, cy + 3.2, A.z + 1.4);
-        diveTo.set(A.x, cy + 0.1, A.z + 0.15); // just over the water: it goes under in the settle, behind the waterline
+        flyTo.set(A.x + DIVE_ARC.over[0], cy + DIVE_ARC.over[1], A.z + DIVE_ARC.over[2]);
+        // just over the water: it goes under in the settle, behind the waterline
+        diveTo.set(A.x + DIVE_ARC.water[0], cy + DIVE_ARC.water[1], A.z + DIVE_ARC.water[2]);
         const f = dv.fall;
         camera.position.copy(diveFrom.position).multiplyScalar((1 - f) * (1 - f)).addScaledVector(flyTo, 2 * f * (1 - f)).addScaledVector(diveTo, f * f);
-        // on past the fall's end into the crossing, slowing (never a dead stop over the water; still over it)
-        camera.position.y -= 0.07 * dv.glide;
-        camera.position.z -= 0.16 * dv.glide;
+        // on past the fall's end into the crossing along the fall's own heading, slowing from the fall's own speed
+        // (diveTimeline.ts: no step in speed or heading; never a dead stop over the water; still over it)
+        glideDir.subVectors(diveTo, flyTo).normalize();
+        camera.position.addScaledVector(glideDir, GLIDE_M * dv.glide);
         // the settle: on to its place under the water, past it a little and back (a buoyant overshoot)
         settled.set(cx, cy - 1.15, cz + 1.9);
         if (dv.sink !== 0) camera.position.lerpVectors(camera.position, settled, dv.sink);
@@ -583,20 +589,28 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // The bubbles' clock only runs forward (review 5f, m8): on the way back they still rise, a fresh stream from
       // where the surfacing began. Breaking the surface on the way back: a ripple ring spreading from there, a few
       // drops thrown up (diveTimeline.ts riseAt), on the rise's own forward clock.
+      if (pond.clock === 0 && !pond.open) divePeak = 0;
+      else divePeak = Math.max(divePeak, pond.clock);
+      strikeT = pond.clock > 0 ? strikeT + dt : 0;
       if (pond.open) {
         burstT = pond.clock - DIVE.cross[0];
         riseT = -1;
       } else if (pond.clock > 0) {
         burstT = wasOpen ? 0 : burstT + dt;
-        if (riseT < 0 && pond.clock <= RISE_BREAK) riseT = 0;
+        // the way back breaks the surface only if the way in went under it (re-review 2, D1): a dive closed before
+        // that throws no drops and keeps its own ring
+        if (riseT < 0 && divePeak > RISE_BREAK && pond.clock <= RISE_BREAK) riseT = 0;
       }
       if (riseT >= 0) riseT += dt;
       if (!pond.open && pond.clock === 0 && riseT > 1.2) riseT = -1;
       wasOpen = pond.open;
       const rise = riseAt(riseT);
       const rm = reducedMotion();
+      // the ring: the strike's while diving; the rise's once it broke the surface on the way back; a dive closed before
+      // going under keeps spreading the strike's own ring, forward (never restarting, never a rewind)
+      const ripple = riseT >= 0 ? rise.ripple : pond.open ? dv.ripple : pond.clock > 0 ? Math.min(1, strikeT / 0.9) : 0;
       ink?.dive({
-        ripple: pond.open ? dv.ripple : rise.ripple,
+        ripple,
         at: [diveAt3.x - cx, diveAt3.z - cz],
         near: pond.clock > 0 ? Math.max(dv.fall, dv.cross) : 0,
         cross: dv.cross,
@@ -610,6 +624,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // for checks: what the bubbles are drawn with (the crossing's burst shows while the waterline sweeps)
       pond.bubbles.burst = rm ? 0 : dv.burst;
       pond.bubbles.drops = rm ? 0 : rise.drops;
+      pond.ripple = ripple;
       const lineFade = 1 - Math.min(1, Math.max(0, (pond.clock - DIVE.cross[1]) / 0.22));
       waterline.update(dv.cross, lineFade, time, camera);
       // for checks: whether the crossing's waterline is on the view
