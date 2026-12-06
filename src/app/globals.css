@@ -1978,7 +1978,8 @@
   /*
    * The real-time canvas (spec §8i): the film from its first picture, the hanging scroll on its dark wall.
    * Until the scene's chunk runs, the wall is drawn here (the scroll's wall shader, ink/opening.ts: a warm
-   * pool of light, in the scene's units: min(30.9lvh, 61.7vw) a unit), so the loader's ground shows at once.
+   * pool of light falling from just above the scroll's top, in the scene's units: min(30.9lvh, 61.7vw) a unit),
+   * so the loader's ground shows at once.
    */
   .film-canvas {
     position: fixed;
@@ -1989,14 +1990,14 @@
     visibility: hidden;
     --wall-unit: min(30.9lvh, 61.7vw);
     background: radial-gradient(
-        calc(var(--wall-unit) * 2.04) calc(var(--wall-unit) * 3.5) at 50% 50%,
-        rgb(46 36 28) 0%,
-        rgb(43 34 26) 25%,
+        calc(var(--wall-unit) * 2.15) calc(var(--wall-unit) * 3.7) at 50% calc(50% - var(--wall-unit) * 1.57),
+        rgb(51 39 29) 0%,
+        rgb(46 36 27) 25%,
         rgb(35 28 22) 50%,
-        rgb(27 22 18) 75%,
-        rgb(22 18 15) 100%
+        rgb(25 20 16) 75%,
+        rgb(19 15 12) 100%
       ),
-      rgb(18 15 13);
+      rgb(17 14 11);
   }
 
   html[data-stage="pending"] .film-canvas {

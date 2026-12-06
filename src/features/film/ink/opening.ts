@@ -14,8 +14,13 @@
 import {
   BoxGeometry,
   CanvasTexture,
+  CatmullRomCurve3,
   Color,
   CylinderGeometry,
+  LatheGeometry,
+  TubeGeometry,
+  Vector2,
+  Vector3,
   OrthographicCamera,
   Group,
   LinearFilter,
@@ -28,7 +33,6 @@ import {
   RepeatWrapping,
   Scene,
   ShaderMaterial,
-  TorusGeometry,
   WebGLRenderTarget,
   type Material,
   type WebGLRenderer,
@@ -62,6 +66,73 @@ const M = { top: 0.5, bottom: 0.24, side: 0.11 };   // the silk mounting around 
 const MW = PW + 2 * M.side, MH = PH + M.top + M.bottom;
 const TOP = MH / 2;            // the top roller's line
 const PAINT_W = 1024, PAINT_H = 2048;   // the painting's pixels
+/**
+ * Where the live view sits in a painting taller than it (a wide view: the painting is the view and more sky
+ * above and ground below): the share of the extra height that goes above it (Task 5d: more sky for the peaks,
+ * the bough and the inscription, less paving).
+ */
+const SKY = 0.64;
+/** Where the pool of light on the wall is brightest (world y): just above the scroll's top. */
+const LIGHT_Y = TOP + 0.2;
+
+/** The wall's plaster: a soft mottle and faint trowel sweeps (value noise, 0..1). */
+const PLASTER = /* glsl */ `
+  float ph(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(ph(i), ph(i + vec2(1, 0)), f.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), f.x), f.y); }
+  float plaster(vec2 p){
+    float m = pn(p * 3.0) * 0.5 + pn(p * 9.0) * 0.3 + pn(p * 31.0) * 0.2;
+    float sweep = pn(vec2(p.x * 1.4 + p.y * 0.9, p.y * 7.0 - p.x * 2.0));
+    return m * 0.75 + smoothstep(0.55, 0.85, sweep) * 0.25;
+  }`;
+
+/**
+ * The mounting's silks (q in world units on the scroll): an indigo twill with a gold-thread kikko lattice and
+ * small four-petal flowers, and a gold brocade with a small diamond figure. The thread-fine weave fades out by
+ * its size on screen (fwidth), so it never shimmers far off and shows up close.
+ */
+const WEAVE = /* glsl */ `
+  float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  // threads: warp and weft, a twill's diagonal floats, each thread a little uneven
+  float weave(vec2 q, float pitch){
+    vec2 t = q / pitch;
+    vec2 cell = floor(t), f = fract(t);
+    float over = mod(cell.x + cell.y, 4.0) < 2.0 ? 1.0 : 0.0;          // 2/2 twill
+    float warp = sin(f.x * 3.14159), weft = sin(f.y * 3.14159);
+    float th = mix(weft, warp, over) * (0.85 + 0.3 * wh(over > 0.5 ? vec2(cell.x, 0.0) : vec2(0.0, cell.y)));
+    float fw = fwidth(t.x) + fwidth(t.y);
+    return mix(th, 0.62, smoothstep(0.35, 0.9, fw));                    // far off: the average sheen
+  }
+  vec3 indigoBrocade(vec2 q){
+    vec3 ground = vec3(0.085, 0.1, 0.165) * (0.78 + 0.32 * weave(q, 0.0016));
+    // the kikko lattice: hexagons ~5 cm across, outlined in a gold thread, a flower at each heart
+    vec2 p = q / 0.066;
+    const vec2 r = vec2(1.0, 1.7320508);
+    vec2 a = mod(p, r) - r * 0.5, b = mod(p - r * 0.5, r) - r * 0.5;
+    vec2 g = dot(a, a) < dot(b, b) ? a : b;
+    vec2 ag = abs(g);
+    float hd = max(dot(ag, normalize(r)), ag.x);                            // 0.5 on the hexagon's edge
+    float aa = fwidth(hd) * 1.2 + 0.004;
+    float line = 1.0 - smoothstep(0.018, 0.018 + aa, abs(hd - 0.5));
+    float ang = atan(g.y, g.x), rr = length(g);
+    float petal = 0.11 * (0.55 + 0.45 * abs(cos(2.0 * ang)));
+    float flower = 1.0 - smoothstep(petal - aa, petal + aa, rr);
+    float heart = 1.0 - smoothstep(0.025, 0.025 + aa, rr);
+    // the figure is woven tone on tone: a muted gold that sits in the indigo, not on it
+    vec3 gold = vec3(0.42, 0.33, 0.18) * (0.7 + 0.45 * weave(q.yx, 0.0011));
+    vec3 c = mix(ground, gold, max(line * 0.8, flower * 0.55));
+    return mix(c, vec3(0.42, 0.14, 0.09) * (0.8 + 0.3 * weave(q, 0.0011)), heart * 0.8);   // a vermilion heart
+  }
+  vec3 goldBrocade(vec2 q){
+    vec3 c = vec3(0.54, 0.41, 0.19) * (0.72 + 0.42 * weave(q, 0.0013));
+    // a small figure of linked diamonds in a darker, browner thread
+    vec2 p = q / 0.018;
+    vec2 f = fract(p) - 0.5;
+    float dmd = abs(f.x) + abs(f.y);
+    float aa = fwidth(dmd) + 0.01;
+    float ring = 1.0 - smoothstep(0.06, 0.06 + aa, abs(dmd - 0.32));
+    return mix(c, vec3(0.34, 0.22, 0.1), ring * 0.55);
+  }`;
 
 export class Opening {
   readonly scene = new Scene();
@@ -124,27 +195,38 @@ export class Opening {
       uInkIn: { value: 0 },
       uOverlay: { value: null },
       uOverlayAmt: { value: 1 },
+      uLit: { value: 1 },
     };
-    // the wall: a warm pool of light behind the scroll
+    // the wall: warm dark plaster, a soft pool of light falling from above onto the scroll, and the scroll's
+    // own soft shadow, as long as it has unrolled
     const wall = new Mesh(new PlaneGeometry(20, 20), new ShaderMaterial({
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uOpen; varying vec2 vP;
+        ${PLASTER}
         void main(){
-          float l = exp(-dot(vP * vec2(0.55, 0.32), vP * vec2(0.55, 0.32)) * 1.6);
-          float shadow = smoothstep(0.75, 0.0, length(max(abs(vP - vec2(0.05, ${(TOP - MH / 2).toFixed(3)} - 0.05)) - vec2(${(MW / 2).toFixed(3)}, ${(MH / 2).toFixed(3)}), 0.0)) * 3.0);
-          vec3 c = vec3(0.07, 0.058, 0.05) + vec3(0.11, 0.085, 0.06) * l;
-          gl_FragColor = vec4(c * (1.0 - 0.45 * shadow * uOpen), 1.0);
+          // the pool: brightest just above the scroll's top, falling off down and to the sides
+          vec2 d = (vP - vec2(0.0, ${LIGHT_Y.toFixed(3)})) * vec2(0.52, 0.3);
+          float l = exp(-dot(d, d) * 1.6) * (0.75 + 0.25 * smoothstep(-2.0, 1.5, vP.y));
+          float n = plaster(vP);
+          vec3 c = (vec3(0.066, 0.053, 0.045) + vec3(0.135, 0.1, 0.068) * l) * (0.9 + 0.2 * n);
+          // the scroll's shadow: soft, a little below and right of it, as long as it hangs
+          float len = uOpen * ${MH.toFixed(3)};
+          vec2 h = vec2(${(MW / 2 + 0.02).toFixed(3)}, len / 2.0 + 0.02);
+          vec2 q = abs(vP - vec2(0.035, ${TOP.toFixed(3)} - len / 2.0 - 0.06)) - h;
+          float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+          float shadow = 1.0 - smoothstep(-0.05, 0.22, sd);
+          gl_FragColor = vec4(c * (1.0 - 0.55 * shadow), 1.0);
         }`,
       uniforms: this.u,
     }));
     wall.position.z = -0.08;
     this.scene.add(wall);
     // the mounting and the painting: strips that come off the bottom roller, curling into it
-    const strip = (w: number, h: number, y0: number, frag: string, z: number) => {
-      const g = new PlaneGeometry(w, h, 1, 120).translate(0, y0 - h / 2, z);
+    const strip = (w: number, h: number, y0: number, frag: string, z: number, x = 0) => {
+      const g = new PlaneGeometry(w, h, 1, 120).translate(x, y0 - h / 2, z);
       const m = new Mesh(g, new ShaderMaterial({
         uniforms: this.u,
-        vertexShader: `uniform float uOpen, uTop, uLen, uCurl; varying vec2 vUv; varying float vCurl;
+        vertexShader: `uniform float uOpen, uTop, uLen, uCurl; varying vec2 vUv; varying float vCurl, vY;
           void main(){
             vUv = uv;
             vec3 p = position;
@@ -161,6 +243,7 @@ export class Opening {
               float t = smoothstep(0.08, 0.0, down);      // and off the top roller
               p.z += t * t * 0.012;
             }
+            vY = p.y;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
           }`,
         fragmentShader: frag,
@@ -168,26 +251,44 @@ export class Opening {
       this.scene.add(m);
       return m;
     };
-    // silk mounting: a deep indigo with a small woven figure, gold-ochre bands (ichimonji)
-    strip(MW, MH, TOP, `uniform float uOpen; varying vec2 vUv; varying float vCurl;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    // the light from above on the silk: brighter at the top, a little dimmer toward the roller
+    const LIT = `uniform float uLit; float lit(float y){ return mix(1.0, 0.84 + 0.24 * smoothstep(${(TOP - MH).toFixed(3)}, ${(TOP + 0.1).toFixed(3)}, y), uLit); }`;
+    // silk mounting: an indigo brocade, a twill ground with a gold-thread tortoiseshell (kikko) figure, each cell
+    // holding a small four-petal flower; gold brocade bands (ichimonji) above and below the painting
+    strip(MW, MH, TOP, `uniform float uOpen; varying vec2 vUv; varying float vCurl, vY;
+      ${WEAVE}
+      ${LIT}
       void main(){
-        vec2 q = vUv * vec2(${(MW * 60).toFixed(0)}.0, ${(MH * 60).toFixed(0)}.0);
-        float weave = 0.5 + 0.5 * sin(q.x * 3.14159) * sin(q.y * 3.14159);
-        vec2 f = fract(q / 4.0) - 0.5;
-        float figure = smoothstep(0.32, 0.28, abs(f.x) + abs(f.y));
-        vec3 c = vec3(0.13, 0.15, 0.22) * (0.86 + 0.14 * weave) + vec3(0.09, 0.07, 0.03) * figure;
+        vec2 q = vUv * vec2(${MW.toFixed(3)}, ${MH.toFixed(3)});
         float y = (1.0 - vUv.y) * ${MH.toFixed(3)};
         float band = step(${(M.top - 0.09).toFixed(3)}, y) * step(y, ${(M.top - 0.02).toFixed(3)})
                    + step(${(M.top + PH + 0.02).toFixed(3)}, y) * step(y, ${(M.top + PH + 0.07).toFixed(3)});
-        c = mix(c, vec3(0.55, 0.42, 0.2) * (0.85 + 0.15 * weave), band);
+        vec3 c = band > 0.5 ? goldBrocade(q) : indigoBrocade(q);
+        // a fine darker seam where the silks meet
+        float seam = min(min(abs(y - ${(M.top - 0.09).toFixed(3)}), abs(y - ${(M.top - 0.02).toFixed(3)})), min(abs(y - ${(M.top + PH + 0.02).toFixed(3)}), abs(y - ${(M.top + PH + 0.07).toFixed(3)})));
+        c *= 0.7 + 0.3 * smoothstep(0.0, 0.0025, seam);
         c *= 1.0 - 0.35 * vCurl;
-        c *= 0.9 + 0.1 * h(floor(q));
-        gl_FragColor = vec4(c, 1.0);
+        gl_FragColor = vec4(c * lit(vY), 1.0);
       }`, 0);
-    // the painting on washi: fibres, a hair of thickness at the edge, the ink soaking in
+    // the two hanging strips (futai) over the upper mounting, gold brocade, their ends turned in
+    for (const x of [-MW * 0.24, MW * 0.24]) {
+      strip(0.052, M.top - 0.1, TOP, `varying vec2 vUv; varying float vCurl, vY;
+        ${WEAVE}
+        ${LIT}
+        void main(){
+          vec2 q = vUv * vec2(0.052, ${(M.top - 0.1).toFixed(3)}) + vec2(${x.toFixed(3)}, 0.0);
+          vec3 c = goldBrocade(q);
+          float edge = min(vUv.x, 1.0 - vUv.x) * 0.052;
+          c *= 0.62 + 0.38 * smoothstep(0.0, 0.004, edge);              // the folded edges, a hair darker
+          c *= 0.8 + 0.2 * smoothstep(0.0, 0.03, vUv.y * ${(M.top - 0.1).toFixed(3)});
+          gl_FragColor = vec4(c * (1.0 - 0.35 * vCurl) * lit(vY), 1.0);
+        }`, 0.006, x);
+    }
+    // the painting on washi: fibres, a hair of thickness at the edge, the ink soaking in; the light from above
+    // eases off as the push nears the view (the painting is then the live view, colour for colour)
     strip(PW, PH, TOP - M.top, `uniform sampler2D uPaint, uWashi, uOverlay; uniform float uInkIn, uOverlayAmt;
-      varying vec2 vUv; varying float vCurl;
+      varying vec2 vUv; varying float vCurl, vY;
+      ${LIT}
       void main(){
         vec3 w = texture2D(uWashi, vUv * vec2(1.6, 3.2)).rgb;
         vec3 paint = texture2D(uPaint, vUv).rgb;
@@ -197,32 +298,43 @@ export class Opening {
         float edge = min(min(vUv.x, 1.0 - vUv.x) * ${PW.toFixed(2)}, min(vUv.y, 1.0 - vUv.y) * ${PH.toFixed(2)});
         c *= 0.9 + 0.1 * smoothstep(0.0, 0.006, edge);
         c *= 1.0 - 0.3 * vCurl;
-        gl_FragColor = vec4(c, 1.0);
+        gl_FragColor = vec4(c * lit(vY), 1.0);
       }`, 0.004);
-    // the rollers: a slim top bar (hasso) and the weighted bottom roller (jiku) with its knobs
-    const wood = (tone: string) => new ShaderMaterial({
+    // the rollers: a slim top bar (hasso) and the weighted bottom roller (jiku) with its turned bone knobs
+    const wood = (tone: string, spec = 0.25, grainK = 90) => new ShaderMaterial({
       vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vN; varying vec3 vP;
         void main(){
-          vec3 L = normalize(vec3(-0.4, 0.8, 0.6));
-          float d = max(dot(normalize(vN), L), 0.0);
-          float grain = 0.5 + 0.5 * sin(vP.x * 90.0 + sin(vP.x * 7.0) * 2.0);
+          vec3 L = normalize(vec3(-0.2, 0.9, 0.5));
+          vec3 N = normalize(vN);
+          float d = max(dot(N, L), 0.0);
+          float grain = 0.5 + 0.5 * sin(vP.x * ${grainK.toFixed(1)} + sin(vP.x * 7.0 + vP.y * 40.0) * 2.0);
           vec3 base = vec3(${tone}) * (0.85 + 0.15 * grain);
-          float spec = pow(max(dot(reflect(-L, normalize(vN)), vec3(0, 0, 1)), 0.0), 24.0) * 0.25;
-          gl_FragColor = vec4(base * (0.35 + 0.75 * d) + spec, 1.0);
+          float spec = pow(max(dot(reflect(-L, N), vec3(0, 0, 1)), 0.0), 24.0) * ${spec.toFixed(2)};
+          gl_FragColor = vec4(base * (0.3 + 0.8 * d) + spec, 1.0);
         }`,
     });
-    const top = new Mesh(new BoxGeometry(MW + 0.04, 0.035, 0.03), wood('0.16, 0.1, 0.06'));
-    top.position.set(0, TOP + 0.0175, 0.012);
+    const top = new Mesh(new BoxGeometry(MW + 0.03, 0.03, 0.026), wood('0.2, 0.12, 0.07'));
+    top.position.set(0, TOP + 0.015, 0.011);
     this.scene.add(top);
-    const cord = new Mesh(new TorusGeometry(0.22, 0.004, 4, 40, Math.PI), wood('0.5, 0.42, 0.3'));
-    cord.position.set(0, TOP + 0.035, 0.0);
-    this.scene.add(cord);
-    const rod = new Mesh(new CylinderGeometry(0.03, 0.03, MW + 0.02, 24).rotateZ(Math.PI / 2), wood('0.14, 0.09, 0.055'));
+    // the hanging cord: from the top bar's two eyes up to a nail, a slight sag in each run
+    const nail = new Vector3(0, TOP + 0.36, 0.0);
+    const cordPath = new CatmullRomCurve3([
+      new Vector3(-MW * 0.33, TOP + 0.03, 0.006), new Vector3(-MW * 0.17, TOP + 0.19, 0.004), nail,
+      new Vector3(MW * 0.17, TOP + 0.19, 0.004), new Vector3(MW * 0.33, TOP + 0.03, 0.006),
+    ], false, 'centripetal', 0.2);
+    this.scene.add(new Mesh(new TubeGeometry(cordPath, 64, 0.0045, 6, false), wood('0.52, 0.4, 0.24', 0.15, 600)));
+    const head = new Mesh(new CylinderGeometry(0.012, 0.012, 0.012, 16).rotateX(Math.PI / 2), wood('0.12, 0.1, 0.09', 0.5, 1));
+    head.position.copy(nail).add(new Vector3(0, 0.004, 0.006));
+    this.scene.add(head);
+    const rod = new Mesh(new CylinderGeometry(0.028, 0.028, MW + 0.02, 24).rotateZ(Math.PI / 2), wood('0.17, 0.1, 0.06'));
     this.roller.add(rod);
+    // the knobs (jiku-saki): turned, a collar, a swell and a rounded end
+    const prof = [[0, 0], [0.034, 0], [0.036, 0.006], [0.03, 0.012], [0.038, 0.024], [0.041, 0.04], [0.036, 0.056], [0.022, 0.066], [0, 0.07]]
+      .map(([r, y]) => new Vector2(r, y));
     for (const s of [-1, 1]) {
-      const knob = new Mesh(new CylinderGeometry(0.038, 0.032, 0.07, 24).rotateZ(Math.PI / 2), wood('0.08, 0.06, 0.05'));
-      knob.position.x = s * (MW / 2 + 0.045);
+      const knob = new Mesh(new LatheGeometry(prof, 28).rotateZ((-s * Math.PI) / 2), wood('0.66, 0.58, 0.45', 0.35, 30));
+      knob.position.x = s * (MW / 2 + 0.008);
       this.roller.add(knob);
     }
     this.scene.add(this.roller);
@@ -244,7 +356,8 @@ export class Opening {
     const v = this.view();
     const a = v.width / v.height;
     const [sx, sy] = a >= AP ? [1, a / AP] : [AP / a, 1];
-    return { sx, sy, w: PW / sx, h: PH / sy, cy: TOP - M.top - PH / 2 };
+    const h = PH / sy;
+    return { sx, sy, w: PW / sx, h, cy: TOP - M.top - SKY * (PH - h) - h / 2 };
   }
 
   /** The live camera seen through the painting's wider frustum (the painting's aspect). */
@@ -254,6 +367,14 @@ export class Opening {
     cam.fov = (2 * Math.atan(Math.tan((liveCam.fov * Math.PI) / 360) * sy) * 180) / Math.PI;
     cam.aspect = AP;
     cam.updateProjectionMatrix();
+    // the live view's band, SKY of the extra height above it: an off-centre frustum (the same lines, moved)
+    const t = Math.tan((liveCam.fov * Math.PI) / 360);
+    const top = t * (1 + 2 * SKY * (sy - 1));
+    const bottom = -t * (1 + 2 * (1 - SKY) * (sy - 1));
+    const half = ((top - bottom) * AP) / 2;
+    const n = cam.near;
+    cam.projectionMatrix.makePerspective(-half * n, half * n, top * n, bottom * n, n, cam.far);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     return cam;
   }
 
@@ -302,14 +423,17 @@ export class Opening {
     this.painting.texture.anisotropy = 8;
     this.u.uPaint.value = this.painting.texture;
     if (!this.painted) {
-      // the name, brushed in the lower left, and the seal beside it
+      // the inscription: the name brushed in two lines in the empty sky at the top left (never on the path),
+      // the red seal under it, as a painter signs a hanging scroll
       const o = document.createElement('canvas');
       o.width = PAINT_W;
       o.height = PAINT_H;
       const og = o.getContext('2d')!;
       reseed(29);
-      brushedName(og, 'Jesús García', PAINT_W * 0.08, PAINT_H * 0.925, 64);
-      seal(og, PAINT_W * 0.08 + 470, PAINT_H * 0.925 - 58, 66);
+      const [nx, ny, px] = [PAINT_W * 0.085, PAINT_H * 0.075, 96];
+      brushedName(og, 'Jesús', nx, ny, px);
+      brushedName(og, 'García', nx + px * 0.42, ny + px * 1.12, px);
+      seal(og, nx + px * 0.55, ny + px * 1.62, 76);
       const ot = new CanvasTexture(o);
       ot.colorSpace = NoColorSpace;
       this.u.uOverlay.value = ot;
@@ -336,6 +460,7 @@ export class Opening {
     this.cam.position.set(0, cy, z);
     this.cam.lookAt(0, cy, 0);
     this.u.uOverlayAmt.value = 1 - MathUtils.smoothstep(push, 0.55, 0.85);
+    this.u.uLit.value = 1 - MathUtils.smoothstep(push, 0.45, 0.85);
     this.r.render(this.scene, this.cam);
   }
 
