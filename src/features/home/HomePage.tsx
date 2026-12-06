@@ -9,7 +9,8 @@ import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 import { FILM_CUE } from '@/features/film/chrome';
 import { Film } from '@/features/film/Film';
-import { STORY_HEIGHT_VH, STORY_STORIES, type Story } from '@/features/film/shopTimeline';
+import { STORY_HEIGHT_VH, STORY_STORIES } from '@/features/film/shopTimeline';
+import { StoryRun, type StoryCopy } from '@/features/film/StoryRun';
 import { LiveSite, LiveSiteButton, type LiveItem } from '@/features/film/LiveSite';
 import { StructuredData } from '@/features/seo/StructuredData';
 import { personJsonLd } from '@/features/seo/jsonld';
@@ -119,35 +120,35 @@ async function ExploreCue({ slug, cueKey, title, locale }: { slug: ProjectSlug; 
 }
 
 /**
- * A stall's story as HTML (spec §8f/§8g, shopStore.ts): shown while the scroll plays it, its text
- * visually hidden like the film's beats (its heading takes the focus as it opens, for screen readers),
- * and its explore cue: the stall's name, "Toca para explorar", the keyboard's way to its real site.
+ * Every stall's story (spec §8f/§8g, shopStore.ts): its copy, translated here, drawn by StoryRun once the page has
+ * hydrated (a story only opens from the film); and the way back to the plaza (an icon button, its label in the
+ * visitor's language), after the story in the tab order (its heading takes the focus as it opens, its explore keys
+ * come next).
  */
-async function StorySection({ story, locale }: { story: Story; locale: Locale }) {
-  const project = getProject(story.slug);
-  if (!project) return null;
-  const t = await getTranslations({ locale, namespace: 'film.shop' });
-  const heading = `tienda-${story.slug}-heading`;
-  return (
-    <section data-story={story.slug} aria-labelledby={heading} className="shop-story__section" hidden>
-      <h2 id={heading} tabIndex={-1} className="beat__title beat__sr">
-        {t('title', { name: project.name })}
-      </h2>
-      <p className="beat__body beat__sr">{t(story.build === 'paper' ? 'paper' : 'fly', { name: project.name })}</p>
-      <ExploreCue slug={story.slug} cueKey={story.slug} title={project.name} locale={locale} />
-    </section>
-  );
-}
-
-/** Every stall's story, and the way back to the plaza (an icon button, its label in the visitor's language). */
 async function Stories({ locale }: { locale: Locale }) {
-  const t = await getTranslations({ locale, namespace: 'film.shop' });
+  const [t, tLive] = await Promise.all([
+    getTranslations({ locale, namespace: 'film.shop' }),
+    getTranslations({ locale, namespace: 'film.live' }),
+  ]);
+  const stories: StoryCopy[] = STORY_STORIES.flatMap((story) => {
+    const project = getProject(story.slug);
+    if (!project?.liveUrl) return [];
+    return [
+      {
+        slug: project.slug,
+        title: t('title', { name: project.name }),
+        body: t(story.build === 'paper' ? 'paper' : 'fly', { name: project.name }),
+        name: project.name,
+        tap: tLive('tap'),
+        click: tLive('click'),
+        explore: tLive('explore', { name: project.name }),
+        readCase: project.hasCaseStudy ? { label: tLive('readCase'), href: localizedPath(`/work/${project.slug}/`, locale) } : null,
+      },
+    ];
+  });
   return (
     <div className="shop-story__run" style={{ '--story-vh': STORY_HEIGHT_VH } as CSSProperties}>
-      {STORY_STORIES.map((story) => (
-        <StorySection key={story.slug} story={story} locale={locale} />
-      ))}
-      {/* After the story in the tab order (its heading takes the focus as it opens, its explore keys come next). */}
+      <StoryRun stories={stories} />
       <button type="button" data-shop-back className="shop-back" aria-label={t('back')} title={t('back')}>
         <ArrowLeftIcon aria-hidden="true" size={20} weight="bold" />
       </button>
