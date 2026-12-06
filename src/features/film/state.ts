@@ -90,7 +90,19 @@ export const filmState = {
    * where the koi gather (pond-relative, koi.ts) and how strongly (damped).
    */
   /** (Task 5f: `clock` is the dive's own, s since the water was struck: diveTimeline.ts; `t` is it over the dive's length.) */
-  pond: { open: false, t: 0, clock: 0, waterline: false, pts: [] as number[], koi: { x: 0, z: 0, w: 0 } },
+  /**
+   * (`school`: the koi feeding and their mean place, pond-relative; `bubbles`: the crossing's burst and the rise's drops
+   * as drawn, Task 5f.)
+   */
+  pond: {
+    open: false,
+    t: 0,
+    clock: 0,
+    waterline: false,
+    pts: [] as number[],
+    school: { feeding: 0, x: 0, z: 0, fish: [] as number[] },
+    bubbles: { burst: 0, drops: 0 },
+  },
   /**
    * The hub (spec §8f/§8g): interaction state, never story state. The 2D pan
    * over the plaza (`target` where input asked, `pan` as drawn, damped by the
@@ -202,7 +214,7 @@ export function resetFilmState(): void {
   filmState.onScroll = true;
   Object.assign(filmState.opening, { open: 0, load: 0, paintedAt: -1, way: '' });
   Object.assign(filmState.inkCheck, { clouds: true, gates: true, time: -1 });
-  Object.assign(filmState.pond, { open: false, t: 0, clock: 0, waterline: false, pts: [], koi: { x: 0, z: 0, w: 0 } });
+  Object.assign(filmState.pond, { open: false, t: 0, clock: 0, waterline: false, pts: [], school: { feeding: 0, x: 0, z: 0, fish: [] }, bubbles: { burst: 0, drops: 0 } });
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
   filmState.hub.hover = -1;

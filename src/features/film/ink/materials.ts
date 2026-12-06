@@ -53,13 +53,11 @@ export const shared = {
   uLitFwd: { value: new Vector2(0, 1) },
   uLitTop: { value: 0 },
   uLit: { value: 0 },
-  // the pond dive (Task 5b): an ink drop falls into the pond and spreads (0 none .. 1 the water all ink)
-  uDrop: { value: 0 },
+  // the pond dive (Task 5f): how near the fall has come to the water (0 at rest .. 1 at it): its surface comes alive
+  uDiveNear: { value: 0 },
   // under the pond's water (0 above .. 1 under): the ink-wash underwater view, and the water's surface height
   uUnder: { value: 0 },
   uSurface: { value: 0 },
-  // the koi's gathering point (pond-relative x, z) and how strongly they gather there (0..1)
-  uKoi: { value: new Vector3() },
   // the woken stall (Task 5e, wake.ts): its brush mark drawn in (0..1), its noren's swing (-1..1)
   uLitDraw: { value: 0 },
   // the pond woken (Task 5e): hovered or its key focused, it ripples (0..1)

@@ -28,7 +28,7 @@ const state = (page: Page) =>
     calls: window.__film!.drawCalls,
     maxCalls: window.__film!.maxDrawCalls,
     eye: [...window.__film!.eye],
-    koi: { ...window.__film!.pond.koi },
+    school: { ...window.__film!.pond.school },
   }));
 
 async function atPlaza(page: Page, prefix = '') {
@@ -154,24 +154,23 @@ test('the dive goes under the water: the camera below the surface, the underwate
   await expect(page.locator('[data-film-canvas]')).toHaveCSS('visibility', 'visible');
 });
 
+// Review 5f, m4: the fish themselves, not the aim. The lit stall's side of the pond is food: two or three come and
+// feed there, the others keep wandering; when nothing calls them they lose interest.
 test('the koi gather on the side of the lit stall', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await atPlaza(page);
   const tigre = HUB.find((x) => x.slug === 'le-tigre-cakes')!;
   const q = await page.evaluate((i) => window.__film!.hub.quads[i].pts, tigre.index);
   await page.mouse.move((q[0] + q[2] + q[4] + q[6]) / 4, (q[1] + q[3] + q[5] + q[7]) / 4);
-  await expect.poll(async () => (await state(page)).koi.w, READY).toBeGreaterThan(0.8);
-  // toward the stall from the pond's centre
-  await expect
-    .poll(async () => {
-      const k = (await state(page)).koi;
-      const d = [tigre.x - POND.centre[0], tigre.z - POND.centre[2]];
-      return (k.x * d[0] + k.z * d[1]) / (Math.hypot(k.x, k.z) * Math.hypot(d[0], d[1]) || 1);
-    }, READY)
-    .toBeGreaterThan(0.95);
+  await expect.poll(async () => (await state(page)).school.feeding, READY).toBeGreaterThanOrEqual(2);
+  const s = (await state(page)).school;
+  expect(s.feeding).toBeLessThanOrEqual(3);
+  // the feeders are toward the stall from the pond's centre
+  const d = [tigre.x - POND.centre[0], tigre.z - POND.centre[2]];
+  expect((s.x * d[0] + s.z * d[1]) / (Math.hypot(s.x, s.z) * Math.hypot(d[0], d[1]) || 1)).toBeGreaterThan(0.8);
   // and they let go once nothing calls them
   await page.mouse.move(5, 450);
-  await expect.poll(async () => (await state(page)).koi.w, READY).toBeLessThan(0.1);
+  await expect.poll(async () => (await state(page)).school.feeding, READY).toBe(0);
 });
 
 test('the panel holds the focus while it is open: Tab and Shift+Tab never leave it', async ({ page }) => {
@@ -282,12 +281,16 @@ test('the dive crosses the water: the waterline on the view while it goes under,
   await atPlaza(page);
   // the page's own clock: when the waterline showed, when the content arrived
   await page.evaluate(() => {
-    const w = window as unknown as { __cross: { line: number[]; open: number } };
-    w.__cross = { line: [], open: -1 };
+    const w = window as unknown as { __cross: { line: number[]; open: number; burst: number[] } };
+    w.__cross = { line: [], open: -1, burst: [] };
     const t0 = performance.now();
     const tick = () => {
       const t = performance.now() - t0;
-      if (window.__film!.pond.waterline) w.__cross.line.push(t);
+      if (window.__film!.pond.waterline) {
+        w.__cross.line.push(t);
+        // the burst of bubbles as drawn, while the line sweeps (review 5f, I2)
+        w.__cross.burst.push(window.__film!.pond.bubbles.burst);
+      }
       if (w.__cross.open < 0 && document.documentElement.dataset.pond === 'open') w.__cross.open = t;
       if (t < 6000) requestAnimationFrame(tick);
     };
@@ -296,19 +299,31 @@ test('the dive crosses the water: the waterline on the view while it goes under,
   await dive(page);
   await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.99);
   await page.waitForTimeout(300);
-  const c = await page.evaluate(() => (window as unknown as { __cross: { line: number[]; open: number } }).__cross);
+  const c = await page.evaluate(() => (window as unknown as { __cross: { line: number[]; open: number; burst: number[] } }).__cross);
   expect(c.line.length).toBeGreaterThan(3);
+  // the bubbles stream up during the sweep (most of the line's frames), not only once it is over
+  expect(c.burst.filter((b) => b > 0.3).length).toBeGreaterThan(c.burst.length / 2);
   // the content arrives once the line has crossed
   expect(c.open).toBeGreaterThan(Math.min(...c.line));
   expect(await page.evaluate(() => window.__film!.pond.waterline)).toBe(false);
   // and back up: the line again on the way, gone on the plaza
-  let seen = false;
+  // (and breaking the surface it throws a few drops: review 5f, m8)
+  await page.evaluate(() => {
+    const w = window as unknown as { __rise: { line: boolean; drops: boolean } };
+    w.__rise = { line: false, drops: false };
+    const t0 = performance.now();
+    const tick = () => {
+      if (window.__film!.pond.waterline) w.__rise.line = true;
+      if (window.__film!.pond.bubbles.drops > 0) w.__rise.drops = true;
+      if (performance.now() - t0 < 3000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await page.keyboard.press('Escape');
-  for (let i = 0; i < 60 && !seen; i++) {
-    seen = await page.evaluate(() => window.__film!.pond.waterline);
-    await page.waitForTimeout(25);
-  }
-  expect(seen).toBe(true);
   await expect.poll(async () => (await state(page)).pond, READY).toBe('');
+  await page.waitForTimeout(400);
+  const rise = await page.evaluate(() => (window as unknown as { __rise: { line: boolean; drops: boolean } }).__rise);
+  expect(rise.line).toBe(true);
+  expect(rise.drops).toBe(true);
   expect(await page.evaluate(() => window.__film!.pond.waterline)).toBe(false);
 });

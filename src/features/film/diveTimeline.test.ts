@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIVE, diveAt, diveClock } from './diveTimeline';
+import { DIVE, DROPS_S, RISE_BREAK, riseAt, diveAt, diveClock } from './diveTimeline';
 
 /*
  * Owner (Task 5f): "mejorar la animación de meterse dentro del agua". The dive, about 1.6-2.0 s from the click to
@@ -43,6 +43,27 @@ describe('the dive into the pond', () => {
     expect(diveAt(b + 0.01).under).toBe(1);
     // the line is still on the view while the scene changes beneath it: the switch is hidden
     for (const s of S(a, b, 0.005)) if (diveAt(s).under > 0 && diveAt(s).under < 1) expect(diveAt(s).cross).toBeGreaterThan(0.8);
+  });
+
+  it('never stops dead before going under: the fall glides on into the crossing, eased out', () => {
+    const [a, b] = [DIVE.fall[1], DIVE.cross[1]];
+    expect(diveAt(a - 0.01).glide).toBe(0);
+    expect(diveAt(b).glide).toBeCloseTo(1, 5);
+    // moving at once as the fall ends, slowing toward the crossing's end
+    const q = (k: number) => diveAt(a + (b - a) * k).glide;
+    expect(q(0.1)).toBeGreaterThan(0.15);
+    expect(q(0.25) - q(0)).toBeGreaterThan(q(1) - q(0.75));
+    for (const k of S(0, 1, 0.05).slice(1)) expect(q(k)).toBeGreaterThanOrEqual(q(k - 0.05));
+  });
+
+  it('on the way back breaks the surface with a ripple spreading out and a few drops, never a rewind', () => {
+    expect(RISE_BREAK).toBeGreaterThan(DIVE.cross[0]);
+    expect(RISE_BREAK).toBeLessThan(DIVE.cross[1]);
+    expect(riseAt(-0.1)).toEqual({ ripple: 0, drops: 0 });
+    // the ring spreads outward as time goes on (it does not contract into the point)
+    expect(riseAt(0.2).ripple).toBeGreaterThan(riseAt(0.05).ripple);
+    expect(riseAt(0.3).drops).toBe(1);
+    expect(riseAt(DROPS_S + 0.05).drops).toBe(0);
   });
 
   it('settles with a buoyant overshoot: sinks a little too far, floats back', () => {

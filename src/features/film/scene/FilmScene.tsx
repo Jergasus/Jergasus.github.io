@@ -26,7 +26,7 @@ import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
 import { createWake, wakeStep } from '../wake';
 import { KOI_POND, createSchool, scatter, stepSchool } from '../school';
-import { DIVE, diveAt, diveClock } from '../diveTimeline';
+import { DIVE, RISE_BREAK, diveAt, diveClock, riseAt } from '../diveTimeline';
 import { createWaterline } from './Waterline';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
@@ -291,6 +291,10 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const diveAt3 = new Vector3();
   const settled = new Vector3();
   const diveFrame = diveAt(0);
+  /** The bubbles' clock (forward only), the rise's (s since the way back broke the surface, -1 none), the dive's state last frame. */
+  let burstT = 0;
+  let riseT = -1;
+  let wasOpen = false;
   /** The koi (Task 5f, school.ts): their own minds, stepped every frame. */
   const school = createSchool(13);
   /** How long the pond has been open off the plaza (s). */
@@ -557,6 +561,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         diveTo.set(A.x, cy + 0.1, A.z + 0.15); // just over the water: it goes under in the settle, behind the waterline
         const f = dv.fall;
         camera.position.copy(diveFrom.position).multiplyScalar((1 - f) * (1 - f)).addScaledVector(flyTo, 2 * f * (1 - f)).addScaledVector(diveTo, f * f);
+        // on past the fall's end into the crossing, slowing (never a dead stop over the water; still over it)
+        camera.position.y -= 0.07 * dv.glide;
+        camera.position.z -= 0.16 * dv.glide;
         // the settle: on to its place under the water, past it a little and back (a buoyant overshoot)
         settled.set(cx, cy - 1.15, cz + 1.9);
         if (dv.sink !== 0) camera.position.lerpVectors(camera.position, settled, dv.sink);
@@ -568,7 +575,36 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // Under the pond only in its dive (the climb's foot is far below the plaza's level too: never there).
       const under = pond.clock > 0 ? dv.under : 0;
       ink?.under(under);
-      ink?.dive({ ripple: dv.ripple, at: [diveAt3.x - cx, diveAt3.z - cz], burst: reducedMotion() ? 0 : dv.burst, burstT: pond.clock - DIVE.cross[0], shafts: filmState.lite ? 0 : 1, settled: Math.min(1, Math.max(0, dv.sink)) });
+      // The bubbles' clock only runs forward (review 5f, m8): on the way back they still rise, a fresh stream from
+      // where the surfacing began. Breaking the surface on the way back: a ripple ring spreading from there, a few
+      // drops thrown up (diveTimeline.ts riseAt), on the rise's own forward clock.
+      if (pond.open) {
+        burstT = pond.clock - DIVE.cross[0];
+        riseT = -1;
+      } else if (pond.clock > 0) {
+        burstT = wasOpen ? 0 : burstT + dt;
+        if (riseT < 0 && pond.clock <= RISE_BREAK) riseT = 0;
+      }
+      if (riseT >= 0) riseT += dt;
+      if (!pond.open && pond.clock === 0 && riseT > 1.2) riseT = -1;
+      wasOpen = pond.open;
+      const rise = riseAt(riseT);
+      const rm = reducedMotion();
+      ink?.dive({
+        ripple: pond.open ? dv.ripple : rise.ripple,
+        at: [diveAt3.x - cx, diveAt3.z - cz],
+        near: pond.clock > 0 ? Math.max(dv.fall, dv.cross) : 0,
+        cross: dv.cross,
+        burst: rm ? 0 : dv.burst,
+        burstT,
+        drops: rm ? 0 : rise.drops,
+        dropsT: Math.max(0, riseT),
+        shafts: filmState.lite ? 0 : 1,
+        settled: Math.min(1, Math.max(0, dv.sink)),
+      });
+      // for checks: what the bubbles are drawn with (the crossing's burst shows while the waterline sweeps)
+      pond.bubbles.burst = rm ? 0 : dv.burst;
+      pond.bubbles.drops = rm ? 0 : rise.drops;
       const lineFade = 1 - Math.min(1, Math.max(0, (pond.clock - DIVE.cross[1]) / 0.22));
       waterline.update(dv.cross, lineFade, time, camera);
       // for checks: whether the crossing's waterline is on the view
@@ -576,15 +612,27 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // The koi (school.ts): their own minds; the food is the lit stall's side of the pond, else the pointer on it.
       const litStall = filmState.hub.lit >= 0 ? HUB.find((x) => x.index === filmState.hub.lit) : undefined;
       const aim = koiAim(POND_SHAPE, litStall && filmState.hub.glow > 0.3 ? litStall : null, pointerOnPond);
-      const koi = pond.koi;
-      koi.w = damp(koi.w, aim.w, 2.5, dt);
-      if (aim.w > 0) {
-        koi.x = damp(koi.x, aim.x, 1.8, dt);
-        koi.z = damp(koi.z, aim.z, 1.8, dt);
+      // the school lives only while the pond can be seen (the plaza, its dive): no stepping or upload elsewhere
+      if (frame.hub > 0.01 || pond.clock > 0) {
+        stepSchool(school, Math.min(dt, 0.1), aim.w > 0.5 && pond.clock === 0 ? { x: aim.x, z: aim.z } : null, reducedMotion());
+        ink?.koi(school.fish);
+        // for checks: the fish feeding, and where they are on average (pond-relative)
+        let n = 0, fx = 0, fz = 0;
+        const where = pond.school.fish;
+        school.fish.forEach((f, i) => {
+          where[i * 2] = f.x;
+          where[i * 2 + 1] = f.z;
+        });
+        for (const f of school.fish)
+          if (f.mood === 'feed') {
+            n++;
+            fx += f.x;
+            fz += f.z;
+          }
+        pond.school.feeding = n;
+        pond.school.x = n ? fx / n : 0;
+        pond.school.z = n ? fz / n : 0;
       }
-      shared.uKoi.value.set(koi.x, koi.z, koi.w);
-      stepSchool(school, Math.min(dt, 0.1), aim.w > 0.5 && pond.clock === 0 ? { x: aim.x, z: aim.z } : null, reducedMotion());
-      ink?.koi(school.fish);
       const html = document.documentElement;
       const pondState = pond.open ? (dv.content ? 'open' : 'diving') : pond.clock > 0 ? 'surfacing' : '';
       if ((html.dataset.pond ?? '') !== pondState) {

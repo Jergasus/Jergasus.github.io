@@ -19,6 +19,11 @@ export interface DiveFrame {
   ripple: number;
   /** How far along the fall (0..1, eased in). */
   fall: number;
+  /**
+   * After the fall, on into the crossing: the last few centimetres over the water, eased out (0 at the fall's end ..
+   * 1 at the crossing's), so the camera never stops dead before it goes under (review 5f, m7).
+   */
+  glide: number;
   /** The waterline's sweep up the view (0 none .. 1 past the top), and the burst of bubbles (0..1). */
   cross: number;
   burst: number;
@@ -37,11 +42,13 @@ const smooth = (a: number, b: number, x: number) => {
 };
 
 export function diveAt(s: number, out?: DiveFrame): DiveFrame {
-  const f = out ?? { ripple: 0, fall: 0, cross: 0, burst: 0, under: 0, sink: 0, content: false };
+  const f = out ?? { ripple: 0, fall: 0, glide: 0, cross: 0, burst: 0, under: 0, sink: 0, content: false };
   // the ripple: its ring spreads over 0.9 s; the water stays rippling round the point until the crossing
   f.ripple = s <= 0 || s >= DIVE.cross[1] ? 0 : Math.min(1, s / 0.9);
   const k = clamp01((s - DIVE.fall[0]) / (DIVE.fall[1] - DIVE.fall[0]));
   f.fall = k * k * (1.6 - 0.6 * k); // ease in: slow away, quickening into the water (ends at 1, still moving)
+  const g = clamp01((s - DIVE.fall[1]) / (DIVE.cross[1] - DIVE.fall[1]));
+  f.glide = 1 - (1 - g) * (1 - g);
   const c = clamp01((s - DIVE.cross[0]) / (DIVE.cross[1] - DIVE.cross[0]));
   f.cross = c === 0 || c === 1 ? c : c * c * (3 - 2 * c);
   f.burst = s > DIVE.cross[0] - 0.05 && s < DIVE.end + 0.4 ? Math.sin(Math.PI * clamp01((s - DIVE.cross[0] + 0.05) / 0.9)) : 0;
@@ -54,6 +61,20 @@ export function diveAt(s: number, out?: DiveFrame): DiveFrame {
   f.sink = s >= DIVE.end ? 1 : s <= DIVE.cross[1] ? 0 : 1 + (back + 1) * (q - 1) ** 3 + back * (q - 1) ** 2;
   f.content = s >= DIVE.settle[0];
   return f;
+}
+
+/**
+ * The way back breaks the surface here (the clock, s): the waterline half way down the view. From then the rise has
+ * its own forward clock (s since it broke the surface): a ripple ring spreading from where it came up, and a few
+ * drops thrown up and falling back (review 5f, m8: the way back is not a rewind, its bubbles rise and it splashes).
+ */
+export const RISE_BREAK = (DIVE.cross[0] + DIVE.cross[1]) / 2;
+/** How long the rise's drops fly (s). */
+export const DROPS_S = 0.5;
+
+export function riseAt(since: number): { ripple: number; drops: number } {
+  if (since < 0) return { ripple: 0, drops: 0 };
+  return { ripple: Math.min(1, since / 0.9), drops: since <= DROPS_S ? 1 : 0 };
 }
 
 /** The clock's next tick: forward while diving, backward (quicker) while surfacing, within 0 .. DIVE.end. */
