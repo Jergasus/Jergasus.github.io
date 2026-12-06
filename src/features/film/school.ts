@@ -28,6 +28,11 @@ export const PERSONAL = 0.6;
 export const FEED_R = 1.2;
 /** Turn limits (rad/s): a koi at ease, and darting. */
 export const TURN = { calm: 2.4, startle: 6.5 } as const;
+/**
+ * The fastest a koi ever moves (m/s, a dart): nothing (the others, the stones, the edge) moves one further in a step.
+ * Review 5f, I1: the food was a hard disc that snapped fish to its rim, a 1.25 m jump in one frame.
+ */
+export const MAX_V = 1.6;
 /** A cursor faster than this across the water (m/s) startles the fish near it. */
 const SWIPE = 4;
 
@@ -116,15 +121,16 @@ export function createSchool(seed = 13, n = KINDS.length): School {
     });
   }
   const school: School = { fish, t: 0, food: null, lastFood: null, fed: false };
-  constrain(school, null);
+  constrain(school);
   return school;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const feeding = (f: Fish) => f.mood === 'feed' || f.mood === 'lose';
+/** Asked to the food: waiting its turn, feeding, or losing interest. The others keep off it (by steering). */
+const invited = (f: Fish) => f.mood === 'wait' || f.mood === 'feed' || f.mood === 'lose';
 
-/** Keeps every fish in the pond, off the stones, clear of the others (and of the food, unless it feeds there). */
-function constrain(s: School, food: { x: number; z: number } | null) {
+/** Keeps every fish in the pond, off the stones and clear of the others. (The food is kept by steering only.) */
+function constrain(s: School) {
   for (let round = 0; round < 16; round++) {
     const F = s.fish;
     for (let i = 0; i < F.length; i++)
@@ -141,13 +147,6 @@ function constrain(s: School, food: { x: number; z: number } | null) {
         b.z += uz * push;
       }
     for (const f of F) {
-      if (food && !feeding(f)) {
-        const d = Math.hypot(f.x - food.x, f.z - food.z) || 1e-6;
-        if (d < FEED_R + 0.02) {
-          f.x = food.x + ((f.x - food.x) / d) * (FEED_R + 0.02);
-          f.z = food.z + ((f.z - food.z) / d) * (FEED_R + 0.02);
-        }
-      }
       for (const [sx, sz, r] of KOI_POND.stones) {
         const d = Math.hypot(f.x - sx, f.z - sz) || 1e-6;
         if (d < r) {
@@ -188,9 +187,11 @@ function step(s: School, dt: number, food: { x: number; z: number } | null, redu
     const ranked = F.filter((f) => f.mood !== 'startle' && f.mood !== 'calm')
       .map((f) => ({ f, score: Math.hypot(f.x - food.x, f.z - food.z) * (1.25 - 0.5 * f.curiosity) }))
       .sort((a, b) => a.score - b.score);
-    const k = ranked.length > 2 && ranked[2].score < ranked[0].score * 1.8 ? 3 : 2;
+    // (every fish startled or calming: none comes yet, asked again next step; review 5f, m1)
+    if (!ranked.length) s.fed = false;
+    const k = Math.min(ranked.length, ranked.length > 2 && ranked[2].score < ranked[0].score * 1.8 ? 3 : 2);
     // spaced round the food, each at its own distance, circling it the same way (they never cross)
-    const base = Math.atan2(ranked[0].f.z - food.z, ranked[0].f.x - food.x);
+    const base = ranked.length ? Math.atan2(ranked[0].f.z - food.z, ranked[0].f.x - food.x) : 0;
     ranked.slice(0, k).forEach(({ f }, i) => {
       f.mood = 'wait';
       f.timer = f.delay;
@@ -214,6 +215,7 @@ function step(s: School, dt: number, food: { x: number; z: number } | null, redu
   s.food = food ? { x: food.x, z: food.z, t: s.t } : null;
   const at = food ?? s.lastFood;
 
+  const was = F.map((f) => [f.x, f.z]);
   for (const f of F) {
     // the mood's clock
     if (f.timer > 0) {
@@ -256,7 +258,6 @@ function step(s: School, dt: number, food: { x: number; z: number } | null, redu
       }
       want = f.mood === 'calm' ? f.cruise * 0.8 : f.cruise;
     }
-    if (reduced) want = Math.min(want, f.cruise * 0.6);
     let vx = tx - f.x, vz = tz - f.z;
     const vl = Math.hypot(vx, vz) || 1;
     vx /= vl;
@@ -271,15 +272,18 @@ function step(s: School, dt: number, food: { x: number; z: number } | null, redu
         vz += (dz / d) * (PERSONAL * 2 - d) * 1.2;
       }
     }
-    // the food is the feeders': the others keep a little off it
-    if (food && !feeding(f)) {
+    // the food is the invited ones': the others veer off it, within their turn and a brisk pace (never pushed)
+    if (food && !invited(f) && f.mood !== 'startle') {
       const dx = f.x - food.x, dz = f.z - food.z;
       const d = Math.hypot(dx, dz);
-      if (d < FEED_R + 0.8 && d > 1e-5) {
-        vx += (dx / d) * (FEED_R + 0.8 - d) * 2;
-        vz += (dz / d) * (FEED_R + 0.8 - d) * 2;
+      if (d < FEED_R + 0.8) {
+        const [ux, uz] = d > 1e-5 ? [dx / d, dz / d] : [Math.cos(f.h), Math.sin(f.h)];
+        vx += ux * (FEED_R + 0.8 - d) * 3;
+        vz += uz * (FEED_R + 0.8 - d) * 3;
+        if (d < FEED_R + 0.3) want = Math.max(want, f.cruise * 1.8);
       }
     }
+    if (reduced) want = Math.min(want, f.cruise * 0.6);
     // the stones and the edge: steered round, well before they are touched
     for (const [sx, sz, r] of KOI_POND.stones) {
       const dx = f.x - sx, dz = f.z - sz;
@@ -308,7 +312,16 @@ function step(s: School, dt: number, food: { x: number; z: number } | null, redu
     f.z += Math.sin(f.h) * f.v * dt;
     f.phase += dt * f.beat(f.v);
   }
-  constrain(s, food);
+  constrain(s);
+  // no fish ever moves further in a step than the fastest koi swims (the corrections included)
+  F.forEach((f, i) => {
+    const dx = f.x - was[i][0], dz = f.z - was[i][1];
+    const d = Math.hypot(dx, dz);
+    if (d > MAX_V * dt) {
+      f.x = was[i][0] + (dx / d) * MAX_V * dt;
+      f.z = was[i][1] + (dz / d) * MAX_V * dt;
+    }
+  });
   for (const f of F) if (f.mood === 'feed' && f.came === undefined) f.came = s.t;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEED_R, KOI_POND, PERSONAL, TURN, createSchool, scatter, stepSchool, type School } from './school';
+import { FEED_R, KOI_POND, MAX_V, PERSONAL, TURN, createSchool, scatter, stepSchool, type School } from './school';
 
 /*
  * Owner (Task 5f): "mejorar el movimiento de los peces porque ahora al poner el cursor se mueven como todos a la
@@ -60,7 +60,8 @@ describe('the koi', () => {
     let most = 0;
     for (let t = 0; t < 8; t += DT) {
       stepSchool(s, DT, FOOD, false);
-      most = Math.max(most, s.fish.filter((f) => dist(f, FOOD) < FEED_R).length);
+      // (the uninvited ones that were there when it landed veer off it by steering, never pushed: given a moment)
+      if (t > 1.5) most = Math.max(most, s.fish.filter((f) => dist(f, FOOD) < FEED_R).length);
     }
     const feeders = s.fish.filter((f) => f.mood === 'feed');
     expect(feeders.length).toBeGreaterThanOrEqual(2);
@@ -72,6 +73,54 @@ describe('the koi', () => {
       expect(dist(f, FOOD)).toBeGreaterThan(0.3);
       expect(f.v).toBeLessThan(0.35);
     }
+  });
+
+  // review 5f, I1: the food was a hard disc that snapped fish to its rim (1.25 m in one frame) and shoved them
+  // sideways at the cursor's speed. Nothing moves a fish further in a step than the fastest koi swims.
+  const steps = (s: School, secs: number, food: (t: number) => { x: number; z: number } | null) => {
+    let worst = 0;
+    for (let t = 0; t < secs; t += DT) {
+      const before = s.fish.map((f) => [f.x, f.z]);
+      stepSchool(s, DT, food(t), false);
+      s.fish.forEach((f, i) => (worst = Math.max(worst, Math.hypot(f.x - before[i][0], f.z - before[i][1]))));
+    }
+    return worst;
+  };
+
+  it('never jump: the cursor dropped right onto a fish moves no fish further than a koi swims in a step', () => {
+    for (const seed of [1, 2, 3, 5, 8, 13, 21, 34, 55, 89]) {
+      const s = createSchool(seed);
+      run(s, 3, () => null);
+      for (const target of s.fish.slice(0, 3)) {
+        const at = { x: target.x, z: target.z };
+        const worst = steps(s, 2.5, () => at);
+        expect(worst, `seed ${seed}`).toBeLessThanOrEqual(MAX_V * DT + 1e-9);
+        // and the uninvited ones have veered off it by then
+        expect(s.fish.filter((f) => dist(f, at) < FEED_R).length, `seed ${seed}`).toBeLessThanOrEqual(3);
+        run(s, 2, () => null);
+      }
+    }
+  });
+
+  it('are never shoved: a cursor dragged slowly through the school moves no fish faster than a koi swims', () => {
+    for (const seed of [4, 7, 11, 19]) {
+      const s = createSchool(seed);
+      run(s, 3, () => null);
+      // 1 m/s, under the swipe's pace: straight across the pond and back
+      const worst = steps(s, 8, (t) => ({ x: -3.6 + (t < 4 ? 1 : -1) * ((t % 4) * 1.8) + (t < 4 ? 0 : 7.2), z: 0.2 }));
+      expect(worst, `seed ${seed}`).toBeLessThanOrEqual(MAX_V * DT + 1e-9);
+    }
+  });
+
+  it('do not fail when every fish is startled as the food appears (none comes yet, then some do)', () => {
+    const s = createSchool(6);
+    run(s, 2, () => null);
+    for (const f of s.fish) {
+      f.mood = 'startle';
+      f.timer = 0.3;
+    }
+    expect(() => run(s, 3, () => FOOD)).not.toThrow();
+    expect(s.fish.filter((f) => f.mood === 'feed' || f.mood === 'wait').length).toBeGreaterThanOrEqual(2);
   });
 
   it('come each after its own delay (0.2-1.2 s), not all at once', () => {
