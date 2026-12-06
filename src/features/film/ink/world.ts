@@ -26,6 +26,7 @@ import {
   NoColorSpace,
   PlaneGeometry,
   RGBAFormat,
+  RedFormat,
   ShaderMaterial,
   SphereGeometry,
   SrcColorFactor,
@@ -47,7 +48,7 @@ import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
-import { GROVE_KEEP, balanceGrove, groveTone, groveView, type TreeRow } from './grove';
+import { GROVE_KEEP, balanceGrove, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
 import { BOUGH, TREE_ATLAS } from './brushwork';
 import { brush, mistNoise, reseed, rnd, splat, treeAtlas } from './textures';
 
@@ -401,10 +402,16 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   // trees: the scene's own placements, painted as brush sprites (dabs and a dry trunk)
   // the grove (Task 5e, grove.ts): the export's trees, balanced on both sides of the plaza's view and kept out of
   // what must stay in view, each toned by depth (near wet black, a mid row, a far pale wash)
-  const groundAt = heightField(terrain);
+  const groundAt = heightField(terrain.attributes.position as BufferAttribute);
   const views = [groveView('desktop'), groveView('mobile')];
   const grove = balanceGrove(data.trees as TreeRow[], GROVE_KEEP, views, groundAt);
-  const treeRows = grove.map(([x, y, z, h, r, kind]): number[] => [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind, groveTone([x, y, z, h, r, kind], views[0])]);
+  // (review 5e, I2 and M5: the tone by depth is the plaza's only, one for each view, the phone's from the phone's;
+  // the climb's trees keep their 5d tone)
+  const treeRows = grove.map(([x, y, z, h, r, kind]): number[] => {
+    const t: TreeRow = [x, y, z, h, r, kind];
+    const row = [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind];
+    return nearPlaza(t) ? [...row, groveTone(t, views[0]), groveTone(t, views[1])] : row;
+  });
   // the ground's canopy shade under them (soft, filtered: no texels), and the noise its dapples break into
   const canopy = canopyShade(grove);
   shared.uCanopy.value = canopy.texture;
@@ -649,10 +656,11 @@ function buildPond(group: Group, pond: InkData['pond']) {
         float sky = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
         d = mix(d, d * 0.72, sky * 0.6) + 0.05 * smoothstep(0.55, 0.8, vn(vW * vec3(0.6, 0.0, 0.6) + 3.0)) * (1.0 - deep * 0.5);
         // woken (Task 5e): rings of lighter water spreading from its heart while the pond is hovered or focused
-        for (int k = 0; k < 2; k++) {
-          float R = fract(uTime * 0.42 + float(k) * 0.5) * 4.4;
-          d = max(0.0, d - exp(-pow((rr - R) * 3.2, 2.0)) * (1.0 - R / 4.4) * 0.62 * uPondWake);
-        }
+        if (uPondWake > 0.001)
+          for (int k = 0; k < 2; k++) {
+            float R = fract(uTime * 0.42 + float(k) * 0.5) * 4.4;
+            d = max(0.0, d - exp(-pow((rr - R) * 3.2, 2.0)) * (1.0 - R / 4.4) * 0.62 * uPondWake);
+          }
         // the dive's ink drop: a blot spreading from the centre with a ragged, wet edge and a darker ring
         float spread = uDrop * 6.5;
         float edge = rr + (vn(vW * 1.7) - 0.5) * 0.9;
@@ -852,12 +860,13 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   const S = new Float32Array(n * 2);
   const V = new Float32Array(n * 2);
   reseed(77);
-  const T = new Float32Array(n);
-  rows.forEach(([x, y, z, h, r, kind, tone], i) => {
+  const T = new Float32Array(n * 2);
+  rows.forEach(([x, y, z, h, r, kind, tone, phoneTone], i) => {
     P.set([x, y, z], i * 3);
     S.set([r * 2.0, h], i * 2);
     // its tone: given by depth (the grove), else a little varied; the camphor and the bough full ink
-    T[i] = kind >= 2 ? 1 : (tone ?? 0.72 + 0.2 * rnd()) * (0.94 + 0.06 * rnd());
+    // (-1: the climb's trees as approved in Task 5d, toned on the GPU by a hash of their place)
+    T.set(kind >= 2 ? [1, 1] : [tone ?? -1, phoneTone ?? tone ?? -1], i * 2);
     const col = Math.floor(rnd() * 4);
     // 2 = the camphor (row 1, full ink), 3 = the foreground bough (row 2, two cells wide, full ink)
     V.set([kind === 3 ? 0 : col, kind === 0 ? 0 : kind === 2 ? 2 : kind === 3 ? 3 : 1], i * 2);
@@ -865,12 +874,12 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   geo.setAttribute('iPos', new InstancedBufferAttribute(P, 3));
   geo.setAttribute('iSize', new InstancedBufferAttribute(S, 2));
   geo.setAttribute('iCell', new InstancedBufferAttribute(V, 2));
-  geo.setAttribute('iTone', new InstancedBufferAttribute(T, 1));
+  geo.setAttribute('iTone', new InstancedBufferAttribute(T, 2));
   geo.instanceCount = n;
   const m = new Mesh(geo, new ShaderMaterial({
     uniforms: { ...shared, uAtlas: { value: atlas }, uBough: { value: bough } },
     vertexShader: /* glsl */ `
-      attribute vec3 iPos; attribute vec2 iSize, iCell; attribute float iTone;
+      attribute vec3 iPos; attribute vec2 iSize, iCell, iTone; uniform float uPhone;
       varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy; varying float vBough;
       void main(){
         vCanopy = iCell.y > 1.5 && iCell.y < 2.5 ? uv.y : 1.0;
@@ -881,7 +890,8 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
         vBough = iCell.y > 2.5 ? 1.0 : 0.0;
         vUv = vBough > 0.5 ? uv : vec2((uv.x + iCell.x) / 4.0, 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0);
         vW = w; vDist = distance(w, cameraPosition);
-        vTone = iTone;
+        float tone = mix(iTone.x, iTone.y, uPhone);
+        vTone = tone >= 0.0 ? tone : 0.72 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -977,35 +987,6 @@ function plazaClouds_(data: InkData, start: Vector3) {
   return out;
 }
 
-/** The terrain's height under a point (m): its vertices averaged in 3 m cells, a little under (a tree's foot never floats). */
-function heightField(terrain: BufferGeometry): (x: number, z: number) => number {
-  const p = terrain.attributes.position;
-  const cell = 3;
-  const sum = new Map<string, [number, number]>();
-  for (let i = 0; i < p.count; i++) {
-    const k = `${Math.floor(p.getX(i) / cell)}:${Math.floor(p.getZ(i) / cell)}`;
-    const e = sum.get(k) ?? [0, 0];
-    e[0] += p.getY(i);
-    e[1]++;
-    sum.set(k, e);
-  }
-  return (x, z) => {
-    const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
-    for (let r = 0; r < 4; r++) {
-      let s = 0, n = 0;
-      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-        const e = sum.get(`${cx + dx}:${cz + dz}`);
-        if (e) {
-          s += e[0];
-          n += e[1];
-        }
-      }
-      if (n) return s / n - 0.4;
-    }
-    return 0;
-  };
-}
-
 /**
  * The grove's shade on the ground (Task 5e): a soft top-down map over the plaza's surroundings (0.55 m a texel),
  * each tree a blot as wide as its crown, cast a little away from the sun, blurred twice: filtered and smooth, so the
@@ -1043,9 +1024,9 @@ function canopyShade(trees: readonly TreeRow[], size = 256, half = 70) {
         }
       a = b;
     }
-  const data = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) data[i * 4] = Math.round(255 * Math.min(1, a[i] * 0.9));
-  const t = new DataTexture(data, size, size, RGBAFormat);
+  const data = new Uint8Array(size * size);
+  for (let i = 0; i < size * size; i++) data[i] = Math.round(255 * Math.min(1, a[i] * 0.9));
+  const t = new DataTexture(data, size, size, RedFormat);
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
   t.generateMipmaps = true;

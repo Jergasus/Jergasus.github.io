@@ -328,20 +328,22 @@ test.describe('never a flat frame', () => {
       await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
       const us = [SWAP + 0.01, TUNNEL_IN, SEA, (SEA + CUT) / 2, CUT - 0.004, CUT - 0.001, CUT + 0.001, CUT + 0.004, CUT + 0.02, CUT + 0.05, CUT + 0.1, CUT + 0.2, CUT + 0.3, 0.97];
       const out: string[] = [];
-      let bank = 0;
+      // the plaza's floor comes into view as the clouds part, from CUT + 0.05 (frames at both sizes, review 5e fix 1)
+      const PLAZA_IN_VIEW = CUT + 0.05;
+      let before = 0;
       let most = 0;
       for (const u of us) {
         await settleAt(page, pAt(u));
         const f = await flatShare(await page.screenshot(), width, height);
         out.push(`${u.toFixed(3)}: ${f.toFixed(2)}`);
         most = Math.max(most, f);
-        // inside the bank, the cut either side of it: where the old flat blobs were
-        if (Math.abs(u - CUT) <= 0.02) bank = Math.max(bank, f);
+        // the climb, the tunnel, the bank and the cut: no plaza floor in them, strict (review 5e, I3)
+        if (u < PLAZA_IN_VIEW - 1e-6) before = Math.max(before, f);
       }
       test.info().annotations.push({ type: `flat share ${width}`, description: out.join(', ') });
       console.log(`flat share ${width}: ${out.join(', ')}`);
-      expect(bank).toBeLessThanOrEqual(0.15);
-      // elsewhere no frame is mostly flat (Task 5e: the plaza's open ground is clean paper by design, so it is not ruled out)
+      expect(before).toBeLessThanOrEqual(0.15);
+      // with the plaza's floor in view no frame is mostly flat (Task 5e: its open ground is clean paper by design)
       expect(most).toBeLessThanOrEqual(0.35);
     });
   }

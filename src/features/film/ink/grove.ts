@@ -48,12 +48,48 @@ export function groveView(layout: Layout): GroveView {
   return { position: h.position, target: h.target, fov: h.fov, aspect: h.size[0] / h.size[1] };
 }
 
+/** Round the plaza (its views see no further): the grove's balance, tones and keep-clear stop there; the climb is as approved. */
+export const nearPlaza = (t: readonly number[]): boolean => t[2] <= 45 && Math.abs(t[0]) <= 70;
+
+/**
+ * The terrain's height under a point (m), from its vertices (x, y, z triples): averaged in 3 m cells, a little under
+ * (a tree's foot never floats).
+ */
+export function heightField(p: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number }): (x: number, z: number) => number {
+  const cell = 3;
+  const sum = new Map<string, [number, number]>();
+  for (let i = 0; i < p.count; i++) {
+    const k = `${Math.floor(p.getX(i) / cell)}:${Math.floor(p.getZ(i) / cell)}`;
+    const e = sum.get(k) ?? [0, 0];
+    e[0] += p.getY(i);
+    e[1]++;
+    sum.set(k, e);
+  }
+  return (x, z) => {
+    const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+    for (let r = 0; r < 4; r++) {
+      let s = 0, n = 0;
+      for (let dx = -r; dx <= r; dx++)
+        for (let dz = -r; dz <= r; dz++) {
+          const e = sum.get(`${cx + dx}:${cz + dz}`);
+          if (e) {
+            s += e[0];
+            n += e[1];
+          }
+        }
+      if (n) return s / n - 0.4;
+    }
+    return 0;
+  };
+}
+
 export function keepsClear(t: TreeRow, k: Keep): boolean {
   const [x, , z, , r] = t;
   const c = k.clearing;
   const m = r * 0.6;
   if (x > c.x0 - m && x < c.x1 + m && z > c.z0 - m && z < c.z1 + m) return false;
-  if (z >= c.z1 && Math.abs(x - k.path.x) < k.path.half + m) return false;
+  // the stair path into the plaza: from its front only as far as the view's (review 5e, I2: never along the climb)
+  if (z >= c.z1 && z <= k.view.z1 && Math.abs(x - k.path.x) < k.path.half + m) return false;
   if (z >= c.z1 && z <= k.view.z1 && Math.abs(x) < k.view.half + m) return false;
   return true;
 }
@@ -107,7 +143,8 @@ export function sideWeights(trees: readonly TreeRow[], v: GroveView) {
  */
 export function balanceGrove(trees: readonly TreeRow[], keep: Keep, views: readonly GroveView[], groundAt: (x: number, z: number) => number): TreeRow[] {
   reseed(97);
-  const out = trees.filter((t) => keepsClear(t, keep)).map((t) => [...t] as TreeRow);
+  // (round the plaza only: the climb's trees stay as exported)
+  const out = trees.filter((t) => !nearPlaza(t) || keepsClear(t, keep)).map((t) => [...t] as TreeRow);
   const near = (x: number, z: number) => out.some((t) => Math.hypot(t[0] - x, t[2] - z) < 1.8);
   /** Every view balanced (counts within 8 %, ink within 6 %), and which side of the worst one is light. */
   const balanced = () => {
@@ -143,7 +180,7 @@ export function balanceGrove(trees: readonly TreeRow[], keep: Keep, views: reado
       const z = d[2] + (rnd() - 0.5) * 4;
       const kind = rnd() < 0.55 ? d[5] : 1 - d[5];
       const t: TreeRow = [x, groundAt(x, z), z, d[3] * (0.85 + rnd() * 0.3), d[4] * (0.9 + rnd() * 0.2), kind];
-      if (!keepsClear(t, keep) || near(x, z)) continue;
+      if (!keepsClear(t, keep) || !nearPlaza(t) || near(x, z)) continue;
       out.push(t);
     }
   }

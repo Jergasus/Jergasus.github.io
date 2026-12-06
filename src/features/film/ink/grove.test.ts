@@ -1,18 +1,38 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { Vector3, type Mesh } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { HUB, coverFov } from '../hub';
 import { HANDOFF } from '../plaza';
-import { GROVE_KEEP, balanceGrove, groveView, keepsClear, sideWeights, type TreeRow } from './grove';
+import { GROVE_KEEP, balanceGrove, groveView, heightField, keepsClear, nearPlaza, sideWeights, type TreeRow } from './grove';
 import { toPlaza, type InkData } from './path';
 
 /*
  * Owner (Task 5e): "que en la plaza a ambos lados hayan muchos árboles, porque ahora a la derecha hay más que a
  * la izquierda". The clearing is ringed by forest on both sides, and no tree ever stands in what must stay in view.
  */
-const data = toPlaza(JSON.parse(readFileSync(resolve(process.cwd(), 'public/film/ink/data.json'), 'utf8')) as InkData);
+const exported = JSON.parse(readFileSync(resolve(process.cwd(), 'public/film/ink/data.json'), 'utf8')) as InkData;
+const data = toPlaza(exported);
 const raw = data.trees as TreeRow[];
-const flat = () => 0;
+/** The shipped ground (review 5e, M5): the export's terrain mesh in the plaza's coordinates, as world.ts reads it. */
+let ground: (x: number, z: number) => number = () => 0;
+beforeAll(async () => {
+  const b = readFileSync(resolve(process.cwd(), 'public/film/ink/world.pk.glb'));
+  const glb = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
+  let terrain: Mesh | undefined;
+  glb.scene.traverse((o) => {
+    if ((o as Mesh).isMesh && /^terrain/.test(o.parent?.name || o.name)) terrain = o as Mesh;
+  });
+  terrain!.updateWorldMatrix(true, false);
+  const src = terrain!.geometry.attributes.position;
+  const [ox, oy, oz] = exported.plazaCentre;
+  const v = new Vector3();
+  const pts = Array.from({ length: src.count }, (_, i) => v.fromBufferAttribute(src, i).applyMatrix4(terrain!.matrixWorld).toArray());
+  ground = heightField({ count: pts.length, getX: (i) => pts[i][0] - ox, getY: (i) => pts[i][1] - oy, getZ: (i) => pts[i][2] - oz });
+});
+const flat = (x: number, z: number) => ground(x, z);
 const VIEWS = [groveView('desktop'), groveView('mobile')];
 const within = (a: number, b: number, share: number) => Math.min(a, b) >= Math.max(a, b) * (1 - share);
 
@@ -49,6 +69,24 @@ describe('the plaza\'s grove', () => {
     const after = balanceGrove(raw, GROVE_KEEP, VIEWS, flat).length;
     expect(after).toBeGreaterThan(before);
     expect(after - before).toBeLessThan(80);
+  });
+
+  it('stands on the shipped ground: the terrain under the plaza and the climb, not a flat stand-in', () => {
+    // the plaza's paving is the origin; the climb falls away below its stairs; the export's trees stand on it
+    expect(Math.abs(ground(0, 0))).toBeLessThan(3);
+    expect(ground(0, 120)).toBeLessThan(ground(0, 20) - 5);
+    const off = raw.map((t) => Math.abs(t[1] - ground(t[0], t[2])));
+    expect(off.reduce((a, b) => a + b, 0) / off.length).toBeLessThan(2);
+  });
+
+  // review 5e, I2: the grove's balance is the plaza's; the climb keeps every tree the export has
+  it('leaves the climb\'s trees as exported (none removed, none added, none moved)', () => {
+    const grove = balanceGrove(raw, GROVE_KEEP, VIEWS, flat);
+    const climb = (ts: readonly TreeRow[]) => ts.filter((t) => !nearPlaza(t)).map((t) => t.join());
+    expect(climb(grove)).toEqual(climb(raw));
+    // and along the stair path beyond the plaza's views: the export's trees beside the big gate and the tunnel stay
+    const byPath = (ts: readonly TreeRow[]) => ts.filter((t) => t[2] > GROVE_KEEP.view.z1 && Math.abs(t[0]) < 8).length;
+    expect(byPath(grove)).toBe(byPath(raw));
   });
 
   it('is deterministic', () => {

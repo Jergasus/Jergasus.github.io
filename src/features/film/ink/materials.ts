@@ -64,6 +64,8 @@ export const shared = {
   uLitDraw: { value: 0 },
   // the pond woken (Task 5e): hovered or its key focused, it ripples (0..1)
   uPondWake: { value: 0 },
+  // the view's layout (1 a phone's): the plaza's grove toned for the view it is seen in (review 5e, M5)
+  uPhone: { value: 0 },
   // the pond dive (Task 5f): the ripple from where the water was struck (0..1 out), that point (pond-relative x, z),
   // and the light shafts under the water (1, 0 in the lite tier)
   uDiveRipple: { value: 0 },
@@ -299,21 +301,34 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         d += own * 0.08 + joint * 0.05 + (vn(vW * 3.0) - 0.5) * 0.04;
         d += (1.0 - smoothstep(0.4, 0.8, abs(N.y))) * 0.13;   // the risers a shade deeper than the treads: the steps read
         #endif
-        // three or four wash bands with soft, wandering edges
-        float x = d * 3.4 + (vn(vW * 0.9) - 0.5) * 0.55;
-        float band = (floor(x) + smoothstep(0.32, 0.68, fract(x))) / 3.4;
-        // dry brush in the shadow bands: streaks the brush skipped
-        float streak = vn(vec3(vW.x * 1.3 + vW.z * 0.7, vW.y * 9.0, vW.z * 1.3 - vW.x * 0.4));
-        band *= mix(1.0, 0.72 + 0.4 * smoothstep(0.25, 0.75, streak), smoothstep(0.35, 0.7, band));
         #ifdef USE_GROUND
-        // the ground (Task 5e): no wash bands (thresholded lattice noise read as square texels), but the grove's
-        // shade, soft and filtered, broken into large dapples where the canopy lets light through; open paper elsewhere
-        float up = smoothstep(0.55, 0.85, N.y);
-        vec2 gq = (vW.xz - uShadeBox.xy) / uShadeBox.zw;
-        float shade = texture2D(uCanopy, gq).r;
-        float dap = dot(texture2D(uGroundNoise, vW.xz * 0.035).rg, vec2(0.6, 0.4)) * 0.6 + texture2D(uGroundNoise, vW.xz * 0.09 + 0.31).r * 0.4;
-        float g = shade * (0.4 + 0.8 * smoothstep(0.38, 0.72, dap));
-        band = mix(band, 0.3 * g + 0.03 * smoothstep(0.45, 0.8, dap), up);
+        // the ground (Task 5e) is the plaza's only: round it (x within ±65 m, z -70 .. 45, an 8 m fade) and facing up
+        // (review 5e, I1: the climb's hillside keeps its wash bands, as approved; the shade map is never read off its box)
+        float region = (1.0 - smoothstep(57.0, 65.0, abs(vW.x))) * (1.0 - smoothstep(37.0, 45.0, vW.z)) * smoothstep(-70.0, -62.0, vW.z);
+        float up = smoothstep(0.55, 0.85, N.y) * region;
+        #else
+        float up = 0.0;
+        #endif
+        float band = 0.0;
+        float streak = 0.5;
+        if (up < 0.999) {
+          // three or four wash bands with soft, wandering edges
+          float x = d * 3.4 + (vn(vW * 0.9) - 0.5) * 0.55;
+          band = (floor(x) + smoothstep(0.32, 0.68, fract(x))) / 3.4;
+          // dry brush in the shadow bands: streaks the brush skipped
+          streak = vn(vec3(vW.x * 1.3 + vW.z * 0.7, vW.y * 9.0, vW.z * 1.3 - vW.x * 0.4));
+          band *= mix(1.0, 0.72 + 0.4 * smoothstep(0.25, 0.75, streak), smoothstep(0.35, 0.7, band));
+        }
+        #ifdef USE_GROUND
+        if (up > 0.001) {
+          // no wash bands there (thresholded lattice noise read as square texels), but the grove's shade, soft and
+          // filtered, broken into large dapples where the canopy lets light through; open paper elsewhere
+          vec2 gq = (vW.xz - uShadeBox.xy) / uShadeBox.zw;
+          float shade = texture2D(uCanopy, gq).r;
+          float dap = dot(texture2D(uGroundNoise, vW.xz * 0.035).rg, vec2(0.6, 0.4)) * 0.6 + texture2D(uGroundNoise, vW.xz * 0.09 + 0.31).r * 0.4;
+          float g = shade * (0.4 + 0.8 * smoothstep(0.38, 0.72, dap));
+          band = mix(band, 0.3 * g + 0.03 * smoothstep(0.45, 0.8, dap), up);
+        }
         #endif
         float r = reveal(vW);
         float m = mist(vW, vDist);

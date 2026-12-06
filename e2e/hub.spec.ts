@@ -453,6 +453,8 @@ test('pacing: the journey runs its length (6.45 viewport heights since Task 5d),
     return r.height - window.innerHeight;
   });
   const journey = BEATS.filter((x) => x.to > x.from).reduce((sum, b) => sum + (b.to - b.from), 0) * run;
+  // the approved 5d length (review 5e, M4: the constant itself is pinned, not only the page's use of it)
+  expect(JOURNEY_VH).toBe(6.45);
   expect(journey / 844).toBeCloseTo(JOURNEY_VH + 0.08, 1);
   expect(BEATS.filter((b) => b.to > b.from).at(-1)!.id).toBe('hub');
   expect(await maxScroll(page)).toBeGreaterThan(0);
@@ -828,33 +830,48 @@ test('the keyboard\'s focus on a stall\'s key wakes that stall and rings it, vis
   await expect(page.locator('[data-hub-name]')).toHaveText('Los Tres Toboganes');
   // the ring: a dark stroke under a light one, each at least 2 px (WCAG 2.2 focus appearance)
   const widths = await page.locator('[data-hub-hover]').evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).strokeWidth)));
-  expect(Math.max(...widths)).toBeGreaterThanOrEqual(2);
+  // (review 5e, M3: every stroke, the thinnest included)
+  expect(widths.length).toBeGreaterThan(0);
+  expect(Math.min(...widths)).toBeGreaterThanOrEqual(2);
   await key.blur();
   await expect.poll(async () => (await wake(page)).focus, READY).toBe(-1);
   await expect.poll(async () => (await wake(page)).lit, READY).toBe(-1);
 });
 
-test('a tap on a phone wakes the stall at once, before the camera flies', async ({ page }) => {
+test('a tap on a phone wakes the stall at once, and keeps it woken while the camera flies to it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);
   const c = await centreOf(page, TIGRE);
-  // the wake within ~100 ms of the finger landing (frames counted on the page's own clock)
-  const t = await page.evaluate(({ x, y }) => {
+  // a real tap: the finger down, up 70 ms later (review 5e, M2: lifting it cut the wake short, peaking at 0.33-0.53);
+  // the wake within 100 ms of the finger landing, sampled every frame on the page's own clock
+  const r = await page.evaluate(({ x, y, slot }) => {
     const target = document.elementFromPoint(x, y) ?? document.body;
-    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 5, pointerType: 'touch', button: 0, buttons: 1, clientX: x, clientY: y }));
+    const ev = (type: string) =>
+      new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 5, pointerType: 'touch', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: x, clientY: y });
+    target.dispatchEvent(ev('pointerdown'));
     const t0 = performance.now();
-    return new Promise<number>((done) => {
+    window.setTimeout(() => target.dispatchEvent(ev('pointerup')), 70);
+    return new Promise<{ woke: number; peak: number; flew: boolean }>((done) => {
+      let woke = Infinity;
+      let peak = 0;
       const tick = () => {
-        if (window.__film!.hub.lit >= 0 && window.__film!.hub.glow > 0.5) done(performance.now() - t0);
-        else if (performance.now() - t0 > 1000) done(Infinity);
+        const h = window.__film!.hub;
+        const t = performance.now() - t0;
+        if (h.lit === slot) {
+          peak = Math.max(peak, h.glow);
+          if (h.glow > 0.5 && woke === Infinity) woke = t;
+        }
+        if (t > 450) done({ woke, peak, flew: window.__film!.shop.slug === 'le-tigre-cakes' });
         else requestAnimationFrame(tick);
       };
       tick();
     });
-  }, c);
-  test.info().annotations.push({ type: 'tap wake', description: `${t.toFixed(0)} ms` });
-  expect(t).toBeLessThan(150);
-  expect((await wake(page)).lit).toBe(TIGRE);
+  }, { ...c, slot: TIGRE });
+  test.info().annotations.push({ type: 'tap wake', description: `woke at ${r.woke.toFixed(0)} ms, peak ${r.peak.toFixed(2)}` });
+  expect(r.flew).toBe(true);
+  expect(r.woke).toBeLessThan(100);
+  // the whole wake, not a flicker: it goes on rising to full after the finger lifts
+  expect(r.peak).toBeGreaterThan(0.95);
 });
 
 test('the pond wakes too: hovered, it ripples and shows its tag', async ({ page }) => {

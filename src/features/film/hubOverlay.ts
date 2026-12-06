@@ -13,7 +13,7 @@ import { filmState } from './state';
  */
 
 let bound: { root: HTMLElement; hover: SVGPolygonElement[]; name: HTMLElement | null; names: Map<number, string>; pond: string } | null = null;
-const last = { on: -1, hover: '', name: '', nameAt: '' };
+const last = { on: -1, hover: '', name: '', nameAt: '', w: 0, h: 0 };
 
 export function bindHubOverlay(root: HTMLElement | null): void {
   bound = root
@@ -79,11 +79,14 @@ export function applyHubOverlay(hub: number): void {
     el.toggleAttribute('data-shown', name !== '');
     last.name = name;
     last.nameAt = '';
+    // its size, read once when its text changes (never per frame: review 5e, M1)
+    last.w = name ? el.offsetWidth : 0;
+    last.h = name ? el.offsetHeight : 0;
   }
   if (!name) return;
-  // never clipped by the view's edge: kept a margin inside it (its size read once its text is set)
-  const w = el.offsetWidth;
-  const hgt = el.offsetHeight;
+  // never clipped by the view's edge: kept a margin inside it
+  const w = last.w;
+  const hgt = last.h;
   const m = 12;
   const cx = Math.min(Math.max(x, m + w / 2), window.innerWidth - m - w / 2);
   const cy = Math.min(Math.max(y, m + hgt + 10), window.innerHeight - m);

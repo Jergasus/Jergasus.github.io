@@ -296,6 +296,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const forward = new Vector3();
   /** When the fly started (ms, wall clock: a slow frame never stretches it past its second). */
   let flyStart = 0;
+  /** Whether the fly under way is into a story (its stall stays woken on the way). */
+  let flyingIn = false;
   /** When the fly was asked for (ms): its wall-clock length is reported (filmState.shop.flyMs). */
   let flyBegan = 0;
   /** The story last drawn, and whether its camera was past the glass (in the build's own space). */
@@ -366,6 +368,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
 
       // The view's layout: the plaza's camera, and the fly build's page once its shot is in.
       layout = filmState.layout;
+      shared.uPhone.value = layout === 'mobile' ? 1 : 0;
       const flySlug = story?.build === 'fly' ? story.slug : FIRST_CASE;
       // Asked for from the plaza's first frame on, or as a fly story starts.
       if (story?.build === 'fly' || shotAsked) askBuild(flySlug, layout);
@@ -452,6 +455,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // from inside a story's build, it leaves from in front of its stall instead (never through its walls),
       // the cut out to there hidden under a short warm flash, as a pass through its opening would be.
       if (shop.fly) {
+        flyingIn = shop.fly === 'in';
         flyFrom.position.copy(camera.position);
         flyFrom.fov = camera.fov;
         // What it was looking at: where its view meets the ground (eye height), or a point ahead.
@@ -677,7 +681,10 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         shared.uPointerR.value = 140 * size.dpr;
         const hub = filmState.hub;
         // the stall woken (Task 5e, wake.ts): the keyboard's focus on its key, else the cursor or finger over it
-        const want = frame.hub > 0.5 && !story ? (hub.focus >= 0 ? hub.focus : hub.hover) : -1;
+        // (review 5e, M2: a tap or a key that flies keeps its stall woken while the camera flies to it; the finger lifting
+        // never cuts the wake short)
+        const chosen = story && shop.flying && flyingIn ? (HUB.find((x) => x.slug === story.slug)?.index ?? -1) : -1;
+        const want = frame.hub > 0.5 && !story ? (hub.focus >= 0 ? hub.focus : hub.hover) : chosen;
         wakeStep(wake, want, dt, reducedMotion());
         hub.lit = wake.lit;
         hub.glow = wake.glow;
