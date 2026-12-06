@@ -90,13 +90,47 @@ test('words near the cursor turn to wet ink, and their contrast only ever rises'
 
 test.describe('with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
-  test('no trail and no brush tip: the native cursor and a static highlight only', async ({ page }) => {
+  // Task 5f: the brush tip only (it does not move on its own); no trail
+  test('no trail: the brush tip only, and a static highlight', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
     await page.mouse.move(200, 200);
     await page.mouse.move(600, 400, { steps: 10 });
     await expect(page.locator('[data-ink-trail]')).toHaveCount(0);
-    await expect(page.locator('[data-ink-tip]')).toHaveCount(0);
-    expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).not.toBe('none');
+    await expect(page.locator('.ink-tip')).toHaveCount(1);
   });
+});
+
+// Review 5c m3: no ink ever lands over the cue, the contact block or the footer: the trail is beneath them (the
+// trail's canvas comes after each in the stack at its own points), and it idles once dry.
+test('the trail stays beneath the cue, the contact block and the footer, and idles once dry', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await ready(page);
+  // a stroke across the cue at the top of the film
+  await page.mouse.move(200, 820);
+  await page.mouse.move(1200, 860, { steps: 25 });
+  const order = await page.evaluate(() => {
+    const out: Record<string, string> = {};
+    for (const sel of ['.film-cue', '.film-after', '[data-site-footer]']) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) {
+        out[sel] = 'off view';
+        continue;
+      }
+      const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1);
+      const y = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 1);
+      const stack = document.elementsFromPoint(x, y);
+      const trail = stack.findIndex((e) => e.matches('[data-ink-trail]'));
+      const own = stack.findIndex((e) => e === el || el.contains(e));
+      out[sel] = trail < 0 || (own >= 0 && own < trail) ? 'above the trail' : 'UNDER the trail';
+    }
+    return out;
+  });
+  test.info().annotations.push({ type: 'stacking', description: JSON.stringify(order) });
+  for (const [sel, where] of Object.entries(order)) expect(where, sel).not.toBe('UNDER the trail');
+  await page.waitForTimeout(1600);
+  expect((await trail(page)).live).toBe(0);
 });
