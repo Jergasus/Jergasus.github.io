@@ -1807,8 +1807,7 @@ html[data-pond] .ink-trail {
  * dark wall. No motion: hover and focus states only. Unlayered, after the film's rules, so it wins over them.
  */
 .calm-still,
-[data-calm-stalls],
-.calm-cta {
+[data-calm-stalls] {
   display: none;
 }
 
@@ -2136,6 +2135,11 @@ html:is([data-stage="static"], [data-stage="failed"]) {
     padding-top: 0.75rem;
   }
 
+  /* the washi block ends with the stalls: room before the dark wall below */
+  & .beat[data-beat="hub"] {
+    padding-bottom: clamp(4rem, 9vw, 7rem);
+  }
+
   & .calm-stalls__more {
     display: flex;
     flex-wrap: wrap;
@@ -2143,42 +2147,15 @@ html:is([data-stage="static"], [data-stage="failed"]) {
     margin-top: 1.25rem;
   }
 
-  /* --- the call to action ---------------------------------------------------------------------------------- */
-  & .beat[data-beat="finale"] {
-    /* the same column as the pond's and the contact's below (72rem) */
-    max-width: calc(72rem + 2 * var(--gutter));
-    margin-inline: auto;
-    padding: 7rem var(--gutter) 6rem;
-  }
-
-  & .beat[data-beat="finale"] .beat__title {
-    font-size: clamp(2.75rem, 11vw, 5.5rem);
-  }
-
-  & .calm-cta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem 1.75rem;
-    margin-top: 2rem;
-  }
-
-  & .calm-cta__main {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.625rem;
-    min-height: 3.25rem;
-    padding: 0 1.5rem;
-    border-radius: 999px;
-    background: var(--calm-sumi);
-    color: var(--calm-washi);
-    font-weight: 700;
-    text-decoration: none;
-    transition: background-color 160ms var(--ease-out);
-  }
-
-  & .calm-cta__main:active {
-    background: var(--calm-vermilion);
+  /* --- "Let's talk": the pond's bio and contact below are its call to action, so its own words stay for screen
+   * readers (and its anchor, #contacto, lands where the dark block begins) ----------------------------------- */
+  & .beat[data-beat="finale"] .beat__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* --- the pond's bio and contact, back on the scroll's dark wall ------------------------------------------ */
@@ -2245,10 +2222,6 @@ html:is([data-stage="static"], [data-stage="failed"]) {
   .calm-link:hover {
     color: var(--calm-vermilion);
     text-decoration-color: currentColor;
-  }
-
-  html:is([data-stage="static"], [data-stage="failed"]) .calm-cta__main:hover {
-    background: var(--calm-vermilion);
   }
 }
 

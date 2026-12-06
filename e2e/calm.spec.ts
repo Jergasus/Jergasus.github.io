@@ -20,7 +20,6 @@ const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), p
 type Messages = {
   film: { beats: Record<string, { title: string; body: string }>; stills: Record<string, string>; live: { explore: string } };
   works: { readCase: string; visit: string };
-  home: { whatsappCta: string };
 };
 const LOCALES = [
   { locale: 'es', prefix: '/', messages: readJson('messages/es.json') as Messages },
@@ -84,7 +83,7 @@ test.describe('the calm page', () => {
   test.use({ reducedMotion: 'reduce' });
 
   for (const { locale, prefix, messages } of LOCALES) {
-    test(`${locale}: the open scroll with the name and the pitch, a still and a line per beat, the stalls, the CTA, the pond`, async ({ page }) => {
+    test(`${locale}: the open scroll with the name and the pitch, a still and a line per beat, the stalls, then the pond's bio and contact`, async ({ page }) => {
       await page.goto(prefix);
       await expect(html(page)).toHaveAttribute('data-stage', 'static');
       // the opening: its still, the name and the pitch (the h1), in view
@@ -118,9 +117,10 @@ test.describe('the calm page', () => {
         else if (project.liveUrl) await expect(card.locator(`a[href="${project.liveUrl}"]`)).toHaveAttribute('target', '_blank');
       }
       await expect(page.locator('[data-hub-list]')).toBeHidden();
-      // the CTA, then the pond's bio and contact, in place (no dialog)
-      const cta = page.locator('#contacto .calm-cta');
-      await expect(cta.getByRole('link', { name: messages.home.whatsappCta })).toHaveAttribute('href', /^https:\/\/wa\.me\/34633732440\?text=/);
+      // "Let's talk" leads straight into the pond's bio and contact (one call to action, in place, no dialog)
+      await expect(page.locator('#contacto h2')).toHaveText(messages.film.beats.finale.title);
+      expect(await page.locator('#contacto h2').evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+      await expect(page.locator('.calm-cta, #contacto a')).toHaveCount(0);
       await expect(page.locator('#estanque h2')).toHaveText('Jesús García');
       await page.locator('#estanque').scrollIntoViewIfNeeded();
       await expect(page.locator('#estanque .pond-about__bio')).toBeVisible();
@@ -170,7 +170,7 @@ test.describe('the calm page', () => {
         }).observe({ type: 'layout-shift', buffered: false });
         new PerformanceObserver((list) => {
           for (const e of list.getEntries() as (PerformanceEntry & { element?: Element })[])
-            w.__lcp!.push({ tag: e.element?.tagName ?? '', text: !(e.element instanceof HTMLImageElement) });
+            w.__lcp!.push({ tag: e.element?.tagName ?? '', text: !!e.element && !(e.element instanceof HTMLImageElement) && !!e.element.textContent?.trim() });
         }).observe({ type: 'largest-contentful-paint', buffered: true });
       });
       await page.goto('/');

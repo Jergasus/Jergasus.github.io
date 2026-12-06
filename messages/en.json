@@ -318,7 +318,7 @@
     "shop": {
       "back": "Back to the plaza",
       "title": "Inside {name}",
-      "fly": "You go in through the {name} window and its website builds itself, piece by piece, on a blue blueprint.",
+      "fly": "You go in through the {name} window and its website builds itself, piece by piece, over an ink sketch on washi paper.",
       "paper": "You go in through the {name} window and its website arrives folded like a sheet of paper, then unfolds."
     },
     "pond": {

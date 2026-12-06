@@ -13,8 +13,6 @@ import { STORY_HEIGHT_VH, STORY_STORIES, type Story } from '@/features/film/shop
 import { LiveSite, LiveSiteButton, type LiveItem } from '@/features/film/LiveSite';
 import { StructuredData } from '@/features/seo/StructuredData';
 import { personJsonLd } from '@/features/seo/jsonld';
-import { WhatsappLogoIcon, EnvelopeSimpleIcon } from '@phosphor-icons/react/ssr';
-import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import { CalmStalls } from './CalmStalls';
 import { CalmStill } from './CalmStill';
 import { FilmContact } from './FilmContact';
@@ -76,32 +74,11 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
           </h2>
         )}
         <p className="beat__body beat__sr">{t('body', beatValues(beat.id, locale))}</p>
-        {beat.id === 'finale' && <CalmCta locale={locale} />}
       </div>
       {beat.project && <ExploreCue slug={beat.project} cueKey={FILM_CUE} title={t('title')} locale={locale} />}
       {beat.id === 'hub' && <HubList locale={locale} />}
       {beat.id === 'hub' && <CalmStalls locale={locale} />}
     </section>
-  );
-}
-
-/** The calm page's call to action, under "Hablemos" (the film's is the WhatsApp pill): WhatsApp, then email. */
-async function CalmCta({ locale }: { locale: Locale }) {
-  const [tHome, tContact] = await Promise.all([
-    getTranslations({ locale, namespace: 'home' }),
-    getTranslations({ locale, namespace: 'contact' }),
-  ]);
-  return (
-    <p className="calm-cta">
-      <a className="calm-cta__main" href={whatsappHref(tContact('whatsappMessage'))}>
-        <WhatsappLogoIcon aria-hidden="true" size={22} weight="fill" />
-        {tHome('whatsappCta')}
-      </a>
-      <a className="calm-link" href={mailtoHref()}>
-        <EnvelopeSimpleIcon aria-hidden="true" size={18} />
-        {contact.email}
-      </a>
-    </p>
   );
 }
 
@@ -216,7 +193,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
       <noscript>
-        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar,.hub-list{display:none}[data-calm-stalls],.calm-cta{display:block}.calm-stall__links>button{display:none}'}</style>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar,.hub-list{display:none}[data-calm-stalls]{display:block}.calm-stall__links>button{display:none}'}</style>
       </noscript>
       <main aria-label={tFilm('label')}>
         <Film
