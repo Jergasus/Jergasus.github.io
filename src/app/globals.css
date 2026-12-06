@@ -2813,9 +2813,18 @@ html[data-hub] [data-whatsapp-pill] {
  */
 [data-ink-lit] {
   color: color-mix(in srgb, var(--ink-base, currentColor) calc(100% - var(--ink-a, 0) * 70%), var(--ink-to, currentColor));
+  /* the bleed: a soft, feathered halo of the wet ink, and a tight one at the glyphs' edge */
   text-shadow:
-    0 0 calc(var(--ink-a, 0) * 0.4em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 45%), transparent),
-    calc(var(--ink-a, 0) * 0.035em) calc(var(--ink-a, 0) * 0.05em) 0 color-mix(in srgb, #d6402a calc(var(--ink-a, 0) * 60%), transparent);
+    0 0 calc(var(--ink-a, 0) * 0.45em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 50%), transparent),
+    0 0 calc(var(--ink-a, 0) * 0.08em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 70%), transparent);
+}
+
+/* the nearest word also catches a thin vermilion glint (wet lacquer catching the light) */
+[data-ink-lit][data-ink-nearest] {
+  text-shadow:
+    0 0 calc(var(--ink-a, 0) * 0.45em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 50%), transparent),
+    0 0 calc(var(--ink-a, 0) * 0.08em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 70%), transparent),
+    calc(var(--ink-a, 0) * 0.035em) calc(var(--ink-a, 0) * 0.05em) 0 color-mix(in srgb, #d6402a calc(var(--ink-a, 0) * 65%), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2944,8 +2953,7 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
 
 
 /*
- * The visible ink cursor (inkCursor.ts): the trail's one canvas over the page (below the pond's panel and the
- * live site), and the brush tip. On a fine pointer the tip replaces the native arrow; links, buttons, fields
+ * The visible ink cursor (inkCursor.ts): the trail's one canvas, on the paper under the words, and the brush tip. On a fine pointer the tip replaces the native arrow; links, buttons, fields
  * and a hovered stall keep their native cursor (the tip steps aside there).
  */
 .ink-trail {
@@ -2953,7 +2961,8 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  z-index: 45;
+  /* on the paper, under every word: just over the film's canvas (z 1), below its text and chrome */
+  z-index: 2;
   pointer-events: none;
 }
 

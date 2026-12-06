@@ -293,7 +293,58 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
     return top;
   };
   const tops = new Map<string, number>();
-  both(g, flat(byName.glow, shift), inkMaterial({ glow: [1.0, 0.66, 0.3] }), null);
+  const glowGeo = flat(byName.glow, shift);
+  both(g, glowGeo, inkMaterial({ glow: [1.0, 0.66, 0.3] }), null);
+  // The lit stall's lanterns (spec §8h): a warm halo on each, one draw call, so the hover reads on a phone too.
+  const halo = new InstancedBufferGeometry().copy(new PlaneGeometry(1, 1) as unknown as InstancedBufferGeometry);
+  const haloAt = new InstancedBufferAttribute(new Float32Array(6), 3);
+  halo.setAttribute('iPos', haloAt);
+  halo.instanceCount = 0;
+  const haloMesh = new Mesh(halo, new ShaderMaterial({
+    uniforms: { ...shared },
+    vertexShader: /* glsl */ `
+      attribute vec3 iPos; uniform float uLit; varying vec2 vUv;
+      void main(){
+        vec3 toCam = cameraPosition - iPos;
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
+        vec3 up = normalize(cross(toCam, right));
+        vec3 w = iPos + (right * position.x + up * position.y) * (1.6 + 1.2 * uLit);
+        vUv = uv;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uLit; varying vec2 vUv;
+      void main(){
+        float d = length(vUv - 0.5) * 2.0;
+        float a = exp(-d * d * 5.0) * uLit * 0.65;
+        if (a < 0.01) discard;
+        // a warm wash of lantern light on the paper (on washi an additive glow would only whiten it)
+        gl_FragColor = vec4(1.0, 0.6, 0.22, a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false, // light, not a thing: never cut by the eaves in front of it
+  }));
+  haloMesh.frustumCulled = false;
+  haloMesh.renderOrder = 7;
+  g.add(haloMesh);
+  /** The lanterns at a stall (x, z, facing): its glow papers' centres, one each side of its front. */
+  const lanternsAt = (x: number, z: number, rotY: number): number[] => {
+    const p = glowGeo.attributes.position;
+    const rx = Math.cos(rotY), rz = -Math.sin(rotY);
+    const side = [[0, 0, 0, 0], [0, 0, 0, 0]];
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i) - x, vz = p.getZ(i) - z;
+      if (Math.hypot(vx, vz) > 3.4) continue;
+      const k = vx * rx + vz * rz < 0 ? 0 : 1;
+      side[k][0] += p.getX(i);
+      side[k][1] += p.getY(i);
+      side[k][2] += p.getZ(i);
+      side[k][3]++;
+    }
+    return side.filter((s) => s[3] > 0).flatMap((s) => [s[0] / s[3], s[1] / s[3], s[2] / s[3]]);
+  };
+  const lanterns = new Map<string, number[]>();
   await idle();
   // the torii: the big gate and the first ~70 m of the tunnel, instanced
   const prims: Record<string, Mesh> = {};
@@ -399,8 +450,16 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
     },
     light(at, amount) {
       shared.uLit.value = at ? amount : 0;
-      if (!at) return;
+      if (!at) {
+        halo.instanceCount = 0;
+        return;
+      }
       const key = `${at.x}:${at.z}`;
+      if (!lanterns.has(key)) lanterns.set(key, lanternsAt(at.x, at.z, at.rotY));
+      const ls = lanterns.get(key)!;
+      (haloAt.array as Float32Array).set(ls.slice(0, 6));
+      haloAt.needsUpdate = true;
+      halo.instanceCount = amount > 0.01 ? ls.length / 3 : 0;
       if (!tops.has(key)) tops.set(key, norenTop(at.x, at.z));
       shared.uLitAt.value.set(at.x, 0, at.z);
       shared.uLitFwd.value.set(Math.sin(at.rotY), Math.cos(at.rotY));

@@ -67,13 +67,13 @@ export function connectInkCursor(): () => void {
       const age = t - b.t;
       const w = wetness(age);
       // the wash: wide and pale, spreading a little as it dries; a darker wet core while it is fresh
-      g.strokeStyle = `rgba(22, 17, 14, ${0.1 * w})`;
-      g.lineWidth = b.r * 2 * (1 + 0.6 * (1 - w));
+      g.strokeStyle = `rgba(22, 17, 14, ${0.09 * w})`;
+      g.lineWidth = b.r * 2.4 * (1 + 0.7 * (1 - w)); // a bloom that spreads as it dries
       g.beginPath();
       g.moveTo(a.x, a.y);
       g.lineTo(b.x, b.y);
       g.stroke();
-      g.strokeStyle = `rgba(16, 12, 10, ${0.22 * w * w})`;
+      g.strokeStyle = `rgba(16, 12, 10, ${0.12 * w * w})`;
       g.lineWidth = b.r * 0.7;
       g.stroke();
     }

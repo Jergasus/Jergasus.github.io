@@ -123,10 +123,16 @@ export function connectInkWords({ root = document, backdrop = () => null }: { ro
       if (next.has(el)) continue;
       for (const p of ['--ink-a', '--ink-base', '--ink-to']) el.style.removeProperty(p);
       delete el.dataset.inkLit;
+      delete el.dataset.inkNearest;
       delete el.dataset.inkGround;
     }
     lit.clear();
+    // the vermilion glint goes on the nearest word only
+    let nearest: HTMLElement | null = null;
+    for (const [el, a] of next) if (!nearest || a > next.get(nearest)!) nearest = el;
     for (const [el, a] of next) {
+      if (el === nearest) el.dataset.inkNearest = '';
+      else delete el.dataset.inkNearest;
       const f = fresh.get(el);
       if (f) {
         el.style.setProperty('--ink-base', f.base);
