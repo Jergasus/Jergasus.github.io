@@ -267,6 +267,19 @@ describe('the atmosphere along the journey', () => {
     }
   });
 
+  // Lead's note (Task 5d, round 2): the last stretch of the tunnel went pink, an even haze over the near beams.
+  // Mist is by distance: the near gates stay crisp while the bank grows toward the camera from the far end;
+  // the veil only closes over everything in a quick final ramp to hide the cut.
+  it('fogs the tunnel by distance, the near gates clear until the very end; the veil is only a last quick ramp', () => {
+    for (let u = SWAP; u < CUT - 0.012; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
+    // within the last ~0.08 vh it takes the whole view
+    expect(atmosphere(CUT - 0.002).veil).toBeGreaterThan(0.97);
+    // the nearest gates (within 2.5 m: four or five of them) are clear of the fog until the last ~0.1 vh
+    for (let u = SEA; u < CUT - 0.016; u += 1e-3) expect(atmosphere(u).fogUp[0], `u ${u}`).toBeGreaterThan(2.5);
+    // and the bank grows toward the camera: the fog's reach closes steadily
+    expect(atmosphere(SEA + 0.04).fogUp[1]).toBeLessThan(atmosphere(SEA).fogUp[1]);
+  });
+
   it('is pure and fills a given object in place', () => {
     const out = atmosphere(0.4);
     expect(atmosphere(0.4, atmosphere(0.9))).toEqual(out);

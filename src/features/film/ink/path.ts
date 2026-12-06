@@ -228,9 +228,12 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   a.mist[0] = u < CUT ? 14 : 26;
   a.mist[1] = u < CUT ? 55 : 63;
   // inside the sea the visible distance closes in as the camera climbs: 22-60 m when it starts, 0.4-3.5 m at the cut
-  const inSea = u < CUT ? smooth(SEA - 0.02, CUT - 0.01, u) : 0;
-  a.fogUp[0] = lerp(22, 0.4, inSea);
-  a.fogUp[1] = lerp(60, 3.5, inSea);
+  // (Task 5d, round 2) by distance: the bank grows toward the camera from the tunnel's far end while the nearest
+  // gates (within ~2.6 m) stay crisp, then in a last quick close it takes them too
+  const inSea = u < CUT ? smooth(SEA - 0.02, CUT - 0.016, u) : 0;
+  const last = u < CUT ? smooth(CUT - 0.016, CUT - 0.004, u) : 0;
+  a.fogUp[0] = lerp(22, 2.6, inSea) - 2.2 * last;
+  a.fogUp[1] = lerp(60, 5, inSea) - 1.5 * last;
   a.fogUp[2] = u < CUT ? smooth(SEA - 0.04, SEA + 0.01, u) : 0;
   // the climb's clouds (clouds.ts) come in only once the camera is inside the tunnel (TUNNEL_IN), full a
   // few gates in: none at the foot, none in the scroll's painting
@@ -240,9 +243,10 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT + PART[0], CUT + PART[1], u);
   a.sky = u < CUT ? 0.4 : 0.7;
   a.far = u < CUT ? 1 - smooth(SEA - 0.04, SEA + 0.01, u) : 0;
-  // the veil comes in over the last ~0.4 vh of the climb, takes the whole view across the cut, and thins away
+  // the veil closes over everything only in the climb's last ~0.06 vh (a quick final ramp: round 2), takes the whole
+  // view across the cut, and thins away
   // over the first ~0.45 vh of the descent, as the plaza's layers take over; its stream: a layer every ~0.25 vh
-  a.veil = u < CUT ? smooth(SEA + 0.015, CUT - 0.003, u) : 1 - smooth(CUT + 0.004, CUT + 0.05, u);
+  a.veil = u < CUT ? smooth(CUT - 0.012, CUT - 0.002, u) : 1 - smooth(CUT + 0.004, CUT + 0.05, u);
   a.flow = u * VEIL_FLOW;
   return a;
 }
