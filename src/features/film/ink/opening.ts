@@ -74,6 +74,17 @@ const PAINT_W = 1024, PAINT_H = 2048;   // the painting's pixels
 const SKY = 0.64;
 /** Where the pool of light on the wall is brightest (world y): just above the scroll's top. */
 const LIGHT_Y = TOP + 0.2;
+/** The nail the cord hangs from (world y, above the top roller). */
+const NAIL_Y = TOP + 0.36;
+/**
+ * The opening's whole-scroll view: from just under the roller to a little above the nail (review 5d, m6: the cord
+ * and its nail in view on a wide screen), its centre and half height (world units). The CSS wall the canvas
+ * replaces (globals.css .film-canvas) is drawn in the same units: keep them in step.
+ */
+const FRAME = (() => {
+  const top = NAIL_Y + 0.1, bottom = TOP - MH - 0.12;
+  return { cy: (top + bottom) / 2, half: (top - bottom) / 2 + 0.06 };
+})();
 
 /** The wall's plaster: a soft mottle and faint trowel sweeps (value noise, 0..1). */
 const PLASTER = /* glsl */ `
@@ -318,7 +329,7 @@ export class Opening {
     top.position.set(0, TOP + 0.015, 0.011);
     this.scene.add(top);
     // the hanging cord: from the top bar's two eyes up to a nail, a slight sag in each run
-    const nail = new Vector3(0, TOP + 0.36, 0.0);
+    const nail = new Vector3(0, NAIL_Y, 0.0);
     const cordPath = new CatmullRomCurve3([
       new Vector3(-MW * 0.33, TOP + 0.03, 0.006), new Vector3(-MW * 0.17, TOP + 0.19, 0.004), nail,
       new Vector3(MW * 0.17, TOP + 0.19, 0.004), new Vector3(MW * 0.33, TOP + 0.03, 0.006),
@@ -452,11 +463,12 @@ export class Opening {
     // the push: from the whole scroll to the target rect filling the screen
     const T = this.target();
     const fov = (this.cam.fov * Math.PI) / 180;
-    const fitAll = Math.max((MH + 0.5) / 2 / Math.tan(fov / 2), (MW + 0.4) / 2 / (Math.tan(fov / 2) * this.cam.aspect));
+    // the whole scroll in view, the cord and its nail included (headroom above), the roller below
+    const fitAll = Math.max(FRAME.half / Math.tan(fov / 2), (MW + 0.4) / 2 / (Math.tan(fov / 2) * this.cam.aspect));
     const near = T.h / 2 / Math.tan(fov / 2);
     const e = push * push * (3 - 2 * push);
     const z = fitAll * Math.pow(near / fitAll, e) + 0.004;
-    const cy = MathUtils.lerp(0, T.cy, Math.min(1, e * 1.4));
+    const cy = MathUtils.lerp(FRAME.cy, T.cy, Math.min(1, e * 1.4));
     this.cam.position.set(0, cy, z);
     this.cam.lookAt(0, cy, 0);
     this.u.uOverlayAmt.value = 1 - MathUtils.smoothstep(push, 0.55, 0.85);
