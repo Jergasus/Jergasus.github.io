@@ -504,9 +504,11 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       setHover(over ? pickSlot({ x: e.clientX, y: e.clientY }, hub.quads) : -1);
       // the pond answers a hover with the pointer too (a tap there dives)
       if (hub.hover < 0) {
-        if (over && onPond(e.clientX, e.clientY)) html.dataset.hubHover = '';
+        const pond = over && onPond(e.clientX, e.clientY);
+        hub.pond = pond || hub.pondFocus;
+        if (pond) html.dataset.hubHover = '';
         else delete html.dataset.hubHover;
-      }
+      } else hub.pond = hub.pondFocus;
     };
     const onUp = (e: PointerEvent) => {
       const p = press;
@@ -612,6 +614,21 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       applyHubOverlay(filmState.frame.hub);
     };
     const onFocusOut = () => requestAnimationFrame(away);
+    // Task 5e: the keyboard's focus on a stall's key wakes that stall (and rings it); on the pond's, the pond
+    const onKeyFocus = (e: FocusEvent) => {
+      const el = e.target instanceof Element ? e.target : null;
+      const slot = el?.closest<HTMLElement>('[data-hub-slot]');
+      hub.focus = slot ? Number(slot.dataset.hubSlot) : -1;
+      hub.pondFocus = el?.closest('[data-pond-key]') !== null && el !== null;
+      hub.pond = hub.pondFocus;
+    };
+    const onKeyBlur = (e: FocusEvent) => {
+      const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+      if (!next?.closest('[data-hub-slot], [data-pond-key]')) {
+        hub.focus = -1;
+        hub.pondFocus = hub.pond = false;
+      }
+    };
     const opts = { passive: true } as const;
     window.addEventListener('pointerdown', onDown, opts);
     window.addEventListener('pointermove', onMove, opts);
@@ -624,7 +641,11 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     document.addEventListener('click', onClick);
     document.addEventListener('focusin', away);
     document.addEventListener('focusout', onFocusOut);
+    document.addEventListener('focusin', onKeyFocus);
+    document.addEventListener('focusout', onKeyBlur);
     return () => {
+      document.removeEventListener('focusin', onKeyFocus);
+      document.removeEventListener('focusout', onKeyBlur);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);

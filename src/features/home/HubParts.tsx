@@ -61,7 +61,8 @@ export async function HubList({ locale }: { locale: Locale }) {
 }
 
 /** The plaza's overlay: drawn strokes and labels the scene places each frame. Decorative (the list above is the way in). */
-export function HubOverlay() {
+export async function HubOverlay({ locale }: { locale: Locale }) {
+  const tPond = await getTranslations({ locale, namespace: 'film.pond' });
   return (
     <div data-hub-overlay className="hub-overlay" aria-hidden="true">
       <svg className="hub-overlay__svg" width="100%" height="100%">
@@ -75,6 +76,7 @@ export function HubOverlay() {
             {slotName(s.slug)}
           </span>
         ))}
+        <span data-hub-pond-label>{tPond('tag')}</span>
       </span>
     </div>
   );

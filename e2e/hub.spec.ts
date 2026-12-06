@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { contact } from '@/content/contact';
 import { projects } from '@/content/projects';
-import { BEATS, beatMid } from '@/content/story';
+import { BEATS, JOURNEY_VH, beatMid } from '@/content/story';
 import { HUB, hubPanBounds, hubPose, pickable } from '@/features/film/hub';
 import { frameAt, type FilmFrame } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
@@ -445,7 +445,7 @@ test('the plaza is the ink world\'s; lite draws less', async ({ browser }) => {
   expect(calls.full).toBeLessThan(60);
 });
 
-test('pacing: the journey runs as the approved spike, 8 viewport heights, the plaza last', async ({ page }) => {
+test('pacing: the journey runs its length (6.45 viewport heights since Task 5d), the plaza last', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const run = await page.evaluate(() => {
@@ -453,7 +453,7 @@ test('pacing: the journey runs as the approved spike, 8 viewport heights, the pl
     return r.height - window.innerHeight;
   });
   const journey = BEATS.filter((x) => x.to > x.from).reduce((sum, b) => sum + (b.to - b.from), 0) * run;
-  expect(journey / 844).toBeCloseTo(8 + 0.08, 1);
+  expect(journey / 844).toBeCloseTo(JOURNEY_VH + 0.08, 1);
   expect(BEATS.filter((b) => b.to > b.from).at(-1)!.id).toBe('hub');
   expect(await maxScroll(page)).toBeGreaterThan(0);
 });
@@ -787,4 +787,90 @@ test('the cursor in ink reveals nothing: a hover adds no content, every stall is
   // wet ink: no filter (its contrast is checked in cursor.spec.ts: it only ever rises)
   expect(await word.evaluate((e) => getComputedStyle(e).filter)).toBe('none');
   expect(await page.locator('body').ariaSnapshot()).toBe(before);
+});
+
+/* ------------------------------------------------------------ the stall wakes (Task 5e) */
+
+const wake = (page: Page) =>
+  page.evaluate(() => {
+    const h = window.__film!.hub;
+    return { lit: h.lit, glow: h.glow, draw: h.draw, focus: h.focus, pond: h.pond, ring: document.querySelector('[data-hub-hover]')?.getAttribute('points') ?? '' };
+  });
+
+// Owner (Task 5e): "que al poner el cursor en un proyecto se note". The stall itself wakes (lanterns, lift, swing,
+// a brush mark drawn in) and its name shows as a paper tag; a pointer's hover draws no outline box.
+test('a hover wakes the stall: lit, its brush mark drawn in, its tag shown, and no outline box', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const c = await centreOf(page, TIGRE);
+  await page.mouse.move(c.x, c.y);
+  await expect.poll(async () => (await wake(page)).draw, READY).toBe(1);
+  const w = await wake(page);
+  expect([w.lit, w.glow]).toEqual([TIGRE, 1]);
+  expect(w.ring).toBe('');
+  await expect(page.locator('[data-hub-name]')).toHaveText('Le Tigre Cakes');
+  // the tag never leaves the view
+  const b = (await page.locator('[data-hub-name]').boundingBox())!;
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.y).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width).toBeLessThanOrEqual(1440);
+});
+
+test('the keyboard\'s focus on a stall\'s key wakes that stall and rings it, visibly', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const key = page.locator(`[data-hub-list] [data-hub-slot="${TOBOGANES}"]`);
+  await key.focus();
+  await expect.poll(async () => (await wake(page)).lit, READY).toBe(TOBOGANES);
+  const w = await wake(page);
+  expect(w.focus).toBe(TOBOGANES);
+  expect(w.ring.split(' ')).toHaveLength(4);
+  await expect(page.locator('[data-hub-name]')).toHaveText('Los Tres Toboganes');
+  // the ring: a dark stroke under a light one, each at least 2 px (WCAG 2.2 focus appearance)
+  const widths = await page.locator('[data-hub-hover]').evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).strokeWidth)));
+  expect(Math.max(...widths)).toBeGreaterThanOrEqual(2);
+  await key.blur();
+  await expect.poll(async () => (await wake(page)).focus, READY).toBe(-1);
+  await expect.poll(async () => (await wake(page)).lit, READY).toBe(-1);
+});
+
+test('a tap on a phone wakes the stall at once, before the camera flies', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await atPlaza(page);
+  const c = await centreOf(page, TIGRE);
+  // the wake within ~100 ms of the finger landing (frames counted on the page's own clock)
+  const t = await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y) ?? document.body;
+    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 5, pointerType: 'touch', button: 0, buttons: 1, clientX: x, clientY: y }));
+    const t0 = performance.now();
+    return new Promise<number>((done) => {
+      const tick = () => {
+        if (window.__film!.hub.lit >= 0 && window.__film!.hub.glow > 0.5) done(performance.now() - t0);
+        else if (performance.now() - t0 > 1000) done(Infinity);
+        else requestAnimationFrame(tick);
+      };
+      tick();
+    });
+  }, c);
+  test.info().annotations.push({ type: 'tap wake', description: `${t.toFixed(0)} ms` });
+  expect(t).toBeLessThan(150);
+  expect((await wake(page)).lit).toBe(TIGRE);
+});
+
+test('the pond wakes too: hovered, it ripples and shows its tag', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const p = await page.evaluate(() => {
+    const pts = window.__film!.pond.pts;
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i < pts.length; i += 2) {
+      x += pts[i];
+      y += pts[i + 1];
+    }
+    return { x: x / (pts.length / 2), y: y / (pts.length / 2) };
+  });
+  await page.mouse.move(p.x, p.y);
+  await expect.poll(async () => (await wake(page)).pond, READY).toBe(true);
+  await expect(page.locator('[data-hub-name]')).toHaveText('El estanque');
 });

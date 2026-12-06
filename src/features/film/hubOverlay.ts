@@ -3,14 +3,16 @@ import { filmState } from './state';
 
 /*
  * The plaza's overlay, drawn in the page over the canvas (HubOverlay.tsx):
- * the hovered stall's outline and name. It follows the fronts on screen the
+ * the woken stall's name, a paper tag (Task 5e: the stall itself wakes in the
+ * scene, no outline for a pointer), the pond's when it is hovered, and a focus
+ * ring round the stall whose key has the keyboard's focus. It follows the fronts on screen the
  * scene writes each frame (filmState.hub.quads), so it fits any venue; and it
  * never relies on a dark backdrop (the plaza is by day, spec §8g): every
  * stroke is doubled (dark under light) and the label sits on its own opaque
  * chip. Written only when it changes.
  */
 
-let bound: { root: HTMLElement; hover: SVGPolygonElement[]; name: HTMLElement | null; names: Map<number, string> } | null = null;
+let bound: { root: HTMLElement; hover: SVGPolygonElement[]; name: HTMLElement | null; names: Map<number, string>; pond: string } | null = null;
 const last = { on: -1, hover: '', name: '', nameAt: '' };
 
 export function bindHubOverlay(root: HTMLElement | null): void {
@@ -20,6 +22,7 @@ export function bindHubOverlay(root: HTMLElement | null): void {
         hover: Array.from(root.querySelectorAll<SVGPolygonElement>('[data-hub-hover]')),
         name: root.querySelector<HTMLElement>('[data-hub-name]'),
         names: new Map(Array.from(root.querySelectorAll<HTMLElement>('[data-hub-label]')).map((el) => [Number(el.dataset.hubLabel), el.textContent ?? ''])),
+        pond: root.querySelector<HTMLElement>('[data-hub-pond-label]')?.textContent ?? '',
       }
     : null;
   last.on = -1;
@@ -38,21 +41,55 @@ export function applyHubOverlay(hub: number): void {
   }
   if (!on) return;
   const quads = filmState.hub.quads;
-  const h = filmState.hub.hover;
-  const q = h >= 0 ? quads[h] : null;
-  const hoverPts = q && q.depth > 0 ? points(q) : '';
-  if (hoverPts !== last.hover) {
-    for (const el of bound.hover) el.setAttribute('points', hoverPts);
-    last.hover = hoverPts;
+  const state = filmState.hub;
+  // the focus ring: only round the stall whose key has the keyboard's focus (a pointer's hover wakes the stall itself)
+  const f = state.focus >= 0 ? quads[state.focus] : null;
+  const ringPts = f && f.depth > 0 ? points(f) : '';
+  if (ringPts !== last.hover) {
+    for (const el of bound.hover) el.setAttribute('points', ringPts);
+    last.hover = ringPts;
   }
-  const name = q && q.depth > 0 ? (bound.names.get(h) ?? '') : '';
-  // Above the front's top edge, centred.
-  const at = q && q.depth > 0 ? `${((q.pts[4] + q.pts[6]) / 2).toFixed(1)}px ${Math.min(q.pts[5], q.pts[7]).toFixed(1)}px` : '';
-  if (bound.name && (name !== last.name || at !== last.nameAt)) {
-    bound.name.textContent = name;
-    bound.name.style.translate = at;
-    bound.name.toggleAttribute('data-shown', name !== '');
+  // the tag: the focused stall's, else the hovered one's, else the pond's
+  const h = state.focus >= 0 ? state.focus : state.hover;
+  const q = h >= 0 ? quads[h] : null;
+  let name = '';
+  let x = 0;
+  let y = 0;
+  if (q && q.depth > 0) {
+    name = bound.names.get(h) ?? '';
+    // above the front's top edge, centred
+    x = (q.pts[4] + q.pts[6]) / 2;
+    y = Math.min(q.pts[5], q.pts[7]);
+  } else if (state.pond && filmState.pond.pts.length >= 2) {
+    name = bound.pond;
+    const pts = filmState.pond.pts;
+    let top = Infinity;
+    let sx = 0;
+    for (let i = 0; i < pts.length; i += 2) {
+      top = Math.min(top, pts[i + 1]);
+      sx += pts[i];
+    }
+    x = sx / (pts.length / 2);
+    y = top;
+  }
+  const el = bound.name;
+  if (!el) return;
+  if (name !== last.name) {
+    el.textContent = name;
+    el.toggleAttribute('data-shown', name !== '');
     last.name = name;
+    last.nameAt = '';
+  }
+  if (!name) return;
+  // never clipped by the view's edge: kept a margin inside it (its size read once its text is set)
+  const w = el.offsetWidth;
+  const hgt = el.offsetHeight;
+  const m = 12;
+  const cx = Math.min(Math.max(x, m + w / 2), window.innerWidth - m - w / 2);
+  const cy = Math.min(Math.max(y, m + hgt + 10), window.innerHeight - m);
+  const at = `${cx.toFixed(1)}px ${cy.toFixed(1)}px`;
+  if (at !== last.nameAt) {
+    el.style.translate = at;
     last.nameAt = at;
   }
 }

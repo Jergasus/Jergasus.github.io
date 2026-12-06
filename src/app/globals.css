@@ -2568,10 +2568,26 @@
     white-space: nowrap;
   }
 
-  /* The name's chip sits over the hovered stall's front. */
+  /*
+   * The woken stall's name (Task 5e): a paper tag over its front, the name in sumi with a vermilion brush
+   * underline, bigger than a chip. Placed (and kept inside the view) by hubOverlay.ts.
+   */
   .hub-name {
     transform: translate(-50%, calc(-100% - 0.6rem));
     visibility: hidden;
+    padding: 0.6rem 1.05rem 0.95rem;
+    border-radius: 3px;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.2C18 2.6 52 2.2 84 3.1 101 3.6 112 4.4 119 5.6 111 6.4 98 6.7 82 7 50 7.6 21 8.3 3 8.9 0.4 8.4 0 6.6 1 5.2Z' fill='%23b8301b'/%3E%3C/svg%3E")
+        no-repeat center bottom 0.42rem / calc(100% - 1.7rem) 0.34rem,
+      #f3ead8;
+    box-shadow:
+      0 0 0 1px rgb(60 44 28 / 0.18),
+      0 6px 18px rgb(28 20 12 / 0.24);
+    color: #15110e;
+    font: 700 15px/1 var(--ff-text), system-ui, sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: none;
   }
 
   .hub-name[data-shown] {

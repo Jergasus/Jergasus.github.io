@@ -354,6 +354,7 @@
     },
     "pond": {
       "key": "The pond: about me and contact",
+      "tag": "The pond",
       "close": "Back to the plaza",
       "find": "Find me"
     }
