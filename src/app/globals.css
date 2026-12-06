@@ -1859,6 +1859,12 @@ html:is([data-stage="static"], [data-stage="failed"]) {
     display: block;
   }
 
+  /* The WhatsApp pill is always there on the calm page (the film's fade of it never applies). */
+  & [data-dock] {
+    opacity: 1 !important;
+    visibility: visible;
+  }
+
   & .calm-still img {
     display: block;
     width: 100%;

@@ -37,6 +37,18 @@ const FilmScene = dynamic(() => import('./scene/FilmScene'), { ssr: false });
  * switch from the film's tall wrapper to the calm sections (spec §2: no scroll intent lost). A selector or an
  * element; nothing (the top of the page) when it names nothing on the page.
  */
+/** A location hash as the anchor it names (an undecodable one names none). */
+function hashAnchor(hash: string): string {
+  try {
+    return decodeURIComponent(hash.replace(/^#/, ''));
+  } catch {
+    return '';
+  }
+}
+
+/** The calm page shows (the static tier, or a film that failed): its links are the page's, never the film's. */
+const calm = () => document.documentElement.dataset.stage === 'static' || document.documentElement.dataset.stage === 'failed';
+
 function landCalm(target: string | Element | null): void {
   let el: Element | null = null;
   try {
@@ -134,7 +146,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       // its section (the browser's own jump came before the calm layout, on the film's wrapper).
       const stall = new URL(window.location.href).searchParams.get(SHOP_PARAM);
       cleanShopUrl();
-      landCalm(stall ? `[data-calm-stall="${CSS.escape(stall)}"]` : location.hash ? `#${CSS.escape(decodeURIComponent(location.hash.slice(1)))}` : null);
+      const anchor = hashAnchor(location.hash);
+      landCalm(stall ? `[data-calm-stall="${CSS.escape(stall)}"]` : anchor ? `#${CSS.escape(anchor)}` : null);
       return teardown;
     }
     html.dataset.stage = 'pending';
@@ -203,11 +216,13 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       applyChrome(filmState.frame);
     };
     const land = (hash: string) => {
-      const beat = beatByAnchor(decodeURIComponent(hash.replace(/^#/, '')));
+      const beat = beatByAnchor(hashAnchor(hash));
       if (!beat) return false;
       // Focus follows the jump to the beat's heading, so a keyboard visitor's next Tab continues there.
       film.querySelector<HTMLElement>(`#${beat.anchor} :is(h1, h2)`)?.focus({ preventScroll: true });
-      if (document.documentElement.dataset.stage === 'static') return false;
+      // On the calm page (static, or a film that failed) the link is the page's own: the browser's jump to the
+      // section stands, and nothing of the film's chrome (the pill's fade, the plaza's) is touched.
+      if (calm()) return false;
       jump(beat);
       return true;
     };

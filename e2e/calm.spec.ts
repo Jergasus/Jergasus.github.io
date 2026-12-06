@@ -49,6 +49,37 @@ async function landedOn(page: Page, selector: string) {
   await expect.poll(() => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBeGreaterThan(0);
 }
 
+/**
+ * After a failure the page is the calm one for good: its links are the page's own (the footer's way back to the
+ * start, a link to a beat), never the film's jump, and the WhatsApp pill stays there, visible and usable.
+ */
+async function navigatesCalm(page: Page) {
+  const pill = page.locator('[data-whatsapp-pill]');
+  const usable = async () => {
+    await expect(pill).toBeVisible();
+    const dock = await page.locator('[data-dock]').evaluate((el) => ({ inert: (el as HTMLElement).inert, opacity: getComputedStyle(el).opacity }));
+    expect(dock).toEqual({ inert: false, opacity: '1' });
+    const box = (await pill.boundingBox())!;
+    const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-whatsapp-pill]') !== null, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    expect(hit, 'a tap on the pill reaches it').toBe(true);
+  };
+  const topOf = (sel: string) => page.locator(sel).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  // the footer's "back to the entrance"
+  await page.locator('footer a[href="#inicio"]').click();
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(0);
+  await usable();
+  // a link to a beat
+  await page.evaluate(() => {
+    const a = Object.assign(document.createElement('a'), { href: '#nubes', textContent: 'nubes' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+  });
+  await expect.poll(() => topOf('#nubes')).toBeLessThan(120);
+  expect(await topOf('#nubes')).toBeGreaterThan(-10);
+  await usable();
+}
+
 test.describe('the calm page', () => {
   test.use({ reducedMotion: 'reduce' });
 
@@ -213,6 +244,7 @@ test('no WebGL: the calm page, its stills, no canvas', async ({ page }) => {
   await expect(html(page)).toHaveAttribute('data-stage', 'static');
   await landedOn(page, '#subida');
   await expect(page.locator('[data-calm-still="climb"] img')).toBeVisible();
+  await navigatesCalm(page);
 });
 
 test('the ink world fails to load (its GLB blocked): the calm page, on the beat the link asked for', async ({ page }) => {
@@ -221,6 +253,7 @@ test('the ink world fails to load (its GLB blocked): the calm page, on the beat 
   await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
   await landedOn(page, '#descenso');
   await expect(page.locator('[data-calm-still="descent"] img')).toBeVisible();
+  await navigatesCalm(page);
 });
 
 test('a WebGL context lost for good mid-journey: the calm page, on the beat the visitor was watching', async ({ page }) => {
@@ -235,6 +268,7 @@ test('a WebGL context lost for good mid-journey: the calm page, on the beat the 
   await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
   await landedOn(page, '#nubes');
   await expect(page.locator('[data-calm-still="clouds"] img')).toBeVisible();
+  await navigatesCalm(page);
 });
 
 test('a frame that throws on the plaza: the calm page, on the plaza\'s stalls', async ({ page }) => {
@@ -244,6 +278,7 @@ test('a frame that throws on the plaza: the calm page, on the plaza\'s stalls', 
   await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
   await landedOn(page, '#plaza');
   await expect(page.locator('[data-calm-stalls]')).toBeVisible();
+  await navigatesCalm(page);
 });
 
 test('a frame that throws inside a stall\'s story: the calm page, on that stall', async ({ page }) => {
@@ -254,6 +289,7 @@ test('a frame that throws inside a stall\'s story: the calm page, on that stall'
   await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
   await landedOn(page, '[data-calm-stall="le-tigre-cakes"]');
   await expect(page.locator('[data-shop-story]')).toBeHidden();
+  await navigatesCalm(page);
 });
 
 // The runtime monitor (spec §8b): ~2 s under 40 fps drops the film to lite; lite still under 20 fps for ~4 s is its
@@ -284,6 +320,7 @@ for (const busy of [{ ms: 25, ends: 'lite' }, { ms: 80, ends: 'calm' }] as const
     } else {
       await expect(html(page)).toHaveAttribute('data-stage', 'failed', { timeout: 20_000 });
       await landedOn(page, '#subida');
+      await navigatesCalm(page);
     }
   });
 }
