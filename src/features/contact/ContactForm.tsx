@@ -1,7 +1,6 @@
 'use client';
 
 import { useId, useState, type MouseEvent } from 'react';
-import { useTranslations } from 'next-intl';
 import { EnvelopeSimpleIcon, WhatsappLogoIcon } from '@phosphor-icons/react/ssr';
 import { mailtoHref, whatsappHref } from '@/content/contact';
 import { buildProjectMessage, DETAILS_MAX, type BusinessKind, type NeedKind } from './brief';
@@ -20,22 +19,34 @@ const CHOICE =
 const FIELD =
   'mt-1 block w-full rounded-md bg-white/55 px-3 py-2.5 text-base text-ink shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--ink)_28%,transparent)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
+/** The form's copy (messages `contact.form`), handed down by the server: no i18n runtime on the client. */
+export interface FormMessages {
+  [key: string]: string | FormMessages;
+}
+
+/** A message by its dotted key, its `{name}` placeholders filled. */
+function format(messages: FormMessages, key: string, values?: Record<string, string>): string {
+  let node: string | FormMessages | undefined = messages;
+  for (const part of key.split('.')) node = typeof node === 'object' ? node[part] : undefined;
+  if (typeof node !== 'string') return key;
+  return values ? node.replace(/\{(\w+)\}/g, (all, name: string) => values[name] ?? all) : node;
+}
+
 /**
  * The contact form: a few answers become a prefilled WhatsApp (or email)
  * message. Both send actions are real links; without a need they are
  * aria-disabled and a polite live region says why.
  */
-export function ContactForm() {
-  const t = useTranslations('contact.form');
+export function ContactForm({ messages }: { messages: FormMessages }) {
+  const t = (key: string, values?: Record<string, string>) => format(messages, key, values);
   const [business, setBusiness] = useState<BusinessKind | null>(null);
   const [needs, setNeeds] = useState<NeedKind[]>([]);
   const [name, setName] = useState('');
   const [details, setDetails] = useState('');
   const uid = useId();
 
-  // buildProjectMessage asks for full keys; the provider only holds this subtree.
-  const translate = (key: string, values?: Record<string, string>) =>
-    t(key.replace(/^contact\.form\./, '') as never, values as never);
+  // buildProjectMessage asks for full keys; the form holds this subtree.
+  const translate = (key: string, values?: Record<string, string>) => t(key.replace(/^contact\.form\./, ''), values);
 
   const ready = needs.length > 0;
   // No business chosen reads as "other" in the message.

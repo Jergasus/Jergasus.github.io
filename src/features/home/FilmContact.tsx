@@ -1,6 +1,6 @@
-import { getTranslations } from 'next-intl/server';
+import { getMessages, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/routing';
-import { ContactForm } from '@/features/contact/ContactForm';
+import { ContactForm, type FormMessages } from '@/features/contact/ContactForm';
 import { availabilityLabel, status } from '@/lib/status';
 import { Channels } from './AboutParts';
 import { hi } from './rich';
@@ -12,10 +12,12 @@ import { hi } from './rich';
  * home meanwhile.
  */
 export async function FilmContact({ locale }: { locale: Locale }) {
-  const [t, tHero] = await Promise.all([
+  const [t, tHero, messages] = await Promise.all([
     getTranslations({ locale, namespace: 'showcase.contact' }),
     getTranslations({ locale, namespace: 'hero' }),
+    getMessages({ locale }),
   ]);
+  const form = (messages.contact as { form: FormMessages }).form;
   const availability = availabilityLabel(status, locale, {
     available: tHero('availability.available'),
     unavailable: tHero('availability.unavailable'),
@@ -30,7 +32,7 @@ export async function FilmContact({ locale }: { locale: Locale }) {
           </h2>
           <p className="mt-4 max-w-[40ch] text-paper-soft">{t('sub')}</p>
           <div data-contact-form-slot className="mt-8">
-            <ContactForm />
+            <ContactForm messages={form} />
           </div>
         </div>
         <div>

@@ -1,7 +1,6 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
 import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 
@@ -15,13 +14,13 @@ const LOCALES: { code: Locale; label: string }[] = [
  * Plain links to the same page in every language; the current one is lit.
  * `embedded`: inside another navigation (the plaza's footer bar), it is a list
  * there, not a landmark of its own (the page's switcher stays the one landmark).
+ * `label` names that landmark (messages `switcher.label`, from the server).
  */
-export function LanguageSwitcher({ currentLocale, embedded = false }: { currentLocale: Locale; embedded?: boolean }) {
-  const t = useTranslations('switcher');
+export function LanguageSwitcher({ currentLocale, label, embedded = false }: { currentLocale: Locale; label?: string; embedded?: boolean }) {
   const pathname = usePathname();
   const Root = embedded ? 'div' : 'nav';
   return (
-    <Root data-language-switcher={embedded ? undefined : ''} aria-label={embedded ? undefined : t('label')}>
+    <Root data-language-switcher={embedded ? undefined : ''} aria-label={embedded ? undefined : label}>
       <ul className="glass flex items-center gap-1 rounded-full p-1">
         {LOCALES.map(({ code, label }) => {
           const current = code === currentLocale;

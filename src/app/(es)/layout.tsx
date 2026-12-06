@@ -1,11 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { NextIntlClientProvider } from 'next-intl';
-import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { fontVariables } from '@/design/fonts';
 import { themeColor, themeColorDark } from '@/design/theme-color';
 import { SITE_URL } from '@/content/site';
-import { clientMessages } from '@/i18n/client-messages';
 import { openGraph } from '@/i18n/open-graph';
 import { LanguageSwitcher } from '@/features/home/LanguageSwitcher';
 import '../globals.css';
@@ -41,17 +39,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function EsLayout({ children }: { children: ReactNode }) {
   setRequestLocale('es');
-  const messages = await getMessages({ locale: 'es' });
+  const tSwitcher = await getTranslations({ locale: 'es', namespace: 'switcher' });
   return (
     <html lang="es" className={fontVariables}>
       <body>
-        {/* Only what client components translate goes to the browser. */}
-        <NextIntlClientProvider messages={clientMessages(messages)}>
-          <header className="absolute top-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6">
-            <LanguageSwitcher currentLocale="es" />
-          </header>
-          {children}
-        </NextIntlClientProvider>
+        <header className="absolute top-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6">
+          <LanguageSwitcher currentLocale="es" label={tSwitcher('label')} />
+        </header>
+        {children}
       </body>
     </html>
   );
