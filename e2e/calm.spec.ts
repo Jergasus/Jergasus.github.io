@@ -292,6 +292,26 @@ test('a frame that throws inside a stall\'s story: the calm page, on that stall'
   await navigatesCalm(page);
 });
 
+// Review 6a, minor 2: a failure under the pond surfaces at once, with no Back to wait for (a history traversal
+// could restore the film's scroll over the landing): the calm page on the pond's bio and contact, and it stays.
+test('a frame that throws under the pond: the calm page, on the pond\'s bio and contact, and it stays there', async ({ page }) => {
+  await page.goto('/#plaza');
+  await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
+  await expect(html(page)).toHaveAttribute('data-hub', '', READY);
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-pond-key]')!.click());
+  await expect(html(page)).toHaveAttribute('data-pond', 'open', READY);
+  await page.evaluate(() => ((window as Window & { __filmThrow?: boolean }).__filmThrow = true));
+  await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
+  await landedOn(page, '#estanque');
+  await page.waitForTimeout(1500);
+  await landedOn(page, '#estanque');
+  await expect(html(page)).not.toHaveAttribute('data-pond', /.*/);
+  await expect(page.locator('[data-pond-panel]')).not.toHaveAttribute('role', 'dialog');
+  expect(await page.locator('[inert]').count()).toBe(0);
+  expect(new URL(page.url()).search).toBe('');
+  await navigatesCalm(page);
+});
+
 // The runtime monitor (spec §8b): ~2 s under 40 fps drops the film to lite; lite still under 20 fps for ~4 s is its
 // last resort, the calm page. Every frame made slow on purpose (a busy main thread in each animation frame).
 for (const busy of [{ ms: 25, ends: 'lite' }, { ms: 80, ends: 'calm' }] as const) {

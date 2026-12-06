@@ -8,7 +8,7 @@ import type { Locale } from '@/i18n/routing';
 import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
 
-import { connectPond, onPond, openPond } from './pond';
+import { connectPond, dropPond, onPond, openPond } from './pond';
 import { detectTier } from './detectTier';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { LiveTier } from './tier';
@@ -703,6 +703,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     if (!live.current || document.documentElement.dataset.stage === 'failed') return;
     // Where the visitor was (read before anything closes): the calm page opens there.
     const place = filmPlace();
+    // Out of the pond at once (no Back to wait for: it could restore the film's scroll over the landing).
+    dropPond();
     // A story cannot play without the scene: back to the page (the story closes, the plaza's place restored).
     finishReturn();
     filmState.ready = false;

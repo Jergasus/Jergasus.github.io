@@ -32,8 +32,8 @@ const ours = () => (window.history.state as Record<string, unknown> | null)?.[PO
 let inerted: HTMLElement[] = [];
 
 /**
- * The scene draws the dive (FilmScene sets html[data-pond] as it goes); with no 3D (reduced motion, the calm page)
- * there is no dive: the panel cross-fades in and out itself (globals.css), the same content, the same ways out.
+ * The scene draws the dive (FilmScene sets html[data-pond] as it goes). With no 3D (reduced motion, a failed film)
+ * there is no pond to dive into: the calm page shows its bio and contact in place.
  */
 const hasScene = () => filmState.canvas;
 
@@ -52,10 +52,8 @@ function show(on: boolean) {
       }
     }
   }
-  if (!hasScene()) {
-    if (on) document.documentElement.dataset.pond = 'open';
-    else delete document.documentElement.dataset.pond;
-  }
+  // Closed with no scene left (it failed under the water): nothing will clear the scene's mark, so this does.
+  if (!on && !hasScene()) delete document.documentElement.dataset.pond;
   // A dialog while it is open (its own heading names it); the contact block it holds is the page's otherwise.
   if (on) {
     p.setAttribute('role', 'dialog');
@@ -70,11 +68,11 @@ function show(on: boolean) {
 
 /** Dives into the pond (from a tap, `from` null; or a key, which gets the focus back on surfacing). */
 export function openPond(from: HTMLElement | null = null): void {
-  if (filmState.pond.open || filmState.shop.slug || filmState.live) return;
+  if (!hasScene() || filmState.pond.open || filmState.shop.slug || filmState.live) return;
   opener = from;
   filmState.pond.open = true;
   // At once (the scene moves it on from here): the page beneath is locked (globals.css) from the first frame.
-  if (hasScene()) document.documentElement.dataset.pond = 'diving';
+  document.documentElement.dataset.pond = 'diving';
   show(true);
   const url = new URL(window.location.href);
   url.searchParams.set(POND_PARAM, '');
@@ -90,6 +88,25 @@ export function openPond(from: HTMLElement | null = null): void {
     requestAnimationFrame(focusIn);
   };
   requestAnimationFrame(focusIn);
+}
+
+/**
+ * The scene failed with the pond open: out of it at once, with no history traversal (an async Back could restore
+ * the film's scroll over the calm page's landing). Its entry stays, without the parameter.
+ */
+export function dropPond(): void {
+  if (!filmState.pond.open) return;
+  filmState.pond.open = false;
+  opener = null;
+  show(false);
+  delete document.documentElement.dataset.pond;
+  const url = new URL(window.location.href);
+  if (url.searchParams.has(POND_PARAM) || ours()) {
+    url.searchParams.delete(POND_PARAM);
+    const state = { ...((window.history.state as Record<string, unknown> | null) ?? {}) };
+    delete state[POND_PARAM];
+    window.history.replaceState(state, '', url.pathname + url.search + url.hash);
+  }
 }
 
 /** Back to the plaza (the history entry undone first, when it is ours). */
@@ -168,12 +185,12 @@ export function connectPond(): () => void {
       return;
     }
     const key = t?.closest<HTMLElement>('[data-pond-key]');
-    // While the film plays it dives; on the calm page (reduced motion, no WebGL) the same panel cross-fades in.
-    // Without JavaScript it stays a plain link to the contact.
-    if (key && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+    // While the film plays it dives (a role=button key). On the calm page, or without JavaScript, it is a plain
+    // link to the contact.
+    if (key && hasScene() && e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       e.preventDefault();
-      // a key press gets the focus back on surfacing; so does a click on the calm page (there it follows the click)
-      openPond(e.detail === 0 || !hasScene() ? key : null);
+      // a key press gets the focus back on surfacing
+      openPond(e.detail === 0 ? key : null);
     }
   };
   const url = new URL(window.location.href);
