@@ -163,9 +163,11 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   // The scroll's programs compile in parallel where the GPU can, before its first frame: until then the
   // canvas stays hidden over the CSS wall (globals.css .film-canvas), so its first draw never compiles.
   let openingCompiled = false;
-  gl.compileAsync(opening.scene, opening.cam)
+  const openingReady = gl.compileAsync(opening.scene, opening.cam)
     .catch(() => undefined)
-    .then(() => (openingCompiled = true));
+    .then(() => {
+      openingCompiled = true;
+    });
   let ink: InkWorld | null = null;
   let path: InkPath | null = null;
   const atmo = atmosphere(1);
@@ -225,6 +227,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // compiles on the main thread.
       await opening.compileFor(scene, camera);
       await precompile();
+      // ready means the scroll can be drawn too (its own programs: on a busy GPU they can come in after the world's)
+      await openingReady;
       if (disposed) return;
       paintScroll();
       ready = true;
