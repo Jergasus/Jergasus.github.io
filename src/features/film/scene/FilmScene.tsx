@@ -206,9 +206,13 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   /** The scroll's painting: the live view at the foot, wider, its brush front at PAINT_R (the hand-over is exact). */
   const paintScroll = () => {
     toFoot();
-    opening.paint(scene, camera, PAINT_R);
-    filmState.opening.way = opening.paintedWith;
     paintedFor = `${size.width}x${size.height}`;
+    // the verdict (async: the painting read back without a stall) and how it went, on the film's root for a real load
+    return opening.paint(scene, camera, PAINT_R).then((ok) => {
+      filmState.opening.way = opening.trail;
+      gl.domElement.closest('[data-film-canvas]')?.setAttribute('data-paint', opening.trail);
+      return ok;
+    });
   };
   /** The view the painting was made for: another (a resize, a rotation) paints it again before it shows. */
   let paintedFor = '';
@@ -236,7 +240,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // ready means the scroll can be drawn too (its own programs: on a busy GPU they can come in after the world's)
       await openingReady;
       if (disposed) return;
-      paintScroll();
+      // the loader is ready only once the painting is verified on the scroll (never on a black one)
+      await paintScroll();
+      if (disposed) return;
       ready = true;
       filmState.opening.paintedAt = performance.now();
       filmState.loaded.plaza = true;
@@ -666,7 +672,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // Draw: the hanging scroll (pushed into as the journey starts), or the world through the camera.
       if (onScroll) {
         // A resize or a rotation since the painting was made: paint it again for this view before it shows.
-        if (ready && paintedFor !== `${size.width}x${size.height}`) paintScroll();
+        if (ready && paintedFor !== `${size.width}x${size.height}`) void paintScroll();
         if (openingCompiled) {
           opening.render(ready ? frame.seq / SWAP : 0, dt);
           if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';

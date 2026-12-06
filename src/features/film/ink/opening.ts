@@ -189,8 +189,14 @@ export class Opening {
   })();
   /** The multisampled target the world is drawn into (only while painting: its programs compile for it too). */
   private msaa: WebGLRenderTarget | null = null;
-  /** How the last painting was drawn (samples x scale, and whether its target was incomplete), for checks. */
-  paintedWith = '';
+  /**
+   * How the last painting went, every way tried in order (samples x scale): `ok`, `unread` (no readback), `black` or
+   * `fb:<status>` (its framebuffer incomplete), with the GL errors of a failed way, then `washi` if none came out.
+   * E.g. `4x1 fb:0x8cd6 gl:0 > 0x1 ok`. Shown on the film's canvas root ([data-film-canvas] data-paint) so a real failing load tells its cause.
+   */
+  trail = '';
+  /** The paint under way (a newer one supersedes it). */
+  private gen = 0;
 
   constructor(renderer: WebGLRenderer, paperCanvas: HTMLCanvasElement, { reduced, view }: { reduced: boolean; view: () => View }) {
     this.r = renderer;
@@ -420,43 +426,69 @@ export class Opening {
    *
    * The 4x multisampled target is ~64 MB: on a busy GPU its storage can fail to allocate, the framebuffer is then
    * incomplete, every draw into it is dropped and the painting would stay black for the whole visit (the black
-   * painting, Task 5d). So the framebuffer is checked before drawing and the result after (a few pixels read back,
-   * once): failing either, it is painted again without multisampling, then at half size. Returns whether a painting
-   * is on the scroll (if every way failed, the scroll shows its plain washi, never black).
+   * painting, Task 5d). So each way's framebuffer is checked before drawing, and the painting after: a few of its pixels
+   * read back without blocking (the GPU's fence polled, never a stall on the main thread). Failing either, it is
+   * painted again without multisampling, then at half size; if every way failed the scroll shows its plain washi.
+   * Resolves (once the verdict is in) with whether a painting is on the scroll; `trail` tells how it went. A newer
+   * paint (a resize) supersedes one under way.
    */
-  paint(scene: Scene, liveCam: PerspectiveCamera, revealR: number): boolean {
+  async paint(scene: Scene, liveCam: PerspectiveCamera, revealR: number): Promise<boolean> {
+    const gen = ++this.gen;
     const v = this.view();
     const { sx, sy } = this.target();
     const cam = this.paintCamera(liveCam);
-    const keep = { res: shared.uRes.value.clone(), pp: shared.uPaperPx.value, rr: shared.uRevealR.value };
-    shared.uRes.value.set(v.width * sx, v.height * sy);
-    shared.uRevealR.value = revealR;
     const gl = this.r.getContext();
-    let ok = false;
-    for (const { samples, scale } of PAINT_WAYS) {
+    /** Draws one way into the painting; returns its framebuffer's status. The shared uniforms only change meanwhile. */
+    const draw = (samples: number, scale: number) => {
+      const keep = { res: shared.uRes.value.clone(), pp: shared.uPaperPx.value, rr: shared.uRevealR.value };
+      shared.uRes.value.set(v.width * sx, v.height * sy);
+      shared.uRevealR.value = revealR;
       shared.uPaperPx.value = keep.pp * ((v.height * this.r.getPixelRatio() * sy) / (PAINT_H * scale));
       const rt = new WebGLRenderTarget(PAINT_W * scale, PAINT_H * scale, { samples });
       this.r.setRenderTarget(rt);
-      const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      if (complete) {
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (status === gl.FRAMEBUFFER_COMPLETE) {
         this.r.render(scene, cam);
         this.copy.mat.uniforms.uSrc.value = rt.texture;
         this.r.setRenderTarget(this.painting);
         this.r.render(this.copy.scene, this.copy.cam);
         this.copy.mat.uniforms.uSrc.value = null;
-        ok = this.paperBright();
       }
       this.r.setRenderTarget(null);
       // the drawing target only lives while painting
       rt.dispose();
-      this.paintedWith = complete ? `${samples}x${scale}` : `${samples}x${scale} incomplete`;
-      if (ok) break;
+      shared.uRes.value.copy(keep.res);
+      shared.uPaperPx.value = keep.pp;
+      shared.uRevealR.value = keep.rr;
+      return status;
+    };
+    /** The GL errors raised so far (read only when a way failed: reading them costs a round trip). */
+    const errors = () => {
+      const out: string[] = [];
+      for (let e = gl.getError(), n = 0; e !== gl.NO_ERROR && n < 8; e = gl.getError(), n++) out.push(`0x${e.toString(16)}`);
+      return out.join('+') || '0';
+    };
+    const trail: string[] = [];
+    let ok = false;
+    for (const { samples, scale } of PAINT_WAYS) {
+      const way = `${samples}x${scale}`;
+      const status = draw(samples, scale);
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+        trail.push(`${way} fb:0x${status.toString(16)} gl:${errors()}`);
+        continue;
+      }
+      const seen = await this.paperBright();
+      if (gen !== this.gen) return false;
+      if (seen !== false) {
+        trail.push(`${way} ${seen ? 'ok' : 'unread'}`);
+        ok = true;
+        break;
+      }
+      trail.push(`${way} black gl:${errors()}`);
     }
     this.msaa?.dispose();
     this.msaa = null;
-    shared.uRes.value.copy(keep.res);
-    shared.uPaperPx.value = keep.pp;
-    shared.uRevealR.value = keep.rr;
+    this.trail = ok ? trail.join(' > ') : [...trail, 'washi'].join(' > ');
     this.painting.texture.anisotropy = 8;
     // a painting on the scroll, or (every way failed) its plain washi: never a black one
     this.u.uPaint.value = ok ? this.painting.texture : this.u.uWashi.value;
@@ -481,15 +513,20 @@ export class Opening {
     return ok;
   }
 
-  /** Whether the painting came out: a few of its pixels read back (once a paint), at least two paper-bright. */
-  private paperBright(): boolean {
-    const px = new Uint8Array(4);
-    let bright = 0;
-    for (const [u, w] of [[0.5, 0.92], [0.12, 0.6], [0.88, 0.6], [0.5, 0.35], [0.3, 0.08]] as const) {
-      this.r.readRenderTargetPixels(this.painting, Math.floor(u * PAINT_W), Math.floor(w * PAINT_H), 1, 1, px);
-      if (0.3 * px[0] + 0.59 * px[1] + 0.11 * px[2] > 80) bright++;
+  /**
+   * Whether the painting came out: five of its pixels read back asynchronously (the copies queued now, read once the
+   * GPU's fence has passed), at least two paper-bright. `null` if they could not be read (then it is trusted).
+   */
+  private async paperBright(): Promise<boolean | null> {
+    const at = [[0.5, 0.92], [0.12, 0.6], [0.88, 0.6], [0.5, 0.35], [0.3, 0.08]] as const;
+    try {
+      const px = await Promise.all(
+        at.map(([u, w]) => this.r.readRenderTargetPixelsAsync(this.painting, Math.floor(u * PAINT_W), Math.floor(w * PAINT_H), 1, 1, new Uint8Array(4))),
+      );
+      return px.filter((p) => 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] > 80).length >= 2;
+    } catch {
+      return null;
     }
-    return bright >= 2;
   }
 
   /** The scroll and the push: `push` 0 (the whole scroll) .. 1 (the live view's part of the painting fills the view). */

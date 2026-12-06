@@ -94,24 +94,65 @@ test.describe('the opening: the hanging scroll is the loader', () => {
   });
 
   // The black painting (Task 5d): the 4x multisampled target's storage failing to allocate (a busy GPU) left the
-  // painting black for the whole visit while the loader said ready. Its storage is made to fail here.
-  test('the painting is never black: a failed multisampled target is painted again without it', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(() => {
-      WebGL2RenderingContext.prototype.renderbufferStorageMultisample = function () {};
-    });
-    await page.goto('/');
-    await waitReady(page);
-    await expect.poll(async () => (await film(page)).opening.open, READY).toBe(1);
-    await page.waitForTimeout(800);
-    // the painting's middle, on screen: paper and ink, never black
-    const png = await page.screenshot({ clip: { x: 690, y: 500, width: 60, height: 60 } });
-    const px = await rgb(png, 60, 60);
+  // painting black for the whole visit while the loader said ready. Each way of painting is now checked (its
+  // framebuffer, then a few pixels read back without a stall), and the whole trail is on the film's canvas root (data-paint).
+  const paintingMiddle = async (page: Page) => {
+    const px = await rgb(await page.screenshot({ clip: { x: 690, y: 500, width: 60, height: 60 } }), 60, 60);
     let mean = 0;
     for (const v of px) mean += v / px.length;
-    test.info().annotations.push({ type: 'painting middle', description: `${mean.toFixed(0)} (${await page.evaluate(() => window.__film!.opening.way)})` });
+    return mean;
+  };
+  const paintedWith = async (page: Page, init?: () => void) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (init) await page.addInitScript(init);
+    await page.goto('/');
+    await waitReady(page);
+    // the trail is known when the loader says ready (it waits for the verdict)
+    const trail = await page.evaluate(() => window.__film!.opening.way);
+    await expect.poll(async () => (await film(page)).opening.open, READY).toBe(1);
+    await page.waitForTimeout(800);
+    const mean = await paintingMiddle(page);
+    test.info().annotations.push({ type: 'painting', description: `${trail}: middle ${mean.toFixed(0)}` });
+    expect(await page.locator('[data-film-canvas]').getAttribute('data-paint')).toBe(trail);
+    return { trail, mean };
+  };
+
+  test('the painting is checked and its trail shown: on a sound GPU, the first way', async ({ page }) => {
+    const { trail, mean } = await paintedWith(page);
+    expect(trail).toBe('4x1 ok');
     expect(mean).toBeGreaterThan(90);
-    expect(await page.evaluate(() => window.__film!.opening.way)).toBe('0x1');
+  });
+
+  test('the painting is never black: a multisampled target that cannot be allocated is painted again without it', async ({ page }) => {
+    const { trail, mean } = await paintedWith(page, () => {
+      WebGL2RenderingContext.prototype.renderbufferStorageMultisample = function () {};
+    });
+    // the first way's framebuffer incomplete (not drawn at all), the plain way read back paper-bright
+    expect(trail).toMatch(/^4x1 fb:0x[0-9a-f]+ gl:\S+ > 0x1 ok$/);
+    expect(mean).toBeGreaterThan(90);
+  });
+
+  test('the painting is never black: a complete target that comes out black is painted again', async ({ page }) => {
+    // the multisampled draw never resolved into its texture: complete, drawn, black
+    const { trail, mean } = await paintedWith(page, () => {
+      WebGL2RenderingContext.prototype.blitFramebuffer = function () {};
+    });
+    expect(trail).toMatch(/^4x1 black gl:\S+ > 0x1 ok$/);
+    expect(mean).toBeGreaterThan(90);
+  });
+
+  test('if every way comes out black, the scroll shows its plain washi, never black', async ({ page }) => {
+    // every read back says black
+    const { trail, mean } = await paintedWith(page, () => {
+      const read = WebGL2RenderingContext.prototype.getBufferSubData;
+      WebGL2RenderingContext.prototype.getBufferSubData = function (this: WebGL2RenderingContext, ...a: Parameters<typeof read>) {
+        read.apply(this, a);
+        (a[2] as Uint8Array).fill(0);
+      } as typeof read;
+    });
+    expect(trail).toMatch(/^4x1 black gl:\S+ > 0x1 black gl:\S+ > 0x0\.5 black gl:\S+ > washi$/);
+    // the washi: paper, bright and plain
+    expect(mean).toBeGreaterThan(150);
   });
 
   test.describe('with reduced motion', () => {

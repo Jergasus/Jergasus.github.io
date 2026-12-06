@@ -77,7 +77,7 @@ export const filmState = {
    * The opening (ink/opening.ts): how far the scroll has unrolled (0..1), the load's share in (0..1), and
    * when the world was in and the scroll got its painting (ms, performance.now; -1 before).
    */
-  /** (`way`: how the scroll's painting was drawn, samples x scale: Opening.paint's fallbacks, the black painting.) */
+  /** (`way`: how the scroll's painting went, every way tried: Opening.trail, the black painting.) */
   opening: { open: 0, load: 0, paintedAt: -1, way: '' },
   /**
    * For checks (E2E): what of the ink world is drawn (the climb's clouds, the torii) and a held shader clock
