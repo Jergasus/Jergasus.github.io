@@ -205,19 +205,21 @@ test('an ink world that fails to load leaves the calm page', async ({ page }) =>
 // and no extra live WebGL context (each unmount disposes its renderer and gives its context back).
 test('mounting and unmounting the film twice leaks no canvas and no WebGL context', async ({ page }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as { __gl: { made: number; lost: number } };
-    w.__gl = { made: 0, lost: 0 };
+    // Every WebGL context the page makes, and whether it has been given back (its lost flag, set at once by
+    // forceContextLoss; the event announcing it comes later and, on a removed canvas, not reliably).
+    const w = window as unknown as { __gl: { made: number; lost: number }; __glAll: WebGLRenderingContext[] };
+    w.__glAll = [];
     const seen = new WeakSet<HTMLCanvasElement>();
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
       const ctx = (get as (...a: unknown[]) => unknown).call(this, type, ...rest);
       if (ctx && /webgl/.test(type) && !seen.has(this)) {
         seen.add(this);
-        w.__gl.made++;
-        this.addEventListener('webglcontextlost', () => w.__gl.lost++);
+        w.__glAll.push(ctx as WebGLRenderingContext);
       }
       return ctx;
     } as typeof get;
+    Object.defineProperty(w, '__gl', { get: () => ({ made: w.__glAll.length, lost: w.__glAll.filter((c) => c.isContextLost()).length }) });
   });
   await page.goto('/');
   await waitReady(page);
