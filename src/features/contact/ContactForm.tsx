@@ -116,9 +116,10 @@ export function ContactForm() {
 
       <div className="mt-6">
         <p className="mb-2 font-display text-[1.375rem] leading-tight font-bold">{t('channelTitle')}</p>
-        <div className="flex flex-col gap-3 sm:flex-row">
+        {/* Side by side when the form has room for both; stacked in a narrow column (a tablet's two-column contact). */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <a
-            className="btn btn-wa flex-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className="btn btn-wa flex-1 sm:basis-[13rem] aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             href={whatsappHref(message)}
             aria-disabled={!ready}
             onClick={block}
@@ -127,7 +128,7 @@ export function ContactForm() {
             {t('send.whatsapp')}
           </a>
           <a
-            className="btn btn-ink flex-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className="btn btn-ink flex-1 sm:basis-[13rem] aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             href={mailtoHref(t('emailSubject'), message)}
             aria-disabled={!ready}
             onClick={block}
