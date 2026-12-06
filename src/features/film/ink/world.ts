@@ -44,6 +44,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { backgroundMaterial, cloudMaterial, mountainMaterial, veilMaterial, UNDER_GLSL, UNDER_WATER_GLSL, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
+import { NOISE2_GLSL } from './noise';
 import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
@@ -675,17 +676,13 @@ function buildPond(group: Group, pond: InkData['pond']) {
       ${CLOUD_GLSL}
       ${UNDER_GLSL}
       varying float vRim; varying vec3 vW;
-      float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       void main(){
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
         float deep = smoothstep(0.02, 0.5, vRim);
-        float d = mix(0.4, 0.86, deep) + (vn(vW * 0.5 + uTime * 0.05) - 0.5) * 0.1;      // a deep ink wash
+        float d = mix(0.4, 0.86, deep) + (vnoise3(vW * 0.5 + uTime * 0.05) - 0.5) * 0.1;      // a deep ink wash
         // slow ripple rings: thin, dry strokes of lighter water
         float rr = length(vW.xz - uC.xz);
-        float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vn(vW * 0.8) * 3.0)) * 0.22 * deep;
+        float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vnoise3(vW * 0.8) * 3.0)) * 0.22 * deep;
         d = max(0.0, d - ring);
         // the dive (Task 5f): a ring of lighter water from where it was struck, and the surface alive as the camera
         // comes near: fine rings round that point, a pale reflection of the sky toward the far side, the trees' dark
@@ -695,14 +692,14 @@ function buildPond(group: Group, pond: InkData['pond']) {
         d = max(0.0, d - exp(-pow((dr - R0) * 4.0, 2.0)) * (1.0 - uDiveRipple) * 0.7 * step(0.001, uDiveRipple));
         // (the fine rings round the struck point: the dive's only, review 5f m6)
         if (uDiveRipple > 0.001)
-          d = max(0.0, d - smoothstep(0.7, 1.0, sin(dr * 11.0 - uTime * 4.5 + vn(vW * 2.0) * 1.5)) * 0.26 * exp(-dr * 0.45));
+          d = max(0.0, d - smoothstep(0.7, 1.0, sin(dr * 11.0 - uTime * 4.5 + vnoise3(vW * 2.0) * 1.5)) * 0.26 * exp(-dr * 0.45));
         // the sky's pale reflection toward the far side and the trees' dark patches: a faint living surface at rest
         // (a third, decided: it costs one value noise per pond fragment, the pond a few % of the view), full as the
         // camera falls toward it
         vec3 V = normalize(cameraPosition - vW);
         float sky = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
         float live = mix(0.35, 1.0, uDiveNear);
-        d = mix(d, d * 0.72, sky * 0.6 * live) + 0.05 * live * smoothstep(0.55, 0.8, vn(vW * vec3(0.6, 0.0, 0.6) + 3.0)) * (1.0 - deep * 0.5);
+        d = mix(d, d * 0.72, sky * 0.6 * live) + 0.05 * live * smoothstep(0.55, 0.8, vnoise3(vW * vec3(0.6, 0.0, 0.6) + 3.0)) * (1.0 - deep * 0.5);
         // woken (Task 5e): rings of lighter water spreading from its heart while the pond is hovered or focused
         if (uPondWake > 0.001)
           for (int k = 0; k < 2; k++) {
@@ -799,16 +796,14 @@ function buildPond(group: Group, pond: InkData['pond']) {
       ${CLOUD_GLSL}
       ${UNDER_GLSL}
       varying vec3 vL; varying float vPart, vKind; varying vec3 vW;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      ${NOISE2_GLSL}
       void main(){
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
         vec2 q = vec2(vL.x * 6.0, vL.z * 9.0) + vKind * 3.7;
         vec3 white = P * 0.98, orange = vec3(0.9, 0.36, 0.1), gold = vec3(0.93, 0.62, 0.18);
-        vec3 col = mix(white, orange, smoothstep(0.48, 0.55, vn(q)));               // kohaku
-        if (vKind > 0.5 && vKind < 1.5) col = mix(col, uInk, smoothstep(0.72, 0.76, vn(q * 2.3 + 5.0)));   // sanke
-        if (vKind > 1.5) col = gold * (0.88 + 0.2 * vn(q * 3.0));                   // ogon
+        vec3 col = mix(white, orange, smoothstep(0.48, 0.55, vnoise2(q)));               // kohaku
+        if (vKind > 0.5 && vKind < 1.5) col = mix(col, uInk, smoothstep(0.72, 0.76, vnoise2(q * 2.3 + 5.0)));   // sanke
+        if (vKind > 1.5) col = gold * (0.88 + 0.2 * vnoise2(q * 3.0));                   // ogon
         if (vPart > 0.5) col = mix(col, white, 0.55);
         col = mix(col, vec3(0.2, 0.24, 0.22), 0.08);                                // a breath of water above them
         float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC));
@@ -938,7 +933,7 @@ function waterLight() {
         uniform float uUnder, uShafts, uTime, uSettled; uniform vec2 uBuf;
         varying vec2 vUv;
         ${UNDER_WATER_GLSL}
-        float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        ${NOISE2_GLSL}
         // a koi far off, its silhouette (in units of its half length, nose at +x): a body widest behind the head,
         // a forked tail, swaying as it swims; soft (far off in the water)
         float koi(vec2 q, float t){
@@ -969,8 +964,8 @@ function waterLight() {
           // motes: a few specks drifting up, each its own size and shimmer
           vec2 g = p * 14.0 + vec2(0.0, -t * 0.12);
           vec2 cell = floor(g), fr = fract(g) - 0.5;
-          float r = h1(cell);
-          vec2 at = vec2(h1(cell + 3.1), h1(cell + 7.7)) - 0.5;
+          float r = hash2(cell);
+          vec2 at = vec2(hash2(cell + 3.1), hash2(cell + 7.7)) - 0.5;
           at.x += 0.12 * sin(t * 0.7 + r * 30.0);
           float mote = step(0.72, r) * smoothstep(0.07, 0.0, length(fr - at * 0.7)) * (0.5 + 0.5 * sin(t * 1.3 + r * 40.0));
           light += mote * 0.13;
@@ -1067,18 +1062,14 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
       uniform vec2 uMist; uniform vec3 uFogUp;
       ${CLOUD_GLSL}
       varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy; varying float vBough;
-      float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
       void main(){
         float a = vBough > 0.5 ? texture2D(uBough, vUv).a : texture2D(uAtlas, vUv).a;
         a = smoothstep(0.03, 0.9, a) * smoothstep(0.42, 0.55, vCanopy);   // the camphor's blots: canopy only, its own trunk is 3D
         float m = smoothstep(uMist.x, uMist.y, vDist);
         m = max(m, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist));
-        float x = m * 3.0 + (vn(vW * 0.07) - 0.5) * 0.9;
+        float x = m * 3.0 + (vnoise3(vW * 0.07) - 0.5) * 0.9;
         m = clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
-        float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC) + (vn(vW * 0.18) - 0.5) * 9.0);
+        float r = smoothstep(uRevealR + 1.5, uRevealR - 1.5, distance(vW, uRevealC) + (vnoise3(vW * 0.18) - 0.5) * 9.0);
         float d = a * vTone * (1.0 - m) * r * (1.0 - cloudAmt()) * (1.0 - uUnder);
         if (d < 0.01) discard;
         // ink is layered, never covered: the wash MULTIPLIES what is already on the paper

@@ -27,6 +27,7 @@ import {
   type Side,
   type Texture,
 } from 'three';
+import { NOISE3_GLSL } from './noise';
 import { INK, PAPER } from './textures';
 
 export const shared = {
@@ -121,13 +122,7 @@ vec3 woken(vec3 w, vec3 at, float lit){
   return vec3(at.x + (w.x - at.x) * s, w.y * s, at.z + (w.z - at.z) * s);
 }`;
 
-const NOISE = /* glsl */ `
-float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float vn(vec3 x){
-  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
-}`;
+const NOISE = NOISE3_GLSL;
 
 /**
  * The cloud white-out, shared by every material: rolling ink-wash mist in screen space that
@@ -136,14 +131,11 @@ float vn(vec3 x){
  */
 export const CLOUD_GLSL = /* glsl */ `
 uniform float uCloud, uRise, uTime; uniform vec2 uBuf;
-float cl_h(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float cl_n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(cl_h(i), cl_h(i + vec3(1,0,0)), f.x), mix(cl_h(i + vec3(0,1,0)), cl_h(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(cl_h(i + vec3(0,0,1)), cl_h(i + vec3(1,0,1)), f.x), mix(cl_h(i + vec3(0,1,1)), cl_h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+${NOISE3_GLSL}
 float cloudAmt(){
   vec2 sp = gl_FragCoord.xy / uBuf;
   vec2 q = sp * vec2(uBuf.x / uBuf.y, 1.0);
-  float n = cl_n(vec3(q * 2.6 + vec2(0.0, -uTime * 0.05), uTime * 0.03)) * 0.65 + cl_n(vec3(q * 8.0, uTime * 0.06)) * 0.35;
+  float n = vnoise3(vec3(q * 2.6 + vec2(0.0, -uTime * 0.05), uTime * 0.03)) * 0.65 + vnoise3(vec3(q * 8.0, uTime * 0.06)) * 0.35;
   float bias = uRise * (0.6 * (1.0 - sp.y) + 0.5 * abs(sp.x - 0.5) * 2.0 - 0.45);
   return smoothstep(n - 0.12, n + 0.12, uCloud * 1.3 - 0.12 + bias * 0.55);
 }
@@ -163,19 +155,19 @@ ${UNDER_GLSL}
 // inside the cloud sea: everything further than uFogUp.x .. .y (m) sinks into the cloud's paper
 // white, the cloud cards included, so nothing meets anything with a hard edge (amount uFogUp.z)
 float fogUp(vec3 w, float dist){
-  return uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, dist + (vn(w * 0.15) - 0.5) * 2.5);
+  return uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, dist + (vnoise3(w * 0.15) - 0.5) * 2.5);
 }
 // a dissolve that reads as dry brush on washi: a fine screen hash, clumped by the paper's grain
 float grainHash(){
   vec2 f = floor(gl_FragCoord.xy);
   float h = fract(sin(dot(f, vec2(12.9898, 78.233))) * 43758.5453);
-  return mix(h, vn(vec3(gl_FragCoord.xy * 0.08, 0.0)), 0.5);
+  return mix(h, vnoise3(vec3(gl_FragCoord.xy * 0.08, 0.0)), 0.5);
 }
 vec3 paper(){ return texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb; }
 // the drawing-in front: 1 painted, 0 blank paper
 float reveal(vec3 w){
   float d = distance(w, uRevealC);
-  float n = vn(w * 0.18) * 0.65 + vn(w * 0.9) * 0.25 + vn(w * 4.0) * 0.1;
+  float n = vnoise3(w * 0.18) * 0.65 + vnoise3(w * 0.9) * 0.25 + vnoise3(w * 4.0) * 0.1;
   return smoothstep(uRevealR + 1.5, uRevealR - 1.5, d + (n - 0.5) * 9.0);
 }
 // layered mist: distance falls into three wash bands with ragged edges; above uFogUp.x the world
@@ -183,7 +175,7 @@ float reveal(vec3 w){
 float mist(vec3 w, float dist){
   float m = smoothstep(uMist.x, uMist.y, dist);
 
-  float x = m * 3.0 + (vn(w * 0.07) - 0.5) * 0.9;
+  float x = m * 3.0 + (vnoise3(w * 0.07) - 0.5) * 0.9;
   return clamp((floor(x) + smoothstep(0.3, 0.7, fract(x))) / 3.0, 0.0, 1.0);
 }`;
 
@@ -307,7 +299,7 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         vec2 cell = floor(sq), f = fract(sq) - 0.5;
         float own = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5453);
         float joint = smoothstep(0.28, 0.5, max(abs(f.x) * 0.9, abs(f.y)));
-        d += own * 0.08 + joint * 0.05 + (vn(vW * 3.0) - 0.5) * 0.04;
+        d += own * 0.08 + joint * 0.05 + (vnoise3(vW * 3.0) - 0.5) * 0.04;
         d += (1.0 - smoothstep(0.4, 0.8, abs(N.y))) * 0.13;   // the risers a shade deeper than the treads: the steps read
         #endif
         #ifdef USE_GROUND
@@ -322,10 +314,10 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         float streak = 0.5;
         if (up < 0.999) {
           // three or four wash bands with soft, wandering edges
-          float x = d * 3.4 + (vn(vW * 0.9) - 0.5) * 0.55;
+          float x = d * 3.4 + (vnoise3(vW * 0.9) - 0.5) * 0.55;
           band = (floor(x) + smoothstep(0.32, 0.68, fract(x))) / 3.4;
           // dry brush in the shadow bands: streaks the brush skipped
-          streak = vn(vec3(vW.x * 1.3 + vW.z * 0.7, vW.y * 9.0, vW.z * 1.3 - vW.x * 0.4));
+          streak = vnoise3(vec3(vW.x * 1.3 + vW.z * 0.7, vW.y * 9.0, vW.z * 1.3 - vW.x * 0.4));
           band *= mix(1.0, 0.72 + 0.4 * smoothstep(0.25, 0.75, streak), smoothstep(0.35, 0.7, band));
         }
         #ifdef USE_GROUND
@@ -364,14 +356,14 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         vec3 LN = normalize(vLN);
         bool beam = vL.y > uBeamY && (abs(LN.y) > 0.7 || abs(LN.z) > 0.85);
         vec3 gq = beam ? vec3(vL.x * 0.6, vL.y * 22.0, vL.z * 22.0) : vec3(vL.x * 22.0, vL.y * 0.55, vL.z * 22.0);
-        float grain = vn(gq) * 0.6 + vn(gq * 2.7 + 3.1) * 0.4;
+        float grain = vnoise3(gq) * 0.6 + vnoise3(gq * 2.7 + 3.1) * 0.4;
         float dry = smoothstep(0.62, 0.86, grain);                         // streaks the brush skipped: paper shows
         float wet = smoothstep(0.3, 0.05, grain);                          // where it pressed: deeper pigment
         float feet = beam ? 1.0 : mix(0.6, 1.0, smoothstep(0.0, 1.6, vL.y));
         float under = LN.y < -0.6 ? 0.68 : 1.0;
         vec3 V = normalize(cameraPosition - vW);
         float contour = smoothstep(0.42, 0.08, abs(dot(N, V)));
-        float dapple = smoothstep(0.58, 0.8, vn(vW * vec3(0.9, 0.5, 0.9) + vec3(0.0, 0.0, uTime * 0.02))) * step(0.0, dot(N, uSun));
+        float dapple = smoothstep(0.58, 0.8, vnoise3(vW * vec3(0.9, 0.5, 0.9) + vec3(0.0, 0.0, uTime * 0.02))) * step(0.0, dot(N, uSun));
         vec3 acc = uAccent * (1.0 - 0.62 * smoothstep(0.12, 0.8, band)) * (0.9 + 0.16 * smoothstep(0.3, 0.7, streak));
         acc *= feet * under * (1.0 - 0.3 * wet) * (1.0 + 0.14 * dapple);
         acc = mix(acc, uInk / uPaperCol * 1.4, 0.55 * contour);
@@ -433,7 +425,7 @@ export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0, lift = false }:
         #endif
         vec3 n = normalize(mat3(M) * normal);
         float dist = distance(w.xyz, cameraPosition);
-        float press = 0.35 + 1.25 * smoothstep(0.25, 0.8, vn(w.xyz * uFreq));    // thick and thin
+        float press = 0.35 + 1.25 * smoothstep(0.25, 0.8, vnoise3(w.xyz * uFreq));    // thick and thin
         w.xyz += n * uLinePx * press * uPx * dist;
         vW = w.xyz; vDist = dist;
         gl_Position = projectionMatrix * viewMatrix * w;
@@ -445,7 +437,7 @@ export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0, lift = false }:
       void main(){
         float r = reveal(vW);
         float m = mist(vW, vDist);
-        float dry = smoothstep(0.2, 0.55, vn(vW * vec3(2.0, 14.0, 2.0)));
+        float dry = smoothstep(0.2, 0.55, vnoise3(vW * vec3(2.0, 14.0, 2.0)));
         float a = r * (1.0 - m) * uDark * (0.7 + 0.3 * dry) * (1.0 - cloudAmt());
         #ifdef USE_LIFT
         a *= 1.0 - 0.14 * smoothstep(3.0, 3.7, distance(vW.xz, uLitAt.xz)) * uLit;   // the others drop back
@@ -481,8 +473,8 @@ export function strokeMaterial(brushTex: Texture, { px = 5 }: { px?: number } = 
         vec2 dir = scr(cn) - scr(cp);
         dir = length(dir) > 1e-4 ? normalize(dir) : vec2(1.0, 0.0);
         vec2 nrm = vec2(-dir.y, dir.x);
-        float press = 0.75 + 0.5 * vn(position * 0.8 + aSeed);
-        float wob = (vn(position * 2.3 + aSeed * 3.0) - 0.5) * 1.6;
+        float press = 0.75 + 0.5 * vnoise3(position * 0.8 + aSeed);
+        float wob = (vnoise3(position * 2.3 + aSeed * 3.0) - 0.5) * 1.6;
         vec2 off = nrm * (aSide * uLinePx * aW * press + wob);
         c.xy += off / (uRes * 0.5) * c.w;
         c.z -= 0.0006 * c.w;                         // sit on top of the edge it draws
@@ -625,16 +617,16 @@ export function mountainMaterial() {
         // above the highest a crest can reach (0.35 + 0.65 + 1.25 amp, its wet edge): sky, nothing to compute
         if (vW.y > base + amp * 2.25 + 40.0 || uFar <= 0.0) discard;
         float top = base + amp * (0.35 + 0.65 * crest(vW.x, k)) + amp * peak;
-        float y = vW.y + (vn(vW * vec3(0.03, 0.03, 0.0)) - 0.5) * 9.0 * (1.0 + k);   // a wet, wandering edge
+        float y = vW.y + (vnoise3(vW * vec3(0.03, 0.03, 0.0)) - 0.5) * 9.0 * (1.0 + k);   // a wet, wandering edge
         float inside = smoothstep(top + 2.5 + 3.0 * k, top - 3.0 - 4.0 * k, y);
         // the wash: darkest just under the crest, fading down into the mist (wet into wet)
         float depth = clamp((top - y) / amp, 0.0, 1.0);
-        float wash = mix(1.0, 0.12, smoothstep(0.0, 0.85, depth)) * (0.8 + 0.35 * vn(vW * 0.012 + k * 5.0));
+        float wash = mix(1.0, 0.12, smoothstep(0.0, 0.85, depth)) * (0.8 + 0.35 * vnoise3(vW * 0.012 + k * 5.0));
         // dry texture strokes down the near slopes (cun): broken vertical streaks under the crest
-        float cun = smoothstep(0.62, 0.9, vn(vec3(vW.x * 0.09, vW.y * 0.008, k * 3.0))) * smoothstep(0.55, 0.05, depth) * (1.0 - k * 0.45);
+        float cun = smoothstep(0.62, 0.9, vnoise3(vec3(vW.x * 0.09, vW.y * 0.008, k * 3.0))) * smoothstep(0.55, 0.05, depth) * (1.0 - k * 0.45);
         float tone = mix(0.62, 0.17, k * 0.5) * wash + cun * 0.22;
         // the mist the bases sink into, a band that wanders
-        float mistUp = smoothstep(base + 10.0, base + amp * 0.75, vW.y + (vn(vW * 0.02) - 0.5) * 40.0);
+        float mistUp = smoothstep(base + 10.0, base + amp * 0.75, vW.y + (vnoise3(vW * 0.02) - 0.5) * 40.0);
         float a = inside * mistUp * uFar * (1.0 - uFogUp.z);
         if (a < 0.01) discard;
         gl_FragColor = vec4(mix(paper(), uInk, clamp(tone, 0.0, 0.85)), a);
@@ -779,7 +771,7 @@ export function backgroundMaterial() {
       varying vec2 vUv;
       void main(){
         vec3 P = paper();
-        float w = uSky * (0.06 + 0.1 * vn(vec3(vUv * vec2(3.0, 1.5), uTime * 0.01))) * smoothstep(0.3, 1.0, vUv.y);
+        float w = uSky * (0.06 + 0.1 * vnoise3(vec3(vUv * vec2(3.0, 1.5), uTime * 0.01))) * smoothstep(0.3, 1.0, vUv.y);
         vec3 col = mix(P, uInk, w);
         // under the water: its own colour, deep below, lighter toward the surface (its light: world.ts waterLight)
         vec3 water = waterDeep(vUv.y);

@@ -1,5 +1,6 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three';
 import { LAYOUTS, nextPageCentre, pageCentre, type FilmFrame, type Layout } from '../timeline';
+import { NOISE2_GLSL } from '../ink/noise';
 import { COLORSPACE } from './common';
 
 /*
@@ -36,17 +37,15 @@ const glowMaterial = () =>
     fragmentShader: /* glsl */ `
       uniform vec2 uSize; uniform float uMargin, uLine, uHalo, uStrength; uniform vec3 uColor;
       varying vec2 vUv;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      ${NOISE2_GLSL}
       void main(){
         vec2 p = (vUv - 0.5) * (uSize + 2.0 * uMargin);
         vec2 q = abs(p) - 0.5 * uSize;
         // Signed distance to the page's edge: negative inside, positive outside; the brush wanders a little.
-        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) + (n(p * 6.0) - 0.5) * uLine * 1.2;
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) + (vnoise2(p * 6.0) - 0.5) * uLine * 1.2;
         // the brush line, thick and thin, dry in places
-        float press = 0.7 + 0.6 * n(p * 2.3);
-        float line = exp(-abs(d) / (uLine * press)) * (0.75 + 0.25 * step(0.25, n(p * 60.0)));
+        float press = 0.7 + 0.6 * vnoise2(p * 2.3);
+        float line = exp(-abs(d) / (uLine * press)) * (0.75 + 0.25 * step(0.25, vnoise2(p * 60.0)));
         // the wash bleeding out from it, dying before the plane's edge (no box shows)
         float wash = exp(-max(d, 0.0) / uHalo) * step(0.0, d) * (1.0 - smoothstep(0.35 * uMargin, uMargin, d));
         // a paper rim just outside the line: it reads on the ink-dark ground of the paper build too

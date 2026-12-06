@@ -1,6 +1,5 @@
-import type { Tier } from '@/features/stage/tier';
+import type { Tier } from './tier';
 import { HUB, pickable, type ScreenQuad } from './hub';
-import type { Format, JourneyManifest } from './sequence';
 import { HUD_COUNT, createFrame, frameAt, type FilmFrame, type Layout } from './timeline';
 
 /**
@@ -48,30 +47,8 @@ export const filmState = {
    * starts), and which story's shot is printed (its slug).
    */
   loaded: { plaza: false, env: false, build: false, story: null as string | null },
-  /**
-   * The journey's frame sequence (JourneyPlayer.tsx): its manifest and format, how many frames are in, when
-   * the real load the opening waits for (the poster and the first keyframes) completed (ms, performance.now;
-   * -1 before), a failure (no manifest: the poster stays), and the frames last drawn (`a`, `b`, the
-   * cross-fade `w`, and the frames that stood in for them while missing: the nearest loaded).
-   */
-  journey: {
-    manifest: null as JourneyManifest | null,
-    format: 'phone' as Format,
-    count: 0,
-    loaded: 0,
-    readyAt: -1,
-    failed: false,
-    drawn: { a: -1, b: -1, w: 0, shownA: -1, shownB: -1 },
-    draws: 0,
-    /** The frames asked for, in order (the progressive load order, e2e). */
-    asked: [] as number[],
-    /** The manifest's hand-off camera is not the one the plaza was baked for (plaza.ts setHandoff). */
-    handoffMismatch: false,
-  },
-  /** The camera as drawn: its orientation and vertical fov (e2e: the plaza's camera at the hand-off is the manifest's). */
+  /** The camera as drawn: its orientation and vertical fov (e2e). */
   view: { quaternion: [0, 0, 0, 1] as [number, number, number, number], fov: 0 },
-  /** The torii loader (ToriiLoader.tsx): when its strokes were drawn, when it opened, and whether it was skipped (reduced motion). */
-  loader: { drawnAt: -1, openedAt: -1, skipped: false },
   /** The 3D canvas is on screen (from its mount: the hanging scroll is its first picture). */
   glShown: false,
   /** When the plaza was first drawn (ms, performance.now; -1 before): nothing beyond what it needs may load before. */
@@ -182,7 +159,7 @@ export const filmState = {
     pill: null as HTMLElement | null,
     /** The explore cues, keyed by their `data-film-explore` value: the film's (`film`, beat 4) and each story's (its slug). */
     explore: new Map<string, HTMLElement>(),
-    /** Beat 3's blueprint HUD (BuildHud.tsx). */
+    /** The fly build's HUD (BuildHud.tsx). */
     hud: null as HTMLElement | null,
     /** The hub's overlay (HubOverlay.tsx): the hover outline and name. */
     hub: null as HTMLElement | null,
@@ -211,9 +188,6 @@ export function resetFilmState(): void {
   filmState.loaded.env = false;
   filmState.loaded.build = false;
   filmState.loaded.story = null;
-  Object.assign(filmState.journey, { manifest: null, count: 0, loaded: 0, readyAt: -1, failed: false, draws: 0, asked: [], handoffMismatch: false });
-  Object.assign(filmState.journey.drawn, { a: -1, b: -1, w: 0, shownA: -1, shownB: -1 });
-  Object.assign(filmState.loader, { drawnAt: -1, openedAt: -1, skipped: false });
   filmState.glShown = false;
   filmState.plazaAt = -1;
   filmState.onScroll = true;

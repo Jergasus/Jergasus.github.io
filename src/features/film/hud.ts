@@ -1,5 +1,5 @@
 /*
- * Beat 3's blueprint HUD (spec §8e, item 3): chalk-blue labels with thin
+ * The fly build's HUD (spec §8e item 3, in ink §8i): sumi labels on washi chips with brush
  * leader lines to each piece as it flies in and snaps, plus the page's size.
  * Decorative (the DOM overlay is aria-hidden). Each label's strength and its
  * decode come from the frame, so from p; the text decodes in as a pure
@@ -9,7 +9,7 @@
 
 import { HUD_COUNT, type FilmFrame, type Layout } from './timeline';
 
-/** The glyphs a label scrambles through (a blueprint's lettering: caps, digits, marks). */
+/** The glyphs a label scrambles through (a draughtsman's lettering: caps, digits, marks). */
 export const HUD_GLYPHS = 'ABCDEFGHJKLMNPRSTUVXYZ0123456789#/+=<>_*';
 /** The first share of the progress types the characters in (as glyphs); the rest settles them. */
 const TYPE = 0.3;

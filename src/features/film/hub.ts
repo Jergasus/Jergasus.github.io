@@ -8,8 +8,8 @@ import type { CameraPose, Layout } from './timeline';
  * left, the own products on the right, each stall facing the arriving camera
  * across the pond. Pure numbers, venue-agnostic: a slot is a place on the
  * paving (x, z, its centre), the way it faces (rotY about y: 0 faces +z,
- * toward the arriving camera) and what stands there. The venue
- * (scene/Plaza.ts) draws the plaza; the mechanics (the camera, the 2D pan,
+ * toward the arriving camera) and what stands there. The ink world
+ * (ink/world.ts) draws the plaza; the mechanics (the camera, the 2D pan,
  * the tap) only need the slots.
  */
 

@@ -9,10 +9,9 @@ import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
 
 import { connectPond, onPond, openPond } from './pond';
-import { detectTier } from '@/features/stage/detectTier';
-import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
-import { resetStageState } from '@/features/stage/state';
-import type { LiveTier } from '@/features/stage/tier';
+import { detectTier } from './detectTier';
+import { ErrorBoundary } from './ErrorBoundary';
+import type { LiveTier } from './tier';
 import { BuildHud, type HudStrings } from './BuildHud';
 import { FILM_CUE, applyChrome, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
@@ -126,7 +125,6 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       enhanceHubLinks(false);
       resetChrome();
       resetFilmState();
-      resetStageState();
       delete html.dataset.stage;
     };
     if (tier === 'static') {

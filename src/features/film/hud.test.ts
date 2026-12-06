@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HUD_GLYPHS, decodeText, hudSide } from './hud';
 
-describe('decodeText (the blueprint labels decode in)', () => {
+describe('decodeText (the build HUD labels decode in)', () => {
   const text = 'BOTONES ✓';
 
   it('is empty before it starts and the exact text once done', () => {

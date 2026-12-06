@@ -20,14 +20,6 @@
       "wip": "En disseny"
     }
   },
-  "business": {
-    "step1Label": "Parlem",
-    "step1Desc": "Em comentes què és el teu negoci, què necessites i què vols transmetre.",
-    "step2Label": "Disseny i desenvolupament",
-    "step2Desc": "Creo una web a mida: disseny propi, codi net i optimitzada per a mòbil.",
-    "step3Label": "Publiquem",
-    "step3Desc": "La teva web online, llesta per rebre clients des del primer dia."
-  },
   "about": {
     "photoAlt": "Retrat de Jesús García",
     "bio": "Sóc desenvolupador full-stack a Barcelona. El gener de 2027 acabo Enginyeria Informàtica a la FIB-UPC. Construeixo webs i productes digitals de principi a fi, i estic muntant un petit estudi web per a negocis locals."
@@ -231,23 +223,10 @@
     }
   },
   "home": {
-    "visitSite": "Visita la web",
-    "readCase": "Llegeix el cas",
     "whatsappCta": "Escriu-me per WhatsApp",
-    "studioLine": "Estic muntant un petit estudi web per a negocis locals.",
     "stillAlt": {
-      "hero": "Una petita botiga d’argila de nit, amb la persiana abaixada i el rètol “{sign}”, il·luminada per un únic focus càlid sobre un fons blau profund.",
-      "opening": "La mateixa botiga al vespre, amb la persiana a mig pujar i llum càlida a dins; el rètol està encès i diu “{sign}”.",
       "le-tigre-cakes": "La botiga vestida per a Le Tigre Cakes: façana gairebé negra, rètol de neó rosa amb el text “LE TIGRE”, tenda rosa i negra i el web de la cafeteria reproduint-se a l’aparador.",
-      "los-3-toboganes": "La botiga vestida per a Los 3 Toboganes: façana crema, porta i tenda a ratlles burdeos, rètol amb el text “LOS TRES TOBOGANES” i el web del bar de tapes a l’aparador.",
-      "process": "La botiga desmuntada en tres capes que suren separades sobre un fons gris clar: un plànol blau, la façana d’argila amb la seva tenda, i els llums, el rètol “{sign}” i una pantalla.",
-      "contact": "La botiga de nit amb la porta oberta, el rètol “{sign}”, l’aparador il·luminat i una llum càlida que s’escampa sobre la vorera."
-    },
-    "inspect": {
-      "open": "Mira-ho de prop",
-      "close": "Torna",
-      "visit": "Visita la web",
-      "readCase": "Llegeix el cas"
+      "los-3-toboganes": "La botiga vestida per a Los 3 Toboganes: façana crema, porta i tenda a ratlles burdeos, rètol amb el text “LOS TRES TOBOGANES” i el web del bar de tapes a l’aparador."
     }
   },
   "showcase": {
@@ -256,33 +235,16 @@
       "statement": "El teu negoci, <hi>obert</hi> també a internet.",
       "sub": "Webs a mida per a bars, cafeteries i botigues de Barcelona."
     },
-    "opening": {
-      "statement": "S’<hi>encén</hi> la llum."
-    },
     "leTigre": {
       "kicker": "Cafeteria i pastisseria · El Prat"
     },
     "los3Toboganes": {
       "kicker": "Bar de tapes · El Prat"
     },
-    "process": {
-      "statement": "Així es <hi>munta</hi> una web."
-    },
-    "products": {
-      "statement": "També construeixo <hi>productes</hi>."
-    },
     "contact": {
       "statement": "Passa, <hi>parlem.</hi>",
       "sub": "Explica’m què tens i et dic com ho faria.",
       "direct": "O escriu-me directament"
-    },
-    "index": {
-      "label": "Seccions",
-      "hero": "Inici",
-      "opening": "Què faig",
-      "process": "Com treballo",
-      "products": "Productes",
-      "contact": "Contacte"
     }
   },
   "footer": {

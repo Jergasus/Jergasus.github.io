@@ -13,6 +13,7 @@ import {
   type Texture,
 } from 'three';
 import { HUD_COUNT, LAYOUTS, PIECE_COUNT, fitFov, PIECE_NAMES, landing, pageCentre, type FilmFrame, type Layout, type PieceName } from '../timeline';
+import { NOISE2_GLSL } from '../ink/noise';
 import { COLORSPACE, own, seeded, type Owned } from './common';
 
 /*
@@ -25,7 +26,7 @@ import { COLORSPACE, own, seeded, type Owned } from './common';
  * site's phone layout (the 390 px shot), filling most of the screen; on a
  * desktop, its desktop layout (spec §8d). All of it is driven by the frame.
  *
- * Spec §8e: it also finds where the blueprint HUD's labels point (each
+ * Spec §8e: it also finds where the build HUD's labels point (each
  * piece's anchor on screen, `anchors`), and in beat 4 it disarms: a mouse
  * over the page (or a finger held on it) separates it into its layers, the
  * pieces lifting to different depths over the sketched frame, its outlines
@@ -40,12 +41,7 @@ const SUMI = [0.006, 0.005, 0.004] as const;
 export const BUILD_BG = new Color(...WASHI);
 const glsl = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(3)).join(', ')})`;
 /** Shared by the build's shaders: a cheap value noise for paper, wash and dry brush. */
-const INK_NOISE = /* glsl */ `
-  float ihash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float inoise(vec2 p){
-    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(ihash(i), ihash(i + vec2(1, 0)), f.x), mix(ihash(i + vec2(0, 1)), ihash(i + vec2(1, 1)), f.x), f.y);
-  }`;
+const INK_NOISE = NOISE2_GLSL;
 
 /**
  * The brush's press along one side of the underdrawing (its width, in units of the line's thickness), s 0 where
@@ -116,11 +112,11 @@ const washiMaterial = (wall: boolean) =>
       ${INK_NOISE}
       void main(){
         vec2 p = ${wall ? 'vWorld.xy' : 'vWorld.xz'};
-        vec3 paper = ${glsl(WASHI)} * (0.96 + 0.05 * inoise(p * 9.0) + 0.03 * inoise(p * 40.0));
+        vec3 paper = ${glsl(WASHI)} * (0.96 + 0.05 * vnoise2(p * 9.0) + 0.03 * vnoise2(p * 40.0));
         // soft ink-wash clouds laid on the paper, and the reveal: a wet bloom spreading from the landing
-        float wash = smoothstep(0.55, 0.9, inoise(p * 0.08) * 0.7 + inoise(p * 0.3) * 0.3);
+        float wash = smoothstep(0.55, 0.9, vnoise2(p * 0.08) * 0.7 + vnoise2(p * 0.3) * 0.3);
         float rd = ${wall ? 'distance(vWorld.xy, uOrigin.xy) * 0.6 + 14.0' : 'distance(vWorld.xz, uOrigin.xz)'};
-        float reveal = 1.0 - smoothstep(uReveal - 8.0, uReveal, rd + (inoise(p * 0.5) - 0.5) * 6.0);
+        float reveal = 1.0 - smoothstep(uReveal - 8.0, uReveal, rd + (vnoise2(p * 0.5) - 0.5) * 6.0);
         float edge = exp(-pow((rd - uReveal) * 0.25, 2.0)) * step(0.01, uReveal) * (1.0 - smoothstep(90.0, 140.0, uReveal));
         float d = distance(vWorld, uCam);
         float fog = exp(-pow(d * uFog, 1.5));
@@ -196,13 +192,13 @@ const outlineMaterial = () =>
         if (vT > vDraw || vDraw <= 0.0) discard;
         // the press at this point of the side (strokePress): pooled at both ends, thick and thin between
         float pool = ${f1(STROKE_PRESS.land)} * exp(-vS * ${f1(STROKE_PRESS.landK)}) + ${f1(STROKE_PRESS.lift)} * exp(-(1.0 - vS) * ${f1(STROKE_PRESS.liftK)});
-        float wob = inoise(vec2(vT * 22.0 + vId * 3.7, 0.5)) * 2.0 - 1.0;
+        float wob = vnoise2(vec2(vT * 22.0 + vId * 3.7, 0.5)) * 2.0 - 1.0;
         float press = ${f1(STROKE_PRESS.base)} + pool + ${f1(STROKE_PRESS.wobble)} * wob;
         // cut to it, the edge a little ragged where the bristles splay
-        float edge = abs(vSide) + (inoise(vec2(vT * 260.0, vSide * 5.0 + vId)) - 0.5) * 0.12;
+        float edge = abs(vSide) + (vnoise2(vec2(vT * 260.0, vSide * 5.0 + vId)) - 0.5) * 0.12;
         if (edge > press / ${f1(STROKE_PRESS.max)}) discard;
         // dry brush: bristle streaks running along the stroke (long along it, fine across it), more toward its end
-        float bristle = inoise(vec2(vT * 18.0 + vId * 5.1, vSide * 12.0 + vS * 2.0));
+        float bristle = vnoise2(vec2(vT * 18.0 + vId * 5.1, vSide * 12.0 + vS * 2.0));
         if (bristle < 0.24 * smoothstep(0.35, 1.0, vS) * (0.6 + 0.4 * abs(vSide))) discard;
         float head = smoothstep(vDraw - 0.04, vDraw, vT) * step(vDraw, 0.999);
         vec3 col = mix(${glsl(SUMI)}, vec3(0.62, 0.09, 0.03), vGlow * 0.8);
@@ -244,13 +240,13 @@ const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
           vec4 h = uHoles[i];
           if (img.x > h.x && img.x < h.z && img.y > h.y && img.y < h.w) hole = true;
         }
-        vec3 paper = ${glsl(WASHI)} * (0.97 + 0.04 * inoise(vUv * 300.0));
+        vec3 paper = ${glsl(WASHI)} * (0.97 + 0.04 * vnoise2(vUv * 300.0));
         if (hole) c = paper;
         // the ink-wash version of the site: its darks in sumi, its lights left as paper
         float lum = dot(c, vec3(0.299, 0.587, 0.114));
         vec3 mono = mix(paper, ${glsl(SUMI)}, pow(1.0 - lum, 1.4) * 0.82);
         // flood: the real colours spread from the centre like ink into wet paper, a darker wet front
-        float r = length((vUv - 0.5) * vec2(1.6, 1.0)) + (inoise(vUv * 14.0) - 0.5) * 0.05;
+        float r = length((vUv - 0.5) * vec2(1.6, 1.0)) + (vnoise2(vUv * 14.0) - 0.5) * 0.05;
         float R = uFlood * 1.15;
         float inside = 1.0 - smoothstep(R - 0.08, R, r);
         float front = exp(-pow((r - R) * 18.0, 2.0)) * step(0.001, uFlood) * (1.0 - uFlood);

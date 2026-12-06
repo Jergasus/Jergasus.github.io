@@ -60,7 +60,7 @@ export interface FilmFrame {
   /** No visible subtitles (spec §8d): always 0, kept for the interface. */
   subtitle: number;
 
-  /** True once the camera is through the glass (the shop hides, the blueprint shows). */
+  /** True once the camera is through the glass (the shop hides, the sketch's washi shows). */
   crossed: boolean;
   /** The tiny "Jesús García" and the scroll cue (beat 1), 0..1 opacity. */
   name: number;
@@ -75,7 +75,7 @@ export interface FilmFrame {
   pull: number;
   /** Speed streaks at the edges, 0..1. */
   streak: number;
-  /** The blueprint grid's reveal radius (world units) and the dust's opacity. */
+  /** The sketch's reveal radius (world units) and the dust's opacity. */
   grid: number;
   dust: number;
   /** The page settling (turning to face you, outlines fading), 0..1. */
@@ -129,7 +129,7 @@ export interface FilmFrame {
   ink: number;
   /** The floating WhatsApp pill: hidden through act 1 and the exit, it fades in as the plaza starts, 0..1. */
   pill: number;
-  /** Beat 3's blueprint HUD (HUD_LABELS): each label's strength and its decode progress, 0..1 (hud.ts). */
+  /** The fly build's HUD (HUD_LABELS): each label's strength and its decode progress, 0..1 (hud.ts). */
   hud: number[];
   decode: number[];
   /** A stall's story (shopTimeline.ts `shopFrameAt`), not the film: no journey, no plaza. */
@@ -351,7 +351,7 @@ export function pageCentre(layout: Layout, out: Vec3 = [0, 0, 0]): Vec3 {
   return out;
 }
 
-/** Where the camera lands past the glass (the blueprint's origin). */
+/** Where the camera lands past the glass (the sketch's origin). */
 export function landing(layout: Layout, out: Vec3 = [0, 0, 0]): Vec3 {
   out[0] = WINDOW.x;
   out[1] = WINDOW.y;

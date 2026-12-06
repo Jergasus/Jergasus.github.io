@@ -13,7 +13,7 @@ import { LAYOUTS, LINEAR_NEXT, SPIKE_CLOCK as T, WINDOW, aliveFrameAt, clearFram
  *
  *   dive   the camera closes on the stall's window and goes through it
  *   build  its site builds itself in its own style, from its data: `fly`
- *          (the pieces fly in over the blueprint: Build.ts, the film's guided
+ *          (the pieces fly in over the washi sketch: Build.ts, the film's guided
  *          first build) or `paper` (a folded sheet unfolds: Paper.ts)
  *   hold   the built site is explorable (a tap opens the real site)
  *   out    back out through the window, to the pose it started from

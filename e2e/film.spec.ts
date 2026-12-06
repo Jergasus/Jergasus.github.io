@@ -57,7 +57,7 @@ for (const { locale, prefix, messages } of LOCALES) {
       const section = page.locator(`#${beat.anchor}`);
       await expect(section.locator(':is(h1, h2)'), beat.id).toContainText(story.title);
       const values = beatValues(beat.id, locale);
-      await expect(section.locator('p'), beat.id).toHaveText(story.body.replace(/\{(\w+)\}/g, (_, key: string) => values[key]));
+      await expect(section.locator('.beat__body'), beat.id).toHaveText(story.body.replace(/\{(\w+)\}/g, (_, key: string) => values[key]));
     }
     // No visible subtitles (spec §8d): the story's text is there for screen readers, not on screen.
     for (const beat of BEATS.slice(1)) {

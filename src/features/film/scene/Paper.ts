@@ -1,6 +1,7 @@
 import { Color, DataTexture, DoubleSide, Group, Mesh, PlaneGeometry, RGBAFormat, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
 import { LAYOUTS, MAX_FOLDS, PAPER, PIECE_COUNT, PIECE_NAMES, nextPageCentre, type FilmFrame, type Layout } from '../timeline';
 import type { Rect, Shot } from './Build';
+import { NOISE2_GLSL } from '../ink/noise';
 import { COLORSPACE, own, type Owned } from './common';
 
 /*
@@ -31,26 +32,22 @@ const CLOSED = Math.PI * 0.94;
 const STRIPS = MAX_FOLDS + 1;
 
 const NOISE = /* glsl */ `
-  float phash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float pnoise(vec2 p){
-    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(phash(i), phash(i + vec2(1, 0)), f.x), mix(phash(i + vec2(0, 1)), phash(i + vec2(1, 1)), f.x), f.y);
-  }
+  ${NOISE2_GLSL}
   // Fibre: a stretched, slightly turned value noise (laid fibres), plus a fine tooth.
   float fibre(vec2 p){
     vec2 q = vec2(p.x * 0.8 + p.y * 0.3, p.y * 2.6 - p.x * 0.2);
-    return 0.6 * pnoise(q * 34.0) + 0.4 * pnoise(p * 140.0);
+    return 0.6 * vnoise2(q * 34.0) + 0.4 * vnoise2(p * 140.0);
   }
   // Washi's long kozo fibres: thin bright strands laid in the sheet.
   float kozo(vec2 p){
-    float a = smoothstep(0.88, 0.97, pnoise(vec2(p.x * 7.0 + p.y * 2.5, p.y * 120.0 - p.x * 9.0)));
-    float b = smoothstep(0.9, 0.98, pnoise(vec2(p.y * 6.0 - p.x * 3.0, p.x * 110.0 + p.y * 7.0)));
+    float a = smoothstep(0.88, 0.97, vnoise2(vec2(p.x * 7.0 + p.y * 2.5, p.y * 120.0 - p.x * 9.0)));
+    float b = smoothstep(0.9, 0.98, vnoise2(vec2(p.y * 6.0 - p.x * 3.0, p.x * 110.0 + p.y * 7.0)));
     return max(a, b);
   }
   // The deckle: a sheet's edge torn along its fibres (1 inside, 0 past the ragged edge).
   float deckle(vec2 uv, vec2 size){
     vec2 e = min(uv, 1.0 - uv) * size;
-    float rag = (pnoise(uv * vec2(60.0, 90.0)) - 0.5) * 0.028 + (pnoise(uv * 220.0) - 0.5) * 0.006;
+    float rag = (vnoise2(uv * vec2(60.0, 90.0)) - 0.5) * 0.028 + (vnoise2(uv * 220.0) - 0.5) * 0.006;
     return smoothstep(0.0, 0.03, min(e.x, e.y) + rag);
   }`;
 
@@ -69,13 +66,13 @@ const SHADE = /* glsl */ `
     // the back: washi, a ghost of the print showing through it, and the wrapping's brush marks and seal
     vec3 back = uBack * (0.94 + 0.08 * tooth) + vec3(0.03, 0.026, 0.02) * kozo(uv * vec2(3.0, 5.0));
     back = mix(back, back * mix(vec3(1.0), texture2D(uMap, vec2(1.0 - uv.x, uv.y)).rgb, uPrint), 0.12);
-    float stroke = smoothstep(0.035, 0.0, abs(uv.y - 0.36 - (uv.x - 0.5) * 0.18 - (pnoise(uv * 9.0) - 0.5) * 0.03))
-      * smoothstep(0.12, 0.2, uv.x) * smoothstep(0.88, 0.8, uv.x) * (0.55 + 0.45 * step(0.3, pnoise(vec2(uv.x * 300.0, uv.y * 20.0))));
+    float stroke = smoothstep(0.035, 0.0, abs(uv.y - 0.36 - (uv.x - 0.5) * 0.18 - (vnoise2(uv * 9.0) - 0.5) * 0.03))
+      * smoothstep(0.12, 0.2, uv.x) * smoothstep(0.88, 0.8, uv.x) * (0.55 + 0.45 * step(0.3, vnoise2(vec2(uv.x * 300.0, uv.y * 20.0))));
     back = mix(back, vec3(0.012, 0.01, 0.009), stroke * 0.85);
     vec2 sq = abs(uv - vec2(0.62, 0.58)) * vec2(1.0, 0.62);
-    float seal = step(max(sq.x, sq.y), 0.045 + (pnoise(uv * 180.0) - 0.5) * 0.004);
-    float glyph = step(0.55, pnoise(uv * 160.0)) * step(max(sq.x, sq.y), 0.036);
-    back = mix(back, vec3(0.62, 0.07, 0.03) * (0.85 + 0.15 * pnoise(uv * 300.0)), seal * (1.0 - glyph * 0.85));
+    float seal = step(max(sq.x, sq.y), 0.045 + (vnoise2(uv * 180.0) - 0.5) * 0.004);
+    float glyph = step(0.55, vnoise2(uv * 160.0)) * step(max(sq.x, sq.y), 0.036);
+    back = mix(back, vec3(0.62, 0.07, 0.03) * (0.85 + 0.15 * vnoise2(uv * 300.0)), seal * (1.0 - glyph * 0.85));
     vec3 col = gl_FrontFacing ? front : back;
     // Each facet's own normal (the folds are flat panels), toward the camera.
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
@@ -212,7 +209,7 @@ const backdropMaterial = () =>
         float pool = exp(-dot(c, c) * 110.0);
         vec3 edge = vec3(0.012, 0.01, 0.008);
         vec3 wash = vec3(0.075, 0.062, 0.045);
-        float mottle = 0.8 + 0.35 * pnoise(vUv * vec2(7.0, 4.0)) + 0.1 * pnoise(vUv * vec2(90.0, 50.0));
+        float mottle = 0.8 + 0.35 * vnoise2(vUv * vec2(7.0, 4.0)) + 0.1 * vnoise2(vUv * vec2(90.0, 50.0));
         vec3 col = mix(edge, wash, pool * uLight) * mottle;
         gl_FragColor = vec4(col, 1.0);
         ${COLORSPACE}

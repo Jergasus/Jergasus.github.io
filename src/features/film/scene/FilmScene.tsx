@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, TextureLoader, Vector2, Vector3, WebGLRenderer, type Texture } from 'three';
 import type { ProjectSlug } from '@/content/projects';
 import { FIRST_CASE } from '@/content/story';
-import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
+import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { applyChrome } from '../chrome';
 import { dampDisarm, disarmTarget } from '../explore';
 import { HUB, coverFov, frontCorners, panOffset, pickable } from '../hub';
@@ -37,19 +37,12 @@ import { washi } from '../ink/textures';
 import { buildInkWorld, loadInkAssets, type InkWorld } from '../ink/world';
 
 /*
- * The film's one 3D scene (spec §6, §8g), fixed behind the page and
- * lazy-loaded by Film.tsx. It drives an R3F root directly (<Canvas> would
- * register the whole THREE namespace and defeat tree-shaking). The journey
- * itself is a frame sequence (JourneyPlayer.tsx, on its own canvas under this
- * one); this scene is the real-time plaza it lands on, and the stall stories.
- * Each frame it damps p toward the scroll's exact progress (the only damped
- * value) and takes the timeline's frame at p (or a story's). From the
- * journey's last frame on (the hand-off), and in a story, its canvas shows
- * over the journey's, the camera exactly the frame's: the swap is invisible.
- * On the plaza the scene also damps the 2D pan (interaction state, never
- * story state) and writes each slot's front on screen (picking, the overlay).
- * The plaza's first load is what the hand-off frame needs; its pan
- * environment loads once the plaza has taken over (Plaza.ts).
+ * The film's one 3D scene (spec §6, §8i), fixed behind the page and lazy-loaded by Film.tsx: one plain
+ * WebGLRenderer (no React renderer in between). It draws the ink world from its first frame: the hanging scroll
+ * (the loader), the push into its painting, the climb, the clouds and the plaza, and the stall stories.
+ * Each frame it damps p toward the scroll's exact progress (the only damped value) and takes the timeline's frame
+ * at p (or a story's). On the plaza it also damps the 2D pan (interaction state, never story state) and writes
+ * each slot's front on screen (picking, the overlay).
  */
 
 /** How fast p catches up with the scroll (the spike's cinematic lag). */
@@ -145,7 +138,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   scene.background = null;
   let disposed = false;
   /**
-   * The fly build (a story's site flying in over the blueprint): made once its shot is in, which is asked for
+   * The fly build (a story's site flying in over the washi sketch): made once its shot is in, which is asked for
    * only once the plaza's environment is in, or as a fly story starts. The plaza's first frame never waits for it.
    */
   let build: Build | null = null;
@@ -431,7 +424,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
           shop.q = shop.target;
           shop.snap = false;
         } else shop.q = damp(shop.q, shop.target, STORY_LAG, dt);
-        // A fly story waits at the end of its dive (the landing, on the blueprint) while its page's shot is on its
+        // A fly story waits at the end of its dive (the landing, on the washi) while its page's shot is on its
         // way: its site never pops in mid-build. A shot that failed holds nothing: the story plays without its page.
         shop.held = story.build === 'fly' && !build && !failedShots.has(`${story.slug}:${layout}`) && shop.q > SHOP_STORY.dive[1];
         if (shop.held) shop.q = SHOP_STORY.dive[1];
@@ -717,7 +710,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       outside.update(frame, time, camera, filmState.lite, story?.slot ?? null);
       explore.update(frame, time, filmState.hover, disarm, camera, size, filmState.pageRect);
 
-      // The build's blueprint HUD: where its labels point, then the labels themselves (a DOM overlay).
+      // The build's HUD: where its labels point, then the labels themselves (a DOM overlay).
       const hudDisarm = first ? disarm : 0;
       let hud = hudDisarm > 0.001;
       for (let i = 0; i < frame.hud.length; i++) hud ||= frame.hud[i] > 0;
@@ -1000,7 +993,7 @@ export default function FilmScene(props: FilmSceneProps) {
       if (gl) {
         gl.renderLists.dispose();
         gl.dispose();
-        // as the R3F root did: the context is given back at once, not when the canvas is collected
+        // the context is given back at once, not when the canvas is collected
         gl.forceContextLoss();
       }
       canvas.remove();

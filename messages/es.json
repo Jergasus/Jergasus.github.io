@@ -20,14 +20,6 @@
       "wip": "En diseño"
     }
   },
-  "business": {
-    "step1Label": "Hablamos",
-    "step1Desc": "Me cuentas qué es tu negocio, qué necesitas y qué quieres transmitir.",
-    "step2Label": "Diseño y desarrollo",
-    "step2Desc": "Creo una web a medida: diseño propio, código limpio y optimizada para móvil.",
-    "step3Label": "Publicamos",
-    "step3Desc": "Tu web online, lista para recibir clientes desde el primer día."
-  },
   "about": {
     "photoAlt": "Retrato de Jesús García",
     "bio": "Soy desarrollador full-stack en Barcelona. En enero de 2027 acabo Ingeniería Informática en la FIB-UPC. Construyo webs y productos digitales de principio a fin, y estoy montando un pequeño estudio web para negocios locales."
@@ -231,23 +223,10 @@
     }
   },
   "home": {
-    "visitSite": "Visitar la web",
-    "readCase": "Leer el caso",
     "whatsappCta": "Escríbeme por WhatsApp",
-    "studioLine": "Estoy montando un pequeño estudio web para negocios locales.",
     "stillAlt": {
-      "hero": "Una pequeña tienda de arcilla de noche, con la persiana bajada y el rótulo “{sign}”, iluminada por un único foco cálido sobre un fondo azul profundo.",
-      "opening": "La misma tienda al anochecer, con la persiana a medio subir y luz cálida dentro; el rótulo está encendido y dice “{sign}”.",
       "le-tigre-cakes": "La tienda vestida para Le Tigre Cakes: fachada casi negra, rótulo de neón rosa con el texto “LE TIGRE”, toldo rosa y negro y la web de la cafetería reproduciéndose en el escaparate.",
-      "los-3-toboganes": "La tienda vestida para Los 3 Toboganes: fachada crema, puerta y toldo a rayas burdeos, rótulo con el texto “LOS TRES TOBOGANES” y la web del bar de tapas en el escaparate.",
-      "process": "La tienda desmontada en tres capas que flotan separadas sobre un fondo gris claro: un plano azul, la fachada de arcilla con su toldo, y las luces, el rótulo “{sign}” y una pantalla.",
-      "contact": "La tienda de noche con la puerta abierta, el rótulo “{sign}”, el escaparate iluminado y una luz cálida que se derrama sobre la acera."
-    },
-    "inspect": {
-      "open": "Ver de cerca",
-      "close": "Volver",
-      "visit": "Visitar la web",
-      "readCase": "Leer el caso"
+      "los-3-toboganes": "La tienda vestida para Los 3 Toboganes: fachada crema, puerta y toldo a rayas burdeos, rótulo con el texto “LOS TRES TOBOGANES” y la web del bar de tapas en el escaparate."
     }
   },
   "showcase": {
@@ -256,33 +235,16 @@
       "statement": "Tu negocio, <hi>abierto</hi> también en internet.",
       "sub": "Webs a medida para bares, cafeterías y tiendas de Barcelona."
     },
-    "opening": {
-      "statement": "Se <hi>enciende</hi> la luz."
-    },
     "leTigre": {
       "kicker": "Cafetería y pastelería · El Prat"
     },
     "los3Toboganes": {
       "kicker": "Bar de tapas · El Prat"
     },
-    "process": {
-      "statement": "Así se <hi>monta</hi> una web."
-    },
-    "products": {
-      "statement": "También construyo <hi>productos</hi>."
-    },
     "contact": {
       "statement": "Pasa, <hi>hablemos.</hi>",
       "sub": "Cuéntame qué tienes y te digo cómo lo haría.",
       "direct": "O escríbeme directamente"
-    },
-    "index": {
-      "label": "Secciones",
-      "hero": "Inicio",
-      "opening": "Qué hago",
-      "process": "Cómo trabajo",
-      "products": "Productos",
-      "contact": "Contacto"
     }
   },
   "footer": {

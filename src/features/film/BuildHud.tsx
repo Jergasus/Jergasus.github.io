@@ -9,7 +9,7 @@ export interface HudStrings {
 }
 
 /**
- * Beat 3's blueprint HUD (spec §8e, item 3): chalk-blue labels with thin
+ * The fly build's HUD (spec §8e item 3, in ink §8i): sumi labels on washi chips with brush
  * leader lines to each piece of the site as it flies in and snaps, and the
  * page's size along its top edge. Decorative and aria-hidden: the story's
  * text is in the beat sections. The scene places it and hud.ts writes it
