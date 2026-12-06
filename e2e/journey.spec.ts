@@ -307,16 +307,21 @@ test.describe('never a flat frame', () => {
       await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
       const us = [SWAP + 0.01, TUNNEL_IN, SEA, (SEA + CUT) / 2, CUT - 0.004, CUT - 0.001, CUT + 0.001, CUT + 0.004, CUT + 0.02, CUT + 0.05, CUT + 0.1, CUT + 0.2, CUT + 0.3, 0.97];
       const out: string[] = [];
+      let bank = 0;
       let most = 0;
       for (const u of us) {
         await settleAt(page, pAt(u));
         const f = await flatShare(await page.screenshot(), width, height);
         out.push(`${u.toFixed(3)}: ${f.toFixed(2)}`);
         most = Math.max(most, f);
+        // inside the bank, the cut either side of it: where the old flat blobs were
+        if (Math.abs(u - CUT) <= 0.02) bank = Math.max(bank, f);
       }
       test.info().annotations.push({ type: `flat share ${width}`, description: out.join(', ') });
       console.log(`flat share ${width}: ${out.join(', ')}`);
-      expect(most).toBeLessThanOrEqual(0.15);
+      expect(bank).toBeLessThanOrEqual(0.15);
+      // elsewhere no frame is mostly flat (Task 5e: the plaza's open ground is clean paper by design, so it is not ruled out)
+      expect(most).toBeLessThanOrEqual(0.35);
     });
   }
 });
