@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { JOURNEY_MARKS } from '@/content/story';
-import { hubPose } from '../hub';
+import { FILM_HEIGHT_VH, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH } from '@/content/story';
+import { coverFov, hubPose } from '../hub';
 import { HANDOFF, POND } from '../plaza';
 import { createFrame, type CameraPose, type Layout } from '../timeline';
-import { CUT, SWAP, atmosphere, createInkPath, toPlaza, type InkData } from './path';
+import { CUT, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createInkPath, toPlaza, type InkData } from './path';
 
 /*
  * The ink journey's camera (spec §8i): a pure function of the journey's progress u. It pushes into the
@@ -34,10 +34,80 @@ function stairAt(z: number): [number, number] | null {
 }
 
 describe('the path\'s marks are the story\'s', () => {
-  it('the push ends and the cut falls where the beats change', () => {
+  it('the push ends, the cloud sea closes in and the cut falls where the beats change', () => {
     expect(SWAP).toBe(JOURNEY_MARKS.swap);
+    expect(SEA).toBe(JOURNEY_MARKS.sea);
     expect(CUT).toBe(JOURNEY_MARKS.cut);
   });
+});
+
+/** The u at which the camera passes the first tunnel gate (walking into -z). */
+const passesFirst = (layout: Layout) => {
+  for (let u = SWAP; u < CUT; u += 1e-5) if (path.pose(u, layout).position[2] < gates[0][2]) return u;
+  return CUT;
+};
+
+// Owner feedback (Task 5d): "igual no hacer el recorrido de toris tan largo". The tunnel took ~30 % of the
+// film's scroll; it is cut by about half, with fewer gates and fewer stairs, not by a faster camera.
+describe('the torii tunnel, shortened', () => {
+  it.each(LAYOUTS)('takes at most 16 %% of the film\'s scroll, from the first gate to the cut (%s)', (layout) => {
+    const into = passesFirst(layout);
+    expect(Math.abs(into - TUNNEL_IN), 'TUNNEL_IN is where the camera passes the first gate').toBeLessThan(2e-3);
+    const share = (CUT - into) * JOURNEY_END;
+    expect(share).toBeLessThanOrEqual(0.16);
+    expect(share).toBeGreaterThan(0.1);
+    // in viewport heights of scroll: about one
+    expect(share * (FILM_HEIGHT_VH - 1)).toBeGreaterThan(0.8);
+  });
+
+  // The spike's camera ran 12-14.6 m per viewport height up the stairs and peaked at 19.7 on the forecourt (its
+  // spline was paced by parameter, not length); this one is paced by length and never beats the stairs' pace.
+  it.each(LAYOUTS)('climbs no faster per scroll than the approved spike did on its stairs (≤ 14.5 m per viewport height) (%s)', (layout) => {
+    const du = 0.01;
+    for (let u = SWAP; u + du <= CUT; u += du / 2) {
+      const d = dist(path.pose(u, layout).position, path.pose(u + du, layout).position);
+      expect(d / (du * JOURNEY_VH), `u ${u.toFixed(3)}`).toBeLessThanOrEqual(14.5);
+    }
+  });
+
+  it('keeps only the gates the climb can see: the stairs\' first gates, in walking order', () => {
+    const all = raw.torii.filter((t) => !t.gate).sort((a, b) => b.p[2] - a.p[2]);
+    expect(gates).toHaveLength(TUNNEL_GATES);
+    expect(TUNNEL_GATES).toBeLessThan(all.length / 2);
+    gates.forEach((g, i) => expect(dist(g, all[i].p.map((v, k) => v - raw.plazaCentre[k]))).toBeLessThan(1e-9));
+    expect(data.torii.filter((t) => t.gate)).toHaveLength(1);
+  });
+});
+
+/** Where a world point falls across the view (0 left .. 1 right) through a pose on a view of `aspect`. */
+function screenX(pose: CameraPose, aspect: number, p: readonly number[]) {
+  const f = [pose.target[0] - pose.position[0], pose.target[1] - pose.position[1], pose.target[2] - pose.position[2]];
+  const fl = Math.hypot(f[0], f[1], f[2]);
+  const fw = f.map((v) => v / fl);
+  const r = [-fw[2], 0, fw[0]].map((v) => v / Math.hypot(fw[0], fw[2]));
+  const d = [p[0] - pose.position[0], p[1] - pose.position[1], p[2] - pose.position[2]];
+  const z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
+  const x = d[0] * r[0] + d[2] * r[2];
+  const vfov = coverFov(pose.fov, pose.cover ?? 1, aspect);
+  const halfW = Math.tan((vfov * Math.PI) / 360) * aspect;
+  return 0.5 + x / z / halfW / 2;
+}
+
+// Owner feedback (Task 5d): the torii is the painting's subject. The scroll's painting is the foot's view, so
+// the big gate reads at first glance: about half the view across on a phone, a good share of a wide one.
+describe('the foot: the big gate is the subject', () => {
+  const gate = data.torii.find((t) => t.gate)!.p;
+  const HALF = 2.64; // the big gate's kasagi, half its span (m)
+  for (const [layout, aspect, lo, hi] of [['mobile', 390 / 844, 0.5, 0.75], ['desktop', 1440 / 900, 0.36, 0.52]] as const) {
+    it(`spans ${lo * 100}-${hi * 100} % of the view across, centred (${layout})`, () => {
+      const pose = path.pose(SWAP, layout);
+      const l = screenX(pose, aspect, [gate[0] - HALF, gate[1] + 4.6, gate[2]]);
+      const r = screenX(pose, aspect, [gate[0] + HALF, gate[1] + 4.6, gate[2]]);
+      expect(r - l).toBeGreaterThan(lo);
+      expect(r - l).toBeLessThan(hi);
+      expect(Math.abs((l + r) / 2 - 0.5)).toBeLessThan(0.02);
+    });
+  }
 });
 
 describe('the ink world in the plaza\'s coordinates', () => {
@@ -65,7 +135,7 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
 
   it('is pure: the same u gives the same pose, whatever came before, filling a given pose in place', () => {
     const out = createFrame().camera;
-    for (const u of [0.9, 0.2, 0.61, 0.05]) pose(u, out);
+    for (const u of [0.9, 0.2, CUT + 0.01, 0.05]) pose(u, out);
     expect(pose(0.4, out)).toBe(out);
     expect(out).toEqual(pose(0.4));
   });
@@ -104,7 +174,7 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
     expect(onStairs).toBeGreaterThan(100);
   });
 
-  it('climbs only a short way (≤ 45 m of stairs, after the forecourt) before the clouds take it', () => {
+  it('climbs only a short way (≤ 16 m of stairs, after the forecourt) before the clouds take it', () => {
     let climbed = 0;
     let prev = pose(SWAP).position;
     for (const u of us(SWAP, CUT - 1e-6)) {
@@ -112,8 +182,8 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
       if (stairAt(p[2])) climbed += dist(prev, p);
       prev = p;
     }
-    expect(climbed).toBeGreaterThan(15);
-    expect(climbed).toBeLessThan(45);
+    expect(climbed).toBeGreaterThan(8);
+    expect(climbed).toBeLessThan(16);
   });
 
   it('moves continuously, except for the one hidden cut, inside the densest cloud', () => {
@@ -146,18 +216,41 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
 describe('the atmosphere along the journey', () => {
   it('paints the world in from the painting\'s edge as the climb starts, all of it from the cut on', () => {
     expect(atmosphere(0).revealR).toBe(atmosphere(SWAP - 1e-6).revealR);
-    expect(atmosphere(0.3).revealR).toBeGreaterThan(atmosphere(SWAP).revealR);
+    expect(atmosphere(TUNNEL_IN).revealR).toBeGreaterThan(atmosphere(SWAP).revealR);
     expect(atmosphere(CUT).revealR).toBeGreaterThanOrEqual(90);
   });
 
   it('closes the climb into the cloud sea, then parts the plaza\'s clouds as the camera sinks', () => {
-    expect(atmosphere(0.2).fogUp[2]).toBe(0);
-    expect(atmosphere(0.5).fogUp[2]).toBe(1);
-    expect(atmosphere(0.5).climbClouds).toBe(1);
-    expect(atmosphere(0.7).climbClouds).toBe(0);
+    expect(atmosphere(TUNNEL_IN).fogUp[2]).toBe(0);
+    expect(atmosphere(SEA + 0.03).fogUp[2]).toBe(1);
+    expect(atmosphere(SEA).climbClouds).toBe(1);
+    expect(atmosphere(CUT + 0.05).climbClouds).toBe(0);
     expect(atmosphere(0.95).plazaClouds).toBeLessThan(1);
     expect(atmosphere(1).plazaClouds).toBe(0);
     expect(atmosphere(1).fogUp[2]).toBe(0);
+  });
+
+  it('shows the far mountains in the painting and up the climb, gone once the cloud sea closes in, never over the plaza', () => {
+    expect(atmosphere(0).far).toBe(1);
+    expect(atmosphere(TUNNEL_IN).far).toBe(1);
+    expect(atmosphere(SEA + 0.01).far).toBe(0);
+    for (let u = CUT; u <= 1; u += 0.01) expect(atmosphere(u).far, `u ${u}`).toBe(0);
+  });
+
+  // Owner feedback (Task 5d): never a flat white or grey frame. Inside the bank the veil (streaming mist over the
+  // whole view) takes all of it across the hidden cut, and its stream runs on unbroken there.
+  it('veils the whole view across the hidden cut, only inside the bank, ramping in and out without a pop', () => {
+    for (let u = 0; u <= SEA; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
+    for (const u of [CUT - 0.002, CUT - 1e-6, CUT, CUT + 0.002]) expect(atmosphere(u).veil, `u ${u}`).toBeGreaterThan(0.97);
+    for (let u = CUT + 0.07; u <= 1; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
+    let prev = atmosphere(0);
+    for (let u = 1e-4; u <= 1; u += 1e-4) {
+      const a = atmosphere(u);
+      expect(Math.abs(a.veil - prev.veil), `u ${u}`).toBeLessThan(0.02);
+      expect(a.flow - prev.flow, `u ${u}`).toBeGreaterThan(0);
+      expect(a.flow - prev.flow, `u ${u}`).toBeLessThan(0.01);
+      prev = { ...a, mist: [...a.mist], fogUp: [...a.fogUp] } as typeof a;
+    }
   });
 
   it('is pure and fills a given object in place', () => {

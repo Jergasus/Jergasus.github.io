@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { BEATS, JOURNEY_END } from '@/content/story';
-import { CUT, SWAP, createInkPath, toPlaza, type InkData } from '@/features/film/ink/path';
+import { CUT, SEA, SWAP, TUNNEL_IN, createInkPath, toPlaza, type InkData } from '@/features/film/ink/path';
 import type { Layout } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
 
@@ -228,7 +228,7 @@ test.describe('the climb\'s clouds', () => {
     await page.goto('/');
     await waitReady(page);
     await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
-    for (const u of [SWAP + 0.002, 0.2, 0.255]) {
+    for (const u of [SWAP + 0.002, (SWAP + TUNNEL_IN) / 2, TUNNEL_IN - 0.005]) {
       await settleAt(page, pAt(u));
       const a = await shot(page, { clouds: true, gates: true });
       const b = await shot(page, { clouds: false, gates: true });
@@ -236,25 +236,89 @@ test.describe('the climb\'s clouds', () => {
       test.info().annotations.push({ type: `clouds at u ${u}`, description: `${(cloud * 100).toFixed(3)} % of the view` });
       expect(cloud, `u ${u}`).toBeLessThan(0.0005);
     }
-    await settleAt(page, pAt(0.45));
+    await settleAt(page, pAt(SEA + 0.008));
     const withClouds = await shot(page, { clouds: true, gates: true });
     const noClouds = await shot(page, { clouds: false, gates: true });
     const noGates = await shot(page, { clouds: false, gates: false });
     const cloud = changed(withClouds, noClouds);
-    const gate = grow(changed(noClouds, noGates), width, height, 2);
+    const silhouette = changed(noClouds, noGates);
+    const gate = grow(silhouette, width, height, 2);
     let n = 0;
     let outside = 0;
+    let onGates = 0;
+    let gatePx = 0;
     for (let i = 0; i < cloud.length; i++) {
+      if (silhouette[i]) {
+        gatePx++;
+        if (cloud[i]) onGates++;
+      }
       if (!cloud[i]) continue;
       n++;
       if (!gate[i]) outside++;
     }
-    const note = `mid-climb: clouds cover ${((100 * n) / cloud.length).toFixed(2)} % of the view, ${((100 * outside) / Math.max(n, 1)).toFixed(1)} % of them outside the gates' silhouettes`;
+    const note = `mid-climb: clouds cover ${((100 * n) / cloud.length).toFixed(2)} % of the view, ${((100 * outside) / Math.max(n, 1)).toFixed(1)} % of them outside the gates' silhouettes (grown 2 px); they change ${((100 * onGates) / gatePx).toFixed(3)} % of the gates' own pixels`;
     test.info().annotations.push({ type: 'clouds at mid-climb', description: note });
     console.log(note);
     expect(n / cloud.length).toBeGreaterThan(0.005);
-    expect(outside / n).toBeGreaterThan(0.95);
+    // never on a gate: a cloud drawn over the torii would change its pixels (Task 5d: the bands are seen through the
+    // gaps between the posts, slivers right beside them, so the silhouettes' 2 px margin takes a little more of them)
+    expect(onGates / gatePx).toBeLessThan(0.001);
+    expect(outside / n).toBeGreaterThan(0.85);
   });
+});
+
+/* ------------------------------------------------------------ never a flat frame */
+
+/**
+ * How much of a picture is flat (0..1): its share of a 10 × 10 grid of tiles whose luminance barely varies (at 1/4
+ * scale, so the paper's grain alone never counts as texture).
+ */
+async function flatShare(png: Buffer, w: number, h: number, t = 0.008) {
+  const [W, H] = [Math.round(w / 4), Math.round(h / 4)];
+  const px = await rgb(png, w, h, 4);
+  let flat = 0;
+  for (let i = 0; i < 10; i++)
+    for (let j = 0; j < 10; j++) {
+      let s = 0;
+      let s2 = 0;
+      let n = 0;
+      for (let y = Math.floor((i * H) / 10); y < Math.floor(((i + 1) * H) / 10); y++)
+        for (let x = Math.floor((j * W) / 10); x < Math.floor(((j + 1) * W) / 10); x++) {
+          const k = 3 * (y * W + x);
+          const l = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) / 255;
+          s += l;
+          s2 += l * l;
+          n++;
+        }
+      if (Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2)) < t) flat++;
+    }
+  return flat / 100;
+}
+
+// Owner feedback (Task 5d): "a veces aparecen como manchas blancas". From the push to the plaza no frame is a flat
+// white or grey: inside the cloud bank, mist streams past with its own texture, the hidden cut included (it was
+// all paper there: the world sunk into the cloud's white within a few metres).
+test.describe('never a flat frame', () => {
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    test(`every frame of the journey keeps visible texture, through the clouds and across the cut (${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      await waitReady(page);
+      await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
+      const us = [SWAP + 0.01, TUNNEL_IN, SEA, (SEA + CUT) / 2, CUT - 0.004, CUT - 0.001, CUT + 0.001, CUT + 0.004, CUT + 0.02, CUT + 0.05, CUT + 0.1, CUT + 0.2, CUT + 0.3, 0.97];
+      const out: string[] = [];
+      let most = 0;
+      for (const u of us) {
+        await settleAt(page, pAt(u));
+        const f = await flatShare(await page.screenshot(), width, height);
+        out.push(`${u.toFixed(3)}: ${f.toFixed(2)}`);
+        most = Math.max(most, f);
+      }
+      test.info().annotations.push({ type: `flat share ${width}`, description: out.join(', ') });
+      console.log(`flat share ${width}: ${out.join(', ')}`);
+      expect(most).toBeLessThanOrEqual(0.15);
+    });
+  }
 });
 
 /* ------------------------------------------------------------ the journey's camera */

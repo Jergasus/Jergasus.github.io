@@ -1,4 +1,4 @@
-import { Box3, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
+import { Box3, Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { reseed, rnd } from './brushwork';
 import type { InkData } from './path';
 
@@ -15,6 +15,15 @@ import type { InkData } from './path';
 export const CLOUD_CLEAR = 0.25;
 /** How far a card drifts from its place (m: the vertex shader's slow sway, world.ts `cloudCards`). */
 export const CLOUD_DRIFT = 0.1;
+
+/**
+ * Which torii a mesh of torii.pk.glb belongs to: the big gate at the foot (its node `torii_gate…`) or the tunnel's.
+ * The name is an ancestor's: GLTFLoader puts a mesh of several primitives under an unnamed group of its own.
+ */
+export function toriiKind(o: Object3D): 'gate' | 'tunnel' {
+  for (let p = o.parent; p; p = p.parent) if (p.name.startsWith('torii_gate')) return 'gate';
+  return 'tunnel';
+}
 
 /** A tunnel gate's shape, in its own frame: its box, the pillars' inner face (|x|) and the lowest beam's underside (y). */
 export interface GateShape {
@@ -84,10 +93,11 @@ export function clearance(c: Card, boxes: readonly Box3[]): number {
 }
 
 /**
- * The climb's cloud cards: wisps beside the walls (through the gaps between the pillars) and a floor of
- * cloud below the stairs on the downhill side, from a few gates into the tunnel to its top, more and larger
- * further up; then the solid cloud beyond the last gate, where the hidden cut falls. A card that would come
- * closer than CLOUD_CLEAR to a gate is moved out until it clears. Deterministic.
+ * The climb's cloud cards (Task 5d: sumi-e mist, many medium and small horizontal bands at different depths
+ * rather than a few giant blots): low wisps between the pillars, bands beside the walls (through the gaps
+ * between the pillars) and banks of them below the stairs on the downhill side, from a few gates into the
+ * tunnel to its top, more and wider further up; then the bank beyond the last gate, layered in depth. A card
+ * that would come closer than CLOUD_CLEAR to a gate is moved out until it clears. Deterministic.
  */
 export function climbClouds(data: InkData, shape: GateShape, boxes: readonly Box3[]): Card[] {
   reseed(71);
@@ -117,40 +127,42 @@ export function climbClouds(data: InkData, shape: GateShape, boxes: readonly Box
     // low wisps between the pillars, drifting over the steps under the beams: the cloud felt from inside
     const low = rnd() < 0.3 + 0.7 * f ? 1 + Math.floor(rnd() * (1 + 2 * f)) : 0;
     for (let k = 0; k < low; k++) {
-      const w = 0.75 + rnd() * 0.3;
-      const h = w * (0.2 + rnd() * 0.1);
+      const w = 0.6 + rnd() * 0.4;
+      const h = w * (0.18 + rnd() * 0.1);
       const room = shape.inner - CLOUD_CLEAR - CLOUD_DRIFT - cardRadius(w, h);
       const x = (rnd() - 0.5) * 2 * Math.max(0, room);
-      fits([p.x + right.x * x, p.y + 0.1 + h / 2 + rnd() * 0.5, p.z + (rnd() - 0.5) * 0.5, w, h, 1]);
+      fits([p.x + right.x * x, p.y + 0.1 + h / 2 + rnd() * 0.45, p.z + (rnd() - 0.5) * 0.5, w, h, 1]);
     }
-    // wisps beside the walls, between the ground and the lintels
+    // bands beside the walls, between the ground and the lintels, at a few depths out from the wall
     const wisps = rnd() < 0.55 + 0.45 * f ? 1 + Math.floor(rnd() * (1 + 2.5 * f)) : 0;
     for (let k = 0; k < wisps; k++) {
       const side = rnd() < 0.62 ? -1 : 1; // more on the open, downhill side
-      const w = 1.6 + rnd() * 2.2 + f * 1.6;
-      const h = w * (0.35 + rnd() * 0.2);
-      const L = side * (half + CLOUD_CLEAR + CLOUD_DRIFT + cardRadius(w, h) + rnd() * (1.5 + 5 * f));
-      const y = p.y + 0.5 + rnd() * Math.max(0.5, height - 0.8);
-      place([p.x + right.x * L, y, p.z + right.z * L + (rnd() - 0.5) * 0.4, w, h, 0], right.clone().multiplyScalar(side));
+      const w = 1.1 + rnd() * 1.8 + f * 1.4;
+      const h = w * (0.2 + rnd() * 0.12);
+      const L = side * (half + CLOUD_CLEAR + CLOUD_DRIFT + cardRadius(w, h) + 1.2 + rnd() * (1.2 + 6 * f));
+      const y = p.y + 0.3 + rnd() * Math.max(0.5, height - 0.4);
+      place([p.x + right.x * L, y, p.z + right.z * L + (rnd() - 0.5) * 0.4, w, h, rnd() < 0.3 ? 0.5 : 0], right.clone().multiplyScalar(side));
     }
-    // the floor: wide low banks below the stairs on the downhill side (-right), rising a little toward the top
-    if (rnd() < 0.35 + 0.55 * f) {
-      const w = 6 + rnd() * 8 + f * 6;
-      const h = w * (0.22 + rnd() * 0.1);
-      const L = -(half + CLOUD_CLEAR + CLOUD_DRIFT + cardRadius(w, h) * 0.6 + rnd() * 14);
-      const y = p.y - 1.6 - rnd() * 2.6 + f * 1.2;
+    // the floor: banks of bands below the stairs on the downhill side (-right), rising a little toward the top
+    const floor = 1 + Math.floor(rnd() * (1.2 + 1.8 * f));
+    for (let k = 0; k < floor; k++) {
+      const w = 2.6 + rnd() * 4.5 + f * 3;
+      const h = w * (0.15 + rnd() * 0.08);
+      const L = -(half + CLOUD_CLEAR + CLOUD_DRIFT + cardRadius(w, h) * 0.5 + rnd() * 12);
+      const y = p.y - 1.0 - rnd() * 2.8 + f * 1.2;
       place([p.x + right.x * L, y, p.z + right.z * L + (rnd() - 0.5) * 2, w, h, 0], right.clone().multiplyScalar(-1));
     }
   }
-  // beyond the last exported gate the path continues into solid cloud (the hidden cut is inside it)
+  // beyond the last gate the stairs go on into the bank: layered bands, nearer and smaller first
   const a = g[g.length - 1];
   const dir = a.clone().sub(g[g.length - 12]).normalize();
-  for (let k = 0; k < 40; k++) {
-    const w = 12 + rnd() * 14;
-    const h = w * 0.55;
-    const t = cardRadius(w, h) + CLOUD_CLEAR + CLOUD_DRIFT + 1 + rnd() * 40;
+  for (let k = 0; k < 110; k++) {
+    const d = rnd();
+    const w = 2.2 + d * d * 9 + rnd() * 2.5;
+    const h = w * (0.18 + rnd() * 0.1);
+    const t = cardRadius(w, h) + CLOUD_CLEAR + CLOUD_DRIFT + 0.5 + d * 34;
     const c = a.clone().addScaledVector(dir, t);
-    place([c.x + (rnd() - 0.5) * 24, c.y + rnd() * 10 - 1, c.z + (rnd() - 0.5) * 8, w, h, 0], dir);
+    place([c.x + (rnd() - 0.5) * (6 + 22 * d), c.y + (rnd() - 0.3) * (3 + 8 * d), c.z + (rnd() - 0.5) * 6, w, h, 0], dir);
   }
   return out;
 }

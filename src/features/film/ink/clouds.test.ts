@@ -4,8 +4,8 @@ import { BufferAttribute, BufferGeometry as BufferGeometryC, type Box3, type Buf
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CLOUD_CLEAR, clearance, climbClouds, gateBoxes, measureGate, type Card, type GateShape } from './clouds';
-import { CUT, SWAP, atmosphere, createInkPath, toPlaza, type InkData } from './path';
+import { CLOUD_CLEAR, toriiKind, clearance, climbClouds, gateBoxes, measureGate, type Card, type GateShape } from './clouds';
+import { CUT, SEA, SWAP, atmosphere, createInkPath, toPlaza, type InkData } from './path';
 
 /*
  * The climb's clouds are felt from inside the torii climb (owner feedback, Task 4d): beside the walls and
@@ -17,6 +17,7 @@ const stairs = data.torii.filter((t) => !t.gate).map((t) => t.p).sort((a, b) => 
 let shape: GateShape;
 let boxes: Box3[] = [];
 let cards: Card[] = [];
+const kinds: string[] = [];
 beforeAll(async () => {
   const buf = readFileSync(resolve(process.cwd(), 'public/film/ink/torii.pk.glb'));
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
@@ -24,8 +25,11 @@ beforeAll(async () => {
   // The tunnel gate's own shape (its red and black parts together), as world.ts measures it.
   const geoms: BufferGeometry[] = [];
   gltf.scene.traverse((o) => {
+    if ((o as Mesh).isMesh) kinds.push(toriiKind(o));
+  });
+  gltf.scene.traverse((o) => {
     const m = o as Mesh;
-    if (!m.isMesh || (m.parent?.name ?? '').startsWith('torii_gate')) return;
+    if (!m.isMesh || toriiKind(m) === 'gate') return;
     // as world.ts `flat` does: the quantized positions read out as floats first, then moved
     const p = m.geometry.attributes.position;
     const f = new Float32Array(p.count * 3);
@@ -67,7 +71,21 @@ describe('the climb\'s clouds', () => {
       }
     }
     expect(below).toBeGreaterThan(30);
-    expect(corridor).toBeGreaterThan(30);
+    expect(corridor).toBeGreaterThan(20); // Task 5d: a 44-gate tunnel (it was 106)
+  });
+
+  // Task 5d: the big gate at the foot was never drawn (its meshes sit under an unnamed group, the name is an ancestor's)
+  it('tells the big gate\'s meshes from the tunnel gate\'s', () => {
+    expect(kinds.filter((k) => k === 'gate')).toHaveLength(2);
+    expect(kinds.filter((k) => k === 'tunnel')).toHaveLength(2);
+  });
+
+  // Owner feedback (Task 5d): sumi-e mist, many medium and small horizontal bands, never a few giant blots
+  it('are bands of mist: every card wide and low, none giant, most of them small', () => {
+    for (const c of cards) expect(c[3] / c[4], `card ${c.map((v) => v.toFixed(2))}`).toBeGreaterThanOrEqual(3);
+    expect(Math.max(...cards.map((c) => c[3]))).toBeLessThanOrEqual(15);
+    const widths = cards.map((c) => c[3]).sort((a, b) => a - b);
+    expect(widths[Math.floor(widths.length / 2)]).toBeLessThan(5);
   });
 
   it('thicken toward the top: more cloud in the upper half of the climb than the lower', () => {
@@ -85,7 +103,7 @@ describe('the climb\'s clouds', () => {
     for (let u = SWAP; u <= inside; u += 1e-3) expect(atmosphere(u).climbClouds, `u ${u}`).toBe(0);
     // in by a few gates in, and full well before the cloud sea closes
     expect(atmosphere(passes(16)).climbClouds).toBeGreaterThan(0.9);
-    expect(atmosphere(0.45).climbClouds).toBe(1);
+    expect(atmosphere(SEA).climbClouds).toBe(1);
     expect(atmosphere(CUT).climbClouds).toBe(0);
   });
 });

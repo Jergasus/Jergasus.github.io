@@ -4,7 +4,7 @@
  * brushed name and a red seal. All values are display values (the ink materials skip colour
  * management). Ported from the approved spike (art/realtime/ink/textures.js).
  */
-import { CanvasTexture, ClampToEdgeWrapping, NoColorSpace, RepeatWrapping } from 'three';
+import { CanvasTexture, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping } from 'three';
 
 import { brushStroke, drawTreeAtlas, reseed, rnd, TREE_ATLAS } from './brushwork';
 
@@ -150,6 +150,35 @@ export function splat(size = 256, s = 11) {
     g.stroke();
   }
   return tex(c);
+}
+
+/**
+ * The mist's noise (Task 5d): a small tileable value noise, one octave a channel (4, 8, 16 and 32 cells across),
+ * so one fetch is a four-octave fbm. The clouds' cards and the veil share it.
+ */
+export function mistNoise(size = 128, s = 5) {
+  reseed(s);
+  const data = new Uint8Array(size * size * 4);
+  for (const [c, cells] of [[0, 4], [1, 8], [2, 16], [3, 32]] as const) {
+    const lattice = Array.from({ length: cells * cells }, () => rnd());
+    const at = (x: number, y: number) => lattice[((y + cells) % cells) * cells + ((x + cells) % cells)];
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * cells, fy = (y / size) * cells;
+        const ix = Math.floor(fx), iy = Math.floor(fy);
+        const tx = (fx - ix) ** 2 * (3 - 2 * (fx - ix)), ty = (fy - iy) ** 2 * (3 - 2 * (fy - iy));
+        const v = (at(ix, iy) * (1 - tx) + at(ix + 1, iy) * tx) * (1 - ty) + (at(ix, iy + 1) * (1 - tx) + at(ix + 1, iy + 1) * tx) * ty;
+        data[(y * size + x) * 4 + c] = Math.round(v * 255);
+      }
+  }
+  const t = new DataTexture(data, size, size, RGBAFormat);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.colorSpace = NoColorSpace;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** Soft ink-wash blots with a darker, drier rim (for clouds and mist), white in alpha. */

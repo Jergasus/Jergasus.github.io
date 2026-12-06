@@ -49,8 +49,8 @@ export const SECTION_VH = { dive: 0.16 * 13, build: 0.2079 * 13, alive: 0.0771 *
  * heights, and its marks as shares of it (the ink path's own, film/ink/path.ts): the push into the painting
  * done, the cloud sea closing in, the hidden cut, the plaza in view under the parting clouds.
  */
-export const JOURNEY_VH = 8;
-export const JOURNEY_MARKS = { swap: 0.12, sea: 0.34, cut: 0.6, plaza: 0.85 } as const;
+export const JOURNEY_VH = 6.45;
+export const JOURNEY_MARKS = { swap: 0.149, sea: 0.428, cut: 0.505, plaza: 0.815 } as const;
 
 /**
  * Each beat's length in viewport heights of scroll: the journey's stretch between its marks, and the

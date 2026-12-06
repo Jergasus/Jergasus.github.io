@@ -31,7 +31,6 @@ import {
   TextureLoader,
   TorusGeometry,
   TubeGeometry,
-  Vector2,
   Vector3,
   ZeroFactor,
   type Material,
@@ -41,13 +40,13 @@ import {
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { backgroundMaterial, UNDER_GLSL, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
+import { backgroundMaterial, cloudMaterial, mountainMaterial, veilMaterial, UNDER_GLSL, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
 import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
-import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiMatrix } from './clouds';
+import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
 import { TREE_ATLAS } from './brushwork';
-import { brush, reseed, rnd, splat, treeAtlas, wash } from './textures';
+import { brush, mistNoise, reseed, rnd, splat, treeAtlas } from './textures';
 
 /** Where the ink world's files are. */
 export const INK_BASE = '/film/ink';
@@ -277,7 +276,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
   }
   both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3 }), null);
   await idle();
-  both(g, flat(byName.stairs, shift), inkMaterial({ tone: 0.12, shade: 0.5 }), hullThin);
+  both(g, flat(byName.stairs, shift), inkMaterial({ tone: 0.0, shade: 0.15, stone: true }), hullThin); // stones: line and a light wash (Task 5d)
   await idle();
   both(g, flat(byName.plaza, shift), inkMaterial({ tone: 0.0, shade: 0.24 }), hullThin); // the square is mostly paper
   await idle();
@@ -350,15 +349,18 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
   const prims: Record<string, Mesh> = {};
   torii.scene.traverse((o: Object3D) => {
     const m = o as Mesh;
-    if (m.isMesh) prims[`${(m.parent?.name || '').startsWith('torii_gate') ? 'gate' : 'tunnel'}_${(m.material as Material).name.includes('black') ? 'black' : 'red'}`] = m;
+    if (m.isMesh) prims[`${toriiKind(m)}_${(m.material as Material).name.includes('black') ? 'black' : 'red'}`] = m;
   });
   const mats: Record<'gate' | 'tunnel', Matrix4[]> = { gate: [], tunnel: [] };
   for (const t of data.torii) mats[t.gate ? 'gate' : 'tunnel'].push(toriiMatrix(t));
   // the tunnel gate's own geometry (its parts together): the climb's clouds keep clear of every gate (clouds.ts)
   const tunnelGeoms: BufferGeometry[] = [];
-  const red = inkMaterial({ accent: VERMILION, shade: 0.6 });
+  // the big gate and the tunnel's: the same vermilion, each told where its beams start (the brush follows the members)
+  const red = { tunnel: inkMaterial({ accent: VERMILION, shade: 0.6, beamY: 1.98 }), gate: inkMaterial({ accent: VERMILION, shade: 0.6, beamY: 3.15 }) };
   const black = inkMaterial({ tone: BLACK_LACQUER, shade: 0.2 });
   const tunnelHulls: Mesh[] = [];
+  // the torii's own contour: a little bolder than the stalls' (the brush that drew the vermilion)
+  const toriiHull = hullMaterial({ px: 3.1 });
   /** Every torii mesh (bodies and hulls): an E2E check hides them to find their silhouettes. */
   const gates: Mesh[] = [];
   for (const kind of ['gate', 'tunnel'] as const) {
@@ -369,7 +371,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
       const geo = flat(m);
       if (kind === 'tunnel') tunnelGeoms.push(geo);
       const before = g.children.length;
-      const h = both(g, geo, part === 'red' ? red : black, hull, { instanced: mats[kind] });
+      const h = both(g, geo, part === 'red' ? red[kind] : black, toriiHull, { instanced: mats[kind] });
       gates.push(...(g.children.slice(before) as Mesh[]));
       if (h && kind === 'tunnel') tunnelHulls.push(h);
       await idle();
@@ -377,6 +379,9 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
   }
   // trees: the scene's own placements, painted as brush sprites (dabs and a dry trunk)
   const treeRows = data.trees.map(([x, y, z, h, r, kind]): number[] => [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind]);
+  // the foreground pine bough at the foot (Task 5d): over the forecourt, coming in from the right, before the big gate
+  const bigGate = data.torii.find((t) => t.gate);
+  if (bigGate) treeRows.push([bigGate.p[0] + 2.5, bigGate.p[1] + 3.0, bigGate.p[2] + 6.2, 2.9, 2.9, 3]);
   g.add(treeSprites(treeRows, atlas));
   await idle();
   // the sacred camphor, prominent at the head of the plaza
@@ -408,11 +413,18 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
   const { bubbles } = buildPond(g, data.pond);
   await idle();
   // the cloud sea the climb rises into: camera-facing ink-wash cards on and around the stairs
-  const cloudTex = wash(512, 41, 14);
+  const cloudTex = mistNoise();
   const gateShape = measureGate(tunnelGeoms);
-  const climbClouds = cloudCards(climbCloudCards(data, gateShape, gateBoxes(data, gateShape)), cloudTex, { near: [0.6, 3.2], drift: CLOUD_DRIFT });
+  const climbClouds = cloudCards(climbCloudCards(data, gateShape, gateBoxes(data, gateShape)), cloudTex, { near: [1.5, 5.0], drift: CLOUD_DRIFT });
   g.add(climbClouds);
   let plazaClouds: Mesh | null = null;
+  // the veil: inside the bank, streaming mist over the whole view (it covers the hidden cut), one quad
+  const veil = new Mesh(new PlaneGeometry(2, 2), veilMaterial(cloudTex));
+  veil.frustumCulled = false;
+  veil.renderOrder = 9;
+  veil.visible = false;
+  g.add(veil);
+  const veilU = (veil.material as ShaderMaterial).uniforms;
   // ink drops on the ground: two at the foot of the path (the export's own origin), two on the plaza
   const sp = splat();
   const spMat = washMaterial(sp, { ink: 1.0, alpha: 0.85, paperTint: 1.0 });
@@ -430,6 +442,9 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
     d.frustumCulled = false;
     g.add(d);
   }
+  // the far mountains behind the torii (Task 5d): three ridges, one quad each, facing back down the climb
+  const far = mountains(data);
+  g.add(far);
   shared.uSun.value.set(...data.sun).normalize();
   const bgU = (bg.material as ShaderMaterial).uniforms;
   const debug = { clouds: true, gates: true };
@@ -440,8 +455,20 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
     data,
     setAtmosphere(a) {
       (climbClouds.material as ShaderMaterial).uniforms.uVis.value = debug.clouds ? a.climbClouds : 0;
-      if (plazaClouds) (plazaClouds.material as ShaderMaterial).uniforms.uVis.value = a.plazaClouds;
+      climbClouds.visible = debug.clouds && a.climbClouds > 0;
+      if (plazaClouds) {
+        const pu = (plazaClouds.material as ShaderMaterial).uniforms;
+        // the plaza's clouds: all there at the cut, parting (sideways, thinning) as the camera sinks
+        pu.uVis.value = debug.clouds ? Math.min(1, a.plazaClouds * 4) : 0;
+        pu.uPart.value = 1 - a.plazaClouds;
+        plazaClouds.visible = debug.clouds && a.plazaClouds > 0;
+      }
+      veilU.uVeil.value = a.veil;
+      veilU.uFlow.value = a.flow;
+      veil.visible = debug.clouds && a.veil > 0;
       bgU.uSky.value = a.sky;
+      shared.uFar.value = a.far;
+      far.visible = a.far > 0;
     },
     under(amount) {
       shared.uUnder.value = amount;
@@ -475,7 +502,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
     },
     addPlazaClouds(start) {
       if (plazaClouds) return;
-      plazaClouds = cloudCards(plazaClouds_(data, new Vector3(...start)), cloudTex, { near: [2.0, 10.0] });
+      plazaClouds = cloudCards(plazaClouds_(data, new Vector3(...start)), cloudTex, { near: [2.0, 9.0] });
       g.add(plazaClouds);
     },
     dispose() {
@@ -488,6 +515,36 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: atl
       for (const t of [atlas, cloudTex, sp, noren]) t.dispose();
     },
   };
+}
+
+/** The far mountains: three ridge quads behind the big gate, ~380, 620 and 950 m up the climb's line. */
+function mountains(data: InkData) {
+  const gate = data.torii.find((t) => t.gate)?.p ?? data.torii[0].p;
+  const base = gate[1] - 22;
+  shared.uFarBase.value.set(base, 0);
+  const pos: number[] = [];
+  const layer: number[] = [];
+  const idx: number[] = [];
+  [380, 620, 950].forEach((d, k) => {
+    const z = gate[2] - d;
+    const hw = d * 1.1;
+    const b = pos.length / 3;
+    for (const [x, y] of [[-hw, base - 30], [hw, base - 30], [hw, base + 1300], [-hw, base + 1300]]) {
+      pos.push(gate[0] + x, y, z);
+      layer.push(k);
+    }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  });
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aLayer', new Float32BufferAttribute(layer, 1));
+  // far to near: the nearer ridge is drawn over the farther
+  geo.setIndex([...idx.slice(12), ...idx.slice(6, 12), ...idx.slice(0, 6)]);
+  const m = new Mesh(geo, mountainMaterial());
+  m.frustumCulled = false;
+  m.renderOrder = -5;
+  m.visible = false;
+  return m;
 }
 
 /* ------------------------------------------------------------ the koi pond */
@@ -688,7 +745,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
 
 /**
  * Brush-painted trees: one camera-facing (about the vertical) quad per tree, its painting from
- * the atlas (kind 0 cedar, 1 broadleaf, 2 a broadleaf blot for the camphor), one draw call.
+ * the atlas (kind 0 cedar, 1 broadleaf, 2 a broadleaf blot for the camphor, 3 the foreground bough), one draw call.
  */
 function treeSprites(rows: number[][], atlas: Texture) {
   const n = rows.length;
@@ -702,7 +759,9 @@ function treeSprites(rows: number[][], atlas: Texture) {
   rows.forEach(([x, y, z, h, r, kind], i) => {
     P.set([x, y, z], i * 3);
     S.set([r * 2.0, h], i * 2);
-    V.set([Math.floor(rnd() * 4), kind === 0 ? 0 : kind === 2 ? 2 : 1], i * 2);   // 2 = the camphor (row 1, full ink)
+    const col = Math.floor(rnd() * 4);
+    // 2 = the camphor (row 1, full ink), 3 = the foreground bough (row 2, two cells wide, full ink)
+    V.set([kind === 3 ? 0 : col, kind === 0 ? 0 : kind === 2 ? 2 : kind === 3 ? 3 : 1], i * 2);
   });
   geo.setAttribute('iPos', new InstancedBufferAttribute(P, 3));
   geo.setAttribute('iSize', new InstancedBufferAttribute(S, 2));
@@ -714,13 +773,14 @@ function treeSprites(rows: number[][], atlas: Texture) {
       attribute vec3 iPos; attribute vec2 iSize, iCell;
       varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
       void main(){
-        vCanopy = iCell.y > 1.5 ? uv.y : 1.0;
+        vCanopy = iCell.y > 1.5 && iCell.y < 2.5 ? uv.y : 1.0;
         vec3 toCam = cameraPosition - iPos;
         vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
         vec3 w = iPos + right * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
-        vUv = (uv + iCell) / vec2(4.0, 2.0);
-        vUv.y = 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0;
-        vUv.x = (uv.x + iCell.x) / 4.0;
+        // the atlas's rows (brushwork.ts): cedars, broadleaves (and the camphor's blots), the bough two cells wide
+        float row = iCell.y > 2.5 ? 2.0 : min(iCell.y, 1.0);
+        float span = iCell.y > 2.5 ? 2.0 : 1.0;
+        vUv = vec2((uv.x * span + iCell.x) / 4.0, 1.0 - ((1.0 - uv.y) + row) / 3.0);
         vW = w; vDist = distance(w, cameraPosition);
         vTone = iCell.y > 1.5 ? 1.0 : 0.72 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -760,12 +820,10 @@ function treeSprites(rows: number[][], atlas: Texture) {
 }
 
 /**
- * Clouds that live in the world: camera-facing ink-wash cards (paper-white masses with a dried
- * grey rim and shaded bellies), each [x, y, z, width, height]. Soft everywhere: the card's own
- * edge fades out, and it fades away as the camera comes within a few metres, so nothing clips
- * hard against the lens.
+ * Clouds that live in the world: camera-facing bands of mist (materials.ts `cloudMaterial`), each
+ * [x, y, z, width, height, soft], one draw call.
  */
-function cloudCards(cards: number[][], tex: Texture, { near = [1.5, 8.0], density = 0.95, drift = 0 }: { near?: [number, number]; density?: number; drift?: number } = {}) {
+function cloudCards(cards: number[][], noise: Texture, { near = [1.5, 8.0], drift = 0 }: { near?: [number, number]; drift?: number } = {}) {
   reseed(61);
   const n = cards.length;
   const plane = new PlaneGeometry(1, 1);
@@ -786,60 +844,39 @@ function cloudCards(cards: number[][], tex: Texture, { near = [1.5, 8.0], densit
   geo.setAttribute('iK', new InstancedBufferAttribute(K, 1));
   geo.setAttribute('iSoft', new InstancedBufferAttribute(F, 1));
   geo.instanceCount = n;
-  const m = new Mesh(geo, new ShaderMaterial({
-    uniforms: { ...shared, uMap: { value: tex }, uVis: { value: 1 }, uNear: { value: new Vector2(...near) }, uDens: { value: density }, uDrift: { value: drift } },
-    vertexShader: /* glsl */ `
-      attribute vec3 iPos; attribute vec2 iSize; attribute float iK, iSoft;
-      uniform float uTime, uDrift;
-      varying vec2 vUv; varying float vK, vDist, vSoft;
-      void main(){
-        // a slow drift, never further than uDrift (clouds.ts keeps that much more clear of the gates)
-        vec3 c = iPos + vec3(sin(uTime * 0.07 + iK * 6.283), 0.0, cos(uTime * 0.05 + iK * 4.0)) * uDrift * 0.7071;
-        vec3 toCam = cameraPosition - c;
-        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
-        vec3 up = normalize(cross(toCam, right));
-        vec3 w = c + right * position.x * iSize.x + up * position.y * iSize.y;
-        vUv = uv; vK = iK; vSoft = iSoft; vDist = distance(w, cameraPosition);
-        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uMap, uPaper; uniform vec3 uInk, uFogUp; uniform float uPaperPx, uVis, uDens; uniform vec2 uNear;
-      varying vec2 vUv; varying float vK, vDist, vSoft;
-      void main(){
-        float a = texture2D(uMap, vec2(vK > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y)).a;   // flipped, never wrapped (no seam)
-        vec2 e = (vUv - 0.5) * 2.0;
-        a *= smoothstep(1.0, mix(0.55, 0.05, vSoft), length(e * vec2(0.9, 1.0)));   // never a straight edge (a wisp: all fade)
-        a *= 1.0 - 0.3 * vSoft;                                                     // a wisp of mist is faint
-        float rim = smoothstep(0.12, 0.3, a) * (1.0 - smoothstep(0.3, 0.6, a)) * (1.0 - vSoft);   // the dried edge of the wash
-        float lower = smoothstep(0.65, 0.2, vUv.y);                                   // shaded bellies
-        vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
-        vec3 col = mix(P * 1.02, uInk, 0.04 + 0.34 * rim + 0.26 * lower * a * (1.0 - vSoft));   // ink-wash masses: a grey body, darker rim and belly
-        col = mix(col, P, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist) * 0.85);   // the sea swallows the far ones too
-        float alpha = smoothstep(0.04, 0.45, a) * uDens * smoothstep(uNear.x, uNear.y, vDist) * uVis;
-        if (alpha < 0.01) discard;
-        gl_FragColor = vec4(col, alpha);
-      }`,
-    transparent: true,
-    depthWrite: false,
-  }));
+  const m = new Mesh(geo, cloudMaterial(noise, { near, drift }));
   m.frustumCulled = false;
   m.renderOrder = 6;
   return m;
 }
 
-/** The cloud layer over the plaza that the descent sinks through, densest where it starts. */
+/**
+ * The cloud layers over the plaza that the descent sinks through (Task 5d): five layers of medium and small
+ * bands between where the descent starts and a little above where it lands, spread around the line it sinks
+ * along, denser near its start (where the hidden cut falls). They part as it sinks (cloudMaterial `uPart`).
+ */
 function plazaClouds_(data: InkData, start: Vector3) {
   reseed(81);
   const out: number[][] = [];
-  const pc = data.plazaCentre;
-  const top = data.top;
-  for (let i = 0; i < 70; i++) {
-    const w = 26 + rnd() * 30;
-    out.push([pc[0] + (rnd() - 0.5) * 120, top + 16 + rnd() * 9, pc[2] + (rnd() - 0.5) * 110, w, w * (0.35 + rnd() * 0.2)]);
-  }
-  for (let i = 0; i < 26; i++) {                // a dense knot around the descent's start (the hidden cut)
-    const w = 8 + rnd() * 10;
-    out.push([start.x + (rnd() - 0.5) * 18, start.y - 3 + (rnd() - 0.5) * 8, start.z + (rnd() - 0.5) * 18, w, w * 0.6]);
+  // four layers the camera sinks through (above where it lands, 22 m below the start), then two below it,
+  // between it and the plaza: those part as it lands
+  const heights = [start.y - 2, start.y - 6.5, start.y - 11, start.y - 15.5, start.y - 25, start.y - 28];
+  heights.forEach((y, li) => {
+    const below = li >= 4;
+    const n = below ? 50 : 50;
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2;
+      const d = Math.sqrt(rnd()) * (below ? 30 : 20 + li * 4);
+      const w = 2.4 + rnd() * 5.5 + li * 0.7;
+      // centred on the line of sight down to the plaza: where the view meets the layer, the lower the further on
+      const f = below ? 0.82 : 0.3 + li * 0.1;
+      const cx = start.x + (data.plazaCentre[0] - start.x) * f, cz = start.z + (data.plazaCentre[2] - start.z) * f;
+      out.push([cx + Math.cos(a) * d, y + (rnd() - 0.5) * 2.2, cz + Math.sin(a) * d * 0.7, w, w * (0.16 + rnd() * 0.09)]);
+    }
+  });
+  for (let i = 0; i < 40; i++) {                // a knot of small bands around the descent's start (the hidden cut)
+    const w = 1.4 + rnd() * 3;
+    out.push([start.x + (rnd() - 0.5) * 16, start.y - 2 + (rnd() - 0.5) * 6, start.z + (rnd() - 0.5) * 16, w, w * 0.24]);
   }
   return out;
 }

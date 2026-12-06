@@ -59,6 +59,11 @@ export const shared = {
   uSurface: { value: 0 },
   // the koi's gathering point (pond-relative x, z) and how strongly they gather there (0..1)
   uKoi: { value: new Vector3() },
+  // the far mountains behind the torii (Task 5d), 0..1: while they show, the unpainted world beyond the
+  // brush front is not drawn at all (it would cover them in paper), so they show over its hills
+  uFar: { value: 0 },
+  // the mountains' base height (m, x) in the world
+  uFarBase: { value: new Vector2(0, 0) },
 };
 
 /**
@@ -118,7 +123,7 @@ ${UNDER_GLSL}
 uniform vec3 uSun, uInk, uPaperCol, uRevealC;
 uniform sampler2D uPaper;
 uniform float uPaperPx, uRevealR, uPx;
-uniform vec2 uMist; uniform vec3 uFogUp;
+uniform vec2 uMist; uniform vec3 uFogUp; uniform float uFar; uniform vec2 uFarBase;
 ${NOISE}
 ${CLOUD_GLSL}
 // inside the cloud sea: everything further than uFogUp.x .. .y (m) sinks into the cloud's paper
@@ -159,6 +164,9 @@ attribute float aTone; varying float vTone;
 #ifdef MY_UV
 varying vec2 vUv2;
 #endif
+#ifdef USE_ACCENT
+varying vec3 vL; varying vec3 vLN;
+#endif
 void main(){
   mat4 M = modelMatrix;
   #ifdef USE_INSTANCING
@@ -182,6 +190,9 @@ void main(){
   #ifdef MY_UV
   vUv2 = uv;
   #endif
+  #ifdef USE_ACCENT
+  vL = position; vLN = normal;
+  #endif
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
@@ -199,9 +210,13 @@ export interface InkOptions {
   side?: Side;
   /** The noren: the lit stall's cloth sways (spec §8h, the cursor on the plaza). */
   sway?: boolean;
+  /** Stone paving (Task 5d): mostly paper, each stone its own light wash, a little darker toward its joints. */
+  stone?: boolean;
+  /** With an accent (the torii): where its beams start (m, in its own frame), so the brush runs along each member. */
+  beamY?: number;
 }
 
-export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide, sway = false }: InkOptions = {}) {
+export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide, sway = false, stone = false, beamY = 2.2 }: InkOptions = {}) {
   return new ShaderMaterial({
     uniforms: {
       ...shared,
@@ -210,14 +225,18 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
       uAccent: { value: accent ? new Vector3(...accent) : new Vector3() },
       uMap: { value: map },
       uGlow: { value: glow ? new Vector3(...glow) : new Vector3() },
+      uBeamY: { value: beamY },
     },
     defines: { ...(accent ? { USE_ACCENT: '' } : {}), ...(map ? { USE_MAP: '' } : {}), ...(vertexTone ? { USE_TONE: '' } : {}),
-      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}), ...(sway ? { USE_SWAY: '' } : {}) },
+      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}), ...(sway ? { USE_SWAY: '' } : {}), ...(stone ? { USE_STONE: '' } : {}) },
     vertexShader: VERT,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      uniform float uTone, uShade, uLit; uniform vec3 uAccent, uGlow, uLitAt; uniform sampler2D uMap;
+      uniform float uTone, uShade, uLit, uBeamY; uniform vec3 uAccent, uGlow, uLitAt; uniform sampler2D uMap;
       varying vec3 vW; varying vec3 vN; varying float vDist;
+      #ifdef USE_ACCENT
+      varying vec3 vL; varying vec3 vLN;
+      #endif
       #ifdef USE_TONE
       varying float vTone;
       #endif
@@ -233,6 +252,15 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         tone = vTone;
         #endif
         float d = tone + (1.0 - l) * uShade;
+        #ifdef USE_STONE
+        // each stone (about 0.8 x 0.5 m, offset rows) its own pale wash, darker toward its joints
+        vec2 sq = vec2(vW.x * 1.25 + floor(vW.z * 2.0) * 0.5, vW.z * 2.0);
+        vec2 cell = floor(sq), f = fract(sq) - 0.5;
+        float own = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5453);
+        float joint = smoothstep(0.28, 0.5, max(abs(f.x) * 0.9, abs(f.y)));
+        d += own * 0.08 + joint * 0.05 + (vn(vW * 3.0) - 0.5) * 0.04;
+        d += (1.0 - smoothstep(0.4, 0.8, abs(N.y))) * 0.13;   // the risers a shade deeper than the treads: the steps read
+        #endif
         // three or four wash bands with soft, wandering edges
         float x = d * 3.4 + (vn(vW * 0.9) - 0.5) * 0.55;
         float band = (floor(x) + smoothstep(0.32, 0.68, fract(x))) / 3.4;
@@ -241,13 +269,32 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         band *= mix(1.0, 0.72 + 0.4 * smoothstep(0.25, 0.75, streak), smoothstep(0.35, 0.7, band));
         float r = reveal(vW);
         float m = mist(vW, vDist);
+        // not painted yet (beyond the brush front, or lost in the mist) while the far mountains show: not drawn
+        if (uFar > 0.0 && r * (1.0 - m) < 0.01) discard;
         vec3 P = paper();
         float dens = clamp(band, 0.0, 1.0) * (1.0 - m) * r;
         float front = r * (1.0 - r) * 4.0 * (1.0 - m);          // the wet edge of the advancing brush
         dens = max(dens, front * 0.22);
         vec3 col = mix(P, uInk, dens);
         #ifdef USE_ACCENT
-        vec3 acc = uAccent * (1.0 - 0.7 * smoothstep(0.12, 0.8, band)) * (0.88 + 0.2 * smoothstep(0.3, 0.7, streak));
+        // vermilion laid on with a brush (Task 5d): the grain runs along each member (up a post, across a beam),
+        // dry where the brush skipped, a darker wash pooling toward the feet and under the beams, a wet contour
+        // where the surface turns away, and dappled light through the trees
+        vec3 LN = normalize(vLN);
+        bool beam = vL.y > uBeamY && (abs(LN.y) > 0.7 || abs(LN.z) > 0.85);
+        vec3 gq = beam ? vec3(vL.x * 0.6, vL.y * 22.0, vL.z * 22.0) : vec3(vL.x * 22.0, vL.y * 0.55, vL.z * 22.0);
+        float grain = vn(gq) * 0.6 + vn(gq * 2.7 + 3.1) * 0.4;
+        float dry = smoothstep(0.62, 0.86, grain);                         // streaks the brush skipped: paper shows
+        float wet = smoothstep(0.3, 0.05, grain);                          // where it pressed: deeper pigment
+        float feet = beam ? 1.0 : mix(0.6, 1.0, smoothstep(0.0, 1.6, vL.y));
+        float under = LN.y < -0.6 ? 0.68 : 1.0;
+        vec3 V = normalize(cameraPosition - vW);
+        float contour = smoothstep(0.42, 0.08, abs(dot(N, V)));
+        float dapple = smoothstep(0.58, 0.8, vn(vW * vec3(0.9, 0.5, 0.9) + vec3(0.0, 0.0, uTime * 0.02))) * step(0.0, dot(N, uSun));
+        vec3 acc = uAccent * (1.0 - 0.62 * smoothstep(0.12, 0.8, band)) * (0.9 + 0.16 * smoothstep(0.3, 0.7, streak));
+        acc *= feet * under * (1.0 - 0.3 * wet) * (1.0 + 0.14 * dapple);
+        acc = mix(acc, uInk / uPaperCol * 1.4, 0.55 * contour);
+        acc = mix(acc, uPaperCol, 0.4 * dry);
         col = mix(P, acc * (P / uPaperCol), r * (1.0 - 0.9 * m));
         #endif
         #ifdef USE_MAP
@@ -444,6 +491,171 @@ export function washMaterial(map: Texture, { ink = 0.25, alpha = 0.8, paperTint 
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
+  });
+}
+
+/**
+ * The far mountains (Task 5d): ridge after ridge behind the torii, each a wet wash, darkest along its crest and
+ * dissolving downward into the mist, lighter with distance, a few dry texture strokes down the near slopes.
+ * One quad a layer (`aLayer` 0 near .. 2 far), each facing the climb; the crest is a function of world x.
+ * Drawn over the paper, the nearer ridges over the farther (alpha, back to front), faded by uFar and the cloud sea.
+ */
+export function mountainMaterial() {
+  return new ShaderMaterial({
+    uniforms: { ...shared },
+    vertexShader: /* glsl */ `
+      attribute float aLayer; varying vec3 vW; varying float vLayer;
+      void main(){ vLayer = aLayer; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      ${COMMON}
+      varying vec3 vW; varying float vLayer;
+      float h1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+      float n1(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
+      // a crest line (m above the layer's base): soft ridges, a few sharper peaks, one tall one per layer
+      float crest(float x, float k){
+        float s = 0.0, a = 0.5, f = 1.0 / (220.0 + 160.0 * k);
+        for (int i = 0; i < 5; i++) { float n = n1(x * f + k * 17.3); s += a * (1.0 - abs(n * 2.0 - 1.0)); a *= 0.5; f *= 2.13; }
+        return s;
+      }
+      void main(){
+        float k = vLayer;
+        // per layer: the crest's height above the base (m), where its tallest peak stands (x), how dark its wash
+        float amp = mix(130.0, 520.0, k * 0.5);
+        float peakX = k < 0.5 ? 150.0 : k < 1.5 ? -260.0 : 90.0;
+        float peakW = mix(150.0, 420.0, k * 0.5);
+        float peak = exp(-pow((vW.x - peakX) / peakW, 2.0)) * mix(0.7, 1.25, k * 0.5);
+        float base = uFarBase.x;
+        float top = base + amp * (0.35 + 0.65 * crest(vW.x, k)) + amp * peak;
+        float y = vW.y + (vn(vW * vec3(0.03, 0.03, 0.0)) - 0.5) * 9.0 * (1.0 + k);   // a wet, wandering edge
+        float inside = smoothstep(top + 2.5 + 3.0 * k, top - 3.0 - 4.0 * k, y);
+        // the wash: darkest just under the crest, fading down into the mist (wet into wet)
+        float depth = clamp((top - y) / amp, 0.0, 1.0);
+        float wash = mix(1.0, 0.12, smoothstep(0.0, 0.85, depth)) * (0.8 + 0.35 * vn(vW * 0.012 + k * 5.0));
+        // dry texture strokes down the near slopes (cun): broken vertical streaks under the crest
+        float cun = smoothstep(0.62, 0.9, vn(vec3(vW.x * 0.09, vW.y * 0.008, k * 3.0))) * smoothstep(0.55, 0.05, depth) * (1.0 - k * 0.45);
+        float tone = mix(0.62, 0.17, k * 0.5) * wash + cun * 0.22;
+        // the mist the bases sink into, a band that wanders
+        float mistUp = smoothstep(base + 10.0, base + amp * 0.75, vW.y + (vn(vW * 0.02) - 0.5) * 40.0);
+        float a = inside * mistUp * uFar * (1.0 - uFogUp.z);
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(mix(paper(), uInk, clamp(tone, 0.0, 0.85)), a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+/**
+ * Sumi-e mist (Task 5d), shared by the cloud cards and the veil: a field of soft masses from the mist noise
+ * (textures.ts `mistNoise`), domain-warped so its edges wander like wet ink on washi.
+ */
+const MIST_GLSL = /* glsl */ `
+uniform sampler2D uNoise;
+float mfbm(vec2 p){ return dot(texture2D(uNoise, p), vec4(0.5, 0.26, 0.15, 0.09)); }
+float mistField(vec2 p){
+  vec2 w = texture2D(uNoise, p * 0.41 + 0.17).ga - 0.5;
+  return mfbm(p + w * 0.42);
+}`;
+
+/**
+ * Clouds that live in the world (Task 5d): camera-facing cards, each a band of mist — a soft mass whose edge
+ * is eroded by the noise (wet into the paper, never a drawn outline), paper-white, with only a faint grey wash
+ * on its underside. Each card's own noise drifts slowly sideways. They fade as the camera comes within `near`
+ * (nothing clips against the lens) and sink into the cloud sea with distance. `uPart` (0..1) parts them: each
+ * drifts sideways, away from the middle of the view, thinning as it goes (the plaza's clouds, over the descent).
+ */
+export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: { near?: [number, number]; drift?: number } = {}) {
+  return new ShaderMaterial({
+    uniforms: { ...shared, uNoise: { value: noise }, uVis: { value: 1 }, uNear: { value: new Vector2(...near) }, uDrift: { value: drift }, uPart: { value: 0 } },
+    vertexShader: /* glsl */ `
+      attribute vec3 iPos; attribute vec2 iSize; attribute float iK, iSoft;
+      uniform float uTime, uDrift, uPart;
+      varying vec2 vUv; varying float vK, vDist, vSoft, vAsp;
+      void main(){
+        // a slow drift, never further than uDrift (clouds.ts keeps that much more clear of the gates)
+        vec3 c = iPos + vec3(sin(uTime * 0.07 + iK * 6.283), 0.0, cos(uTime * 0.05 + iK * 4.0)) * uDrift * 0.7071;
+        vec3 toCam = cameraPosition - c;
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
+        vec3 up = normalize(cross(toCam, right));
+        // parting: sideways, away from the view's middle, further for the nearer and the lighter
+        float side = dot(c - cameraPosition, right) < 0.0 ? 1.0 : -1.0;
+        c -= right * side * uPart * uPart * (8.0 + 14.0 * iK) * (0.5 + 0.5 * iSize.x / 10.0);
+        vec3 w = c + right * position.x * iSize.x + up * position.y * iSize.y;
+        vUv = uv; vK = iK; vSoft = iSoft; vAsp = iSize.x / iSize.y; vDist = distance(w, cameraPosition);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uPaper; uniform vec3 uInk, uFogUp; uniform float uPaperPx, uVis, uPart, uTime; uniform vec2 uNear;
+      ${MIST_GLSL}
+      varying vec2 vUv; varying float vK, vDist, vSoft, vAsp;
+      void main(){
+        vec2 e = (vUv - 0.5) * 2.0;
+        // the card's own patch of mist, scaled to its shape (a little stretched along the band), drifting
+        vec2 np = vec2(vUv.x * vAsp * 0.55, vUv.y) * 0.42 + vK * vec2(7.31, 3.17) + vec2(uTime * 0.006, 0.0);
+        float n = mistField(np);
+        float body = 1.0 - length(e);
+        float dens = body * 1.2 + (n - 0.48) * 1.35 - uPart * 0.55 - vSoft * 0.2;
+        float a = smoothstep(0.0, 0.45, dens);
+        // only the underside takes a faint grey wash
+        float under = smoothstep(0.2, -0.75, e.y + (n - 0.5) * 0.7);
+        vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
+        // inside, a pale mottle where the mist thins (never one flat white), and the underside's grey wash
+        float thin = smoothstep(0.62, 0.3, n) * smoothstep(0.05, 0.5, dens);
+        vec3 col = mix(P * 1.015, uInk, (0.015 + 0.035 * thin + 0.22 * under * smoothstep(0.05, 0.6, dens)) * (1.0 - 0.6 * vSoft));
+        col = mix(col, P, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist) * 0.85);   // the sea swallows the far ones too
+        // a wisp between the pillars is felt near: far up the tunnel it is gone (never pasted on the gates ahead)
+        float alpha = a * (1.0 - 0.35 * vSoft) * smoothstep(uNear.x, uNear.y, vDist) * (1.0 - vSoft * smoothstep(6.0, 12.0, vDist)) * uVis;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+/**
+ * The veil (Task 5d): inside the cloud bank, mist over the whole view that streams outward from ahead, as
+ * forward motion through cloud does (three layers of the field, each zooming from one to two and fading in and
+ * out, so the stream never ends), always textured (paper-white masses, pale grey gaps, grey undersides), never a
+ * flat white. Its phase (uFlow) follows the scroll, so it runs on unbroken across the hidden cut it covers; uVeil
+ * is how much of the view it takes (1: all of it).
+ */
+export function veilMaterial(noise: Texture) {
+  return new ShaderMaterial({
+    uniforms: { ...shared, uNoise: { value: noise }, uVeil: { value: 0 }, uFlow: { value: 0 } },
+    vertexShader: /* glsl */ `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uPaper; uniform vec3 uInk; uniform float uPaperPx, uVeil, uFlow, uTime; uniform vec2 uBuf;
+      ${MIST_GLSL}
+      // the field at a view point, as the three zooming layers see it (q: centred, in the view's shorter side)
+      float stream(vec2 q){
+        float d = 0.0, ws = 0.0;
+        for (int i = 0; i < 3; i++) {
+          float ph = fract(uFlow + float(i) / 3.0);
+          float w = sin(ph * 3.14159);
+          vec2 p = q / exp2(ph) * vec2(0.42, 1.05) * 0.8 + vec2(float(i) * 0.37 + uTime * 0.004, float(i) * 0.61);
+          d += w * mistField(p);
+          ws += w;
+        }
+        return (d / ws - 0.5) * 1.7 + 0.5;    // the layers' average, its contrast given back
+      }
+      void main(){
+        vec2 q = (gl_FragCoord.xy - uBuf * vec2(0.5, 0.52)) / min(uBuf.x, uBuf.y);   // in the view's shorter side: a phone sees as many masses across
+        float d = stream(q);
+        float above = stream(q + vec2(0.0, 0.07));
+        float t = mix(1.0, -0.45, uVeil);
+        // a haze over everything as it comes in (the world dims evenly, never seen through holes), masses over it
+        float a = max(smoothstep(t, t + 0.7, d), smoothstep(0.0, 0.8, uVeil) * 0.7);
+        float mass = smoothstep(0.32, 0.72, d);
+        float under = smoothstep(0.0, 0.3, above - d) * mass;     // the field rises above: a mass's underside
+        vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
+        vec3 col = mix(P * 1.015, uInk, 0.035 + 0.16 * (1.0 - mass) + 0.3 * under);
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(col, a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
   });
 }
 
