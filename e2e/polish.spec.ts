@@ -6,7 +6,7 @@ import { expect, test } from './fixtures';
 
 // Task 2b, the Igloo-grade polish (spec §8e, items 3-5), now in Le Tigre's
 // stall story (spec §8g: the journey replaced the guided first story): the
-// blueprint HUD during the build, the disarm on hover or hold, and the warm
+// build HUD during the build, the disarm on hover or hold, and the warm
 // open and close of the real site. (The opening's loader is the torii loader
 // now: journey.spec.ts.)
 
@@ -71,7 +71,7 @@ const SIZES = [
 /* ------------------------------------------------------------ item 3: the HUD */
 
 for (const { name, viewport, layout, size } of SIZES) {
-  test(`the blueprint HUD labels the pieces during the build, then fades (${name})`, async ({ page }) => {
+  test(`the build HUD labels the pieces during the build, then fades (${name})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await atStory(page);
     const hud = page.locator('[data-film-hud]');
@@ -243,9 +243,9 @@ for (const { name, viewport } of SIZES) {
   });
 }
 
-// The blueprint HUD needs the fly build's page: with a slow shot the story holds at the end of its dive (no
-// label shows over an empty blueprint), then the labels decode as the page flies in.
-test('a slow shot: no HUD label over an empty blueprint; the story holds, then builds with its labels', async ({ page }) => {
+// The build HUD needs the fly build's page: with a slow shot the story holds at the end of its dive (no
+// label shows over an empty sketch), then the labels decode as the page flies in.
+test('a slow shot: no HUD label over an empty sketch; the story holds, then builds with its labels', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   let release: () => void = () => undefined;
   const arrived = new Promise<void>((done) => (release = done));

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BEATS } from '@/content/story';
-import { STILLS, STILL_CROPS, STILLS_BASE, stillFile, stillSrcSet } from './stills';
+import { STILLS, STILL_CROPS, STILLS_BASE, stillBudget, stillFile, stillSrcSet } from './stills';
 
 const DIR = join(process.cwd(), 'public', STILLS_BASE);
 
@@ -23,7 +23,7 @@ describe('the calm page\'s stills (scripts/capture-stills.ts)', () => {
           for (const ext of ['avif', 'webp'] as const) {
             const file = join(DIR, stillFile(still.id, crop, width, ext));
             expect(existsSync(file), file).toBe(true);
-            expect(statSync(file).size, file).toBeLessThanOrEqual(width <= 640 ? 60_000 : width <= 1000 ? 110_000 : width <= 1700 ? 200_000 : 300_000);
+            expect(statSync(file).size, file).toBeLessThanOrEqual(stillBudget(width));
           }
         }
       }

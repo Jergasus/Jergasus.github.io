@@ -195,7 +195,7 @@ for (const viewport of SIZES) {
       await expectPlaza(page, before);
     });
 
-    test('a tap on Le Tigre replays its story: it flies in over the blueprint and holds explorable', async ({ page }) => {
+    test('a tap on Le Tigre replays its story: it flies in over the washi sketch and holds explorable', async ({ page }) => {
       await stubClients(page);
       await atPlaza(page);
       await tapStall(page, 'le-tigre-cakes');

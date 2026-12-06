@@ -613,7 +613,7 @@ test('the keyboard: Tab reaches the hidden explore button, which shows itself, b
 });
 
 // The fly build's page needs its shot (asked for at the hand-off, or as the story starts). On a slow network the
-// story waits at the end of its dive (the landing, on the blueprint) until it is in: the site never pops in mid-build.
+// story waits at the end of its dive (the landing, on the washi) until it is in: the site never pops in mid-build.
 test('a slow shot: the story holds at the end of its dive until its page is in, then builds and holds explorable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let release: () => void = () => undefined;

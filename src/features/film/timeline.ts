@@ -149,8 +149,6 @@ export const HUD_COUNT = HUD_LABELS.length;
 
 /** The window glass (`window_screen`, art/blender/SHOP_CONTRACT.md): centre, front face and size, metres. */
 export const WINDOW = { x: -0.65, y: 1.634, z: -1.445, w: 2.02, h: 1.212 } as const;
-/** The facade's front face. */
-export const FACADE_Z = -1.36;
 /** Where the night camera looks (the shop's centre). */
 const SHOP_CENTRE: Vec3 = [0, 1.75, -1.6];
 

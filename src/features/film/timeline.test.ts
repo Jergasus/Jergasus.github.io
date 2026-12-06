@@ -185,7 +185,7 @@ describe.each(LAYOUT_NAMES)('spikeFrameAt: the dive and the build on the spike c
     expect(S.some((s) => spikeFrameAt(s, layout).snap.some((x) => x > 1))).toBe(true);
   });
 
-  it('the blueprint HUD labels show only during the build, follow their pieces and decode by the snap', () => {
+  it('the build HUD labels show only during the build, follow their pieces and decode by the snap', () => {
     expect(HUD_LABELS).toEqual(['header', 'hero', 'text', 'buttons', 'size']);
     let seen = 0;
     for (const s of samples(1e-3, T.p0, T.end)) {
@@ -232,11 +232,11 @@ describe.each(LAYOUT_NAMES)('linearNext: Task 3\'s paper unfold, kept for the st
       const f = linearNext(Math.min(u, 1), layout, out);
       worst = Math.max(worst, cameraGap(prev, f));
       prev = structuredClone(f);
-      const phase = f.crossed ? 'blueprint' : f.paper ? 'paper' : f.street > 0 ? 'street' : null;
+      const phase = f.crossed ? 'sketch' : f.paper ? 'paper' : f.street > 0 ? 'street' : null;
       if (phase && phases.at(-1) !== phase) phases.push(phase);
     }
     expect(worst).toBeLessThan(0.12);
-    expect(phases).toEqual(['blueprint', 'street', 'paper']);
+    expect(phases).toEqual(['sketch', 'street', 'paper']);
     const into = linearNext(LINEAR_NEXT.cross + 1e-4, layout, createFrame()).camera.position;
     expect(Math.abs(into[0] - (NEXT_SHOP_X + WINDOW.x))).toBeLessThan(0.05);
     const end = linearNext(1, layout, createFrame());

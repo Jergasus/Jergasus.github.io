@@ -44,6 +44,9 @@ export const STILLS: readonly Still[] = [
 
 export const STILLS_BASE = '/film/stills';
 
+/** A still's budget per file, by its width (AVIF and WebP alike). */
+export const stillBudget = (width: number): number => (width <= 640 ? 60_000 : width <= 1000 ? 110_000 : width <= 1700 ? 200_000 : 300_000);
+
 export function stillFile(id: string, crop: StillCrop, width: number, ext: 'avif' | 'webp'): string {
   return `${id}.${crop}-${width}.${ext}`;
 }

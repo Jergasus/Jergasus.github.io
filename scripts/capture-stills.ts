@@ -6,7 +6,7 @@
  *
  *   NEXT_PUBLIC_E2E=1 npm run build      # the e2e build: window.__film, and the shader clock can be held
  *   npx serve out -l 4173 --no-clipboard &
- *   npx tsx scripts/capture-stills.ts    # [--url http://localhost:4173/] [--only plaza,foot] [--keep]
+ *   npx tsx scripts/capture-stills.ts    # [--url http://localhost:4173/] [--only hub,foot] [--keep]
  *
  * Then rebuild the deploy build (`env -u NEXT_PUBLIC_E2E npm run build`) and commit public/film/stills/.
  *
@@ -31,27 +31,26 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium, type Page } from '@playwright/test';
 import sharp from 'sharp';
-import { STILLS, STILL_CROPS, stillFile, type StillCrop } from '../src/features/home/stills';
+import { STILLS, STILL_CROPS, stillBudget, stillFile, type StillCrop } from '../src/features/home/stills';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = resolve(ROOT, 'public/film/stills');
-const args = Object.fromEntries(
-  process.argv
-    .slice(2)
-    .join(' ')
-    .split('--')
-    .filter(Boolean)
-    .map((pair) => {
-      const [k, ...v] = pair.trim().split(/\s+/);
-      return [k, v.join(' ') || 'true'];
-    }),
-);
+/** `--name value` pairs and bare `--flag`s (a value never starts with `--`; one may contain it). */
+const args: Record<string, string> = {};
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i];
+  if (!a.startsWith('--')) continue;
+  const next = process.argv[i + 1];
+  if (next !== undefined && !next.startsWith('--')) {
+    args[a.slice(2)] = next;
+    i++;
+  } else args[a.slice(2)] = 'true';
+}
 const URL_ = args.url ?? 'http://localhost:4173/';
 const only = args.only ? new Set(args.only.split(',')) : null;
+if (only) for (const id of only) if (!STILLS.some((s) => s.id === id)) throw new Error(`--only: no still "${id}" (${STILLS.map((s) => s.id).join(', ')})`);
 const keep = args.keep === 'true';
 const DPR = 1.5;
-/** A still's budget per file, by its width (AVIF and WebP alike). */
-const budget = (width: number) => (width <= 640 ? 60_000 : width <= 1000 ? 110_000 : width <= 1700 ? 200_000 : 300_000);
 
 const angle = process.platform === 'darwin' ? 'metal' : process.platform === 'win32' ? 'd3d11' : 'vulkan';
 
@@ -108,7 +107,7 @@ async function encode(png: Buffer, id: string, crop: StillCrop): Promise<string[
       for (let q = ext === 'avif' ? 52 : 74; ; q -= 4) {
         const img = resized.clone();
         const buf = ext === 'avif' ? await img.avif({ quality: q, effort: 6 }).toBuffer() : await img.webp({ quality: q, effort: 6 }).toBuffer();
-        if (buf.length <= budget(width) || q <= 30) {
+        if (buf.length <= stillBudget(width) || q <= 30) {
           writeFileSync(file, buf);
           lines.push(`${stillFile(id, crop, width, ext)} ${buf.length} B q${q}`);
           break;

@@ -126,7 +126,7 @@ const washiMaterial = (wall: boolean) =>
       }`,
   });
 
-/** Ink spatter drifting between the glass and the page: small dark specks (the dust of the old blueprint). */
+/** Ink spatter drifting between the glass and the page: small dark specks (dust over the washi sketch). */
 const dustMaterial = () =>
   new ShaderMaterial({
     transparent: true,
