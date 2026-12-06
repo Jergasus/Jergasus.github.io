@@ -9,8 +9,8 @@ import { COLORSPACE, WARM_LINEAR, own, type Owned } from './common';
  * through (a fake refraction), and speed streaks at the edges. The rings and
  * the streaks are off in lite.
  *
- * Before the glass the passage is light, added to the lit pane. Past it the
- * build stands on washi (Task 5c), where added light only clips to white
+ * Before the glass, and in the paper story's dark paper space, the passage is light, added. Past the fly
+ * build's glass it stands on washi (Task 5c), where added light only clips to white
  * (review 5c, I2): there the passage is ink, laid over the paper. One blend does
  * both: premultiplied alpha (src + dst × (1 − a)) adds light when alpha is 0 and
  * lays ink "over" when it is not, so past the glass no channel can pass the
@@ -152,8 +152,9 @@ export function createDive(camera: PerspectiveCamera): Dive {
       u.uTime.value = time;
       u.uFlash.value = flash;
       u.uRing.value = ring;
-      // past the glass (the fly build) or in the paper space: both stand on washi, the passage is ink there
-      u.uInk.value = frame.crossed || frame.paper ? 1 : 0;
+      // past the glass the fly build stands on washi: the passage is ink there. The paper space is a dark sumi wash
+      // (Paper.ts PAPER_BG): its crossing stays warm light, added (review 5c, round 2)
+      u.uInk.value = frame.crossed ? 1 : 0;
       u.uStreak.value = streak;
     },
     dispose() {

@@ -2,6 +2,7 @@ import { CustomBlending, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCam
 import { describe, expect, it } from 'vitest';
 import { createFrame } from '../timeline';
 import { BUILD_BG } from './Build';
+import { PAPER_BG } from './Paper';
 import { PASSAGE_INK, createDive } from './Dive';
 
 // Review 5c, I2: past the glass the build stands on washi; light added there clipped the dive's rings and streaks
@@ -37,16 +38,20 @@ describe('the dive\'s passage on washi', () => {
     expect(Math.max(...warmed)).toBeLessThan(1);
   });
 
-  it('lays ink past the glass and in the paper space, adds light only before the glass', () => {
+  // Review 5c, round 2: the paper space clears to a near-black sumi wash (PAPER_BG), not washi: light reads there.
+  it('lays ink past the fly build\'s glass (washi), adds light before it and in the dark paper space', () => {
     const dive = createDive(camera);
     const frame = createFrame();
     const u = (camera.children.at(-1) as Mesh).material as ShaderMaterial;
     frame.ripple = 0.4;
-    for (const [crossed, paper, ink] of [[false, false, 0], [true, false, 1], [false, true, 1]] as const) {
+    for (const [crossed, paper, ink] of [[false, false, 0], [true, false, 1], [false, true, 0]] as const) {
       frame.crossed = crossed;
       frame.paper = paper;
       dive.update(frame, 0, camera, false);
       expect(u.uniforms.uInk.value, `crossed ${crossed}, paper ${paper}`).toBe(ink);
     }
+    // the ground behind each: washi past the fly build's glass, the dark sumi wash in the paper space
+    expect(BUILD_BG.clone().convertLinearToSRGB().r).toBeGreaterThan(0.85);
+    expect(PAPER_BG.clone().convertLinearToSRGB().r).toBeLessThan(0.15);
   });
 });
