@@ -37,7 +37,8 @@ const overlayMaterial = () =>
       void main(){
         vec2 c = (vUv - 0.5) * vec2(uAspect, 1.0) * 2.0;
         float r = length(c);
-        vec3 blue = vec3(0.32, 0.58, 1.0);
+        // past the glass the build stands on washi: the light there is paper, not the old blueprint's blue
+        vec3 blue = vec3(0.88, 0.81, 0.66);
         vec3 col = vec3(0.0);
         // the flash: the window's warm light washing the frame, hotter at the centre
         col += uWarm * uFlash * (0.55 + 0.45 * exp(-r * 1.6));
@@ -49,7 +50,7 @@ const overlayMaterial = () =>
           vec3 a = vec3(ring(r, R * 1.025, 16.0), ring(r, R, 16.0), ring(r, R * 0.975, 16.0));
           vec3 b = vec3(ring(r, R * 0.6 * 1.03, 22.0), ring(r, R * 0.6, 22.0), ring(r, R * 0.6 * 0.97, 22.0));
           vec3 soft = vec3(ring(r, R * 0.9, 3.5));
-          col += (a * 1.1 + b * 0.55) * f * vec3(0.75, 0.9, 1.0) + soft * f * blue * 0.25;
+          col += (a * 1.1 + b * 0.55) * f * vec3(0.95, 0.88, 0.76) + soft * f * blue * 0.25;
         }
         // speed streaks at the edges
         if (uStreak > 0.001) {

@@ -1,11 +1,12 @@
-import { AdditiveBlending, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three';
+import { Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from 'three';
 import { LAYOUTS, nextPageCentre, pageCentre, type FilmFrame, type Layout } from '../timeline';
-import { COLORSPACE, WARM_LINEAR } from './common';
+import { COLORSPACE } from './common';
 
 /*
- * Beat 4, the built site is explorable (owner, 2026-12-01): a soft warm
- * outline glows around the finished page and breathes gently, brighter while
- * a mouse is over it, and a click or a tap on the page opens the real site
+ * Beat 4, the built site is explorable (owner, 2026-12-01; in ink, §8i): an
+ * ink-wash border, a brush line with a soft wash bleeding out from it and a
+ * paper rim that keeps it readable on a dark ground too, breathes gently
+ * around the finished page, stronger while a mouse is over it, and a click or a tap on the page opens the real site
  * (Film.tsx, LiveSite.tsx). Its strength is `frame.explore` (a pure function
  * of p); the breathing and the hover are ambient, layered on here. Each
  * frame it also writes the page's rectangle on screen: where a tap counts,
@@ -20,14 +21,13 @@ const glowMaterial = () =>
     transparent: true,
     depthWrite: false,
     depthTest: false,
-    blending: AdditiveBlending,
     toneMapped: false,
     uniforms: {
       uSize: { value: new Vector2(1, 1) },
       uMargin: { value: 0.3 },
       uLine: { value: 0.02 },
       uHalo: { value: 0.18 },
-      uColor: { value: new Vector3(WARM_LINEAR.r, WARM_LINEAR.g, WARM_LINEAR.b) },
+      uColor: { value: new Vector3(0.006, 0.005, 0.004) },
       uStrength: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -36,15 +36,24 @@ const glowMaterial = () =>
     fragmentShader: /* glsl */ `
       uniform vec2 uSize; uniform float uMargin, uLine, uHalo, uStrength; uniform vec3 uColor;
       varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       void main(){
         vec2 p = (vUv - 0.5) * (uSize + 2.0 * uMargin);
         vec2 q = abs(p) - 0.5 * uSize;
-        // Signed distance to the page's edge: negative inside, positive outside.
-        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-        float line = exp(-abs(d) / uLine);
-        // The halo dies out before the plane's edge (sRGB output lifts faint values: no box shows).
-        float halo = exp(-max(d, 0.0) / uHalo) * step(0.0, d) * (1.0 - smoothstep(0.35 * uMargin, uMargin, d));
-        gl_FragColor = vec4(uColor * (line * 0.7 + halo * 0.06) * uStrength, 1.0);
+        // Signed distance to the page's edge: negative inside, positive outside; the brush wanders a little.
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) + (n(p * 6.0) - 0.5) * uLine * 1.2;
+        // the brush line, thick and thin, dry in places
+        float press = 0.7 + 0.6 * n(p * 2.3);
+        float line = exp(-abs(d) / (uLine * press)) * (0.75 + 0.25 * step(0.25, n(p * 60.0)));
+        // the wash bleeding out from it, dying before the plane's edge (no box shows)
+        float wash = exp(-max(d, 0.0) / uHalo) * step(0.0, d) * (1.0 - smoothstep(0.35 * uMargin, uMargin, d));
+        // a paper rim just outside the line: it reads on the ink-dark ground of the paper build too
+        float rim = exp(-pow((d - uLine * 2.2) / (uLine * 0.9), 2.0));
+        vec3 col = mix(vec3(0.88, 0.81, 0.66), uColor, (line + wash * 0.6) / max(line + rim * 0.6 + wash * 0.6, 1e-4));
+        float a = clamp(line * 0.95 + rim * 0.45 + wash * 0.18, 0.0, 1.0) * uStrength;
+        gl_FragColor = vec4(col, a);
         ${COLORSPACE}
       }`,
   });

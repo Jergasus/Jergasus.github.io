@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Color, NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, TextureLoader, Vector2, Vector3, WebGLRenderer, type Texture } from 'three';
+import { NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, TextureLoader, Vector2, Vector3, WebGLRenderer, type Texture } from 'three';
 import type { ProjectSlug } from '@/content/projects';
 import { FIRST_CASE } from '@/content/story';
 import { TIER_SETTINGS, type LiveTier } from '@/features/stage/tier';
@@ -20,7 +20,7 @@ import { requestReturn } from '../shopStore';
 import { SHOP_STORY, facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
 import { filmState } from '../state';
 import { frameAt, type CameraPose, type Layout } from '../timeline';
-import { createBuild, type Build, type Shot } from './Build';
+import { BUILD_BG, createBuild, type Build, type Shot } from './Build';
 import { createDive } from './Dive';
 import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
@@ -50,7 +50,6 @@ import { buildInkWorld, loadInkAssets, type InkWorld } from '../ink/world';
 
 /** How fast p catches up with the scroll (the spike's cinematic lag). */
 const LAG = 4.2;
-const BLUE_BG = new Color('#020714');
 /** How fast the drawn pan catches up with the asked one. */
 const PAN_LAG = 9;
 const PICKABLE = pickable(HUB);
@@ -396,7 +395,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       const frame = story ? shopFrameAt(story.slug, shop.q, storyLayout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);
 
       // Inside a build's own space its colour; in the ink world, the washi (its own background quad).
-      scene.background = frame.crossed ? BLUE_BG : frame.paper ? PAPER_BG : null;
+      scene.background = frame.crossed ? BUILD_BG : frame.paper ? PAPER_BG : null;
       // The journey: the hanging scroll until the push is done (or while the world is still loading), then
       // the ink path's camera, a pure function of the journey's progress.
       const journey = !story && !frame.plaza;

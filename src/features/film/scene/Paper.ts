@@ -15,10 +15,15 @@ import { COLORSPACE, own, type Owned } from './common';
  * a back that is blank paper, creases that shade with the fold. All of it is
  * the frame's (a function of p): the fold angles are computed here per frame
  * and the vertex shader folds the sheet.
+ *
+ * In ink (Task 5c, spec §8i) the sheet is washi: long kozo fibres in it,
+ * deckled fibre edges, a little light through it (the print ghosts on its
+ * back), and on the wrapping (the back, outside while it is folded) a few
+ * brush marks and a vermilion seal. The ground behind it is a sumi wash.
  */
 
-const PAPER_TINT = new Color('#f3ebdd');
-const PAPER_BACK = new Color('#e8dcc8');
+const PAPER_TINT = new Color('#f5efe3');
+const PAPER_BACK = new Color('#ece4d4');
 /** The warm key on the paper (from the upper left, in front). */
 const KEY = new Vector3(-0.45, 0.55, 0.7).normalize();
 /** How far a fold closes (π would stack the strips exactly: a little open, they fan like real paper). */
@@ -35,6 +40,18 @@ const NOISE = /* glsl */ `
   float fibre(vec2 p){
     vec2 q = vec2(p.x * 0.8 + p.y * 0.3, p.y * 2.6 - p.x * 0.2);
     return 0.6 * pnoise(q * 34.0) + 0.4 * pnoise(p * 140.0);
+  }
+  // Washi's long kozo fibres: thin bright strands laid in the sheet.
+  float kozo(vec2 p){
+    float a = smoothstep(0.88, 0.97, pnoise(vec2(p.x * 7.0 + p.y * 2.5, p.y * 120.0 - p.x * 9.0)));
+    float b = smoothstep(0.9, 0.98, pnoise(vec2(p.y * 6.0 - p.x * 3.0, p.x * 110.0 + p.y * 7.0)));
+    return max(a, b);
+  }
+  // The deckle: a sheet's edge torn along its fibres (1 inside, 0 past the ragged edge).
+  float deckle(vec2 uv, vec2 size){
+    vec2 e = min(uv, 1.0 - uv) * size;
+    float rag = (pnoise(uv * vec2(60.0, 90.0)) - 0.5) * 0.028 + (pnoise(uv * 220.0) - 0.5) * 0.006;
+    return smoothstep(0.0, 0.03, min(e.x, e.y) + rag);
   }`;
 
 /** The shading both the sheet and the pieces share: paper and ink, the fold's light, the print alive at the end. */
@@ -47,8 +64,19 @@ const SHADE = /* glsl */ `
     vec3 print = mix(vec3(1.0), texture2D(uMap, uv).rgb, uPrint);
     float tooth = fibre(uv * vec2(3.0, 5.0));
     vec3 paper = uPaper * (0.955 + 0.07 * tooth);
+    paper += vec3(0.035, 0.03, 0.022) * kozo(uv * vec2(3.0, 5.0));
     vec3 front = hole ? paper * 0.97 : mix(paper * mix(vec3(1.0), print, 0.88), print, uInk);
-    vec3 col = gl_FrontFacing ? front : uBack * (0.94 + 0.08 * tooth);
+    // the back: washi, a ghost of the print showing through it, and the wrapping's brush marks and seal
+    vec3 back = uBack * (0.94 + 0.08 * tooth) + vec3(0.03, 0.026, 0.02) * kozo(uv * vec2(3.0, 5.0));
+    back = mix(back, back * mix(vec3(1.0), texture2D(uMap, vec2(1.0 - uv.x, uv.y)).rgb, uPrint), 0.12);
+    float stroke = smoothstep(0.035, 0.0, abs(uv.y - 0.36 - (uv.x - 0.5) * 0.18 - (pnoise(uv * 9.0) - 0.5) * 0.03))
+      * smoothstep(0.12, 0.2, uv.x) * smoothstep(0.88, 0.8, uv.x) * (0.55 + 0.45 * step(0.3, pnoise(vec2(uv.x * 300.0, uv.y * 20.0))));
+    back = mix(back, vec3(0.012, 0.01, 0.009), stroke * 0.85);
+    vec2 sq = abs(uv - vec2(0.62, 0.58)) * vec2(1.0, 0.62);
+    float seal = step(max(sq.x, sq.y), 0.045 + (pnoise(uv * 180.0) - 0.5) * 0.004);
+    float glyph = step(0.55, pnoise(uv * 160.0)) * step(max(sq.x, sq.y), 0.036);
+    back = mix(back, vec3(0.62, 0.07, 0.03) * (0.85 + 0.15 * pnoise(uv * 300.0)), seal * (1.0 - glyph * 0.85));
+    vec3 col = gl_FrontFacing ? front : back;
     // Each facet's own normal (the folds are flat panels), toward the camera.
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     float light = 0.62 + 0.38 * max(dot(n, uKey), 0.0);
@@ -117,7 +145,7 @@ const sheetMaterial = (map: Texture) =>
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec4 uHoles[${PIECE_COUNT}];
+      uniform vec4 uHoles[${PIECE_COUNT}]; uniform vec2 uSize;
       ${SHADE}
       void main(){
         vec2 img = vec2(vUv.x, 1.0 - vUv.y);
@@ -126,7 +154,10 @@ const sheetMaterial = (map: Texture) =>
           vec4 h = uHoles[k];
           if (img.x > h.x && img.x < h.z && img.y > h.y && img.y < h.w) hole = true;
         }
-        gl_FragColor = vec4(shade(vUv, hole), uOpacity);
+        // washi's deckled edge, the fibres showing where it thins
+        float dk = deckle(vUv, uSize / max(uSize.x, uSize.y));
+        if (dk < 0.02) discard;
+        gl_FragColor = vec4(shade(vUv, hole), uOpacity * dk);
         ${COLORSPACE}
       }`,
   });
@@ -157,12 +188,14 @@ const pieceMaterial = (map: Texture, rect: Rect) =>
       ${SHADE}
       void main(){
         vec2 img = vec2(mix(uRect.x, uRect.z, vUv.x), mix(uRect.w, uRect.y, vUv.y));
-        gl_FragColor = vec4(shade(vec2(img.x, 1.0 - img.y), false), uOpacity);
+        float dk = deckle(vUv, vec2(1.0));
+        if (dk < 0.02) discard;
+        gl_FragColor = vec4(shade(vec2(img.x, 1.0 - img.y), false), uOpacity * dk);
         ${COLORSPACE}
       }`,
   });
 
-/** The paper space behind the page: warm dark clay, a soft pool of light where the page hangs. */
+/** The space behind the page: a sumi wash, mottled, a softer pool of it where the page hangs. */
 const backdropMaterial = () =>
   new ShaderMaterial({
     depthWrite: false,
@@ -177,16 +210,17 @@ const backdropMaterial = () =>
       void main(){
         vec2 c = (vUv - vec2(0.5, 0.53)) * vec2(1.7, 1.0);
         float pool = exp(-dot(c, c) * 110.0);
-        vec3 edge = vec3(0.006, 0.004, 0.003);
-        vec3 warm = vec3(0.07, 0.036, 0.019);
-        vec3 col = mix(edge, warm, pool * uLight) * (0.94 + 0.12 * pnoise(vUv * vec2(90.0, 50.0)));
+        vec3 edge = vec3(0.012, 0.01, 0.008);
+        vec3 wash = vec3(0.075, 0.062, 0.045);
+        float mottle = 0.8 + 0.35 * pnoise(vUv * vec2(7.0, 4.0)) + 0.1 * pnoise(vUv * vec2(90.0, 50.0));
+        vec3 col = mix(edge, wash, pool * uLight) * mottle;
         gl_FragColor = vec4(col, 1.0);
         ${COLORSPACE}
       }`,
   });
 
 /** Its clear colour, linear (the backdrop's edge). */
-export const PAPER_BG = new Color(0.006, 0.004, 0.003);
+export const PAPER_BG = new Color(0.012, 0.01, 0.008);
 
 interface Sheet {
   group: Group;

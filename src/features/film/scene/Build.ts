@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
+  Color,
   Group,
   Mesh,
   PlaneGeometry,
@@ -16,23 +16,36 @@ import { HUD_COUNT, LAYOUTS, PIECE_COUNT, fitFov, PIECE_NAMES, landing, pageCent
 import { COLORSPACE, own, seeded, type Owned } from './common';
 
 /*
- * Beat 3, a website builds itself (spec §6): past the glass, an endless blue
- * blueprint. The outlines of the client's site draw themselves, its pieces
- * (sliced from a real screenshot of the live site) fly in blueprint-mono,
- * click into place with a little overshoot and flood with colour, and the
- * page turns to face you and settles. On a portrait phone the page is the
+ * Beat 3, a website builds itself (spec §6, in ink §8i): past the glass, a
+ * sheet of washi. The client's site is first SKETCHED on it in brush lines (a
+ * painter's underdrawing: loose construction strokes, thick and thin, ink
+ * pooling at their ends, dry where the brush runs out), its pieces (sliced
+ * from a real screenshot of the live site) fly in as ink wash, settle into
+ * place and the real colours flood in; the page turns to face you and settles. On a portrait phone the page is the
  * site's phone layout (the 390 px shot), filling most of the screen; on a
  * desktop, its desktop layout (spec §8d). All of it is driven by the frame.
  *
  * Spec §8e: it also finds where the blueprint HUD's labels point (each
  * piece's anchor on screen, `anchors`), and in beat 4 it disarms: a mouse
  * over the page (or a finger held on it) separates it into its layers, the
- * pieces lifting to different depths over the blueprint frame, its outlines
+ * pieces lifting to different depths over the sketched frame, its outlines
  * back, the page turning a little toward the pointer. The disarm is
  * interaction state (damped by the scene), layered over the frame's pose.
  */
 
-const BLUE = [0.247, 0.525, 1.0] as const;
+/** Washi and sumi, linear (the build's shaders write through three's colour management). */
+const WASHI = [0.88, 0.81, 0.66] as const;
+const SUMI = [0.006, 0.005, 0.004] as const;
+/** The build's ground past the glass: washi (FilmScene's background there). */
+export const BUILD_BG = new Color(...WASHI);
+const glsl = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(3)).join(', ')})`;
+/** Shared by the build's shaders: a cheap value noise for paper, wash and dry brush. */
+const INK_NOISE = /* glsl */ `
+  float ihash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float inoise(vec2 p){
+    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(ihash(i), ihash(i + vec2(1, 0)), f.x), mix(ihash(i + vec2(0, 1)), ihash(i + vec2(1, 1)), f.x), f.y);
+  }`;
 
 /** A rectangle of the shot as a share of it: [x0, y0, x1, y1], y down. */
 export type Rect = [number, number, number, number];
@@ -65,55 +78,50 @@ const FLIGHTS: Record<Layout, Record<PieceName, Flight>> = {
   },
 };
 
-/** Infinite-feeling blueprint grid: anti-aliased lines, fog, a reveal wave from the landing point. */
-const gridMaterial = (wall: boolean) =>
+/**
+ * The washi the build stands on: paper with a fibre tooth and soft ink-wash clouds, a wet bloom of wash
+ * spreading from the landing point (the reveal), fading into the paper with distance. No grid, no lines.
+ */
+const washiMaterial = (wall: boolean) =>
   new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
     toneMapped: false,
     uniforms: {
-      uColor: { value: new Vector3(...BLUE) },
       uCam: { value: new Vector3() },
       uOrigin: { value: new Vector3() },
       uReveal: { value: 0 },
-      uOpacity: { value: wall ? 0.17 : 1 },
+      uOpacity: { value: wall ? 0.35 : 1 },
       uFog: { value: wall ? 0.012 : 0.03 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
       void main(){ vec4 w = modelMatrix * vec4(position,1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uColor, uCam, uOrigin; uniform float uReveal, uOpacity, uFog;
+      uniform vec3 uCam, uOrigin; uniform float uReveal, uOpacity, uFog;
       varying vec3 vWorld;
-      float grid(vec2 p, float s, float w){
-        vec2 q = p / s;
-        vec2 fw = fwidth(q);
-        vec2 g = abs(fract(q - 0.5) - 0.5) / (fw * w);
-        float l = 1.0 - min(min(g.x, g.y), 1.0);
-        return l * clamp(1.0 - max(fw.x, fw.y) * 1.6, 0.0, 1.0);
-      }
+      ${INK_NOISE}
       void main(){
         vec2 p = ${wall ? 'vWorld.xy' : 'vWorld.xz'};
-        float minor = grid(p, 1.0, 1.0);
-        float major = grid(p, 5.0, 1.6);
+        vec3 paper = ${glsl(WASHI)} * (0.96 + 0.05 * inoise(p * 9.0) + 0.03 * inoise(p * 40.0));
+        // soft ink-wash clouds laid on the paper, and the reveal: a wet bloom spreading from the landing
+        float wash = smoothstep(0.55, 0.9, inoise(p * 0.08) * 0.7 + inoise(p * 0.3) * 0.3);
+        float rd = ${wall ? 'distance(vWorld.xy, uOrigin.xy) * 0.6 + 14.0' : 'distance(vWorld.xz, uOrigin.xz)'};
+        float reveal = 1.0 - smoothstep(uReveal - 8.0, uReveal, rd + (inoise(p * 0.5) - 0.5) * 6.0);
+        float edge = exp(-pow((rd - uReveal) * 0.25, 2.0)) * step(0.01, uReveal) * (1.0 - smoothstep(90.0, 140.0, uReveal));
         float d = distance(vWorld, uCam);
         float fog = exp(-pow(d * uFog, 1.5));
-        float rd = ${wall ? 'distance(vWorld.xy, uOrigin.xy) * 0.6 + 14.0' : 'distance(vWorld.xz, uOrigin.xz)'};
-        float reveal = 1.0 - smoothstep(uReveal - 8.0, uReveal, rd);
-        float edge = exp(-pow((rd - uReveal) * 0.35, 2.0)) * step(0.01, uReveal) * (1.0 - smoothstep(90.0, 140.0, uReveal));
-        float lines = minor * 0.16 + major * 0.55;
-        vec3 col = uColor * (lines * reveal + (lines + 0.06) * edge * 1.6);
-        gl_FragColor = vec4(col * fog * uOpacity, 1.0);
+        float ink = (wash * 0.1 * reveal + edge * 0.12) * fog;
+        gl_FragColor = vec4(mix(paper, ${glsl(SUMI)}, ink), uOpacity * (0.25 + 0.75 * reveal) * fog);
         ${COLORSPACE}
       }`,
   });
 
+/** Ink spatter drifting between the glass and the page: small dark specks (the dust of the old blueprint). */
 const dustMaterial = () =>
   new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
     toneMapped: false,
     uniforms: { uScale: { value: 300 }, uOpacity: { value: 0 }, uTime: { value: 0 } },
     vertexShader: /* glsl */ `
@@ -121,7 +129,7 @@ const dustMaterial = () =>
       void main(){
         vec3 p = position + vec3(sin(uTime * 0.3 + aSeed * 6.0), cos(uTime * 0.25 + aSeed * 4.0), 0.0) * 0.15;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = uScale * (0.025 + 0.035 * aSeed) / -mv.z;
+        gl_PointSize = uScale * (0.012 + 0.02 * aSeed) / -mv.z;
         vSeed = aSeed;
         gl_Position = projectionMatrix * mv;
       }`,
@@ -129,15 +137,20 @@ const dustMaterial = () =>
       uniform float uOpacity; varying float vSeed;
       void main(){
         float d = length(gl_PointCoord - 0.5);
-        float a = smoothstep(0.5, 0.0, d);
-        gl_FragColor = vec4(vec3(0.45, 0.68, 1.0) * a * uOpacity * (0.35 + 0.65 * vSeed), 1.0);
+        float a = smoothstep(0.5, 0.2, d) * uOpacity * (0.25 + 0.5 * vSeed);
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(${glsl(SUMI)}, a);
         ${COLORSPACE}
       }`,
   });
 
 const OUTLINES = PIECE_COUNT + 1;
 
-/** Stroke-drawn outline ribbons: one draw call for every rectangle, each with its own draw progress. */
+/**
+ * The underdrawing: brush strokes, one draw call for every rectangle, each drawn in with its own progress.
+ * Thick and thin along the stroke, ink pooling where the brush lands and lifts (each side's two ends), dry
+ * where it runs out, the wet head of the stroke darkest. Sumi on washi; the disarm's glow is vermilion.
+ */
 const outlineMaterial = () =>
   new ShaderMaterial({
     transparent: true,
@@ -152,27 +165,33 @@ const outlineMaterial = () =>
     },
     vertexShader: /* glsl */ `
       uniform float uDraw[${OUTLINES}]; uniform float uGlow[${OUTLINES}]; uniform float uZ[${OUTLINES}]; uniform float uThick;
-      attribute vec2 aOff; attribute float aT; attribute float aId;
-      varying float vT; varying float vDraw; varying float vGlow;
+      attribute vec2 aOff; attribute float aT; attribute float aId; attribute float aS;
+      varying float vT; varying float vDraw; varying float vGlow; varying float vS; varying float vSide;
       void main(){
         int i = int(aId + 0.5);
-        vec3 p = position + vec3(aOff * uThick, uZ[i]);
-        vT = aT; vDraw = uDraw[i]; vGlow = uGlow[i];
+        // the brush's press: pooling at both ends of a side, swelling and thinning along it
+        float press = 0.7 + 0.9 * exp(-aS * 9.0) + 0.6 * exp(-(1.0 - aS) * 12.0) + 0.35 * sin(aT * 53.0 + aId * 1.7);
+        vec3 p = position + vec3(aOff * uThick * 1.6 * press, uZ[i]);
+        vT = aT; vDraw = uDraw[i]; vGlow = uGlow[i]; vS = aS; vSide = sign(aOff.x + aOff.y + 1e-4);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uFade; varying float vT; varying float vDraw; varying float vGlow;
+      uniform float uFade; varying float vT; varying float vDraw; varying float vGlow; varying float vS; varying float vSide;
+      ${INK_NOISE}
       void main(){
         if (vT > vDraw || vDraw <= 0.0) discard;
-        float head = smoothstep(vDraw - 0.05, vDraw, vT) * step(vDraw, 0.999);
-        vec3 col = mix(vec3(0.28, 0.56, 1.0), vec3(0.85, 0.94, 1.0), max(head, vGlow));
-        float a = uFade * (0.9 + head) + vGlow;
-        gl_FragColor = vec4(col * (1.0 + head * 1.5 + vGlow * 2.0), clamp(a, 0.0, 1.0));
+        // dry brush: bristle streaks along the stroke, more toward a side's end
+        float bristle = inoise(vec2(vT * 900.0, vSide * 3.0 + vS * 2.0));
+        if (bristle < 0.22 * smoothstep(0.35, 1.0, vS)) discard;
+        float head = smoothstep(vDraw - 0.04, vDraw, vT) * step(vDraw, 0.999);
+        vec3 col = mix(${glsl(SUMI)}, vec3(0.62, 0.09, 0.03), vGlow * 0.8);
+        float a = uFade * (0.78 + 0.22 * head) + vGlow * 0.5;
+        gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
         ${COLORSPACE}
       }`,
   });
 
-/** A slice of the real site. Blueprint-mono while flying, colour floods out from the centre when it clicks in. */
+/** A slice of the real site. Ink wash on washi while flying, its real colour floods out from the centre when it settles. */
 const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
   new ShaderMaterial({
     transparent: true,
@@ -194,6 +213,7 @@ const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
       uniform sampler2D uMap; uniform vec4 uRect; uniform vec4 uHoles[${PIECE_COUNT}];
       uniform float uFlood, uFlash, uEdge, uOpacity, uScan;
       varying vec2 vUv;
+      ${INK_NOISE}
       void main(){
         vec2 img = vec2(mix(uRect.x, uRect.z, vUv.x), mix(uRect.w, uRect.y, vUv.y));
         vec3 c = texture2D(uMap, vec2(img.x, 1.0 - img.y)).rgb;
@@ -202,23 +222,25 @@ const pieceMaterial = (map: Texture, rect: Rect, holes: Rect[] = []) =>
           vec4 h = uHoles[i];
           if (img.x > h.x && img.x < h.z && img.y > h.y && img.y < h.w) hole = true;
         }
-        if (hole) c = vec3(0.004, 0.006, 0.016);
+        vec3 paper = ${glsl(WASHI)} * (0.97 + 0.04 * inoise(vUv * 300.0));
+        if (hole) c = paper;
+        // the ink-wash version of the site: its darks in sumi, its lights left as paper
         float lum = dot(c, vec3(0.299, 0.587, 0.114));
-        vec3 mono = (vec3(0.01, 0.025, 0.07) + vec3(0.25, 0.5, 1.0) * pow(lum, 0.7) * 0.9) * (0.82 + 0.18 * sin(vUv.y * 260.0));
-        // flood: a circle of colour growing from the centre, with a bright front
-        float r = length((vUv - 0.5) * vec2(1.6, 1.0));
+        vec3 mono = mix(paper, ${glsl(SUMI)}, pow(1.0 - lum, 1.4) * 0.82);
+        // flood: the real colours spread from the centre like ink into wet paper, a darker wet front
+        float r = length((vUv - 0.5) * vec2(1.6, 1.0)) + (inoise(vUv * 14.0) - 0.5) * 0.05;
         float R = uFlood * 1.15;
         float inside = 1.0 - smoothstep(R - 0.08, R, r);
         float front = exp(-pow((r - R) * 18.0, 2.0)) * step(0.001, uFlood) * (1.0 - uFlood);
-        vec3 col = mix(mono, c, inside) + vec3(0.7, 0.85, 1.0) * front * 0.9;
-        // edge glow on the click
+        vec3 col = mix(mix(mono, c, inside), ${glsl(SUMI)}, front * 0.35);
+        // the settle: its edge inked as it lands (and as it is disarmed)
         vec2 e = min(vUv, 1.0 - vUv);
         float edge = exp(-min(e.x * 1.6, e.y) * 40.0);
-        col += vec3(0.75, 0.88, 1.0) * edge * (uFlash * 1.4 + uEdge) + vec3(0.12, 0.2, 0.4) * uFlash;
-        // scan reveal (the frame): top to bottom with a bright line
+        col = mix(col, ${glsl(SUMI)}, clamp(edge * (uFlash * 0.9 + uEdge * 0.7), 0.0, 0.85));
+        // the frame drawn in top to bottom, behind a wet line of ink
         float y = 1.0 - vUv.y;
         if (y > uScan) discard;
-        col += vec3(0.5, 0.75, 1.0) * exp(-pow((y - uScan) * 90.0, 2.0)) * step(uScan, 0.999) * 1.6;
+        col = mix(col, ${glsl(SUMI)}, exp(-pow((y - uScan) * 90.0, 2.0)) * step(uScan, 0.999) * 0.7);
         gl_FragColor = vec4(col, uOpacity);
         ${COLORSPACE}
       }`,
@@ -244,6 +266,7 @@ function outlineGeometry(rects: Box[], over: number): BufferGeometry {
   const off: number[] = [];
   const ts: number[] = [];
   const ids: number[] = [];
+  const sides: number[] = [];
   const index: number[] = [];
   rects.forEach((r, id) => {
     const pts = [
@@ -268,16 +291,17 @@ function outlineGeometry(rects: Box[], over: number): BufferGeometry {
       const t1 = (acc + lens[i]) / total;
       acc += lens[i];
       const base = pos.length / 3;
-      for (const [x, y, t, side] of [
-        [ax - dx * over, ay - dy * over, t0, 1],
-        [ax - dx * over, ay - dy * over, t0, -1],
-        [bx + dx * over, by + dy * over, t1, 1],
-        [bx + dx * over, by + dy * over, t1, -1],
+      for (const [x, y, t, side, s0] of [
+        [ax - dx * over, ay - dy * over, t0, 1, 0],
+        [ax - dx * over, ay - dy * over, t0, -1, 0],
+        [bx + dx * over, by + dy * over, t1, 1, 1],
+        [bx + dx * over, by + dy * over, t1, -1, 1],
       ]) {
         pos.push(x, y, 0);
         off.push(nx * side * 0.5, ny * side * 0.5);
         ts.push(t);
         ids.push(id);
+        sides.push(s0);
       }
       index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
@@ -287,6 +311,7 @@ function outlineGeometry(rects: Box[], over: number): BufferGeometry {
   g.setAttribute('aOff', new BufferAttribute(new Float32Array(off), 2));
   g.setAttribute('aT', new BufferAttribute(new Float32Array(ts), 1));
   g.setAttribute('aId', new BufferAttribute(new Float32Array(ids), 1));
+  g.setAttribute('aS', new BufferAttribute(new Float32Array(sides), 1));
   g.setIndex(index);
   return g;
 }
@@ -331,13 +356,13 @@ export interface Build {
 export function createBuild(initial: Layout, shot: Shot): Build {
   const owned: Owned = [];
   const group = new Group();
-  group.name = 'blueprint';
+  group.name = 'sketch';
   group.visible = false;
 
-  const ground = new Mesh(own(owned, new PlaneGeometry(700, 700)), own(owned, gridMaterial(false)));
+  const ground = new Mesh(own(owned, new PlaneGeometry(700, 700)), own(owned, washiMaterial(false)));
   ground.rotation.x = -Math.PI / 2;
   ground.renderOrder = -2;
-  const wall = new Mesh(own(owned, new PlaneGeometry(400, 160)), own(owned, gridMaterial(true)));
+  const wall = new Mesh(own(owned, new PlaneGeometry(400, 160)), own(owned, washiMaterial(true)));
   wall.renderOrder = -2;
   group.add(ground, wall);
   const grids = [ground.material, wall.material] as const;
@@ -470,7 +495,7 @@ export function createBuild(initial: Layout, shot: Shot): Build {
         m.uniforms.uCam.value.copy(camera.position);
         m.uniforms.uReveal.value = f.grid;
       }
-      // Lite: the grid fades out at half the distance (fewer lit fragments) and half the dust.
+      // Lite: the washi fades out at half the distance (fewer fragments) and half the spatter.
       ground.material.uniforms.uFog.value = lite ? 0.06 : 0.03;
       wall.material.uniforms.uFog.value = lite ? 0.024 : 0.012;
       dustGeo.setDrawRange(0, lite ? DUST / 2 : DUST);
@@ -498,7 +523,7 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       page.frame.visible = f.scan > 0;
       fu.uScan.value = f.scan;
       fu.uOpacity.value = dim;
-      // Disarmed, the frame drains back to the blueprint (a bright front sweeping in), its empty slots showing.
+      // Disarmed, the frame drains back to the ink sketch (a wet front sweeping in), its empty slots showing.
       fu.uFlood.value = 2 * (1 - disarm);
 
       for (let i = 0; i < PIECE_COUNT; i++) {

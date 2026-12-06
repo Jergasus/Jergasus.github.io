@@ -207,6 +207,16 @@ for (const viewport of SIZES) {
       expect(at.frame.crossed).toBe(true);
       expect(at.frame.paper).toBe(false);
       expect(at.frame.build).toBeGreaterThan(0);
+      // Task 5c: a brush sketch on washi, never the old blue blueprint: the view, mid-build, is warm paper
+      // the ground: a strip down the view's left edge, clear of the page (it never reaches the edge)
+      const vh = page.viewportSize()!.height;
+      const shot = await page.screenshot({ clip: { x: 0, y: Math.round(vh * 0.35), width: 8, height: Math.round(vh * 0.3) } });
+      const { data } = await (await import('sharp')).default(shot).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const mean = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 3) for (let c = 0; c < 3; c++) mean[c] += data[i + c] / (data.length / 3);
+      test.info().annotations.push({ type: 'build ground (sRGB mean, left edge)', description: mean.map((v) => v.toFixed(0)).join(' ') });
+      expect(mean[2]).toBeLessThanOrEqual(mean[0]);
+      expect(mean[0]).toBeGreaterThan(170);
       await storyTo(page, HOLD);
       expect((await state(page)).frame.explore).toBe(1);
       await expect(page.locator('[data-film-explore="le-tigre-cakes"]')).toHaveAttribute('data-shown', '');
