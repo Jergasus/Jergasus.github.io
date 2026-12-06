@@ -35,10 +35,12 @@ export const SHOP_PARAM = 'tienda';
 interface Saved {
   p: number;
   y: number;
+  /** The view and the film's wrapper as they were: unchanged, the plaza comes back on the very pixel it left. */
+  view: { w: number; h: number; film: number };
   pan: { x: number; z: number };
 }
 
-let saved: Saved = { p: 1, y: 0, pan: { x: 0, z: 0 } };
+let saved: Saved = { p: 1, y: 0, view: { w: 0, h: 0, film: 0 }, pan: { x: 0, z: 0 } };
 /** The Navigation API key of the plaza's entry, just under ours (null without the API). */
 let plazaKey: string | null = null;
 let opener: HTMLElement | null = null;
@@ -119,7 +121,12 @@ export function enterShop(slug: string, { from = null, deep = false }: { from?: 
   const shop = filmState.shop;
   if (!storyOf(slug) || shop.slug || filmState.live) return false;
   const hub = filmState.hub;
-  saved = { p: filmState.target, y: window.scrollY, pan: { x: hub.target.x, z: hub.target.z } };
+  saved = {
+    p: filmState.target,
+    y: window.scrollY,
+    view: { w: window.innerWidth, h: window.innerHeight, film: filmWrapper()?.getBoundingClientRect().height ?? 0 },
+    pan: { x: hub.target.x, z: hub.target.z },
+  };
   opener = from;
   holdRestoration();
   if (!deep) pushStory(slug);
@@ -179,11 +186,14 @@ export function finishReturn(): void {
   shop.fly = filmState.ready ? 'out' : null;
   showStory(null);
   const film = filmWrapper();
-  // The view may have changed size meanwhile (a rotated phone): the same progress, not the same pixel.
+  // The view may have changed size meanwhile (a rotated phone): the same progress, not the same pixel. Unchanged,
+  // the very pixel it left (WebKit truncates a fractional scroll offset, so a recomputed one could land 1 px off).
   let y = saved.y;
   if (film) {
     const rect = film.getBoundingClientRect();
-    y = scrollForProgress(saved.p, rect.top + window.scrollY, rect.height, window.innerHeight);
+    const v = saved.view;
+    if (v.w !== window.innerWidth || v.h !== window.innerHeight || v.film !== rect.height)
+      y = scrollForProgress(saved.p, rect.top + window.scrollY, rect.height, window.innerHeight);
   }
   window.scrollTo({ top: y, behavior: 'instant' });
   filmState.target = filmState.p = saved.p;
