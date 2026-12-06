@@ -5,7 +5,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { FILM_HEIGHT_VH, FIRST_CASE, beatByAnchor, beatMid, type Beat } from '@/content/story';
 import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
+import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
+
 import { connectPond, onPond, openPond } from './pond';
 import { detectTier } from '@/features/stage/detectTier';
 import { ErrorBoundary } from '@/features/stage/ErrorBoundary';
@@ -24,6 +26,10 @@ import { cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop, ta
 import { SHOP_STORY, shopFrameAt } from './shopTimeline';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
+
+/** The film's grounds behind words (sRGB): the opening's dark wall and the ink world's washi. */
+const INK_WALL = [30, 24, 20];
+const INK_PAPER = [242, 233, 213];
 
 const FilmScene = dynamic(() => import('./scene/FilmScene'), { ssr: false });
 
@@ -284,7 +290,16 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
   }, []);
 
   // Headings and key words brighten like wet ink near the cursor or a finger (spec §8h, inkWords.ts).
-  useEffect(() => connectInkWords(), []);
+  useEffect(
+    () =>
+      connectInkWords({
+        // What the film draws behind a word with no ground of its own: the scroll's dark wall, else the washi.
+        backdrop: () => (!filmState.canvas ? null : filmState.onScroll ? INK_WALL : INK_PAPER),
+      }),
+    [],
+  );
+  // The visible ink cursor: the brush tip and the drying trail (inkCursor.ts).
+  useEffect(() => connectInkCursor(), []);
   // The koi pond dive's history, Esc and close (pond.ts).
   useEffect(() => connectPond(), []);
 

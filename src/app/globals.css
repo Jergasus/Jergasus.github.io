@@ -2806,22 +2806,23 @@ html[data-hub] [data-whatsapp-pill] {
 }
 
 /*
- * The cursor in ink on words (spec §8h, inkWords.ts): a heading or key word near the cursor or a finger takes a
- * wet-ink sheen, a halo of its own colour (a light word glows brighter, dark ink bleeds deeper). Its glyphs keep
- * their colour, so their contrast with the ground never drops (no filter). Decoration only. Under reduced motion
- * nothing tracks: a word takes the same sheen, static, while hovered or focused.
+ * The cursor in ink on words (spec §8h, inkWords.ts): a heading or key word near the cursor or a finger turns
+ * to wet ink. Its colour moves away from its ground toward --ink-to (darker on a light ground, paler on a dark
+ * one: its contrast only ever rises), with a soft bleed of that ink and a thin vermilion glint. Decoration only.
+ * Under reduced motion nothing tracks: a hovered or focused word takes the bleed and the glint, static.
  */
 [data-ink-lit] {
+  color: color-mix(in srgb, var(--ink-base, currentColor) calc(100% - var(--ink-a, 0) * 70%), var(--ink-to, currentColor));
   text-shadow:
-    0 0 calc(var(--ink-a, 0) * 0.45em) color-mix(in srgb, currentColor calc(var(--ink-a, 0) * 75%), transparent),
-    0 0 calc(var(--ink-a, 0) * 0.12em) color-mix(in srgb, currentColor calc(var(--ink-a, 0) * 60%), transparent);
+    0 0 calc(var(--ink-a, 0) * 0.4em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 45%), transparent),
+    calc(var(--ink-a, 0) * 0.035em) calc(var(--ink-a, 0) * 0.05em) 0 color-mix(in srgb, #d6402a calc(var(--ink-a, 0) * 60%), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
   :is(h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]):is(:hover, :focus-visible) {
     text-shadow:
-      0 0 0.45em color-mix(in srgb, currentColor 75%, transparent),
-      0 0 0.12em color-mix(in srgb, currentColor 60%, transparent);
+      0 0 0.4em color-mix(in srgb, currentColor 45%, transparent),
+      0.035em 0.05em 0 color-mix(in srgb, #d6402a 60%, transparent);
   }
 }
 
@@ -2941,3 +2942,41 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   background: transparent;
 }
 
+
+/*
+ * The visible ink cursor (inkCursor.ts): the trail's one canvas over the page (below the pond's panel and the
+ * live site), and the brush tip. On a fine pointer the tip replaces the native arrow; links, buttons, fields
+ * and a hovered stall keep their native cursor (the tip steps aside there).
+ */
+.ink-trail {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.ink-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 70;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0 0 -2px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html[data-ink-tip] .ink-tip {
+    opacity: 1;
+  }
+  html[data-ink-tip],
+  html[data-ink-tip] body,
+  html[data-ink-tip] body :not(a, a *, button, button *, [role="button"], [role="button"] *, input, select, textarea, label, label *, summary, [contenteditable]) {
+    cursor: none;
+  }
+}

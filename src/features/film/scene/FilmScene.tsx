@@ -622,7 +622,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         // one lit stall at a time: another is taken only once the last has faded out (never snapped off)
         if (want >= 0 && hub.lit < 0) hub.lit = want;
         const toward = want >= 0 && want === hub.lit ? 1 : 0;
-        hub.glow = damp(hub.glow, toward, 9, dt);
+        // eased in and out (a lantern catching, then settling), never snapped
+        hub.glow = damp(hub.glow, toward, 5, dt);
         if (hub.glow < 0.02 && !toward) {
           hub.glow = 0;
           hub.lit = want;

@@ -1,0 +1,144 @@
+/*
+ * The visible ink cursor (spec §8h, owner's addition to Task 4e):
+ *  - on a fine pointer, a brush tip follows the cursor; the native cursor stays on links, buttons and fields
+ *    (and over a stall the plaza's own pointer), where the tip steps aside;
+ *  - the cursor, and a finger dragging, leave a trail of ink wash that dries away in DRY seconds, drawn on one
+ *    fixed 2D canvas that is only redrawn while some of it is still wet.
+ * Decoration only (aria-hidden, no pointer events). Under reduced motion neither is made: the words keep their
+ * static highlight (inkWords.ts, globals.css).
+ */
+
+/** How long the trail takes to dry (s). */
+export const DRY = 1.2;
+
+/** One dab of the trail: where, when (s, the page's clock), how wide (CSS px). */
+export interface Dab {
+  x: number;
+  y: number;
+  t: number;
+  r: number;
+}
+
+/** How much of a dab is left at age `age` (s): 1 wet .. 0 dry. Pure. */
+export const wetness = (age: number): number => (age >= DRY ? 0 : age <= 0 ? 1 : (1 - age / DRY) ** 1.4);
+
+/** The dabs still wet at time `now` (s), oldest first. Pure. */
+export const wetDabs = (dabs: readonly Dab[], now: number): Dab[] => dabs.filter((d) => now - d.t < DRY);
+
+/** What the native cursor keeps (the tip steps aside over it). */
+const NATIVE = 'a, button, [role="button"], input, select, textarea, label, summary, [contenteditable]';
+
+export function connectInkCursor(): () => void {
+  if (typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => undefined;
+  const html = document.documentElement;
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+
+  /* the trail: one canvas over the page, its own size in device pixels */
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.dataset.inkTrail = '';
+  canvas.dataset.live = '0';
+  canvas.className = 'ink-trail';
+  document.body.append(canvas);
+  const g = canvas.getContext('2d');
+  let dpr = 1;
+  const size = () => {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+  };
+  size();
+  let dabs: Dab[] = [];
+  let frame = 0;
+  const now = () => performance.now() / 1000;
+  const draw = () => {
+    frame = 0;
+    if (!g) return;
+    const t = now();
+    dabs = wetDabs(dabs, t);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.lineCap = 'butt'; // segments meet without overlapping (no beads of doubled wash)
+    g.lineJoin = 'round';
+    for (let i = 1; i < dabs.length; i++) {
+      const [a, b] = [dabs[i - 1], dabs[i]];
+      if (b.t - a.t > 0.25) continue; // a new stroke (the pointer lifted or rested)
+      const age = t - b.t;
+      const w = wetness(age);
+      // the wash: wide and pale, spreading a little as it dries; a darker wet core while it is fresh
+      g.strokeStyle = `rgba(22, 17, 14, ${0.1 * w})`;
+      g.lineWidth = b.r * 2 * (1 + 0.6 * (1 - w));
+      g.beginPath();
+      g.moveTo(a.x, a.y);
+      g.lineTo(b.x, b.y);
+      g.stroke();
+      g.strokeStyle = `rgba(16, 12, 10, ${0.22 * w * w})`;
+      g.lineWidth = b.r * 0.7;
+      g.stroke();
+    }
+    canvas.dataset.live = String(dabs.length);
+    if (dabs.length) frame = requestAnimationFrame(draw);
+  };
+  let last: Dab | null = null;
+  const add = (x: number, y: number) => {
+    const t = now();
+    if (last && Math.hypot(x - last.x, y - last.y) < 3) return;
+    const speed = last ? Math.hypot(x - last.x, y - last.y) / Math.max(t - last.t, 1 / 120) : 0;
+    const r = Math.max(3, 9 - speed / 400); // a quick stroke is thinner
+    last = { x, y, t, r };
+    dabs.push(last);
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+
+  /* the brush tip (fine pointers only) */
+  const tip = document.createElement('div');
+  tip.setAttribute('aria-hidden', 'true');
+  tip.dataset.inkTip = '';
+  tip.className = 'ink-tip';
+  tip.innerHTML =
+    '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M2 2 C 8 3, 16 9, 21 18 C 22.5 21, 19.5 23, 17.5 21 C 12 16, 5 9, 2 2 Z" fill="#14100d" stroke="#f6efe0" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  document.body.append(tip);
+  const setTip = (on: boolean) => {
+    if (on) html.dataset.inkTip = '';
+    else delete html.dataset.inkTip;
+  };
+
+  const move = (e: PointerEvent) => {
+    const touchDrag = e.pointerType !== 'mouse' && e.buttons > 0;
+    if (e.pointerType === 'mouse' || touchDrag) add(e.clientX, e.clientY);
+    if (e.pointerType === 'mouse' && fine.matches) {
+      tip.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+      const over = e.target instanceof Element && e.target.closest(NATIVE);
+      setTip(!over && html.dataset.hubHover === undefined);
+    }
+  };
+  const lift = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') last = null;
+  };
+  const out = (e: PointerEvent) => {
+    if (!e.relatedTarget) {
+      setTip(false);
+      last = null;
+    }
+  };
+  const opts = { passive: true } as const;
+  window.addEventListener('pointermove', move, opts);
+  window.addEventListener('pointerdown', move, opts);
+  window.addEventListener('pointerup', lift, opts);
+  window.addEventListener('pointercancel', lift, opts);
+  window.addEventListener('pointerout', out, opts);
+  window.addEventListener('resize', size, opts);
+  return () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerdown', move);
+    window.removeEventListener('pointerup', lift);
+    window.removeEventListener('pointercancel', lift);
+    window.removeEventListener('pointerout', out);
+    window.removeEventListener('resize', size);
+    cancelAnimationFrame(frame);
+    setTip(false);
+    canvas.remove();
+    tip.remove();
+  };
+}

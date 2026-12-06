@@ -777,14 +777,10 @@ test('the cursor in ink reveals nothing: a hover adds no content, every stall is
   await expect.poll(async () => (await lit(page)).glow, READY).toBeGreaterThan(0.9);
   expect(await page.locator('body').ariaSnapshot()).toBe(before);
   const word = page.locator('h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]').filter({ visible: true }).first();
-  const colour = await word.evaluate((e) => getComputedStyle(e).color);
   const b = (await word.boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await expect(word).toHaveAttribute('data-ink-lit', '', READY);
-  // lit like wet ink: a halo of its own colour; its glyphs' colour unchanged and no filter, so its contrast holds
-  const sheen = await word.evaluate((e) => ({ colour: getComputedStyle(e).color, filter: getComputedStyle(e).filter, shadow: getComputedStyle(e).textShadow }));
-  expect(sheen.colour).toBe(colour);
-  expect(sheen.filter).toBe('none');
-  expect(sheen.shadow).not.toBe('none');
+  // wet ink: no filter (its contrast is checked in cursor.spec.ts: it only ever rises)
+  expect(await word.evaluate((e) => getComputedStyle(e).filter)).toBe('none');
   expect(await page.locator('body').ariaSnapshot()).toBe(before);
 });

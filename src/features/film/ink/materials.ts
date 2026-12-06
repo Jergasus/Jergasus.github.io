@@ -170,7 +170,8 @@ void main(){
   float near = 1.0 - smoothstep(2.2, 3.2, distance(w.xz, uLitAt.xz));
   float hang = clamp((uLitTop - w.y) / 1.1, 0.0, 1.0);
   float gust = 0.6 * sin(uTime * 3.1 + w.x * 1.7) + 0.4 * sin(uTime * 5.3 + w.z * 2.3);
-  w.xz += uLitFwd * (0.14 + 0.1 * gust) * hang * hang * near * uLit;
+  w.xz += uLitFwd * (0.3 + 0.2 * gust) * hang * hang * near * uLit;
+  w.y += 0.06 * hang * near * uLit * (0.5 + 0.5 * gust);
   #endif
   vW = w.xyz;
   vN = normalize(mat3(M) * normal);
@@ -265,7 +266,7 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         col = mix(P, uGlow, r * (1.0 - 0.6 * m));
         // the lit stall's lantern: its paper glows brighter and warmer
         float lit = (1.0 - smoothstep(2.4, 3.4, distance(vW.xz, uLitAt.xz))) * uLit;
-        col = mix(col, min(uGlow * 1.25 + vec3(0.22, 0.16, 0.06), vec3(1.0)), lit * r);
+        col = mix(col, min(uGlow * 1.45 + vec3(0.32, 0.24, 0.1), vec3(1.0)), lit * r);
         #endif
         col = clouded(col, P);
         // sunk into the cloud: gone to paper by fog 0.55, then not drawn at all, so it stops
