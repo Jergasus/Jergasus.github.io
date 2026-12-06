@@ -47,6 +47,19 @@ const INK_NOISE = /* glsl */ `
     return mix(mix(ihash(i), ihash(i + vec2(1, 0)), f.x), mix(ihash(i + vec2(0, 1)), ihash(i + vec2(1, 1)), f.x), f.y);
   }`;
 
+/**
+ * The brush's press along one side of the underdrawing (its width, in units of the line's thickness), s 0 where
+ * the brush lands .. 1 where it lifts: ink pooling at both ends, a little thinner in the middle, swelling and
+ * thinning with `wobble` (-1..1, a slow noise along the stroke). The vertex shader opens each side to `max`; the
+ * fragment shader cuts the stroke to this width (review 5c, I1: a width per vertex could only make a trapezoid).
+ */
+export const STROKE_PRESS = { base: 0.7, land: 0.9, landK: 9, lift: 0.6, liftK: 12, wobble: 0.35, max: 2.0 } as const;
+export function strokePress(s: number, wobble = 0): number {
+  const P = STROKE_PRESS;
+  return P.base + P.land * Math.exp(-s * P.landK) + P.lift * Math.exp(-(1 - s) * P.liftK) + P.wobble * wobble;
+}
+const f1 = (x: number) => x.toFixed(2);
+
 /** A rectangle of the shot as a share of it: [x0, y0, x1, y1], y down. */
 export type Rect = [number, number, number, number];
 export interface Shot {
@@ -148,8 +161,10 @@ const OUTLINES = PIECE_COUNT + 1;
 
 /**
  * The underdrawing: brush strokes, one draw call for every rectangle, each drawn in with its own progress.
- * Thick and thin along the stroke, ink pooling where the brush lands and lifts (each side's two ends), dry
- * where it runs out, the wet head of the stroke darkest. Sumi on washi; the disarm's glow is vermilion.
+ * Each side is a quad opened to the brush's widest press; the fragment cuts it to the press at that point
+ * (`strokePress`): ink pooling where the brush lands and lifts, thick and thin along it, a ragged edge, dry
+ * bristle streaks running along the stroke toward its end, the wet head of the stroke darkest. Sumi on washi;
+ * the disarm's glow is vermilion.
  */
 const outlineMaterial = () =>
   new ShaderMaterial({
@@ -166,26 +181,33 @@ const outlineMaterial = () =>
     vertexShader: /* glsl */ `
       uniform float uDraw[${OUTLINES}]; uniform float uGlow[${OUTLINES}]; uniform float uZ[${OUTLINES}]; uniform float uThick;
       attribute vec2 aOff; attribute float aT; attribute float aId; attribute float aS;
-      varying float vT; varying float vDraw; varying float vGlow; varying float vS; varying float vSide;
+      varying float vT; varying float vDraw; varying float vGlow; varying float vS; varying float vSide; varying float vId;
       void main(){
         int i = int(aId + 0.5);
-        // the brush's press: pooling at both ends of a side, swelling and thinning along it
-        float press = 0.7 + 0.9 * exp(-aS * 9.0) + 0.6 * exp(-(1.0 - aS) * 12.0) + 0.35 * sin(aT * 53.0 + aId * 1.7);
-        vec3 p = position + vec3(aOff * uThick * 1.6 * press, uZ[i]);
-        vT = aT; vDraw = uDraw[i]; vGlow = uGlow[i]; vS = aS; vSide = sign(aOff.x + aOff.y + 1e-4);
+        // opened to the widest press: the fragment shapes the stroke inside it
+        vec3 p = position + vec3(aOff * uThick * 1.6 * ${f1(STROKE_PRESS.max)}, uZ[i]);
+        vT = aT; vDraw = uDraw[i]; vGlow = uGlow[i]; vS = aS; vSide = sign(aOff.x + aOff.y + 1e-4); vId = aId;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uFade; varying float vT; varying float vDraw; varying float vGlow; varying float vS; varying float vSide;
+      uniform float uFade; varying float vT; varying float vDraw; varying float vGlow; varying float vS; varying float vSide; varying float vId;
       ${INK_NOISE}
       void main(){
         if (vT > vDraw || vDraw <= 0.0) discard;
-        // dry brush: bristle streaks along the stroke, more toward a side's end
-        float bristle = inoise(vec2(vT * 900.0, vSide * 3.0 + vS * 2.0));
-        if (bristle < 0.22 * smoothstep(0.35, 1.0, vS)) discard;
+        // the press at this point of the side (strokePress): pooled at both ends, thick and thin between
+        float pool = ${f1(STROKE_PRESS.land)} * exp(-vS * ${f1(STROKE_PRESS.landK)}) + ${f1(STROKE_PRESS.lift)} * exp(-(1.0 - vS) * ${f1(STROKE_PRESS.liftK)});
+        float wob = inoise(vec2(vT * 22.0 + vId * 3.7, 0.5)) * 2.0 - 1.0;
+        float press = ${f1(STROKE_PRESS.base)} + pool + ${f1(STROKE_PRESS.wobble)} * wob;
+        // cut to it, the edge a little ragged where the bristles splay
+        float edge = abs(vSide) + (inoise(vec2(vT * 260.0, vSide * 5.0 + vId)) - 0.5) * 0.12;
+        if (edge > press / ${f1(STROKE_PRESS.max)}) discard;
+        // dry brush: bristle streaks running along the stroke (long along it, fine across it), more toward its end
+        float bristle = inoise(vec2(vT * 18.0 + vId * 5.1, vSide * 12.0 + vS * 2.0));
+        if (bristle < 0.24 * smoothstep(0.35, 1.0, vS) * (0.6 + 0.4 * abs(vSide))) discard;
         float head = smoothstep(vDraw - 0.04, vDraw, vT) * step(vDraw, 0.999);
         vec3 col = mix(${glsl(SUMI)}, vec3(0.62, 0.09, 0.03), vGlow * 0.8);
-        float a = uFade * (0.78 + 0.22 * head) + vGlow * 0.5;
+        // the pooled ends hold more ink: darkest where the brush landed and lifted
+        float a = uFade * (0.7 + 0.18 * min(pool, 1.0) + 0.22 * head) + vGlow * 0.5;
         gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
         ${COLORSPACE}
       }`,
