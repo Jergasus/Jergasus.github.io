@@ -3040,14 +3040,23 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  /* inside the film's canvas host (z 1): over the 3D canvas, under everything else on the page */
+  /* inside the film's canvas host (z 1): over the 3D canvas, under everything else on the page (the hub bar included) */
   z-index: 1;
   pointer-events: none;
   /* Task 5f: drawn opaque from the paper's white toward ink, multiplied onto the page: ink on paper */
   mix-blend-mode: multiply;
 }
 
-/* under the pond's dark water: light ink (the same strokes inverted, screened onto the dark) */
+/* Nothing wet, no layer: no full-screen blend over the 3D canvas each frame (phones above all; review 5f, m9). */
+.ink-trail[data-live="0"] {
+  visibility: hidden;
+}
+
+/*
+ * Under the pond's dark water the strokes show inverted and screened (light ink on the dark scene between the panel's
+ * blocks). Ruling (review 5f, I4): the n2 rule wins over the brief's "light ink over dark areas": the trail stays
+ * beneath every piece of the page, the hub bar and the underwater panel's blocks included; it never paints over UI.
+ */
 html[data-pond] .ink-trail {
   filter: invert(1);
   mix-blend-mode: screen;

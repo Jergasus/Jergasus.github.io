@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import sharp from 'sharp';
 import { contrast, parseRgb } from '@/features/film/inkWords';
 import { expect, test } from './fixtures';
 
@@ -98,39 +99,108 @@ test.describe('with reduced motion', () => {
     await page.mouse.move(600, 400, { steps: 10 });
     await expect(page.locator('[data-ink-trail]')).toHaveCount(0);
     await expect(page.locator('.ink-tip')).toHaveCount(1);
+    // the tip shows in place of the native arrow (review 5f, m10)
+    await expect(page.locator('html')).toHaveAttribute('data-ink-tip', '');
+    await expect(page.locator('.ink-tip')).toHaveCSS('opacity', '1');
+    expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).toBe('none');
   });
 });
 
-// Review 5c m3: no ink ever lands over the cue, the contact block or the footer: the trail is beneath them (the
-// trail's canvas comes after each in the stack at its own points), and it idles once dry.
-test('the trail stays beneath the cue, the contact block and the footer, and idles once dry', async ({ page }) => {
+// Review 5c m3 / 5f I3: no ink ever lands over the cue, the contact block or the footer: the trail is beneath them.
+// Measured on screen (elementsFromPoint skips the trail: it takes no pointer events): each one's text turned a pure
+// magenta and brought into view, a slow stroke laid across it, its magenta pixels counted with the trail shown and
+// hidden. Ink over it would darken them (multiply). And the check can fail: with the trail lifted over the page (a
+// broken stacking), the same stroke darkens the cue.
+const MAGENTA = 'color: rgb(255, 0, 255) !important; background: rgb(255, 0, 255) !important;';
+async function inkOver(page: Page, sel: string, show: (page: Page) => Promise<void>) {
+  await show(page);
+  await page.addStyleTag({ content: `${sel}, ${sel} * { ${MAGENTA} }` });
+  const b = await page.evaluate((s) => {
+    const r = document.querySelector(s)!.getBoundingClientRect();
+    // (whole pixels round it: a 1 px line sits on a half pixel)
+    const x = Math.max(0, Math.floor(r.x) - 1), y = Math.max(0, Math.floor(r.y) - 1);
+    return { x, y, w: Math.min(Math.ceil(r.right) + 1, innerWidth) - x, h: Math.min(Math.ceil(r.bottom) + 1, innerHeight) - y };
+  }, sel);
+  expect(b.w * b.h, `${sel} in view`).toBeGreaterThan(30);
+  expect(b.y + b.h, `${sel} in view`).toBeLessThanOrEqual(900);
+  // a slow stroke along the box's long middle line (thick, pooled ink), from just outside it to just past it
+  if (b.w >= b.h) {
+    const y = b.y + b.h / 2;
+    await page.mouse.move(Math.max(1, b.x - 60), y);
+    await page.mouse.move(Math.min(1439, b.x + b.w + 60), y, { steps: 30 });
+  } else {
+    const x = b.x + b.w / 2;
+    await page.mouse.move(x, Math.max(1, b.y - 30));
+    await page.mouse.move(x, Math.min(899, b.y + b.h + 30), { steps: 30 });
+  }
+  const count = async () => {
+    const { data, info } = await sharp(await page.screenshot({ clip: { x: b.x, y: b.y, width: Math.max(b.w, 1), height: Math.max(b.h, 1) } }))
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    let n = 0;
+    // magenta, bright (an edge's half-covered pixel included); ink multiplied over it darkens it below this
+    for (let i = 0; i < info.width * info.height * 3; i += 3) if (data[i] > 110 && data[i + 2] > 110 && data[i + 1] < 0.45 * Math.min(data[i], data[i + 2])) n++;
+    return n;
+  };
+  const shown = await count();
+  // the ink is really there under it (else the check would prove nothing)
+  const ink = await page.evaluate((r) => {
+    const c = document.querySelector<HTMLCanvasElement>('[data-ink-trail]')!;
+    const k = c.width / innerWidth;
+    const d = c.getContext('2d')!.getImageData(Math.round(r.x * k), Math.round(r.y * k), Math.max(1, Math.round(r.w * k)), Math.max(1, Math.round(r.h * k))).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && d[i] < 200) dark++;
+    return dark;
+  }, b);
+  await page.addStyleTag({ content: '[data-ink-trail] { opacity: 0 !important; }' });
+  const hidden = await count();
+  await page.addStyleTag({ content: '[data-ink-trail] { opacity: 1 !important; }' });
+  return { shown, hidden, ink, area: Math.max(b.w, 1) * Math.max(b.h, 1) };
+}
+
+test('the trail stays beneath the cue, the contact block and the footer (on screen), and idles once dry', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await ready(page);
-  // a stroke across the cue at the top of the film
-  await page.mouse.move(200, 820);
-  await page.mouse.move(1200, 860, { steps: 25 });
-  const order = await page.evaluate(() => {
-    const out: Record<string, string> = {};
-    for (const sel of ['.film-cue', '.film-after', '[data-site-footer]']) {
-      const el = document.querySelector(sel);
-      if (!el) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) {
-        out[sel] = 'off view';
-        continue;
-      }
-      const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1);
-      const y = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 1);
-      const stack = document.elementsFromPoint(x, y);
-      const trail = stack.findIndex((e) => e.matches('[data-ink-trail]'));
-      const own = stack.findIndex((e) => e === el || el.contains(e));
-      out[sel] = trail < 0 || (own >= 0 && own < trail) ? 'above the trail' : 'UNDER the trail';
-    }
-    return out;
-  });
-  test.info().annotations.push({ type: 'stacking', description: JSON.stringify(order) });
-  for (const [sel, where] of Object.entries(order)) expect(where, sel).not.toBe('UNDER the trail');
+  const focus = (sel: string) => async (p: Page) => {
+    // shown while the film plays only with the keyboard's focus in it (it scrolls into view)
+    await p.locator(`${sel} a`).first().focus();
+    await p.waitForTimeout(1200);
+  };
+  const out: Record<string, string> = {};
+  for (const [sel, show] of [
+    ['.film-cue', async () => undefined],
+    ['.film-after', focus('.film-after')],
+    ['[data-site-footer]', focus('[data-site-footer]')],
+  ] as const) {
+    const r = await inkOver(page, sel, show);
+    out[sel] = JSON.stringify(r);
+    expect(r.ink, `${sel}: ink laid under it`).toBeGreaterThan(20);
+    expect(r.hidden, `${sel}: its magenta counted`).toBeGreaterThan(20);
+    expect(r.ink, `${sel}: much of it inked`).toBeGreaterThan(Math.min(200, r.area * 0.2));
+    expect(r.shown, `${sel}: not darkened by the ink`).toBeGreaterThanOrEqual(r.hidden * 0.98);
+  }
+  test.info().annotations.push({ type: 'magenta shown / hidden, ink under', description: JSON.stringify(out) });
   await page.waitForTimeout(1600);
   expect((await trail(page)).live).toBe(0);
+});
+
+test('the trail check can fail: with the cue under the trail, its ink darkens it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await ready(page);
+  const r = await inkOver(page, '.film-cue', async (p) => {
+    // a broken stacking: the cue put in the film's own layer, under the trail (as a page block would be if the trail
+    // were lifted over the page)
+    await p.mouse.move(700, 300);
+    await p.addStyleTag({ content: '.film-cue { z-index: 0 !important; }' });
+    await p.evaluate(() => {
+      const host = document.querySelector('[data-film-canvas]')!;
+      host.insertBefore(document.querySelector('.film-cue')!, host.querySelector('[data-ink-trail]'));
+    });
+  });
+  test.info().annotations.push({ type: 'broken: magenta shown / hidden', description: JSON.stringify(r) });
+  expect(r.ink).toBeGreaterThan(20);
+  expect(r.shown).toBeLessThan(r.hidden * 0.9);
 });

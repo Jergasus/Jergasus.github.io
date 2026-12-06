@@ -26,6 +26,8 @@ export interface Dab {
   dry?: number;
   i?: number;
   pool?: boolean;
+  /** (a dab the brush rested on: it has left its pooled dot) */
+  pooled?: boolean;
 }
 
 /** How much of a dab is left at age `age` (s): 1 wet .. 0 dry. Pure. */
@@ -200,7 +202,7 @@ export function connectInkCursor(): () => void {
       g.arc(d.x, d.y, d.r, 0, Math.PI * 2);
       g.fill();
     }
-    canvas.dataset.live = String(dabs.length);
+    canvas.dataset.live = String(dabs.length + drops.length);
     if (dabs.length || drops.length) frame = requestAnimationFrame(draw);
   };
   let last: Dab | null = null;
@@ -214,8 +216,11 @@ export function connectInkCursor(): () => void {
   const add = (x: number, y: number) => {
     if (!host()) return;
     const t = now();
-    // a pause: where the brush rested, a pooled dot
-    if (last && t - last.t > 0.18 && Math.hypot(x - last.x, y - last.y) < 30) dabs.push({ x: last.x, y: last.y, t, r: widthAt(0) * 0.55, pool: true });
+    // a pause: where the brush rested, one pooled dot per rest (a slow creep never strings blots: review 5f, m2)
+    if (last && !last.pooled && t - last.t > 0.18 && Math.hypot(x - last.x, y - last.y) < 30) {
+      dabs.push({ x: last.x, y: last.y, t, r: widthAt(0) * 0.55, pool: true });
+      last.pooled = true;
+    }
     if (last && Math.hypot(x - last.x, y - last.y) < 3) return;
     const fresh = !last || t - last.t > 0.25;
     const speed = last && !fresh ? Math.hypot(x - last.x, y - last.y) / Math.max(t - last.t, 1 / 120) : 0;
