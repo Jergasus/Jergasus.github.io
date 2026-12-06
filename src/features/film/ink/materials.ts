@@ -23,6 +23,7 @@ import {
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
   type Side,
   type Texture,
 } from 'three';
@@ -59,6 +60,15 @@ export const shared = {
   uSurface: { value: 0 },
   // the koi's gathering point (pond-relative x, z) and how strongly they gather there (0..1)
   uKoi: { value: new Vector3() },
+  // the woken stall (Task 5e, wake.ts): its brush mark drawn in (0..1), its noren's swing (-1..1)
+  uLitDraw: { value: 0 },
+  // the pond woken (Task 5e): hovered or its key focused, it ripples (0..1)
+  uPondWake: { value: 0 },
+  uLitSwing: { value: 0 },
+  // the ground's canopy shade (Task 5e): a soft top-down map of the grove's shade over a box (x0, z0, w, d), and the mist's noise for its dapples
+  uCanopy: { value: null as Texture | null },
+  uShadeBox: { value: new Vector4(-70, -70, 140, 140) },
+  uGroundNoise: { value: null as Texture | null },
   // the far mountains behind the torii (Task 5d), 0..1: while they show, the unpainted world beyond the
   // brush front is not drawn at all (it would cover them in paper), so they show over its hills
   uFar: { value: 0 },
@@ -85,6 +95,14 @@ vec3 underwater(vec3 col, vec3 w, float dist, float t){
   vec3 tint = col * vec3(0.42, 0.5, 0.52);
   vec3 lit = tint + vec3(0.5, 0.56, 0.55) * underBands(w, t) * 0.45 * (1.0 - fog);
   return mix(col, mix(lit, UNDER_DEEP, fog), uUnder);
+}`;
+
+const LIFT_GLSL = /* glsl */ `
+// the woken stall's lift (Task 5e): about its base, near uLitAt (the same as inkMaterial's USE_LIFT)
+vec3 woken(vec3 w, vec3 at, float lit){
+  float n = 1.0 - smoothstep(3.0, 3.7, distance(w.xz, at.xz));
+  float s = 1.0 + 0.04 * lit * n;
+  return vec3(at.x + (w.x - at.x) * s, w.y * s, at.z + (w.z - at.z) * s);
 }`;
 
 const NOISE = /* glsl */ `
@@ -155,8 +173,8 @@ float mist(vec3 w, float dist){
 
 const VERT = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying float vDist;
-#ifdef USE_SWAY
-uniform vec3 uLitAt; uniform vec2 uLitFwd; uniform float uLit, uLitTop, uTime;
+#if defined(USE_SWAY) || defined(USE_LIFT)
+uniform vec3 uLitAt; uniform vec2 uLitFwd; uniform float uLit, uLitTop, uLitSwing, uTime;
 #endif
 #ifdef USE_TONE
 attribute float aTone; varying float vTone;
@@ -173,13 +191,19 @@ void main(){
   M = modelMatrix * instanceMatrix;
   #endif
   vec4 w = M * vec4(position, 1.0);
+  #ifdef USE_LIFT
+  // the woken stall lifts a touch from its base (Task 5e): stall, noren, lanterns and contour together
+  float lnear = 1.0 - smoothstep(3.0, 3.7, distance(w.xz, uLitAt.xz));
+  float lift = 1.0 + 0.04 * uLit * lnear;
+  w.xz = uLitAt.xz + (w.xz - uLitAt.xz) * lift;
+  w.y *= lift;
+  #endif
   #ifdef USE_SWAY
-  // the lit stall's noren sways as if in a gust: the cloth swings out from its rail, more the lower it hangs
+  // the woken stall's noren swings once from its rail (wake.ts), more the lower it hangs, then hangs a little out
   float near = 1.0 - smoothstep(2.2, 3.2, distance(w.xz, uLitAt.xz));
-  float hang = clamp((uLitTop - w.y) / 1.1, 0.0, 1.0);
-  float gust = 0.6 * sin(uTime * 3.1 + w.x * 1.7) + 0.4 * sin(uTime * 5.3 + w.z * 2.3);
-  w.xz += uLitFwd * (0.3 + 0.2 * gust) * hang * hang * near * uLit;
-  w.y += 0.06 * hang * near * uLit * (0.5 + 0.5 * gust);
+  float hang = clamp((uLitTop * (1.0 + 0.04 * uLit) - w.y) / 1.1, 0.0, 1.0);
+  w.xz += uLitFwd * (0.08 * uLit + 0.4 * uLitSwing) * hang * hang * near;
+  w.y += 0.06 * hang * near * abs(uLitSwing);
   #endif
   vW = w.xyz;
   vN = normalize(mat3(M) * normal);
@@ -219,9 +243,13 @@ export interface InkOptions {
    * define, so every other opaque draw keeps its early depth test (no discard in its program).
    */
   hole?: boolean;
+  /** A stall's (Task 5e): it lifts when woken, and drops back a little while another is. */
+  lift?: boolean;
+  /** The ground (Task 5e): soft canopy shade and its dapples instead of the wash bands, and the woken stall's pool of light. */
+  ground?: boolean;
 }
 
-export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide, sway = false, stone = false, beamY = 2.2, hole = false }: InkOptions = {}) {
+export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = null, vertexTone = false, glow = null, side = FrontSide, sway = false, stone = false, beamY = 2.2, hole = false, lift = false, ground = false }: InkOptions = {}) {
   return new ShaderMaterial({
     uniforms: {
       ...shared,
@@ -233,11 +261,11 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
       uBeamY: { value: beamY },
     },
     defines: { ...(accent ? { USE_ACCENT: '' } : {}), ...(map ? { USE_MAP: '' } : {}), ...(vertexTone ? { USE_TONE: '' } : {}),
-      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}), ...(sway ? { USE_SWAY: '' } : {}), ...(stone ? { USE_STONE: '' } : {}), ...(hole ? { USE_HOLE: '' } : {}) },
+      ...(map ? { MY_UV: '' } : {}), ...(glow ? { USE_GLOW: '' } : {}), ...(sway ? { USE_SWAY: '' } : {}), ...(stone ? { USE_STONE: '' } : {}), ...(hole ? { USE_HOLE: '' } : {}), ...(lift ? { USE_LIFT: '' } : {}), ...(ground ? { USE_GROUND: '' } : {}) },
     vertexShader: VERT,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      uniform float uTone, uShade, uLit, uBeamY; uniform vec3 uAccent, uGlow, uLitAt; uniform sampler2D uMap;
+      uniform float uTone, uShade, uLit, uBeamY; uniform vec3 uAccent, uGlow, uLitAt; uniform vec2 uLitFwd; uniform sampler2D uMap, uCanopy, uGroundNoise; uniform vec4 uShadeBox;
       varying vec3 vW; varying vec3 vN; varying float vDist;
       #ifdef USE_ACCENT
       varying vec3 vL; varying vec3 vLN;
@@ -272,6 +300,16 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         // dry brush in the shadow bands: streaks the brush skipped
         float streak = vn(vec3(vW.x * 1.3 + vW.z * 0.7, vW.y * 9.0, vW.z * 1.3 - vW.x * 0.4));
         band *= mix(1.0, 0.72 + 0.4 * smoothstep(0.25, 0.75, streak), smoothstep(0.35, 0.7, band));
+        #ifdef USE_GROUND
+        // the ground (Task 5e): no wash bands (thresholded lattice noise read as square texels), but the grove's
+        // shade, soft and filtered, broken into large dapples where the canopy lets light through; open paper elsewhere
+        float up = smoothstep(0.55, 0.85, N.y);
+        vec2 gq = (vW.xz - uShadeBox.xy) / uShadeBox.zw;
+        float shade = texture2D(uCanopy, gq).r;
+        float dap = dot(texture2D(uGroundNoise, vW.xz * 0.035).rg, vec2(0.6, 0.4)) * 0.6 + texture2D(uGroundNoise, vW.xz * 0.09 + 0.31).r * 0.4;
+        float g = shade * (0.4 + 0.8 * smoothstep(0.38, 0.72, dap));
+        band = mix(band, 0.3 * g + 0.03 * smoothstep(0.45, 0.8, dap), up);
+        #endif
         float r = reveal(vW);
         float m = mist(vW, vDist);
         #ifdef USE_HOLE
@@ -284,6 +322,12 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         float front = r * (1.0 - r) * 4.0 * (1.0 - m);          // the wet edge of the advancing brush
         dens = max(dens, front * 0.22);
         vec3 col = mix(P, uInk, dens);
+        #ifdef USE_GROUND
+        // the woken stall's lanterns pool warm light on the ground in front of it
+        vec2 pc = uLitAt.xz + uLitFwd * 2.3;
+        float pool = uLit * exp(-dot(vW.xz - pc, vW.xz - pc) / 5.5) * smoothstep(0.55, 0.85, N.y);
+        col = mix(col, col * vec3(1.06, 0.86, 0.62), pool * 0.55);
+        #endif
         #ifdef USE_ACCENT
         // vermilion laid on with a brush (Task 5d): the grain runs along each member (up a post, across a beam),
         // dry where the brush skipped, a darker wash pooling toward the feet and under the beams, a wet contour
@@ -323,6 +367,11 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
         float lit = (1.0 - smoothstep(2.4, 3.4, distance(vW.xz, uLitAt.xz))) * uLit;
         col = mix(col, min(uGlow * 1.45 + vec3(0.32, 0.24, 0.1), vec3(1.0)), lit * r);
         #endif
+        #ifdef USE_LIFT
+        // while another stall is woken, this one drops back a little toward the paper
+        float other = smoothstep(3.0, 3.7, distance(vW.xz, uLitAt.xz)) * uLit;
+        col = mix(col, P, 0.14 * other);
+        #endif
         col = clouded(col, P);
         // sunk into the cloud: gone to paper by fog 0.55, then not drawn at all, so it stops
         // occluding the cloud masses behind it (no hard edge where a card meets a faded gate)
@@ -335,12 +384,14 @@ export function inkMaterial({ tone = 0.3, shade = 0.55, accent = null, map = nul
 }
 
 /** The inverted hull: the brush silhouette, its width wandering with noise along the outline. */
-export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0 }: { px?: number; freq?: number; dark?: number } = {}) {
+export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0, lift = false }: { px?: number; freq?: number; dark?: number; lift?: boolean } = {}) {
   return new ShaderMaterial({
     uniforms: { ...shared, uLinePx: { value: px }, uFreq: { value: freq }, uDark: { value: dark } },
+    defines: lift ? { USE_LIFT: '' } : {},
     vertexShader: /* glsl */ `
-      uniform float uLinePx, uFreq, uPx;
+      uniform float uLinePx, uFreq, uPx, uLit; uniform vec3 uLitAt;
       ${NOISE}
+      ${LIFT_GLSL}
       varying vec3 vW; varying float vDist;
       void main(){
         mat4 M = modelMatrix;
@@ -348,6 +399,9 @@ export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0 }: { px?: number
         M = modelMatrix * instanceMatrix;
         #endif
         vec4 w = M * vec4(position, 1.0);
+        #ifdef USE_LIFT
+        w.xyz = woken(w.xyz, uLitAt, uLit);
+        #endif
         vec3 n = normalize(mat3(M) * normal);
         float dist = distance(w.xyz, cameraPosition);
         float press = 0.35 + 1.25 * smoothstep(0.25, 0.8, vn(w.xyz * uFreq));    // thick and thin
@@ -357,13 +411,16 @@ export function hullMaterial({ px = 2.6, freq = 0.7, dark = 1.0 }: { px?: number
       }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      uniform float uDark;
+      uniform float uDark, uLit; uniform vec3 uLitAt;
       varying vec3 vW; varying float vDist;
       void main(){
         float r = reveal(vW);
         float m = mist(vW, vDist);
         float dry = smoothstep(0.2, 0.55, vn(vW * vec3(2.0, 14.0, 2.0)));
         float a = r * (1.0 - m) * uDark * (0.7 + 0.3 * dry) * (1.0 - cloudAmt());
+        #ifdef USE_LIFT
+        a *= 1.0 - 0.14 * smoothstep(3.0, 3.7, distance(vW.xz, uLitAt.xz)) * uLit;   // the others drop back
+        #endif
         a *= 1.0 - fogUp(vW, vDist);
         if (a < 0.02) discard;
         gl_FragColor = vec4(underwater(mix(paper(), uInk, a), vW, vDist, uTime), 1.0);
@@ -381,14 +438,17 @@ export function strokeMaterial(brushTex: Texture, { px = 5 }: { px?: number } = 
     uniforms: { ...shared, uBrush: { value: brushTex }, uLinePx: { value: px } },
     vertexShader: /* glsl */ `
       attribute vec3 aPrev, aNext; attribute float aSide, aU, aW, aSeed;
-      uniform float uLinePx; uniform vec2 uRes;
+      uniform float uLinePx, uLit; uniform vec2 uRes; uniform vec3 uLitAt;
       ${NOISE}
+      ${LIFT_GLSL}
       varying vec3 vW; varying float vDist, vU, vSide, vSeed;
       vec2 scr(vec4 c){ return c.xy / c.w * uRes * 0.5; }
       void main(){
-        vec4 c = projectionMatrix * viewMatrix * vec4(position, 1.0);
-        vec4 cp = projectionMatrix * viewMatrix * vec4(aPrev, 1.0);
-        vec4 cn = projectionMatrix * viewMatrix * vec4(aNext, 1.0);
+        // the woken stall's roof lines lift with it (Task 5e)
+        vec3 pos = woken(position, uLitAt, uLit);
+        vec4 c = projectionMatrix * viewMatrix * vec4(pos, 1.0);
+        vec4 cp = projectionMatrix * viewMatrix * vec4(woken(aPrev, uLitAt, uLit), 1.0);
+        vec4 cn = projectionMatrix * viewMatrix * vec4(woken(aNext, uLitAt, uLit), 1.0);
         vec2 dir = scr(cn) - scr(cp);
         dir = length(dir) > 1e-4 ? normalize(dir) : vec2(1.0, 0.0);
         vec2 nrm = vec2(-dir.y, dir.x);
@@ -397,7 +457,7 @@ export function strokeMaterial(brushTex: Texture, { px = 5 }: { px?: number } = 
         vec2 off = nrm * (aSide * uLinePx * aW * press + wob);
         c.xy += off / (uRes * 0.5) * c.w;
         c.z -= 0.0006 * c.w;                         // sit on top of the edge it draws
-        vW = position; vDist = distance(position, cameraPosition); vU = aU; vSide = aSide; vSeed = aSeed;
+        vW = pos; vDist = distance(pos, cameraPosition); vU = aU; vSide = aSide; vSeed = aSeed;
         gl_Position = c;
       }`,
     fragmentShader: /* glsl */ `

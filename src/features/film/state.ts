@@ -102,6 +102,12 @@ export const filmState = {
     /** The stall the cursor or finger lights (its pickable index, -1 none) and how lit it is (0..1, damped). */
     lit: -1,
     glow: 0,
+    /** Task 5e: how much of the woken stall's brush mark is drawn (0..1), and the stall whose key has the keyboard's focus (-1 none). */
+    draw: 0,
+    focus: -1,
+    /** The pointer is over the pond (Task 5e): it ripples and shows its tag. */
+    pond: false,
+    pondFocus: false,
     quads: pickable(HUB).map((s): ScreenQuad => ({ index: s.index, depth: -1, pts: new Array(8).fill(0) })),
     idleAt: 0,
     /** The visitor has panned (a drag, a wheel): the arrival's pan hint is no longer needed. */
@@ -200,6 +206,10 @@ export function resetFilmState(): void {
   filmState.hub.hover = -1;
   filmState.hub.lit = -1;
   filmState.hub.glow = 0;
+  filmState.hub.draw = 0;
+  filmState.hub.focus = -1;
+  filmState.hub.pond = false;
+  filmState.hub.pondFocus = false;
   for (const q of filmState.hub.quads) q.depth = -1;
   filmState.hub.idleAt = 0;
   filmState.hub.panned = false;

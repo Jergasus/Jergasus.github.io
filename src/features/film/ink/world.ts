@@ -32,6 +32,7 @@ import {
   TorusGeometry,
   TubeGeometry,
   Vector3,
+  Vector4,
   ZeroFactor,
   type Material,
   type Object3D,
@@ -45,6 +46,7 @@ import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
+import { GROVE_KEEP, balanceGrove, groveTone, groveView, type TreeRow } from './grove';
 import { BOUGH, TREE_ATLAS } from './brushwork';
 import { brush, mistNoise, reseed, rnd, splat, treeAtlas } from './textures';
 
@@ -239,7 +241,7 @@ export interface InkWorld {
    * The cursor in ink on the plaza (spec §8h): the stall at (x, z), facing rotY, sways its noren and lights its
    * lantern, `amount` 0..1 (null: none).
    */
-  light(at: { x: number; z: number; rotY: number } | null, amount: number): void;
+  light(at: { x: number; z: number; rotY: number } | null, wake: { glow: number; draw: number; swing: number }): void;
   /** Under the pond's water (0 above .. 1 under, Task 5b): the ink-wash underwater view and its bubbles. */
   under(amount: number): void;
   /** For checks (E2E): hides the climb's clouds or the torii (to find what each covers on screen). */
@@ -273,7 +275,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
     const m = o as Mesh;
     if (m.isMesh) byName[(m.parent?.name || m.name).replace(/\.?\d{3}$/, '')] = m; // GLTFLoader drops the dot: stairs.001 -> stairs001
   });
-  const hull = hullMaterial({ px: 2.4 });
+  const hull = hullMaterial({ px: 2.4, lift: true }); // the stalls' contour: it lifts with a woken stall (Task 5e)
   const hullThin = hullMaterial({ px: 1.4, dark: 0.8 });
   const terrain = flat(byName.terrain, shift);
   {
@@ -282,16 +284,16 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
     const tp = terrain.attributes.position;
     for (let i = 0; i < tp.count; i++) if (Math.hypot(tp.getX(i) - C[0], tp.getZ(i) - C[2]) < 7.5) tp.setY(i, tp.getY(i) - 2.0);
   }
-  both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3, hole: true }), null);
+  both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3, hole: true, ground: true }), null);
   await idle();
   both(g, flat(byName.stairs, shift), inkMaterial({ tone: 0.0, shade: 0.15, stone: true }), hullThin); // stones: line and a light wash (Task 5d)
   await idle();
-  both(g, flat(byName.plaza, shift), inkMaterial({ tone: 0.0, shade: 0.24 }), hullThin); // the square is mostly paper
+  both(g, flat(byName.plaza, shift), inkMaterial({ tone: 0.0, shade: 0.24, ground: true }), hullThin); // the square is mostly paper
   await idle();
-  both(g, flat(byName.stalls, shift), inkMaterial({ tone: 0.22, shade: 0.5 }), hull);
+  both(g, flat(byName.stalls, shift), inkMaterial({ tone: 0.22, shade: 0.5, lift: true }), hull);
   await idle();
   const norenGeo = flat(byName.noren, shift);
-  both(g, norenGeo, inkMaterial({ map: noren, side: DoubleSide, sway: true }), null);
+  both(g, norenGeo, inkMaterial({ map: noren, side: DoubleSide, sway: true, lift: true }), null);
   /** The top of the noren hanging near a point on the paving (its rail: the cloth sways from there). */
   const norenTop = (x: number, z: number) => {
     const p = norenGeo.attributes.position;
@@ -301,7 +303,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   };
   const tops = new Map<string, number>();
   const glowGeo = flat(byName.glow, shift);
-  both(g, glowGeo, inkMaterial({ glow: [1.0, 0.66, 0.3] }), null);
+  both(g, glowGeo, inkMaterial({ glow: [1.0, 0.66, 0.3], lift: true }), null);
   // The lit stall's lanterns (spec §8h): a warm halo on each, one draw call, so the hover reads on a phone too.
   const halo = new InstancedBufferGeometry().copy(new PlaneGeometry(1, 1) as unknown as InstancedBufferGeometry);
   const haloAt = new InstancedBufferAttribute(new Float32Array(6), 3);
@@ -335,6 +337,12 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   haloMesh.frustumCulled = false;
   haloMesh.renderOrder = 7;
   g.add(haloMesh);
+  // the woken stall's brush mark (Task 5e): a vermilion ensō drawn in round it on the ground, one draw call
+  const enso = new Mesh(new PlaneGeometry(1, 1), ensoMaterial());
+  enso.frustumCulled = false;
+  enso.renderOrder = 3;
+  enso.visible = false;
+  g.add(enso);
   /** The lanterns at a stall (x, z, facing): its glow papers' centres, one each side of its front. */
   const lanternsAt = (x: number, z: number, rotY: number): number[] => {
     const p = glowGeo.attributes.position;
@@ -386,7 +394,16 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
     }
   }
   // trees: the scene's own placements, painted as brush sprites (dabs and a dry trunk)
-  const treeRows = data.trees.map(([x, y, z, h, r, kind]): number[] => [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind]);
+  // the grove (Task 5e, grove.ts): the export's trees, balanced on both sides of the plaza's view and kept out of
+  // what must stay in view, each toned by depth (near wet black, a mid row, a far pale wash)
+  const groundAt = heightField(terrain);
+  const views = [groveView('desktop'), groveView('mobile')];
+  const grove = balanceGrove(data.trees as TreeRow[], GROVE_KEEP, views, groundAt);
+  const treeRows = grove.map(([x, y, z, h, r, kind]): number[] => [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind, groveTone([x, y, z, h, r, kind], views[0])]);
+  // the ground's canopy shade under them (soft, filtered: no texels), and the noise its dapples break into
+  const canopy = canopyShade(grove);
+  shared.uCanopy.value = canopy.texture;
+  shared.uShadeBox.value.copy(canopy.box);
   // the foreground pine bough at the foot (Task 5d): over the forecourt, coming in from the right, before the big gate
   const bigGate = data.torii.find((t) => t.gate);
   if (bigGate) treeRows.push([bigGate.p[0] + 2.5, bigGate.p[1] + 3.0, bigGate.p[2] + 6.2, 2.9, 2.9, 3]);
@@ -422,6 +439,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   await idle();
   // the cloud sea the climb rises into: camera-facing ink-wash cards on and around the stairs
   const cloudTex = mistNoise();
+  shared.uGroundNoise.value = cloudTex;
   const gateShape = measureGate(tunnelGeoms);
   const climbClouds = cloudCards(climbCloudCards(data, gateShape, gateBoxes(data, gateShape)), cloudTex, { near: [1.5, 5.0], drift: CLOUD_DRIFT });
   g.add(climbClouds);
@@ -483,8 +501,12 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       shared.uSurface.value = data.pond.c[1];
       bubbles.visible = amount > 0;
     },
-    light(at, amount) {
-      shared.uLit.value = at ? amount : 0;
+    light(at, wake) {
+      const amount = at ? wake.glow : 0;
+      shared.uLit.value = amount;
+      shared.uLitDraw.value = at ? wake.draw : 0;
+      shared.uLitSwing.value = at ? wake.swing : 0;
+      enso.visible = amount > 0.005;
       if (!at) {
         halo.instanceCount = 0;
         return;
@@ -520,7 +542,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
         m.geometry.dispose();
         (m.material as Material).dispose();
       });
-      for (const t of [atlas, bough, cloudTex, sp, noren]) t.dispose();
+      for (const t of [atlas, bough, cloudTex, sp, noren, canopy.texture]) t.dispose();
     },
   };
 }
@@ -576,7 +598,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
     vertexShader: /* glsl */ `attribute float rim; varying float vRim; varying vec3 vW;
       void main(){ vRim = rim; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR, uDrop;
+      uniform vec3 uInk, uC, uRevealC; uniform sampler2D uPaper; uniform float uPaperPx, uRevealR, uDrop, uPondWake;
       ${CLOUD_GLSL}
       ${UNDER_GLSL}
       varying float vRim; varying vec3 vW;
@@ -592,6 +614,11 @@ function buildPond(group: Group, pond: InkData['pond']) {
         float rr = length(vW.xz - uC.xz);
         float ring = smoothstep(0.92, 1.0, sin(rr * 3.2 - uTime * 0.7 + vn(vW * 0.8) * 3.0)) * 0.22 * deep;
         d = max(0.0, d - ring);
+        // woken (Task 5e): rings of lighter water spreading from its heart while the pond is hovered or focused
+        for (int k = 0; k < 2; k++) {
+          float R = fract(uTime * 0.42 + float(k) * 0.5) * 4.4;
+          d = max(0.0, d - exp(-pow((rr - R) * 4.0, 2.0)) * (1.0 - R / 4.4) * 0.42 * uPondWake);
+        }
         // the dive's ink drop: a blot spreading from the centre with a ragged, wet edge and a darker ring
         float spread = uDrop * 6.5;
         float edge = rr + (vn(vW * 1.7) - 0.5) * 0.9;
@@ -764,9 +791,12 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   const S = new Float32Array(n * 2);
   const V = new Float32Array(n * 2);
   reseed(77);
-  rows.forEach(([x, y, z, h, r, kind], i) => {
+  const T = new Float32Array(n);
+  rows.forEach(([x, y, z, h, r, kind, tone], i) => {
     P.set([x, y, z], i * 3);
     S.set([r * 2.0, h], i * 2);
+    // its tone: given by depth (the grove), else a little varied; the camphor and the bough full ink
+    T[i] = kind >= 2 ? 1 : (tone ?? 0.72 + 0.2 * rnd()) * (0.94 + 0.06 * rnd());
     const col = Math.floor(rnd() * 4);
     // 2 = the camphor (row 1, full ink), 3 = the foreground bough (row 2, two cells wide, full ink)
     V.set([kind === 3 ? 0 : col, kind === 0 ? 0 : kind === 2 ? 2 : kind === 3 ? 3 : 1], i * 2);
@@ -774,11 +804,12 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   geo.setAttribute('iPos', new InstancedBufferAttribute(P, 3));
   geo.setAttribute('iSize', new InstancedBufferAttribute(S, 2));
   geo.setAttribute('iCell', new InstancedBufferAttribute(V, 2));
+  geo.setAttribute('iTone', new InstancedBufferAttribute(T, 1));
   geo.instanceCount = n;
   const m = new Mesh(geo, new ShaderMaterial({
     uniforms: { ...shared, uAtlas: { value: atlas }, uBough: { value: bough } },
     vertexShader: /* glsl */ `
-      attribute vec3 iPos; attribute vec2 iSize, iCell;
+      attribute vec3 iPos; attribute vec2 iSize, iCell; attribute float iTone;
       varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy; varying float vBough;
       void main(){
         vCanopy = iCell.y > 1.5 && iCell.y < 2.5 ? uv.y : 1.0;
@@ -789,7 +820,7 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
         vBough = iCell.y > 2.5 ? 1.0 : 0.0;
         vUv = vBough > 0.5 ? uv : vec2((uv.x + iCell.x) / 4.0, 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0);
         vW = w; vDist = distance(w, cameraPosition);
-        vTone = iCell.y > 1.5 ? 1.0 : 0.72 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        vTone = iTone;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -883,4 +914,127 @@ function plazaClouds_(data: InkData, start: Vector3) {
     out.push([start.x + (rnd() - 0.5) * 16, start.y - 2 + (rnd() - 0.5) * 6, start.z + (rnd() - 0.5) * 16, w, w * 0.24]);
   }
   return out;
+}
+
+/** The terrain's height under a point (m): its vertices averaged in 3 m cells, a little under (a tree's foot never floats). */
+function heightField(terrain: BufferGeometry): (x: number, z: number) => number {
+  const p = terrain.attributes.position;
+  const cell = 3;
+  const sum = new Map<string, [number, number]>();
+  for (let i = 0; i < p.count; i++) {
+    const k = `${Math.floor(p.getX(i) / cell)}:${Math.floor(p.getZ(i) / cell)}`;
+    const e = sum.get(k) ?? [0, 0];
+    e[0] += p.getY(i);
+    e[1]++;
+    sum.set(k, e);
+  }
+  return (x, z) => {
+    const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+    for (let r = 0; r < 4; r++) {
+      let s = 0, n = 0;
+      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+        const e = sum.get(`${cx + dx}:${cz + dz}`);
+        if (e) {
+          s += e[0];
+          n += e[1];
+        }
+      }
+      if (n) return s / n - 0.4;
+    }
+    return 0;
+  };
+}
+
+/**
+ * The grove's shade on the ground (Task 5e): a soft top-down map over the plaza's surroundings (0.55 m a texel),
+ * each tree a blot as wide as its crown, cast a little away from the sun, blurred twice: filtered and smooth, so the
+ * ground shows soft washes under the trees and clean paper in the open, never a texel.
+ */
+function canopyShade(trees: readonly TreeRow[], size = 256, half = 70) {
+  const box = new Vector4(-half, -half, 2 * half, 2 * half);
+  const px = (2 * half) / size;
+  let a = new Float32Array(size * size);
+  const sun = shared.uSun.value;
+  for (const [x, , z, h, r, kind] of trees) {
+    const R = (r * (kind ? 1.5 : 1.1) + 0.8) / px;
+    const cx = (x - sun.x * h * 0.25 + half) / px, cz = (z - sun.z * h * 0.25 + half) / px;
+    const k = Math.min(1, h / 9) * (kind ? 0.95 : 0.7);
+    for (let j = Math.max(0, Math.floor(cz - R * 1.6)); j < Math.min(size, Math.ceil(cz + R * 1.6)); j++)
+      for (let i = Math.max(0, Math.floor(cx - R * 1.6)); i < Math.min(size, Math.ceil(cx + R * 1.6)); i++) {
+        const d2 = ((i - cx) ** 2 + (j - cz) ** 2) / (R * R);
+        a[j * size + i] += k * Math.exp(-d2 * 1.6);
+      }
+  }
+  // two box blurs (three texels each way): soft edges, no texel ever visible
+  for (let pass = 0; pass < 2; pass++)
+    for (const horizontal of [true, false]) {
+      const b = new Float32Array(size * size);
+      for (let j = 0; j < size; j++)
+        for (let i = 0; i < size; i++) {
+          let s = 0, n = 0;
+          for (let o = -3; o <= 3; o++) {
+            const ii = horizontal ? i + o : i, jj = horizontal ? j : j + o;
+            if (ii < 0 || jj < 0 || ii >= size || jj >= size) continue;
+            s += a[jj * size + ii];
+            n++;
+          }
+          b[j * size + i] = s / n;
+        }
+      a = b;
+    }
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) data[i * 4] = Math.round(255 * Math.min(1, a[i] * 0.9));
+  const t = new DataTexture(data, size, size, RGBAFormat);
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.colorSpace = NoColorSpace;
+  t.needsUpdate = true;
+  return { texture: t, box };
+}
+
+/**
+ * The woken stall's brush mark (Task 5e): a vermilion ensō on the ground round the stall, drawn in (uLitDraw 0..1,
+ * stroke-dash style: from where the brush lands, round, the tail drier and thinner), fading with uLit.
+ */
+function ensoMaterial() {
+  return new ShaderMaterial({
+    uniforms: { ...shared },
+    vertexShader: /* glsl */ `
+      uniform vec3 uLitAt; uniform vec2 uLitFwd;
+      varying vec2 vP; varying vec3 vW;
+      void main(){
+        // a 7.6 m square on the paving round the stall, turned with it
+        vec2 f = uLitFwd, r = vec2(f.y, -f.x);
+        vec2 q = position.xy * 7.6;
+        vec3 w = vec3(uLitAt.x + r.x * q.x + f.x * q.y, 0.24, uLitAt.z + r.y * q.x + f.y * q.y);   // just over the stall's plinth
+        vP = q; vW = w;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uLit, uLitDraw, uTime; uniform sampler2D uPaper, uGroundNoise; uniform float uPaperPx;
+      varying vec2 vP; varying vec3 vW;
+      void main(){
+        float R = 3.15;
+        float r = length(vP * vec2(1.0, 1.12));
+        // the angle from where the brush lands (front left), round the stall clockwise, 0..1
+        float a = fract((atan(vP.x, vP.y) + 2.4) / 6.28318);
+        float drawn = uLitDraw * 0.93;
+        if (a > drawn) discard;
+        float n = texture2D(uGroundNoise, vW.xz * 0.6).r;
+        // thick where the brush lands, thinning and drier toward the tail, a slow swell along it
+        float w = mix(0.32, 0.12, a / 0.93) * (0.85 + 0.3 * n) + 0.05 * sin(a * 19.0);
+        float edge = abs(r - R + (n - 0.5) * 0.12);
+        float body = 1.0 - smoothstep(w * 0.6, w, edge);
+        float dry = smoothstep(0.35, 0.75, texture2D(uGroundNoise, vec2(a * 9.0, r * 2.2)).g);
+        float alpha = body * (1.0 - 0.75 * dry * smoothstep(0.3, 0.93, a)) * uLit;
+        // the wet head of the stroke as it is drawn
+        alpha *= 0.8 + 0.2 * smoothstep(drawn - 0.05, drawn, a);
+        if (alpha < 0.02) discard;
+        gl_FragColor = vec4(vec3(0.72, 0.17, 0.08), alpha * 0.85);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide, // laid flat by its vertex shader: its winding faces down
+  });
 }

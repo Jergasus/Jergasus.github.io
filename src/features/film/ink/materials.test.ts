@@ -21,7 +21,7 @@ function compiled(src: string, defines: Record<string, unknown>): string {
 // draw. Only the terrain (the one surface that would cover the far mountains in paper) has it.
 describe('the opaque ink programs', () => {
   it('have no discard, unless asked for the hole (the terrain)', () => {
-    for (const opts of [{}, { tone: 0.12, stone: true }, { accent: [0.83, 0.25, 0.13] as [number, number, number] }, { glow: [1, 0.6, 0.3] as [number, number, number] }]) {
+    for (const opts of [{}, { tone: 0.12, stone: true }, { accent: [0.83, 0.25, 0.13] as [number, number, number] }, { glow: [1, 0.6, 0.3] as [number, number, number] }, { lift: true }, { ground: true }, { map: null, sway: true, lift: true }]) {
       const m = inkMaterial(opts);
       expect(compiled(m.fragmentShader, m.defines ?? {}), JSON.stringify(opts)).not.toMatch(/\bdiscard\b/);
     }

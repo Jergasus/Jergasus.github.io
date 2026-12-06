@@ -24,6 +24,7 @@ import { BUILD_BG, createBuild, type Build, type Shot } from './Build';
 import { createDive } from './Dive';
 import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
+import { createWake, wakeStep } from '../wake';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
 import { shared } from '../ink/materials';
@@ -256,6 +257,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
     return done;
   };
   const monitor = createPerfMonitor({ threshold: 40, windowMs: 2000 });
+  /** The stall woken on the plaza (Task 5e): its glow, its brush mark, its noren's swing. */
+  const wake = createWake();
   let resumes = filmState.resumes;
   /** The pointer over the built page, -1..1 each way from its centre (the disarm leans toward it). */
   const tilt = { x: 0, y: 0 };
@@ -631,18 +634,17 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         else shared.uPointer.value.set(-1e5, -1e5);
         shared.uPointerR.value = 140 * size.dpr;
         const hub = filmState.hub;
-        const want = frame.hub > 0.5 && !story ? hub.hover : -1;
-        // one lit stall at a time: another is taken only once the last has faded out (never snapped off)
-        if (want >= 0 && hub.lit < 0) hub.lit = want;
-        const toward = want >= 0 && want === hub.lit ? 1 : 0;
-        // eased in and out (a lantern catching, then settling), never snapped
-        hub.glow = damp(hub.glow, toward, 5, dt);
-        if (hub.glow < 0.02 && !toward) {
-          hub.glow = 0;
-          hub.lit = want;
-        }
+        // the stall woken (Task 5e, wake.ts): the keyboard's focus on its key, else the cursor or finger over it
+        const want = frame.hub > 0.5 && !story ? (hub.focus >= 0 ? hub.focus : hub.hover) : -1;
+        wakeStep(wake, want, dt, reducedMotion());
+        hub.lit = wake.lit;
+        hub.glow = wake.glow;
+        hub.draw = wake.draw;
         const litSlot = hub.lit >= 0 ? HUB.find((x) => x.index === hub.lit) : undefined;
-        ink?.light(litSlot ? { x: litSlot.x, z: litSlot.z, rotY: litSlot.rotY } : null, hub.glow);
+        ink?.light(litSlot ? { x: litSlot.x, z: litSlot.z, rotY: litSlot.rotY } : null, wake);
+        // the pond woken (Task 5e): it ripples while hovered or its key has the focus
+        const pondWant = frame.hub > 0.5 && !story && hub.pond ? 1 : 0;
+        shared.uPondWake.value = reducedMotion() ? pondWant : damp(shared.uPondWake.value, pondWant, pondWant ? 14 : 9, dt);
         // E2E only (inlined away in the deploy build): what of the world is drawn, and a held clock.
         const check = process.env.NEXT_PUBLIC_E2E === '1' ? filmState.inkCheck : null;
         if (check) ink?.show(check);
