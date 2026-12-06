@@ -375,7 +375,11 @@ test('the overlay reads on a light backdrop as on a dark one: opaque chips, doub
   await page.mouse.move(at.x, at.y);
   await expect(page.locator('[data-hub-name]')).toBeVisible();
   const ratios = await page.evaluate(() => {
-    const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number);
+    // rgb()/rgba(), or color(srgb …) in 0..1 (a word lit as wet ink is a color-mix)
+    const rgb = (s: string) => {
+      const n = (s.match(/[\d.]+/g) ?? []).map(Number);
+      return s.startsWith('color(srgb') ? [n[0] * 255, n[1] * 255, n[2] * 255, ...n.slice(3)] : n;
+    };
     const lum = ([r, g, b]: number[]) => {
       const f = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
       return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);

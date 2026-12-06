@@ -2974,9 +2974,13 @@ html[data-stage="ready"][data-pond] .pond-panel .film-after {
   html[data-ink-tip] .ink-tip {
     opacity: 1;
   }
-  html[data-ink-tip],
-  html[data-ink-tip] body,
-  html[data-ink-tip] body :not(a, a *, button, button *, [role="button"], [role="button"] *, input, select, textarea, label, label *, summary, [contenteditable]) {
+  /* (not while the plaza or the built page asks for its own: a stall's pointer, a drag's grab, the page's link) */
+  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]),
+  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]) body,
+  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]) body :not(a, a *, button, button *, [role="button"], [role="button"] *, input, select, textarea, label, label *, summary, [contenteditable]) {
     cursor: none;
+  }
+  html:is([data-hub-hover], [data-hub-drag], [data-explore]) .ink-tip {
+    opacity: 0;
   }
 }

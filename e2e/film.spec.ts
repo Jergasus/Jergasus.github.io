@@ -235,7 +235,8 @@ test('mounting and unmounting the film twice leaks no canvas and no WebGL contex
   // Two contexts made, two given back: as many live as before (the film's one, plus any the page held).
   expect(after.made - after.lost).toBe(before.made - before.lost);
   expect(after.lost - before.lost).toBe(2);
-  await expect(page.locator('canvas')).toHaveCount(1);
+  // the film's one canvas (the ink trail's 2D canvas is its own, inkCursor.ts)
+  await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1);
 });
 
 test('low memory gets the lite tier', async ({ page }) => {

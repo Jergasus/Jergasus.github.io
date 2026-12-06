@@ -499,7 +499,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         flyLook.lerpVectors(forward, flyLook, ea);
         camera.lookAt(flyLook);
       }
-      const under = camera.position.y < cy ? Math.min(1, (cy - camera.position.y) / 0.35) : 0;
+      // Under the pond only in its dive (the climb's foot is far below the plaza's level too: never there).
+      const under = pond.t > 0 && camera.position.y < cy ? Math.min(1, (cy - camera.position.y) / 0.35) : 0;
       ink?.under(under);
       // The koi gather on the lit stall's side, else under the cursor or finger over the pond (koi.ts).
       let pointerOnPond: { x: number; z: number } | null = null;
