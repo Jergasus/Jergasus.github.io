@@ -40,7 +40,7 @@ export async function TrabajosPage({ locale }: { locale: Locale }) {
           </p>
         </header>
         <ul className="works-grid" role="list">
-          {projects.map((project) => {
+          {projects.map((project, i) => {
             const key = projectMessageKey[project.slug];
             return (
               <li key={project.slug} data-work={project.slug} className="works-card">
@@ -52,7 +52,9 @@ export async function TrabajosPage({ locale }: { locale: Locale }) {
                       alt={t('imageAlt', { project: project.name })}
                       width={1600}
                       height={1000}
-                      loading="lazy"
+                      // The first card's shot is in the first screen (the page's largest paint): fetched at once.
+                      loading={i === 0 ? 'eager' : 'lazy'}
+                      fetchPriority={i === 0 ? 'high' : 'auto'}
                       decoding="async"
                     />
                   </picture>
