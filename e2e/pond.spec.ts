@@ -71,6 +71,8 @@ for (const { locale, prefix, m } of LOCALES) {
     await expect(panel.getByText(m.about.bio)).toBeVisible();
     await expect(panel.getByText(m.footer.building)).toBeVisible();
     for (const href of ['mailto:', 'https://wa.me/34633732440', 'linkedin.com', 'github.com']) await expect(panel.locator(`a[href*="${href}"]`).first(), href).toBeVisible();
+    // every new-tab link under the water says so too, Instagram included (review n1)
+    for (const href of ['instagram.com', 'linkedin.com', 'github.com']) await expect(panel.locator(`a[href*="${href}"] .sr-only`).first(), href).toHaveText(new RegExp(m.works.newTab));
     await expect(panel.locator('form')).toBeVisible();
     await expect(panel.getByRole('button', { name: m.film.pond.close })).toBeVisible();
     // the dive stays within the budgets

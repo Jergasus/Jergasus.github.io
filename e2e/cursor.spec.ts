@@ -12,11 +12,12 @@ const ready = (page: Page) => expect(page.locator('html')).toHaveAttribute('data
 /** The trail canvas: how many dabs are still wet, and how much ink is on it (the sum of its alpha). */
 const trail = (page: Page) =>
   page.evaluate(() => {
-    const c = document.querySelector<HTMLCanvasElement>('[data-ink-trail]')!;
+    const c = document.querySelector<HTMLCanvasElement>('[data-ink-trail]');
+    if (!c) return { live: 0, ink: 0, inHost: false };
     const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
     let ink = 0;
     for (let i = 3; i < d.length; i += 16) ink += d[i];
-    return { live: Number(c.dataset.live), ink };
+    return { live: Number(c.dataset.live), ink, inHost: !!c.closest('[data-film-canvas]') };
   });
 
 test('the trail draws as the cursor moves and has dried away about 1.2 s after it stops', async ({ page }) => {
@@ -30,7 +31,7 @@ test('the trail draws as the cursor moves and has dried away about 1.2 s after i
   expect(wet.live).toBeGreaterThan(5);
   expect(wet.ink).toBeGreaterThan(0);
   await page.waitForTimeout(1500);
-  expect(await trail(page)).toEqual({ live: 0, ink: 0 });
+  expect(await trail(page)).toEqual({ live: 0, ink: 0, inHost: true });
 });
 
 test('a finger dragging leaves the trail too', async ({ page }) => {

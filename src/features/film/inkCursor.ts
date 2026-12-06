@@ -40,7 +40,13 @@ export function connectInkCursor(): () => void {
   canvas.dataset.inkTrail = '';
   canvas.dataset.live = '0';
   canvas.className = 'ink-trail';
-  document.body.append(canvas);
+  // The trail lives inside the film's canvas host (review n2): on the paper, under every word and every block
+  // of the page (the contact, the footer, the cue), and nowhere at all when the film is not playing.
+  const host = () => {
+    const h = document.querySelector<HTMLElement>('[data-film-canvas]');
+    if (h && canvas.parentElement !== h) h.append(canvas);
+    return h;
+  };
   const g = canvas.getContext('2d');
   // A soft wash needs no retina: one backing pixel per CSS pixel at most.
   let dpr = 1;
@@ -92,6 +98,7 @@ export function connectInkCursor(): () => void {
   };
   let last: Dab | null = null;
   const add = (x: number, y: number) => {
+    if (!host() || html.dataset.stage !== 'ready') return;
     const t = now();
     if (last && Math.hypot(x - last.x, y - last.y) < 3) return;
     const speed = last ? Math.hypot(x - last.x, y - last.y) / Math.max(t - last.t, 1 / 120) : 0;
