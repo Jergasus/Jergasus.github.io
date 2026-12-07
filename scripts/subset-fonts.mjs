@@ -63,6 +63,16 @@ const FONTS = [
     text: latinText,
     axes: { wght: 500 },
   },
+  {
+    // Serif: SakurAI's case page only (its landing's display face), one weight.
+    // Loaded by that page alone (src/features/case/worlds.ts), never preloaded elsewhere.
+    dir: 'cormorantgaramond',
+    file: 'CormorantGaramond[wght].ttf',
+    out: 'cormorant-garamond-600-latin.woff2',
+    licence: 'OFL-cormorant-garamond.txt',
+    text: latinText,
+    axes: { wght: 600 },
+  },
 ];
 
 async function download(url, path) {
