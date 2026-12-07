@@ -910,6 +910,44 @@ test('a hover wakes the stall: lit, its brush mark drawn in, its tag shown, and 
   expect(b.x + b.width).toBeLessThanOrEqual(1440);
 });
 
+// Task 6c, motion audit 10: the tag eases in (opacity and a small scale from the stall) and out quicker, keeping its
+// name while it fades; moving from one stall to the next it changes with the light, never ahead of it.
+test('the stall\'s tag eases in and out, and changes stalls with the light', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  const tag = page.locator('[data-hub-name]');
+  const c = await centreOf(page, TIGRE);
+  await page.mouse.move(c.x, c.y);
+  await expect(tag).toHaveText('Le Tigre Cakes');
+  const style = () => tag.evaluate((el) => ({ opacity: getComputedStyle(el).opacity, scale: getComputedStyle(el).scale, transition: getComputedStyle(el).transitionDuration }));
+  await expect.poll(style).toMatchObject({ opacity: '1', scale: '1' });
+  expect((await style()).transition).toContain('0.16s');
+  // to the next stall: the tag keeps Le Tigre's name while Le Tigre is still the lit one
+  const d = await centreOf(page, TOBOGANES);
+  const seen = await page.evaluate(
+    ([x, y]) =>
+      new Promise<{ name: string; lit: number }[]>((done) => {
+        const out: { name: string; lit: number }[] = [];
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, pointerType: 'mouse', isPrimary: true }));
+        const tick = () => {
+          out.push({ name: document.querySelector('[data-hub-name]')!.textContent ?? '', lit: window.__film!.hub.lit });
+          if (out.length < 30) requestAnimationFrame(tick);
+          else done(out);
+        };
+        requestAnimationFrame(tick);
+      }),
+    [d.x, d.y],
+  );
+  await page.mouse.move(d.x, d.y);
+  await expect(tag).toHaveText('Los Tres Toboganes');
+  for (const f of seen) if (f.lit === TIGRE) expect(f.name).toBe('Le Tigre Cakes');
+  // leaving: hidden after its 100 ms fade, its name kept while it fades
+  await page.mouse.move(5, 5);
+  await expect.poll(async () => (await style()).opacity).toBe('0');
+  await expect(tag).toHaveText('Los Tres Toboganes');
+  await expect(tag).toBeHidden();
+});
+
 test('the keyboard\'s focus on a stall\'s key wakes that stall and rings it, visibly', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await atPlaza(page);

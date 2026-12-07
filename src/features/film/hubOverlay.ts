@@ -49,8 +49,9 @@ export function applyHubOverlay(hub: number): void {
     for (const el of bound.hover) el.setAttribute('points', ringPts);
     last.hover = ringPts;
   }
-  // the tag: the focused stall's, else the hovered one's, else the pond's
-  const h = state.focus >= 0 ? state.focus : state.hover;
+  // the tag: the focused stall's, else the woken one's under the pointer (it changes stalls with the scene's own
+  // handover, never ahead of the light: Task 6c, motion audit 10), else the pond's
+  const h = state.focus >= 0 ? state.focus : state.hover >= 0 ? (state.lit >= 0 ? state.lit : state.hover) : -1;
   const q = h >= 0 ? quads[h] : null;
   let name = '';
   let x = 0;
@@ -75,13 +76,16 @@ export function applyHubOverlay(hub: number): void {
   const el = bound.name;
   if (!el) return;
   if (name !== last.name) {
-    el.textContent = name;
+    // (gone: its text and place kept while it fades out)
+    if (name) el.textContent = name;
     el.toggleAttribute('data-shown', name !== '');
     last.name = name;
-    last.nameAt = '';
-    // its size, read once when its text changes (never per frame: review 5e, M1)
-    last.w = name ? el.offsetWidth : 0;
-    last.h = name ? el.offsetHeight : 0;
+    if (name) {
+      last.nameAt = '';
+      // its size, read once when its text changes (never per frame: review 5e, M1)
+      last.w = el.offsetWidth;
+      last.h = el.offsetHeight;
+    }
   }
   if (!name) return;
   // never clipped by the view's edge: kept a margin inside it

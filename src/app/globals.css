@@ -1285,6 +1285,15 @@
    */
   .hub-name {
     transform: translate(-50%, calc(-100% - 0.6rem));
+    /* (Task 6c, motion audit 10) it grows from the stall it names (its anchor, the box's 0 0 before the transform),
+     * in 160 ms; it leaves in 100 ms (quicker than it came), its text kept while it fades */
+    transform-origin: 0 0;
+    opacity: 0;
+    scale: 0.96;
+    transition:
+      opacity 100ms var(--ease-out),
+      scale 100ms var(--ease-out),
+      visibility 0s linear 100ms;
     visibility: hidden;
     padding: 0.6rem 1.05rem 0.95rem;
     border-radius: 3px;
@@ -1302,7 +1311,19 @@
   }
 
   .hub-name[data-shown] {
+    opacity: 1;
+    scale: 1;
+    transition:
+      opacity 160ms var(--ease-out),
+      scale 160ms var(--ease-out),
+      visibility 0s;
     visibility: visible;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hub-name,
+    .hub-name[data-shown] {
+      scale: none;
+    }
   }
 
   /* The plaza's compact footer bar: shown with the hub (chrome.ts), the pill above it. */
