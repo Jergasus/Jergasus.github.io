@@ -197,6 +197,8 @@ export class Opening {
   trail = '';
   /** The paint under way (a newer one supersedes it). */
   private gen = 0;
+  /** Disposed: a paint that was under way never resumes. */
+  private disposed = false;
 
   constructor(renderer: WebGLRenderer, paperCanvas: HTMLCanvasElement, { reduced, view }: { reduced: boolean; view: () => View }) {
     this.r = renderer;
@@ -433,6 +435,7 @@ export class Opening {
    * paint (a resize) supersedes one under way.
    */
   async paint(scene: Scene, liveCam: PerspectiveCamera, revealR: number): Promise<boolean> {
+    if (this.disposed) return false;
     const gen = ++this.gen;
     const v = this.view();
     const { sx, sy } = this.target();
@@ -553,6 +556,9 @@ export class Opening {
   }
 
   dispose() {
+    // a paint still under way (its readback pending) stops where it is: nothing drawn or made after disposal
+    this.gen++;
+    this.disposed = true;
     this.scene.traverse((o) => {
       const m = o as Mesh;
       if (!m.isMesh) return;

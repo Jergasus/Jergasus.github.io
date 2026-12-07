@@ -241,6 +241,24 @@ test('mounting and unmounting the film twice leaks no canvas and no WebGL contex
   await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1);
 });
 
+// Re-review 2, B1: unmounting the scene while the scroll's painting is under way (its readback pending) stops that
+// paint where it is: no error, nothing drawn on a renderer being torn down, and the new scene paints and gets ready.
+test('remounting the scene while it loads and paints leaves no error, and the film gets ready', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/');
+  await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1, READY);
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate(() => window.__filmRemount!());
+    await page.waitForTimeout(150 + i * 250);
+  }
+  await waitReady(page);
+  await expect.poll(() => page.evaluate(() => window.__film!.opening.paintedAt), READY).toBeGreaterThan(0);
+  await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('low memory gets the lite tier', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 2 });
