@@ -6,7 +6,7 @@ import type { ProjectSlug } from '@/content/projects';
 import { FIRST_CASE } from '@/content/story';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { applyChrome } from '../chrome';
-import { dampDisarm, disarmTarget } from '../explore';
+import { DISARM_GATE, dampDisarm, disarmShown, disarmTarget } from '../explore';
 import { FLING_DECAY, HUB, coverFov, frontCorners, panOffset, pickable } from '../hub';
 import { POND } from '../plaza';
 import { koiAim, type PondShape } from '../koi';
@@ -821,8 +821,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // The disarm: interaction state, damped on the scene's clock (never story state).
       const target = disarmTarget({ hover: filmState.hover, held: filmState.hold, explore: frame.explore });
       const first = frame.exploreCase === 0;
-      // Not explorable (or the site is open): snapped to 0, so a reverse scroll into the build is exact at once.
-      filmState.disarm = filmState.live || frame.explore < 0.5 ? 0 : dampDisarm(filmState.disarm, target, dt);
+      // Not explorable (or the site is open): 0, so a reverse scroll into the build is exact; it is reset only where
+      // its gate already hides it (disarmShown), so it eases back with the scroll, never snapping (motion audit 9).
+      filmState.disarm = filmState.live || frame.explore < DISARM_GATE[0] ? 0 : dampDisarm(filmState.disarm, target, dt);
       const rect = filmState.pageRect;
       const pointer = filmState.pointer;
       if (rect.width > 0 && pointer.active) {
@@ -832,7 +833,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         tilt.y = Math.max(-1, Math.min(1, (py - rect.y - rect.height / 2) / (rect.height / 2)));
       }
       // The disarm parts the fly build's page into its layers; on the paper page it lifts the flaps.
-      const disarm = filmState.disarm;
+      const disarm = filmState.disarm * disarmShown(frame.explore);
       build?.update(frame, time, camera, filmState.lite, first ? disarm : 0, tilt);
       paper.update(frame, first ? 0 : disarm, time);
       outside.update(frame, time, camera, filmState.lite, story?.slot ?? null);

@@ -14,6 +14,7 @@ import {
 } from 'three';
 import { HUD_COUNT, LAYOUTS, PIECE_COUNT, fitFov, PIECE_NAMES, landing, pageCentre, type FilmFrame, type Layout, type PieceName } from '../timeline';
 import { NOISE2_GLSL } from '../ink/noise';
+import { DISARM_GATE, disarmShown } from '../explore';
 import { COLORSPACE, own, seeded, type Owned } from './common';
 
 /*
@@ -506,8 +507,10 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       const ease = 1 - Math.exp(-step * 6);
       lean.x += (tilt.x * disarm - lean.x) * ease;
       lean.y += (tilt.y * disarm - lean.y) * ease;
-      // Not explorable (back in the build): no lean at all, so the build is exactly the frame's.
-      if (f.explore < 0.5) lean.x = lean.y = 0;
+      // Not explorable (back in the build): no lean at all, so the build is exactly the frame's; eased back with the
+      // scroll as it stops being explorable (disarmShown), reset only once that hides it (motion audit 9).
+      if (f.explore < DISARM_GATE[0]) lean.x = lean.y = 0;
+      const shown = disarmShown(f.explore);
       const unit = LAYOUTS[api.layout].page.h / 5;
       for (const m of grids) {
         m.uniforms.uCam.value.copy(camera.position);
@@ -525,7 +528,7 @@ export function createBuild(initial: Layout, shot: Shot): Build {
       const g = page.group;
       g.position.set(centre.x, centre.y, centre.z - 0.18 * f.kick);
       // Disarmed, the page turns a little toward the pointer, so its layers part in depth.
-      g.rotation.set(f.pageRot[0] + 0.16 * lean.y - 0.04 * disarm, f.pageRot[1] + 0.3 * lean.x - 0.1 * disarm, 0);
+      g.rotation.set(f.pageRot[0] + 0.16 * lean.y * shown - 0.04 * disarm, f.pageRot[1] + 0.3 * lean.x * shown - 0.1 * disarm, 0);
 
       const om = page.outline.material.uniforms;
       page.outline.visible = outlinesOn(f);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DISARM, EXPLORE_TAP, HOLD_MS, dampDisarm, disarmTarget, exploreHit, isExploreTap, wasHeld } from './explore';
+import { DISARM, DISARM_GATE, EXPLORE_TAP, HOLD_MS, dampDisarm, disarmShown, disarmTarget, exploreHit, isExploreTap, wasHeld } from './explore';
 
 const PAGE = { x: 100, y: 80, width: 300, height: 600 };
 
@@ -74,5 +74,28 @@ describe('the disarm (beat 4: hover or press and hold separates the page into it
     for (let i = 0; i < 600; i++) v = dampDisarm(v, 0, 1 / 60);
     expect(v).toBe(0);
     expect(DISARM.rate).toBeGreaterThan(0);
+  });
+});
+
+// Task 6c, motion audit 9: scrolling back from a built site with the mouse over it, the parted layers and the lean
+// snapped together in one frame at explore 0.5. Now they ease back with the scroll, and reset only where unseen.
+describe('the disarm eases back as the page stops being explorable', () => {
+  it('shows none below 0.3 and all from 0.6, eased between', () => {
+    expect(disarmShown(0.29)).toBe(0);
+    expect(disarmShown(0.6)).toBe(1);
+    expect(disarmShown(0.45)).toBeCloseTo(0.5, 6);
+    for (let e = 0; e <= 1; e += 0.01) expect(disarmShown(e + 0.01)).toBeGreaterThanOrEqual(disarmShown(e));
+  });
+  it('a scroll back (explore 1 to 0 in 600 ms) moves the drawn disarm by small steps, never a snap of it all', () => {
+    let disarm = 1;
+    let prev = disarm;
+    for (let i = 1; i <= 36; i++) {
+      const explore = 1 - i / 36;
+      const target = disarmTarget({ hover: true, held: false, explore });
+      disarm = explore < DISARM_GATE[0] ? 0 : dampDisarm(disarm, target, 1 / 60);
+      const drawn = disarm * disarmShown(explore);
+      expect(Math.abs(drawn - prev), `explore ${explore.toFixed(2)}`).toBeLessThan(0.2);
+      prev = drawn;
+    }
   });
 });

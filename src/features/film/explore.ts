@@ -63,6 +63,17 @@ export function disarmTarget({ hover, held, explore }: { hover: boolean; held: b
   return explore >= ON && (hover || held) ? 1 : 0;
 }
 
+/**
+ * How much of the disarm shows at an explore level (Task 6c, motion audit 9): none below 0.3, all from 0.6, eased in
+ * between. Scrolling back into the build the parted layers and the lean ease back as the page stops being
+ * explorable, instead of snapping together in one frame at 0.5; stored values reset only below 0.3, unseen.
+ */
+export const DISARM_GATE = [0.3, 0.6] as const;
+export function disarmShown(explore: number): number {
+  const t = Math.min(1, Math.max(0, (explore - DISARM_GATE[0]) / (DISARM_GATE[1] - DISARM_GATE[0])));
+  return t * t * (3 - 2 * t);
+}
+
 /** One frame-rate independent step toward the target; it lands exactly on it. */
 export function dampDisarm(value: number, target: number, dt: number): number {
   const next = value + (target - value) * (1 - Math.exp(-DISARM.rate * Math.max(dt, 0)));
