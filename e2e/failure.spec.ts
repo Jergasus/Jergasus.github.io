@@ -25,6 +25,8 @@ async function calmAndWhole(page: Page) {
   await expect(html).toHaveAttribute('data-stage', 'failed', READY);
   await expect(page.locator('canvas:not(.ink-trail)')).toHaveCount(0);
   for (const m of MODES) await expect(html, m).not.toHaveAttribute(m, /.*/);
+  // nothing of the page left inert (the pond and the live site make the rest inert while open: Task 6d fix round 1)
+  expect(await page.evaluate(() => ['main', '[data-site-footer]', '#hablemos', '[data-dock]'].filter((q) => document.querySelector(q)?.closest('[inert]'))), 'left inert').toEqual([]);
   // it scrolls
   const y = await page.evaluate(() => window.scrollY);
   await page.evaluate((to) => window.scrollTo({ top: to, behavior: 'instant' }), y > 400 ? y - 300 : y + 300);
