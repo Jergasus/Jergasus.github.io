@@ -14,7 +14,7 @@ import { closePond } from '../pond';
 import { applyHubOverlay } from '../hubOverlay';
 import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
-import { damp } from '../progress';
+import { damp, dampSpring } from '../progress';
 import { filmMedia, type CaseMedia } from '../media';
 import { requestReturn } from '../shopStore';
 import { SHOP_STORY, facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
@@ -45,8 +45,11 @@ import { buildInkWorld, loadInkAssets, type InkWorld } from '../ink/world';
  * each slot's front on screen (picking, the overlay).
  */
 
-/** How fast p catches up with the scroll (the spike's cinematic lag). */
-const LAG = 4.2;
+/**
+ * How fast p catches up with the scroll: a critically damped spring (Task 6c, motion audit 2), its steady lag the
+ * spike's cinematic ~238 ms (2/ω, as the first-order lag of 4.2 it replaces), with no surge per wheel notch.
+ */
+const P_OMEGA = 8.4;
 /** How fast the drawn pan catches up with the asked one. */
 const PAN_LAG = 9;
 const PICKABLE = pickable(HUB);
@@ -65,7 +68,7 @@ const reducedMotion = () => {
   return motionQuery?.matches ?? false;
 };
 /** How fast a story's drawn progress catches up with its scroll (as the film's p). */
-const STORY_LAG = LAG;
+const STORY_OMEGA = P_OMEGA;
 /**
  * The camera's fly to a stall and back over the plaza (owner: "make it feel great"): one eased move, its
  * position along a gentle arc and its turn a slerp, over FLY_S seconds (at once with reduced motion).
@@ -340,6 +343,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const diveFrom = { position: new Vector3(), look: new Vector3() };
   const diveAt3 = new Vector3();
   const divePath = createDivePath();
+  /** The springs p and a story's q follow (progress.ts dampSpring). */
+  const pSpring = { x: 0, v: 0 };
+  const qSpring = { x: 0, v: 0 };
   /** The dive's clock and its rate (it turns round gradually: diveTimeline.ts diveClock). */
   const diveTick = { s: 0, rate: 0 };
   const pondCentre = new Vector3(...POND.centre);
@@ -472,23 +478,33 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         }
       }
 
-      // p, the only damped value: a deep link or the first frame snaps.
+      // p, the only damped value: a deep link or the first frame snaps. (Placed from elsewhere, it starts again from
+      // rest there.)
       if (filmState.snap) {
         filmState.p = filmState.target;
         filmState.snap = false;
-      } else {
-        filmState.p = damp(filmState.p, filmState.target, LAG, dt);
       }
+      if (filmState.p !== pSpring.x) {
+        pSpring.x = filmState.p;
+        pSpring.v = 0;
+      }
+      filmState.p = dampSpring(pSpring, filmState.target, P_OMEGA, dt);
       // In a story, its own progress q is the damped one, and the frame is the story's.
       if (story) {
         if (shop.snap) {
           shop.q = shop.target;
           shop.snap = false;
-        } else shop.q = damp(shop.q, shop.target, STORY_LAG, dt);
+        }
+        if (shop.q !== qSpring.x) {
+          qSpring.x = shop.q;
+          qSpring.v = 0;
+        }
+        shop.q = dampSpring(qSpring, shop.target, STORY_OMEGA, dt);
         // A fly story waits at the end of its dive (the landing, on the washi) while its page's shot is on its
         // way: its site never pops in mid-build. A shot that failed holds nothing: the story plays without its page.
         shop.held = story.build === 'fly' && !build && !failedShots.has(`${story.slug}:${layout}`) && shop.q > SHOP_STORY.dive[1];
-        if (shop.held) shop.q = SHOP_STORY.dive[1];
+        if (shop.held) shop.q = qSpring.x = SHOP_STORY.dive[1];
+        if (shop.held) qSpring.v = 0;
       }
       const frame = story ? shopFrameAt(story.slug, shop.q, storyLayout, filmState.frame) : frameAt(filmState.p, layout, filmState.frame);
 

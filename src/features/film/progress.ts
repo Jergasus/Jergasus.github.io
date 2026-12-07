@@ -23,3 +23,28 @@ export function damp(current: number, target: number, lambda: number, dt: number
   const next = current + (target - current) * (1 - Math.exp(-lambda * dt));
   return Math.abs(next - target) < LAND ? target : next;
 }
+
+/** A value followed by a critically damped spring: where it is and how fast it moves (per s). */
+export interface Spring {
+  x: number;
+  v: number;
+}
+
+/**
+ * One step of a critically damped spring toward `target` (Task 6c, motion audit 2): the exact solution over dt, so
+ * frame-rate independent. Unlike `damp` it carries a velocity, so a target that moves in steps (a notched wheel, a
+ * jump) never makes a step in speed: it gathers speed and settles, never past the target it settles on (its response
+ * is a weighted average of the targets it was given, the weights never negative). Lands on the target exactly.
+ */
+export function dampSpring(s: Spring, target: number, omega: number, dt: number): number {
+  const e = Math.exp(-omega * dt);
+  const d = s.x - target;
+  const c = s.v + omega * d;
+  s.x = target + (d + c * dt) * e;
+  s.v = (c - omega * (d + c * dt)) * e;
+  if (Math.abs(s.x - target) < LAND && Math.abs(s.v) < LAND * omega) {
+    s.x = target;
+    s.v = 0;
+  }
+  return s.x;
+}
