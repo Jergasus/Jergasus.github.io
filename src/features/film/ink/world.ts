@@ -958,9 +958,13 @@ function waterLight() {
           float a2 = 0.5 + 0.5 * sin(zz * 4.2 - t * 0.8 + sin(x * 1.7 + t * 0.35) * 1.4);
           float light = top * (0.14 + 0.32 * pow(a1 * a2, 1.6));
           // shafts from it: soft, slanting, drifting slowly, fading as they go down
-          float sx = p.x + (1.0 - vUv.y) * 0.38 + t * 0.012;
-          float beams = pow(0.5 + 0.5 * sin(sx * 6.5 + sin(t * 0.13) * 0.9), 7.0) * 0.6 + pow(0.5 + 0.5 * sin(sx * 15.0 - t * 0.09 + 1.7), 12.0) * 0.4;
-          light += beams * smoothstep(0.05, 0.95, vUv.y) * (0.75 + 0.25 * sin(t * 0.31 + sx * 2.0)) * 0.27 * uShafts;
+          // (lite: none at all, nor the koi far off below: a uniform branch, so the work is skipped, not zeroed)
+          bool rich = uShafts > 0.0;
+          if (rich) {
+            float sx = p.x + (1.0 - vUv.y) * 0.38 + t * 0.012;
+            float beams = pow(0.5 + 0.5 * sin(sx * 6.5 + sin(t * 0.13) * 0.9), 7.0) * 0.6 + pow(0.5 + 0.5 * sin(sx * 15.0 - t * 0.09 + 1.7), 12.0) * 0.4;
+            light += beams * smoothstep(0.05, 0.95, vUv.y) * (0.75 + 0.25 * sin(t * 0.31 + sx * 2.0)) * 0.27 * uShafts;
+          }
           // motes: a few specks drifting up, each its own size and shimmer
           vec2 g = p * 14.0 + vec2(0.0, -t * 0.12);
           vec2 cell = floor(g), fr = fract(g) - 0.5;
@@ -972,6 +976,7 @@ function waterLight() {
           // now and then a koi crossing far off, behind everything near
           float dark = 0.0;
           for (int k = 0; k < 3; k++) {
+            if (!rich) break;
             float fk = float(k);
             float P = 17.0 + fk * 6.0;
             float ph = fract(t / P + fk * 0.41);
