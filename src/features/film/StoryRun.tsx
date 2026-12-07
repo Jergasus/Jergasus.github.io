@@ -42,6 +42,11 @@ export function StoryRun({ stories }: { stories: readonly StoryCopy[] }) {
     if (!drawn || !ref.current) return;
     const cues = Array.from(ref.current.querySelectorAll<HTMLElement>('[data-film-explore]'));
     for (const cue of cues) filmState.chrome.explore.set(cue.dataset.filmExplore!, cue);
+    // A story a link opened before these were drawn (?tienda=): its heading takes the focus now, as enterShop gives it
+    // (screen readers hear where they are; the keyboard's next Tab starts in the story), unless the focus moved on.
+    const slug = filmState.shop.slug;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (slug && lost) ref.current.querySelector<HTMLElement>(`[data-story="${CSS.escape(slug)}"] h2`)?.focus({ preventScroll: true });
     return () => {
       for (const cue of cues) if (filmState.chrome.explore.get(cue.dataset.filmExplore!) === cue) filmState.chrome.explore.delete(cue.dataset.filmExplore!);
     };

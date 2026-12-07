@@ -291,12 +291,37 @@ test('@history the real site opened in a story, a navigation inside it, closed, 
   await expectPlaza(page, before);
 });
 
+// Re-review 6a-1 (56295b4): back from a story the plaza lands on the pixel it left when nothing changed size; a phone
+// turned meanwhile lands on the same progress instead (the recomputed branch).
+test('back from a story after the phone has turned: the plaza at the same progress', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await atPlaza(page);
+  const before = await state(page);
+  await tapStall(page, 'los-3-toboganes');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
+  await page.waitForTimeout(600);
+  const after = await state(page);
+  expect(after.target).toBeCloseTo(before.target, 3);
+  expect(after.frame.hub).toBe(1);
+  // and the scroll is where that progress is, at the new size
+  const y = await page.evaluate((p) => {
+    const r = document.querySelector('[data-film]')!.getBoundingClientRect();
+    return Math.abs(window.scrollY - (r.top + window.scrollY + p * (r.height - window.innerHeight)));
+  }, before.target);
+  expect(y).toBeLessThan(2);
+});
+
 test('@history a link to ?tienda= opens that story straight; Back lands on the plaza, never off the site', async ({ page }) => {
   await page.goto('/?tienda=los-3-toboganes');
   await waitReady(page);
   await expect.poll(async () => (await state(page)).shop.slug, READY).toBe('los-3-toboganes');
   expect(new URL(page.url()).searchParams.get('tienda')).toBe('los-3-toboganes');
   await expect(page.locator('[data-film]')).toBeHidden();
+  // Screen readers hear where they are; the keyboard's next Tab starts in the story (re-review 6a-1, I2)
+  await expect(page.locator('[data-story="los-3-toboganes"] h2')).toBeFocused();
   // Straight onto its first frame (no fly from anywhere), facing the stall.
   const at = await state(page);
   expect(at.shop.q).toBe(0);
