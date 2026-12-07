@@ -113,12 +113,12 @@ for (const viewport of [
       await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
       await expect.poll(async () => (await film(page)).p, READY).toBeGreaterThan(0.999);
       expect((await film(page)).frame.beat).toBe('hub');
-      // The full footer and the contact block stay in the document, out of sight.
-      for (const selector of ['[data-site-footer]', '#hablemos']) {
+      // The pond's bio, the contact block and the footer stay in the document, out of sight.
+      for (const selector of ['[data-site-footer]', '#hablemos', '#estanque']) {
         const box = (await page.locator(selector).boundingBox())!;
         expect(box.width * box.height, selector).toBeLessThanOrEqual(1);
       }
-      await expect(page.locator(`[data-site-footer] a[href="${contact.instagram}"]`)).toHaveCount(1);
+      await expect(page.locator(`#hablemos a[href="${contact.instagram}"]`)).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 
