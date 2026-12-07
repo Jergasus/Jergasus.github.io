@@ -45,7 +45,9 @@
   --dock-pad: max(0.75rem, env(safe-area-inset-bottom, 0px));
   --dock-h: calc(3rem + var(--dock-pad));
   /* The plaza's footer bar and the chips over the plaza: near-opaque ink, so they read on any scene. */
-  --hub-bar-h: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  /* the plaza bar's height as drawn: its 44 px targets, the languages' 4 px ring and its padding (64 px; Task 6d fix
+   * round 1, M2: it said 56 while the bar measured 64) */
+  --hub-bar-h: calc(4rem + env(safe-area-inset-bottom, 0px));
   /* the plaza's chrome while hidden: unseen, still rastered (chrome.ts CHROME_UNSEEN) */
   --chrome-unseen: 0.002;
   --hub-chip: rgb(14 12 19 / 0.9);

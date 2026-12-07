@@ -1269,5 +1269,16 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
       expect(s.right, `${s.label}`).toBeLessThanOrEqual(viewport.width);
     }
     expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // its height is the one the page stands the pill and the hint on (--hub-bar-h, Task 6d fix round 1, M2)
+    const m = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.height = 'var(--hub-bar-h)';
+      document.body.append(probe);
+      const v = probe.getBoundingClientRect().height;
+      probe.remove();
+      return { bar: document.querySelector('[data-hub-bar]')!.getBoundingClientRect().height, v, pill: document.querySelector('[data-whatsapp-pill]')!.getBoundingClientRect().bottom, top: document.querySelector('[data-hub-bar]')!.getBoundingClientRect().top };
+    });
+    expect(m.bar).toBe(m.v);
+    expect(m.pill).toBeLessThanOrEqual(m.top);
   });
 }
