@@ -2258,3 +2258,26 @@ html:is([data-stage="static"], [data-stage="failed"]) {
     font-size: 12px;
   }
 }
+
+/*
+ * Task 7: each card of the work list (/trabajos/) wears its case page's accent, so the list and the pages agree: the
+ * client's own colour for a business, the product world's for a product (src/features/case/case.css). A ring round
+ * the screenshot and the case link's underline; every accent is 3.7:1 or more on the list's navy.
+ */
+[data-works] [data-work] {
+  --work-accent: var(--fg-soft);
+}
+[data-works] [data-work="le-tigre-cakes"] { --work-accent: #ff63c6; }
+[data-works] [data-work="los-3-toboganes"] { --work-accent: #e8896a; }
+[data-works] [data-work="questday"] { --work-accent: #ffe14d; }
+[data-works] [data-work="sakurai"] { --work-accent: #e48aa8; }
+[data-works] [data-work="rally-voley"] { --work-accent: #63c2b8; }
+
+[data-works] .works-card__shot img {
+  box-shadow: 0 0 0 3px var(--work-accent);
+}
+
+[data-works] .works-card__links a[href*="/work/"] {
+  text-decoration-color: var(--work-accent);
+  text-decoration-thickness: 2px;
+}
