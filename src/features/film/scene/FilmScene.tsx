@@ -33,7 +33,7 @@ import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
 import { shared } from '../ink/materials';
 import { Opening } from '../ink/opening';
-import { PAINT_R, SWAP, atmosphere, createCutHold, createInkPath, holdCut, type InkPath } from '../ink/path';
+import { PAINT_R, SWAP, atmosphere, createCutHold, createInkPath, cutVeil, type InkPath } from '../ink/path';
 import { washi } from '../ink/textures';
 import { buildInkWorld, loadInkAssets, type InkWorld } from '../ink/world';
 
@@ -168,11 +168,11 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   let ink: InkWorld | null = null;
   let path: InkPath | null = null;
   const atmo = atmosphere(1);
-  /** The hidden cut guaranteed in time too (path.ts holdCut, Task 6c): a frame that crosses it is veiled whole. */
+  /** The hidden cut guaranteed in time too (path.ts cutVeil, Task 6c): a frame that crosses it is veiled whole, then eased out. */
   const cutHold = createCutHold();
   const setUniforms = (u: number, time: number, dt = 0) => {
     atmosphere(u, atmo);
-    if (holdCut(cutHold, u, dt)) atmo.veil = 1;
+    atmo.veil = Math.max(atmo.veil, cutVeil(cutHold, u, dt));
     shared.uTime.value = time;
     shared.uRevealC.value.copy(camera.position);
     shared.uRevealR.value = atmo.revealR;

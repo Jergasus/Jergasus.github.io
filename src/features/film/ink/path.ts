@@ -363,14 +363,16 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
  * the far side through a thin veil. A frame that crosses CUT holds the veil whole for CUT_HOLD.frames frames and
  * CUT_HOLD.s seconds, whichever is longer. A jump (a deep link, "↑") is not a crossing: it lands where it jumped.
  */
-export const CUT_HOLD = { frames: 2, s: 0.05 } as const;
+export const CUT_HOLD = { frames: 2, s: 0.05, fade: 0.1 } as const;
 export interface CutHold {
   side: number;
   frames: number;
   s: number;
   jumped: boolean;
+  /** The held veil's release still to run (s): it eases out over CUT_HOLD.fade, never a pop (fix round 1, m2). */
+  fade: number;
 }
-export const createCutHold = (): CutHold => ({ side: 0, frames: 0, s: 0, jumped: false });
+export const createCutHold = (): CutHold => ({ side: 0, frames: 0, s: 0, jumped: false, fade: 0 });
 /** One frame at u (dt s since the last): whether the veil must be whole now. Fills `h` in place. */
 export function holdCut(h: CutHold, u: number, dt: number): boolean {
   const side = u < CUT ? -1 : 1;
@@ -383,7 +385,21 @@ export function holdCut(h: CutHold, u: number, dt: number): boolean {
   if (h.frames <= 0 && h.s <= 1e-6) return false;
   h.frames--;
   h.s -= dt;
+  h.fade = CUT_HOLD.fade;
   return true;
+}
+
+/**
+ * The veil the hidden cut asks for at least this frame (0..1): whole while holdCut holds it, then easing out over
+ * CUT_HOLD.fade to nothing, so the held veil dissolves into the far side's own (a 1 → 0 step in one frame was a 50 ms
+ * flash: fix round 1, m2). Fills `h` in place.
+ */
+export function cutVeil(h: CutHold, u: number, dt: number): number {
+  if (holdCut(h, u, dt)) return 1;
+  if (h.fade <= 0) return 0;
+  h.fade = Math.max(0, h.fade - dt);
+  const k = h.fade / CUT_HOLD.fade;
+  return k * k * (3 - 2 * k);
 }
 
 /** A vertical fov (deg) that keeps a horizontal one on a view of `aspect`. */

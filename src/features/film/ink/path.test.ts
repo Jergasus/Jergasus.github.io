@@ -7,7 +7,7 @@ import { HANDOFF, POND } from '../plaza';
 import { createFrame, type CameraPose, type Layout } from '../timeline';
 import { dampSpring } from '../progress';
 import { pushCamera, targetRect } from './opening';
-import { CUT, CUT_HOLD, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createCutHold, createInkPath, descentEase, holdCut, toPlaza, type InkData } from './path';
+import { CUT, CUT_HOLD, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createCutHold, createInkPath, cutVeil, descentEase, holdCut, toPlaza, type InkData } from './path';
 
 /*
  * The ink journey's camera (spec §8i): a pure function of the journey's progress u. It pushes into the
@@ -447,6 +447,19 @@ describe('the journey\'s camera has no step and no dead stretch (every 4 px of s
 // Re-review 6a-2, R-A1 / motion audit 13, against the shorter descent: the full veil spans ~35 px of scroll at 900 high
 // (veil ≥ 0.9 over ~70 px). A flick's damped progress (the scroll's spring) crosses the cut in fewer frames than that;
 // with the hold, every frame from the crossing on, for 50 ms at least, is veiled whole, at 30, 60 and 120 Hz.
+// Fix round 1, m2: once the hold ends the veil eases out over 100 ms (it fell 1 → 0 in a frame: a 50 ms flash).
+describe('the held veil eases out', () => {
+  it.each([30, 60, 120])('at %i Hz: never more than a frame\'s share of the fade in a frame, gone after it', (hz) => {
+    const h = createCutHold();
+    cutVeil(h, CUT - 0.05, 1 / hz);
+    const vs: number[] = [];
+    for (let i = 0; i < hz; i++) vs.push(cutVeil(h, CUT + 0.2, 1 / hz));
+    expect(vs[0]).toBe(1);
+    for (let i = 1; i < vs.length; i++) expect(vs[i - 1] - vs[i]).toBeLessThanOrEqual(1.5 * (1 / hz / CUT_HOLD.fade) + 1e-9);
+    expect(vs.at(-1)).toBe(0);
+  });
+});
+
 describe('the hidden cut against a hard flick, in px (900 high)', () => {
   const pxU = 1 / (4.26 * 900);
   it('measures the full-veil band in px', () => {
