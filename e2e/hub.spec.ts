@@ -796,6 +796,8 @@ test('on arrival the camera peeks toward a wing and back, once per visit; a pan 
   await page.addInitScript(() => (window.__filmStep = 1 / 60));
   await page.goto('/#plaza');
   await waitReady(page);
+  // (not behind the loader: on a deep link the plaza is there before ready, and the peek waited for nothing)
+  expect(await page.evaluate(() => window.__film!.hub.peekMax)).toBeLessThan(0.05);
   await expect.poll(async () => (await film(page)).hub.peekMax, READY).toBeGreaterThan(0.5);
   await expect.poll(async () => (await film(page)).hub.peek, READY).toBe(0);
   expect((await film(page)).hub.hinted).toBe(true);
@@ -903,38 +905,35 @@ test('the WhatsApp pill reads on a light backdrop: a dark ring round it, its ico
 
 // Review round 2, fix 1: a pan during the peek never snaps it away: it eases out under the finger.
 test('a pan during the arrival peek eases it out (no frame jumps), the pan on top', async ({ page }) => {
+  // Well into the peek, grab the plaza: the drag is fired from the page itself, on the very frame the peek is large.
+  // (Task 6d, the full run: armed from the page's start, not after ready: under load the test's own round trips
+  // could reach the page after the whole peek had played, and it then waited for one that never came.)
   await page.addInitScript(() => {
-    const w = window as unknown as { __peeks: { peek: number; panned: boolean; t: number }[]; __film?: { hub: { peek: number; panned: boolean } } };
+    const w = window as unknown as { __peeks: { peek: number; panned: boolean; t: number }[]; __grabbed?: boolean; __film?: { hub: { peek: number; panned: boolean } } };
     w.__peeks = [];
+    const fire = (type: string, x: number, y: number) => {
+      const target = document.elementFromPoint(x, y) ?? document.body;
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 7, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
+    };
     const tick = (t: number) => {
-      if (w.__film) w.__peeks.push({ peek: w.__film.hub.peek, panned: w.__film.hub.panned, t });
+      if (w.__film) {
+        w.__peeks.push({ peek: w.__film.hub.peek, panned: w.__film.hub.panned, t });
+        const live = document.documentElement.dataset.stage === 'ready' && document.documentElement.dataset.hub !== undefined;
+        if (!w.__grabbed && live && Math.abs(w.__film.hub.peek) > 0.6) {
+          w.__grabbed = true;
+          fire('pointerdown', 640, 420);
+          fire('pointermove', 670, 425);
+          fire('pointermove', 700, 430);
+          fire('pointerup', 700, 430);
+        }
+      }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await page.goto('/#plaza');
   await waitReady(page);
-  // Well into the peek, grab the plaza: the drag is fired from the page itself, on the very frame the peek is
-  // large (a drag from here can arrive after the peek has ended on a busy machine).
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        const fire = (type: string, x: number, y: number) => {
-          const target = document.elementFromPoint(x, y) ?? document.body;
-          target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 7, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
-        };
-        const wait = () => {
-          if (Math.abs(window.__film!.hub.peek) > 0.6) {
-            fire('pointerdown', 640, 420);
-            fire('pointermove', 670, 425);
-            fire('pointermove', 700, 430);
-            fire('pointerup', 700, 430);
-            done();
-          } else requestAnimationFrame(wait);
-        };
-        requestAnimationFrame(wait);
-      }),
-  );
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __grabbed?: boolean }).__grabbed === true), READY).toBe(true);
   await expect.poll(async () => (await film(page)).hub.peek, READY).toBe(0);
   const samples = await page.evaluate(() => (window as unknown as { __peeks: { peek: number; panned: boolean; t: number }[] }).__peeks);
   const from = samples.findIndex((s) => s.panned);

@@ -865,7 +865,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         for (const q of hubState.quads) q.depth = -1;
         filmState.pond.pts.length = 0;
       }
-      if (frame.hub < 0.5) hubSince = -1;
+      // (only once the film is ready: on a deep link to the plaza the peek played behind the loader, unseen)
+      if (frame.hub < 0.5 || !ready) hubSince = -1;
       // (on the scene's clock, as the peek runs: Task 6d, item 21)
       else if (hubSince < 0) hubSince = time;
       if (cutFlash > 0) {
