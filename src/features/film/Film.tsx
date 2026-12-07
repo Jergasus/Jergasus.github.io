@@ -9,6 +9,7 @@ import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
 
 import { connectPlazaHint } from './plazaHint';
+import { viewH } from './viewH';
 import { POND_SURFACED, connectPond, dropPond, onPond, openPond } from './pond';
 import { detectTier } from './detectTier';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -186,15 +187,17 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
      * another height: a phone turned landscape → portrait on the plaza fell back to p ≈ 0.46, mid-climb (and a pond
      * open there surfaced). WebKit has no scroll anchoring to save it.
      */
-    let kept = { w: window.innerWidth, h: window.innerHeight, film: film.getBoundingClientRect().height, target: filmState.target };
+    // (a resize is a change of width or of the film's own height: never the phone's URL bar sliding, which only
+    // changes innerHeight: Task 6d fix round 1, I1)
+    let kept = { w: window.innerWidth, film: film.getBoundingClientRect().height, target: filmState.target };
     const read = () => {
-      const vh = window.innerHeight;
+      const vh = viewH();
       filmState.layout = layoutFor(window.innerWidth / Math.max(vh, 1));
       const rect0 = film.getBoundingClientRect();
-      const resized = window.innerWidth !== kept.w || vh !== kept.h || rect0.height !== kept.film;
+      const resized = window.innerWidth !== kept.w || rect0.height !== kept.film;
       if (resized && !filmState.shop.slug && document.documentElement.dataset.live === undefined && !calm()) {
         const at = kept.target;
-        kept = { w: window.innerWidth, h: vh, film: rect0.height, target: at };
+        kept = { w: window.innerWidth, film: rect0.height, target: at };
         const top = scrollForProgress(at, rect0.top + window.scrollY, rect0.height, vh);
         if (Math.abs(window.scrollY - top) > 0.5) window.scrollTo({ top, behavior: 'instant' });
         filmState.target = at;
@@ -204,7 +207,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
         }
         return;
       }
-      if (resized) kept = { w: window.innerWidth, h: vh, film: rect0.height, target: kept.target };
+      if (resized) kept = { w: window.innerWidth, film: rect0.height, target: kept.target };
       // In a stall's story the document scrolls the story's wrapper, not the film's (the film keeps its place).
       const shop = filmState.shop;
       if (shop.slug) {
@@ -229,7 +232,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     /** Jumps the film to the middle of a beat and snaps there (no damping). */
     const jump = (beat: Beat) => {
       const rect = film.getBoundingClientRect();
-      const top = scrollForProgress(beatMid(beat), rect.top + window.scrollY, rect.height, window.innerHeight);
+      const top = scrollForProgress(beatMid(beat), rect.top + window.scrollY, rect.height, viewH());
       window.scrollTo({ top, behavior: 'instant' });
       read();
       filmState.target = beatMid(beat);
@@ -280,7 +283,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       if (target.closest('[data-film-explore]')?.hasAttribute('data-shown') || !story) return;
       const rect = story.getBoundingClientRect();
       const q = (SHOP_STORY.hold[0] + SHOP_STORY.hold[1]) / 2;
-      window.scrollTo({ top: scrollForProgress(q, rect.top + window.scrollY, rect.height, window.innerHeight), behavior: 'instant' });
+      window.scrollTo({ top: scrollForProgress(q, rect.top + window.scrollY, rect.height, viewH()), behavior: 'instant' });
       filmState.shop.target = filmState.shop.q = q;
       filmState.shop.snap = true;
       shopFrameAt(filmState.shop.slug, q, filmState.layout, filmState.frame);

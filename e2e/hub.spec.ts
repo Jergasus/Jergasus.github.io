@@ -595,6 +595,52 @@ test('a turned phone keeps the film where it was: on the plaza, under the pond, 
   }
 });
 
+// Task 6d fix round 1, I1: a phone's URL bar sliding in or out changes innerHeight only (the same width, the film's
+// lvh height unchanged): it is not a resize. No scroll jump (an instant scrollTo mid-fling cancels an iPhone's
+// momentum) and no change of progress, on the plaza, under the pond and mid-climb.
+test('the URL bar sliding (innerHeight only) moves nothing: no scroll jump, the same progress', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const w = window as Window & { __scrollTos?: number };
+    w.__scrollTos = 0;
+    const real = window.scrollTo.bind(window);
+    window.scrollTo = ((...a: Parameters<typeof window.scrollTo>) => {
+      w.__scrollTos! += 1;
+      (real as (...b: unknown[]) => void)(...a);
+    }) as typeof window.scrollTo;
+  });
+  const toolbar = async (dh: number) => {
+    const before = await page.evaluate(() => ({ target: window.__film!.target, y: window.scrollY, tos: (window as Window & { __scrollTos?: number }).__scrollTos! }));
+    await page.evaluate((d) => {
+      const h = 844 + d;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => h });
+      window.dispatchEvent(new Event('resize'));
+    }, dh);
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => ({ target: window.__film!.target, y: window.scrollY, tos: (window as Window & { __scrollTos?: number }).__scrollTos! }));
+    expect(after.tos, `scrollTo calls (bar ${dh})`).toBe(before.tos);
+    expect(after.y).toBe(before.y);
+    expect(after.target).toBe(before.target);
+  };
+  await atPlaza(page);
+  await toolbar(-56);
+  await toolbar(0);
+  await expect(page.locator('html')).toHaveAttribute('data-hub', '');
+  // under the pond
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-pond-key]')!.click());
+  await expect(page.locator('html')).toHaveAttribute('data-pond', 'open', READY);
+  await toolbar(-56);
+  await toolbar(0);
+  await page.waitForTimeout(700);
+  await expect(page.locator('html')).toHaveAttribute('data-pond', 'open');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('html')).not.toHaveAttribute('data-pond', /.*/, READY);
+  // mid-climb
+  await scrollTo(page, 0.4);
+  await toolbar(-56);
+  await toolbar(0);
+});
+
 // Re-review 6a-2, m-1: with the pond's LinkedIn focused the bar steps aside, but stays in the tab order: Shift+Tab
 // goes back to the bar's last link (and the bar shows again), in Chromium and WebKit.
 test('@webkit Shift+Tab from the pond\'s LinkedIn goes back to the plaza\'s bar', async ({ page, browserName }) => {

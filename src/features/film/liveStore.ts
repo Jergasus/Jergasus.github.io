@@ -1,6 +1,7 @@
 import type { ProjectSlug } from '@/content/projects';
 import { scrollForProgress } from './progress';
 import { filmState } from './state';
+import { viewH } from './viewH';
 
 /*
  * The live site (spec §8d, "Entrar y probarla"): the REAL client site in an
@@ -99,7 +100,7 @@ function lockScroll(): void {
   const ios = isIOS();
   // The progress of what the scroll plays: a stall's story (its own scroll), or the film.
   const story = filmState.shop.slug !== null;
-  locked = { y, ios, gutter: html.style.scrollbarGutter, p: story ? filmState.shop.target : filmState.target, story, width: window.innerWidth, height: window.innerHeight };
+  locked = { y, ios, gutter: html.style.scrollbarGutter, p: story ? filmState.shop.target : filmState.target, story, width: window.innerWidth, height: document.querySelector('[data-film]')?.getBoundingClientRect().height ?? 0 };
   html.dataset.live = '';
   // A classic scrollbar would vanish with overflow hidden and shift the page: keep its gutter.
   if (window.innerWidth - html.clientWidth > 0) html.style.scrollbarGutter = 'stable';
@@ -144,9 +145,10 @@ function unlockScroll(): void {
   // longer the same frame, so go back to the same progress (the story's, or the film's) instead.
   let top = y;
   const film = document.querySelector<HTMLElement>(locked0.story ? '[data-shop-story]' : '[data-film]');
-  if (film && (window.innerWidth !== locked0.width || window.innerHeight !== locked0.height)) {
+  // (the film's own height, not innerHeight: a phone's URL bar is not a resize, Task 6d fix round 1, I1)
+  if (film && (window.innerWidth !== locked0.width || (document.querySelector('[data-film]')?.getBoundingClientRect().height ?? 0) !== locked0.height)) {
     const rect = film.getBoundingClientRect();
-    top = scrollForProgress(locked0.p, rect.top + window.scrollY, rect.height, window.innerHeight);
+    top = scrollForProgress(locked0.p, rect.top + window.scrollY, rect.height, viewH());
   }
   if (forgotten) {
     const then = forgotten;

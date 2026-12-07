@@ -4,6 +4,7 @@ import { scrollForProgress } from './progress';
 import { shopFrameAt, storyOf } from './shopTimeline';
 import { filmState } from './state';
 import { frameAt } from './timeline';
+import { viewH } from './viewH';
 
 /*
  * Shop mode (spec §8f/§8g): a tap on a lit stall (or the plaza's keyboard
@@ -192,8 +193,8 @@ export function finishReturn(): void {
   if (film) {
     const rect = film.getBoundingClientRect();
     const v = saved.view;
-    if (v.w !== window.innerWidth || v.h !== window.innerHeight || v.film !== rect.height)
-      y = scrollForProgress(saved.p, rect.top + window.scrollY, rect.height, window.innerHeight);
+    // (a phone's URL bar is not a resize: the width and the film's own height, Task 6d fix round 1, I1)
+    if (v.w !== window.innerWidth || v.film !== rect.height) y = scrollForProgress(saved.p, rect.top + window.scrollY, rect.height, viewH());
   }
   window.scrollTo({ top: y, behavior: 'instant' });
   filmState.target = filmState.p = saved.p;
