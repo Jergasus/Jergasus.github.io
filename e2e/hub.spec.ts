@@ -646,7 +646,10 @@ for (const viewport of [
     await expect(field).toBeVisible();
     await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
     await expect(page.locator('[data-hub-overlay]')).not.toHaveAttribute('data-shown', /.*/);
-    await expect(page.locator('[data-hub-bar]')).toBeHidden();
+    // The bar steps aside: unseen and out of the pointer's way, still in the tab order (re-review 6a-2, m-1).
+    await expect(page.locator('[data-hub-bar]')).toHaveAttribute('data-aside', '');
+    await expect(page.locator('[data-hub-bar]')).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-hub-bar]')).toHaveCSS('pointer-events', 'none');
     // The floating pill steps aside too (the contact block has its own WhatsApp link).
     await expect(page.locator('[data-whatsapp-pill]')).toBeHidden();
     const box = (await field.boundingBox())!;

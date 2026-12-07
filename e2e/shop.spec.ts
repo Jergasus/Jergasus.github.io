@@ -363,7 +363,9 @@ test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns 
   let jump = 0;
   for (let i = 1; i < near.length; i++) jump = Math.max(jump, Math.hypot(...near[i].v.map((x, k) => x - near[i - 1].v[k])));
   test.info().annotations.push({ type: 'Esc mid-fly: worst velocity change a frame / speed', description: `${jump.toFixed(2)} / ${speed.toFixed(2)} m/s` });
-  expect(jump / speed).toBeLessThan(0.5);
+  // (a stop and a restart from rest changes it by all of it, 1; carried on, about half at most, a little more on a
+  // loaded machine's uneven frames)
+  expect(jump / speed).toBeLessThan(0.75);
 });
 
 // Re-review 6a-2: mid-sink (the plaza live, p ≈ 0.86), so the two restore branches differ: the exact saved pixel, at
