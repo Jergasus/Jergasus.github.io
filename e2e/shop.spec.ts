@@ -366,10 +366,19 @@ test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns 
   expect(jump / speed).toBeLessThan(0.5);
 });
 
-test('back from a story after the phone has turned: the plaza at the same progress', async ({ page }) => {
+// Re-review 6a-2: mid-sink (the plaza live, p ≈ 0.86), so the two restore branches differ: the exact saved pixel, at
+// the turned size, would be another progress (at p = 1 both clamp to the same end).
+test('back from a story after the phone has turned: the plaza at the same progress, mid-sink', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);
+  const at = 0.86;
+  await page.evaluate((p) => {
+    const r = document.querySelector('[data-film]')!.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + p * (r.height - window.innerHeight), behavior: 'instant' });
+  }, at);
+  await expect.poll(async () => Math.abs((await state(page)).p - at), READY).toBeLessThan(0.0005);
   const before = await state(page);
+  expect(before.frame.hub).toBeGreaterThan(0.5);
   await tapStall(page, 'los-3-toboganes');
   await page.setViewportSize({ width: 844, height: 390 });
   await page.waitForTimeout(300);
@@ -378,7 +387,6 @@ test('back from a story after the phone has turned: the plaza at the same progre
   await page.waitForTimeout(600);
   const after = await state(page);
   expect(after.target).toBeCloseTo(before.target, 3);
-  expect(after.frame.hub).toBe(1);
   // and the scroll is where that progress is, at the new size
   const y = await page.evaluate((p) => {
     const r = document.querySelector('[data-film]')!.getBoundingClientRect();
