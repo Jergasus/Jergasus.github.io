@@ -63,7 +63,7 @@ export function ContactForm({ messages }: { messages: FormMessages }) {
   return (
     <form
       onSubmit={(event) => event.preventDefault()}
-      className="relative w-full rounded-[20px] bg-paper p-5 text-left text-ink shadow-[0_30px_70px_-34px_rgb(0_0_0/0.9)] [--focus:var(--ink)] sm:p-8"
+      className="relative w-full rounded-[20px] bg-paper p-5 text-left text-ink shadow-[0_30px_70px_-34px_rgb(0_0_0/0.9)] [color-scheme:light] [--focus:var(--ink)] sm:p-8"
     >
       <fieldset>
         <legend className="mb-2 font-display text-[1.375rem] leading-tight font-bold">{t('step1')}</legend>
@@ -76,7 +76,7 @@ export function ContactForm({ messages }: { messages: FormMessages }) {
                 value={kind}
                 checked={business === kind}
                 onChange={() => setBusiness(kind)}
-                className="size-5 shrink-0 accent-ink"
+                className="ink-choice ink-choice--radio"
               />
               {t(`business.${kind}`)}
             </label>
@@ -94,7 +94,7 @@ export function ContactForm({ messages }: { messages: FormMessages }) {
                 value={kind}
                 checked={needs.includes(kind)}
                 onChange={(event) => toggleNeed(kind, event.target.checked)}
-                className="size-5 shrink-0 accent-ink"
+                className="ink-choice"
               />
               {t(`needs.${key}`)}
             </label>
@@ -130,7 +130,7 @@ export function ContactForm({ messages }: { messages: FormMessages }) {
         {/* Side by side when the form has room for both; stacked in a narrow column (a tablet's two-column contact). */}
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <a
-            className="btn btn-wa flex-1 sm:basis-[13rem] aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className="btn btn-wa flex-1 sm:basis-[13rem]"
             href={whatsappHref(message)}
             aria-disabled={!ready}
             onClick={block}
@@ -139,7 +139,7 @@ export function ContactForm({ messages }: { messages: FormMessages }) {
             {t('send.whatsapp')}
           </a>
           <a
-            className="btn btn-ink flex-1 sm:basis-[13rem] aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className="btn btn-ink flex-1 sm:basis-[13rem]"
             href={mailtoHref(t('emailSubject'), message)}
             aria-disabled={!ready}
             onClick={block}

@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 // The contact form in the contact section turns a few answers into a prefilled
 // WhatsApp (or email) message; plus the copy rules that hold on every page.
 import { readFileSync } from 'node:fs';
@@ -136,3 +137,46 @@ test('no CV link', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('a[href$=".pdf"]')).toHaveCount(0);
 });
+
+// Task 6d, item 4: the choices are drawn in ink. Unchosen they are visibly empty (the native controls took the
+// root's dark scheme and looked ticked), chosen they carry a vermilion mark; read in pixels at each control's centre,
+// in the pond's form and on the calm page.
+for (const where of ['calm page', 'pond'] as const) {
+  test(`the form's choices are empty until chosen, then marked (${where})`, async ({ browser }) => {
+    const context = await browser.newContext(where === 'calm page' ? { reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } } : { viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    if (where === 'pond') {
+      await page.goto('/#plaza');
+      await expect(page.locator('html')).toHaveAttribute('data-stage', 'ready', { timeout: 60_000 });
+      await expect(page.locator('html')).toHaveAttribute('data-hub', '', { timeout: 60_000 });
+      await page.evaluate(() => document.querySelector<HTMLElement>('[data-pond-key]')!.click());
+      await expect(page.locator('html')).toHaveAttribute('data-pond', 'open', { timeout: 60_000 });
+    } else await page.goto('/');
+    const slot = page.locator('[data-contact-form-slot]');
+    const f = forms.es;
+    const radio = slot.getByRole('group', { name: f.step1 }).getByLabel(f.business.hospitality);
+    const box = slot.getByRole('group', { name: f.step2 }).getByLabel(f.needs.newSite);
+    await radio.scrollIntoViewIfNeeded();
+    // the pixels of each control's inner 40 % (inside its ring)
+    const inner = async (el: typeof radio) => {
+      const png = await el.screenshot({ animations: 'disabled' });
+      const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const out: number[][] = [];
+      for (let y = Math.floor(info.height * 0.3); y < Math.ceil(info.height * 0.7); y++)
+        for (let x = Math.floor(info.width * 0.3); x < Math.ceil(info.width * 0.7); x++) {
+          const i = (y * info.width + x) * 3;
+          out.push([data[i], data[i + 1], data[i + 2]]);
+        }
+      return out;
+    };
+    const light = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 180;
+    const vermilion = (c: number[]) => c[0] > 140 && c[1] < 110 && c[2] < 100;
+    for (const el of [radio, box]) expect((await inner(el)).every(light), 'unchosen: empty paper inside its ring').toBe(true);
+    await radio.check();
+    await box.check();
+    await page.waitForTimeout(250);
+    expect((await inner(radio)).some(vermilion), 'chosen radio: a vermilion dot').toBe(true);
+    expect((await inner(box)).some(vermilion), 'chosen box: a vermilion tick').toBe(true);
+    await context.close();
+  });
+}

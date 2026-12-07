@@ -286,6 +286,50 @@
     color: var(--paper);
   }
 
+  /*
+   * The contact form's choices, drawn in ink (Task 6d, item 4: the native controls took the root's dark scheme and
+   * painted every option as a filled dark shape, as if all were ticked). Unchosen: an empty sumi ring (a circle for
+   * one answer, a square for several) on the paper. Chosen (its label turns to ink): a paper ring holding a vermilion
+   * mark, a dot or a brushed tick. The label is the 44 px target and carries the focus ring.
+   */
+  .ink-choice {
+    appearance: none;
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--paper) center / 100% 100% no-repeat;
+    cursor: inherit;
+  }
+  .ink-choice--radio {
+    border-radius: 50%;
+  }
+  .ink-choice:checked {
+    border-color: var(--paper);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.2 10.6c1.3 1.1 2.4 2.4 3.3 3.9 2-4.1 4.6-7.2 8.3-9.6' fill='none' stroke='%23b8301b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .ink-choice--radio:checked {
+    background-image: radial-gradient(circle, #b8301b 0 42%, transparent 46%);
+  }
+  @media (forced-colors: active) {
+    .ink-choice {
+      appearance: auto;
+    }
+  }
+
+  /* A send button that cannot send yet: clearly "not yet" (a dashed ink outline, its label still readable, the hint
+   * under it saying why), never a washed-out button that looks broken (Task 6d, item 4). */
+  .btn[aria-disabled="true"] {
+    background: transparent;
+    color: var(--ink);
+    box-shadow: none;
+    outline: 2px dashed color-mix(in oklab, var(--ink) 55%, transparent);
+    outline-offset: -2px;
+    cursor: not-allowed;
+  }
+
   /* A solid pill in the block's own text colour: "Visit the site" on a case. */
   .btn-solid {
     background: var(--fg);
