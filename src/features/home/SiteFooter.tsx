@@ -9,9 +9,10 @@ import { LanguageSwitcher } from './LanguageSwitcher';
  * the channels and what he is building now are the pond's (PondPanel.tsx), just above: never twice on the page.
  */
 export async function SiteFooter({ locale }: { locale: Locale }) {
-  const [t, tAbout] = await Promise.all([
+  const [t, tAbout, tWorks] = await Promise.all([
     getTranslations({ locale, namespace: 'footer' }),
     getTranslations({ locale, namespace: 'about' }),
+    getTranslations({ locale, namespace: 'works' }),
   ]);
 
   return (
@@ -34,7 +35,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
       </div>
       <p className="mx-auto mt-8 flex max-w-[72rem] flex-wrap gap-x-6 gap-y-2">
         <a className="link-quiet text-paper-soft underline" href={worksPath(locale)}>
-          {t('work')}
+          {tWorks('title')}
         </a>
         <a className="link-quiet text-paper-soft underline" href="#inicio">
           {t('back')}

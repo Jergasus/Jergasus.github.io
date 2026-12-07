@@ -90,7 +90,7 @@
     "previous": "Anterior",
     "next": "Següent",
     "homeKicker": "Inici",
-    "allWork": "Tots els projectes",
+    "indexKicker": "Índex",
     "backHome": "Tornar a l’inici",
     "kindProduct": "Producte propi",
     "projectNav": "Altres projectes"
@@ -269,7 +269,6 @@
   "footer": {
     "building": "Construint ara",
     "back": "Torna a l’entrada",
-    "work": "Tots els treballs",
     "switcher": "Idioma, al peu de pàgina"
   },
   "film": {
@@ -326,7 +325,6 @@
     "hub": {
       "label": "Les parades de la plaça",
       "enter": "Entra a {name}",
-      "allWork": "Mira tots els treballs",
       "bar": "Contacte i enllaços",
       "work": "Treballs",
       "linkedin": "LinkedIn (s’obre en una altra pestanya)",

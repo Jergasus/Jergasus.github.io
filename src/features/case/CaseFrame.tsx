@@ -21,7 +21,7 @@ export function FrameBack({ href, label }: { href: string; label: string }) {
   );
 }
 
-type FootLabels = { previous: string; next: string; allWork: string; work: string; projectNav: string };
+type FootLabels = { previous: string; next: string; indexKicker: string; work: string; projectNav: string };
 
 /** The way on: the previous and next case and every project, on washi under a brush rule, signed with the seal. */
 export function FrameFoot({ slug, locale, order, labels }: { slug: ProjectSlug; locale: Locale; order: readonly ProjectSlug[]; labels: FootLabels }) {
@@ -45,10 +45,12 @@ export function FrameFoot({ slug, locale, order, labels }: { slug: ProjectSlug; 
               </a>
             );
           })}
-          {/* The way home is named once, at the top; "all projects" is one place everywhere: the work list, named as the
-              plaza's bar names it (Task 6d, item 12) */}
+          {/* The way home is named once, at the top; "all projects" is one place everywhere: the work list, with one name,
+              its own (Task 6d item 12, fix round 1); the card's kicker is decoration, out of the link's name */}
           <a href={worksPath(locale)} className="case-more__link">
-            <span className="frame-foot__kicker">{labels.allWork}</span>
+            <span className="frame-foot__kicker" aria-hidden="true">
+              {labels.indexKicker}
+            </span>
             <span className="case-more__name">{labels.work}</span>
           </a>
         </nav>

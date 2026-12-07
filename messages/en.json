@@ -90,7 +90,7 @@
     "previous": "Previous",
     "next": "Next",
     "homeKicker": "Home",
-    "allWork": "All projects",
+    "indexKicker": "Index",
     "backHome": "Back to home",
     "kindProduct": "Own product",
     "projectNav": "Other projects"
@@ -269,7 +269,6 @@
   "footer": {
     "building": "Building now",
     "back": "Back to the entrance",
-    "work": "All my work",
     "switcher": "Language, in the footer"
   },
   "film": {
@@ -326,7 +325,6 @@
     "hub": {
       "label": "The stalls on the plaza",
       "enter": "Step into {name}",
-      "allWork": "See all my work",
       "bar": "Contact and links",
       "work": "Work",
       "linkedin": "LinkedIn (opens in a new tab)",

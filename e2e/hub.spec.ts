@@ -25,7 +25,7 @@ const DESCENT = BEATS.find((b) => b.id === 'descent')!;
 const TIGRE = HUB.find((s) => s.slug === 'le-tigre-cakes')!.index;
 const TOBOGANES = HUB.find((s) => s.slug === 'los-3-toboganes')!.index;
 const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
-type Hub = { enter: string; allWork: string; work: string; linkedin: string; github: string; top: string; hint: string };
+type Hub = { enter: string; work: string; linkedin: string; github: string; top: string; hint: string };
 const COPY: Record<'es' | 'ca' | 'en', Hub> = {
   es: readJson('messages/es.json').film.hub,
   ca: readJson('messages/ca.json').film.hub,
@@ -333,7 +333,7 @@ for (const [prefix, locale] of [['', 'es'], ['/ca', 'ca'], ['/en', 'en']] as con
 test('the keyboard reaches "↑" from the list of stalls; Enter takes the film to its start and the focus to its first heading', async ({ page }) => {
   await atPlaza(page);
   // The list's last link ("all my work"), then the next Tab: the bar, its "↑" first.
-  await page.getByRole('link', { name: COPY.es.allWork }).focus();
+  await page.locator('[data-hub-list]').getByRole('link', { name: COPY.es.work }).focus();
   await page.keyboard.press('Tab');
   const top = page.locator('[data-hub-bar] [data-hub-top]');
   await expect(top).toBeFocused();
@@ -479,7 +479,7 @@ test('the keyboard: the list of stalls brings the film to the plaza and calls th
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-hub-list] [data-pond-key]')).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: COPY.es.allWork })).toBeFocused();
+  await expect(page.locator('[data-hub-list]').getByRole('link', { name: COPY.es.work })).toBeFocused();
 });
 
 // The plaza is by day (spec §8g): the hover and the bar must read on a bright scene as on a dark one.
@@ -757,7 +757,7 @@ for (const viewport of [
   test(`tabbing into the contact form: nothing of the plaza covers the focused field (${viewport.width})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await atPlaza(page);
-    await page.getByRole('link', { name: COPY.es.allWork }).focus();
+    await page.locator('[data-hub-list]').getByRole('link', { name: COPY.es.work }).focus();
     for (let i = 0; i < 40; i++) {
       await page.keyboard.press('Tab');
       if (await page.evaluate(() => document.activeElement?.closest('#hablemos') !== null)) break;
@@ -789,7 +789,7 @@ for (const viewport of [
     }, box);
     expect(covering).toEqual([]);
     // Back to the plaza's list: it comes back.
-    await page.getByRole('link', { name: COPY.es.allWork }).focus();
+    await page.locator('[data-hub-list]').getByRole('link', { name: COPY.es.work }).focus();
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
   });

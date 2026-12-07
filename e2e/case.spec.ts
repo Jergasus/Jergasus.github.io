@@ -114,6 +114,26 @@ test('a case page names its way home once, and "all projects" is the work list',
     await expect(all, prefix).toHaveAttribute('href', works);
     const workName = { '': 'Trabajos', '/ca': 'Treballs', '/en': 'Work' }[prefix]!;
     await expect(all.locator('.case-more__name'), prefix).toHaveText(workName);
+    await expect(all, prefix).toHaveAccessibleName(workName);
+  }
+});
+
+// Task 6d fix round 1 (item 12): "all projects" has one name everywhere it is linked: the plaza's bar and list, the
+// calm page's stalls, the footer, the case pages' foot. Every link to the work list is named as the list is titled.
+test('every link to the work list has one name, the list\'s own, in each locale', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    const works = { '': '/trabajos/', '/ca': '/ca/treballs/', '/en': '/en/work/' }[prefix]!;
+    for (const path of [`${prefix}/`, `${prefix}/work/questday/`]) {
+      await page.goto(path);
+      const title = await page.request.get(works).then(async (r) => (/<h1[^>]*>([^<]+)</.exec(await r.text()) ?? [])[1]);
+      const names = await page.locator(`a[href="${works}"]`).evaluateAll((els) => els.map((e) => {
+        const c = e.cloneNode(true) as HTMLElement;
+        c.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+        return (e.getAttribute('aria-label') ?? c.textContent ?? '').replace(/\s+/g, ' ').trim();
+      }));
+      expect(names.length, path).toBeGreaterThan(0);
+      expect(new Set(names), path).toEqual(new Set([title]));
+    }
   }
 });
 

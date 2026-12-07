@@ -30,9 +30,10 @@ function slotHref(s: HubSlot, locale: Locale): string {
  * Links work with no JavaScript and on the calm page; while the film plays they act as buttons (hubHooks.ts).
  */
 export async function HubList({ locale }: { locale: Locale }) {
-  const [t, tPond] = await Promise.all([
+  const [t, tPond, tWorks] = await Promise.all([
     getTranslations({ locale, namespace: 'film.hub' }),
     getTranslations({ locale, namespace: 'film.pond' }),
+    getTranslations({ locale, namespace: 'works' }),
   ]);
   return (
     <nav data-hub-list aria-label={t('label')} className="hub-list">
@@ -52,7 +53,8 @@ export async function HubList({ locale }: { locale: Locale }) {
         </li>
         <li>
           <a className="hub-list__key" href={worksPath(locale)}>
-            {t('allWork')}
+            {/* "all projects" has one name everywhere: the work list's own (Task 6d fix round 1) */}
+            {tWorks('title')}
           </a>
         </li>
       </ul>

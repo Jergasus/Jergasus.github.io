@@ -90,7 +90,7 @@ export async function CalmStalls({ locale }: { locale: Locale }) {
           {tPond('key')}
         </a>
         <a className="calm-link" href={worksPath(locale)}>
-          {t('allWork')}
+          {tWorks('title')}
         </a>
       </p>
     </nav>

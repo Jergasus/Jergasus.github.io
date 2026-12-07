@@ -90,7 +90,7 @@
     "previous": "Anterior",
     "next": "Siguiente",
     "homeKicker": "Inicio",
-    "allWork": "Todos los proyectos",
+    "indexKicker": "Índice",
     "backHome": "Volver al inicio",
     "kindProduct": "Producto propio",
     "projectNav": "Otros proyectos"
@@ -269,7 +269,6 @@
   "footer": {
     "building": "Construyendo ahora",
     "back": "Volver a la entrada",
-    "work": "Todos los trabajos",
     "switcher": "Idioma, en el pie de página"
   },
   "film": {
@@ -326,7 +325,6 @@
     "hub": {
       "label": "Los puestos de la plaza",
       "enter": "Entrar en {name}",
-      "allWork": "Ver todos los trabajos",
       "bar": "Contacto y enlaces",
       "work": "Trabajos",
       "linkedin": "LinkedIn (se abre en otra pestaña)",

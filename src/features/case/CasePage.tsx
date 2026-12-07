@@ -58,7 +58,7 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
       slug={slug}
       locale={locale}
       order={caseStudySlugs}
-      labels={{ previous: t('previous'), next: t('next'), allWork: t('allWork'), work: tWorks('title'), projectNav: t('projectNav') }}
+      labels={{ previous: t('previous'), next: t('next'), indexKicker: t('indexKicker'), work: tWorks('title'), projectNav: t('projectNav') }}
     />
   );
 
