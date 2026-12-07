@@ -33,6 +33,8 @@ export function ShotPicture({
           alt={alt}
           width={shot.width}
           height={shot.height}
+          // the box keeps the capture's shape before a lazy one arrives, whatever the grid does to its width
+          style={{ aspectRatio: `${shot.width} / ${shot.height}` }}
           decoding="async"
           {...(priority ? { fetchPriority: priority } : { loading: 'lazy' as const })}
         />
