@@ -75,15 +75,18 @@ test('case pages are plain HTML: no canvas, no stage', async ({ page }) => {
   }
 });
 
+// A client's case sits on its colour block; a product's in its own world (case-worlds.spec.ts).
 test('a case page sits on its colour block and keeps a way home and the WhatsApp pill', async ({ page }) => {
   for (const [slug, backdrop] of [
     ['le-tigre-cakes', 'plum'],
     ['los-3-toboganes', 'terracotta'],
-    ['questday', 'cream'],
-    ['sakurai', 'mist'],
   ] as const) {
     await page.goto(`/work/${slug}/`);
     await expect(page.getByRole('main'), slug).toHaveAttribute('data-backdrop', backdrop);
+  }
+  for (const slug of ['questday', 'sakurai', 'rally-voley']) {
+    await page.goto(`/work/${slug}/`);
+    await expect(page.getByRole('main'), slug).toHaveAttribute('data-world', slug);
   }
   await page.goto('/en/work/le-tigre-cakes/');
   await expect(page.getByRole('main').getByRole('link', { name: 'Back to home' }).first()).toHaveAttribute('href', '/en/');
@@ -182,10 +185,11 @@ test('case page shows problem, build, decisions and stack', async ({ page }) => 
     projects.find((p) => p.slug === 'questday')!.stack,
   );
 
-  // The project's own screenshot, with a real description.
-  const image = main.getByRole('img');
-  await expect(image).toHaveAttribute('src', '/previews/questday.webp');
+  // The product's own screens, each with a real description: the board leads the hero.
+  const image = main.locator('[data-world-hero] [data-shot-device="desktop"] img');
+  await expect(image).toHaveAttribute('src', '/cases/questday/board-desktop.es-600.webp');
   await expect(image).toHaveAttribute('alt', /QuestDay/);
+  await expect(main.getByRole('img')).toHaveCount(4);
 });
 
 test('case pages carry their own title, canonical and alternates', async ({ page, baseURL }) => {

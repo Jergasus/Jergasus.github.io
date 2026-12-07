@@ -169,7 +169,13 @@
           "body": "A separate Worker built with Hono handles Discord: it verifies every interaction’s signature, stores every attempt on the server so nobody can fake a result, and draws the daily summary image. It shares the D1 database with the site."
         }
       ],
-      "stackNote": "Next.js 16 and React 19 on Cloudflare Workers, with D1 as the database. GSAP for animation, next-intl for both languages, Discord’s Embedded App SDK for the Activity, and Vitest and Playwright for testing."
+      "stackNote": "Next.js 16 and React 19 on Cloudflare Workers, with D1 as the database. GSAP for animation, next-intl for both languages, Discord’s Embedded App SDK for the Activity, and Vitest and Playwright for testing.",
+      "shots": {
+        "board-desktop": "QuestDay’s home on desktop: the logo, day 341 and the day’s three quests as coloured cards taped to the page, Reveal in pink, Guess the % in blue and Emoji in lime green, each with its Play button.",
+        "percent-phone": "Guess the % on a phone, attempt 1 of 4: the question “What % of Metal Gear Solid V: The Phantom Pain players have disposed of a nuclear weapon?”, a slider at 50% and the Guess button.",
+        "revela-phone": "Reveal on a phone, attempt 1 of 6: the first clue, “It is a first-person shooter released in October 2016 for PC, PlayStation 4 and Xbox One”, five clues still locked, the video game search and the “Skip and see another clue” button.",
+        "emoji-phone": "Emoji on a phone, attempt 1 of 5: the first two emojis, a yellow heart and a green sprig, four still locked, the video game search and the “Skip and see another emoji” button."
+      }
     },
     "sakurai": {
       "title": "SakurAI: an AI chat that answers from each site’s own content",
@@ -194,7 +200,13 @@
           "body": "An agent can re-read its site every week or every month. One hourly tick asks which agents are due, instead of one scheduled job per agent; after three failures in a row it emails the owner, and after five it stops trying."
         }
       ],
-      "stackNote": "NestJS with MongoDB (Mongoose), and Google Gemini for chat, embeddings and tool calling. The dashboard and the widget are Angular. The API runs on Railway, the dashboard and the landing page on Vercel, and GitHub Actions builds and tests both parts on every change to main."
+      "stackNote": "NestJS with MongoDB (Mongoose), and Google Gemini for chat, embeddings and tool calling. The dashboard and the widget are Angular. The API runs on Railway, the dashboard and the landing page on Vercel, and GitHub Actions builds and tests both parts on every change to main.",
+      "caption": "The demo on its landing page, getsakurai.com: the widget answering on a sample shop.",
+      "shots": {
+        "demo-desktop": "The demo on getsakurai.com on desktop: a sample shop’s window, yourstore.com, with the SakurAI widget open. After “Hi! How can I help you today?” comes the question “What’s your return policy?” and the answer “Returns are free within 30 days. Just visit your orders page to start a return.”",
+        "widget-phone": "The same demo on a phone: the widget’s panel, “Automatic replies”, with the return-policy question and its answer; below it “Everything from one dashboard” begins and, in the corner, the flower button that opens the chat.",
+        "panel-desktop": "The “Everything from one dashboard” section of getsakurai.com: the Knowledge card, “Upload docs or let it read your site”, with a 5-source knowledge base (FAQ.pdf, Product guide.docx, Return policy.txt, Shipping policy.pdf and yourstore.com · 24 pages) and “Assistant trained and ready”."
+      }
     },
     "rallyVoley": {
       "title": "Rally Voley: live volleyball stats",
@@ -219,7 +231,14 @@
           "body": "Getting in needs no email and no password: one code to view and another to score, stored only as keyed hashes (HMAC). Rosters keep the shirt number, first name and position, nothing else."
         }
       ],
-      "stackNote": "Next.js 16 as a static export, Dexie over IndexedDB on the phone, and a Cloudflare Worker with D1 for sync. GSAP for motion that respects the reduced-motion preference, and Vitest and Playwright for testing."
+      "stackNote": "Next.js 16 as a static export, Dexie over IndexedDB on the phone, and a Cloudflare Worker with D1 for sync. GSAP for motion that respects the reduced-motion preference, and Vitest and Playwright for testing.",
+      "caption": "Screens from the app, with its built-in sample match.",
+      "shots": {
+        "report-desktop": "Rally Voley’s report on desktop, with the app’s sample match (its interface is in Spanish): “Partido terminado” (match over), Equipo de ejemplo 3, Rival de ejemplo 2, the five sets (24–26, 25–23, 25–22, 19–25 and 15–13) and the first thing that decided the match: a lot of points given away, 34%, 37 of the rival’s 109 points are the team’s own errors.",
+        "court-phone": "Rally Voley’s court on a phone, halfway through the sample match’s first set: 13–10 on the scoreboard, the rival’s half at the top and, below the net, the team’s six positions as big buttons with each shirt number and role (6 outside hitter, 3 opposite, 2 middle, 10 libero in for 5, 1 setter and 4 serving); at the bottom, “Remate del 2 · 13–10” (a kill by number 2), Undo and the run of points.",
+        "rotations-phone": "The sample report’s Rotations tab: the balance of points won and lost in each rotation, R1 to R6 (+7, +3, −3, −1, −12 and +5), with R5 highlighted, and its detail: 15–27 and the court showing who stood in each position.",
+        "points-phone": "The sample report’s Points tab: the five sets as tabs, the chart of the first set’s score difference (24–26), each team’s best run (5 and 4) and the runs of three points or more."
+      }
     }
   },
   "home": {
