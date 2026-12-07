@@ -119,6 +119,9 @@ export function closePond(): void {
   surface();
 }
 
+/** Fired once the pond has surfaced and the focus is placed (Film.tsx re-reads where the focus is). */
+export const POND_SURFACED = 'film:pond-surfaced';
+
 function surface() {
   filmState.pond.open = false;
   show(false);
@@ -134,12 +137,17 @@ function surface() {
   requestAnimationFrame(() => {
     if (back) back.focus({ preventScroll: true });
     else {
+      // (a focus left in the panel is lost too: it is hidden, and its bio would show in the page once the scene's
+      // mark is gone; Esc, Back and a tapped close in Safari all leave it there: re-review 6a-2, I-1)
       const list = document.querySelector<HTMLElement>('[data-hub-list]');
-      if (list && document.activeElement && (document.activeElement === document.body || !document.activeElement.checkVisibility?.())) {
+      const at = document.activeElement;
+      if (list && at && (at === document.body || at.closest('[data-pond-panel]') || !at.checkVisibility?.())) {
         list.tabIndex = -1;
         list.focus({ preventScroll: true });
       }
     }
+    // the plaza's chrome takes its place again (Film.tsx: where the focus is decides it)
+    window.dispatchEvent(new Event(POND_SURFACED));
   });
 }
 

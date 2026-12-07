@@ -8,7 +8,7 @@ import type { Locale } from '@/i18n/routing';
 import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
 
-import { connectPond, dropPond, onPond, openPond } from './pond';
+import { POND_SURFACED, connectPond, dropPond, onPond, openPond } from './pond';
 import { detectTier } from './detectTier';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { LiveTier } from './tier';
@@ -698,8 +698,11 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     };
     // Keyboard focus in the pond's bio, the contact block or the footer (shown when focused) takes the page off the plaza:
     // its overlay and bar step aside, so nothing covers the field being filled in.
+    // (Not while the pond is open or still surfacing: its panel is the page then, and a focus there must not leave the
+    // plaza's chrome stepped aside once it has surfaced: re-review 6a-2, I-1.)
     const away = () => {
-      const off = filmPlays() && document.activeElement instanceof Element && document.activeElement.closest('.film-after, .pond-about, [data-site-footer]') !== null;
+      const pond = filmState.pond.open || html.dataset.pond !== undefined;
+      const off = filmPlays() && !pond && document.activeElement instanceof Element && document.activeElement.closest('.film-after, .pond-about, [data-site-footer]') !== null;
       if (filmState.away === off) return;
       filmState.away = off;
       applyChrome(filmState.frame);
@@ -732,11 +735,13 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     window.addEventListener('resize', onResize, opts);
     document.addEventListener('click', onClick);
     document.addEventListener('focusin', away);
+    window.addEventListener(POND_SURFACED, away);
     document.addEventListener('focusout', onFocusOut);
     document.addEventListener('focusin', onKeyFocus);
     document.addEventListener('focusout', onKeyBlur);
     return () => {
       document.removeEventListener('focusin', onKeyFocus);
+      window.removeEventListener(POND_SURFACED, away);
       document.removeEventListener('focusout', onKeyBlur);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);

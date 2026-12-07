@@ -109,6 +109,44 @@ test('the panel leaves quicker than it came', async ({ page }) => {
   await expect(panel).toBeHidden(READY);
 });
 
+// Re-review 6a-2, I-1: a dive puts the focus on the pond's heading; surfacing after a tap (by the close, Esc or Back)
+// must give the plaza back whole: html[data-hub], its bar and the pill shown, and the next tap on a stall taken. A
+// finger, in Chromium and WebKit (Safari's tapped buttons take no focus).
+test.describe('@webkit surfacing after a tap dive gives the plaza back whole', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  for (const how of ['close', 'Escape', 'Back'] as const) {
+    test(`@webkit by ${how}`, async ({ page }) => {
+      await atPlaza(page);
+      const c = await pondCentre(page);
+      await page.touchscreen.tap(c.x, c.y);
+      await expect(page.locator('html')).toHaveAttribute('data-pond', 'open', READY);
+      await expect(page.locator('#pond-heading')).toBeFocused();
+      if (how === 'close') {
+        const b = (await page.locator('[data-pond-close]').boundingBox())!;
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      }
+      if (how === 'Escape') await page.keyboard.press('Escape');
+      if (how === 'Back') await page.goBack();
+      await expect(page.locator('html')).not.toHaveAttribute('data-pond', /.*/, READY);
+      await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
+      await expect(page.locator('[data-hub-bar]')).toHaveAttribute('data-shown', '');
+      await expect(page.locator('[data-hub-bar]')).toBeVisible();
+      await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
+      // the focus is not left in the hidden panel (nor its bio drawn into the page)
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[data-pond-panel]'))).toBe(false);
+      await expect(page.locator('.pond-about')).not.toBeInViewport();
+      // the next tap on a stall is the plaza's: it opens its story
+      const quad = await page.evaluate(() => {
+        const q = window.__film!.hub.quads.filter((x) => x.depth > 0).map((x) => ({ i: x.index, x: (x.pts[0] + x.pts[2] + x.pts[4] + x.pts[6]) / 4, y: (x.pts[1] + x.pts[3] + x.pts[5] + x.pts[7]) / 4 }));
+        return q.find((p) => p.x > 20 && p.x < innerWidth - 20 && p.y > 80 && p.y < innerHeight - 120) ?? null;
+      });
+      expect(quad).not.toBeNull();
+      await page.touchscreen.tap(quad!.x, quad!.y);
+      await expect.poll(() => page.evaluate(() => window.__film!.shop.slug), READY).not.toBeNull();
+    });
+  }
+});
+
 test('the pond is in the plaza\'s keyboard list: Enter dives, and surfacing gives the focus back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);
