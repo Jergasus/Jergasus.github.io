@@ -172,7 +172,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const cutHold = createCutHold();
   const setUniforms = (u: number, time: number, dt = 0) => {
     atmosphere(u, atmo);
-    atmo.veil = Math.max(atmo.veil, cutVeil(cutHold, u, dt));
+    filmState.cutVeil = cutVeil(cutHold, u, dt);
+    atmo.veil = Math.max(atmo.veil, filmState.cutVeil);
     shared.uTime.value = time;
     shared.uRevealC.value.copy(camera.position);
     shared.uRevealR.value = atmo.revealR;
@@ -620,7 +621,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       hubState.pan.x = panSx.x;
       hubState.pan.z = panSz.x;
       // The arrival's peek: once, if the visitor has not panned yet; any pan ends it.
-      if (!hubState.hinted && !hubState.playing && !hubState.panned && hubSince >= 0 && frame.hub >= 0.5 && frame.plaza && filmState.live === null && performance.now() - hubSince > PEEK.after * 1000) {
+      if (!hubState.hinted && !hubState.playing && !hubState.panned && hubSince >= 0 && frame.hub >= 0.5 && frame.plaza && filmState.live === null && time - hubSince > PEEK.after) {
         hubState.playing = true;
         peekAge = reducedMotion() ? -1 : 0;
       } else if (peekAge >= 0) peekAge += dt;
@@ -629,6 +630,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       const peekT = peekAge < 0 ? 1 : peekAge / PEEK.length;
       if (peekT >= 1) peekAge = -1;
       hubState.peek = peekAge >= 0 ? PEEK_SIDE * PEEK.reach[layout] * Math.sin(Math.PI * peekT) ** 2 : damp(hubState.peek, 0, PEEK.release, dt);
+      hubState.peekMax = Math.max(hubState.peekMax, Math.abs(hubState.peek));
       if (hubState.playing && peekAge < 0 && hubState.peek === 0) {
         hubState.playing = false;
         hubState.hinted = true;
@@ -864,7 +866,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         filmState.pond.pts.length = 0;
       }
       if (frame.hub < 0.5) hubSince = -1;
-      else if (hubSince < 0) hubSince = performance.now();
+      // (on the scene's clock, as the peek runs: Task 6d, item 21)
+      else if (hubSince < 0) hubSince = time;
       if (cutFlash > 0) {
         // As strong as the film's own crossings at its start (≥ 0.9), so the cut never shows.
         frame.passage = Math.max(frame.passage, 0.95 * Math.pow(cutFlash / CUT_FLASH_S, 1.5));
@@ -1090,17 +1093,29 @@ export default function FilmScene(props: FilmSceneProps) {
     let running = false;
     let last = -1;
     let start = -1;
+    let stepped = -1;
     const tick = () => {
       frame = requestAnimationFrame(tick);
       const now = document.timeline?.currentTime;
       const t = typeof now === 'number' ? now : performance.now();
-      const dt = last >= 0 ? Math.min((t - last) / 1000, 0.1) : 1 / 60;
+      let dt = last >= 0 ? Math.min((t - last) / 1000, 0.1) : 1 / 60;
       last = t;
       if (start < 0) start = t;
+      let time = (t - start) / 1000;
+      // E2E only (inlined away in the deploy build): the scene's clock in fixed steps, whatever the frames' lengths
+      // under load (Task 6d, item 21)
+      if (process.env.NEXT_PUBLIC_E2E === '1') {
+        const step = window.__filmStep;
+        if (step) {
+          stepped = stepped < 0 ? time : stepped + step;
+          time = stepped;
+          dt = step;
+        } else stepped = -1;
+      }
       try {
         // E2E only (inlined away in the deploy build): a thrown frame, the scene's failure path.
         if (process.env.NEXT_PUBLIC_E2E === '1' && window.__filmThrow) throw new Error('E2E: a thrown frame');
-        world?.update((t - start) / 1000, dt);
+        world?.update(time, dt);
       } catch {
         fail();
       }

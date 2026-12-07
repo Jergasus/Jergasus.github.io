@@ -45,7 +45,7 @@ const film = (page: Page) =>
       drawCalls: f.drawCalls,
       maxDrawCalls: f.maxDrawCalls,
       loaded: { ...f.loaded },
-      hub: structuredClone({ target: f.hub.target, pan: f.hub.pan, hover: f.hub.hover, quads: f.hub.quads, hinted: f.hub.hinted, peek: f.hub.peek }),
+      hub: structuredClone({ target: f.hub.target, pan: f.hub.pan, hover: f.hub.hover, quads: f.hub.quads, hinted: f.hub.hinted, peek: f.hub.peek, peekMax: f.hub.peekMax }),
       shop: f.shop.slug,
     };
   });
@@ -791,19 +791,12 @@ test('a hash jump resets the pan to the arrival frame; a resize re-clamps it', a
 
 // Review fix 8: a wordless hint that the plaza pans: once per visit, a peek toward the nearest wing and back.
 test('on arrival the camera peeks toward a wing and back, once per visit; a pan cancels it', async ({ page }) => {
-  // Sampled in the page on every frame (a poll from here can miss the peak on a busy machine).
-  await page.addInitScript(() => {
-    const w = window as unknown as { __peekMax: number; __film?: { hub: { peek: number } } };
-    w.__peekMax = 0;
-    const tick = () => {
-      if (w.__film) w.__peekMax = Math.max(w.__peekMax, Math.abs(w.__film.hub.peek));
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+  // (Task 6d, item 21: on the scene's fixed-step clock, its peak recorded by the scene's own frames: a sampler in the
+  // page, or wall time under load, could miss it)
+  await page.addInitScript(() => (window.__filmStep = 1 / 60));
   await page.goto('/#plaza');
   await waitReady(page);
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __peekMax: number }).__peekMax), READY).toBeGreaterThan(0.5);
+  await expect.poll(async () => (await film(page)).hub.peekMax, READY).toBeGreaterThan(0.5);
   await expect.poll(async () => (await film(page)).hub.peek, READY).toBe(0);
   expect((await film(page)).hub.hinted).toBe(true);
   // Away into the film and back: it does not play again.

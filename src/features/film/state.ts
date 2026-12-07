@@ -37,6 +37,9 @@ export const filmState = {
   frames: 0,
   /** The scene's clock at its last frame (s): what its time-based moves (a fly) run on. */
   frameTime: 0,
+  /** The hidden cut's held veil at the last frame (path.ts cutVeil: eased out after a frame crossed the cut; 0 once
+   * it has; the bank's own mist is not in it). */
+  cutVeil: 0,
   /** True while the 3D canvas is mounted. */
   canvas: false,
   /** Counts the frame loop's resumes (tab shown, film back in view): the perf monitor warms up again on each. */
@@ -122,6 +125,8 @@ export const filmState = {
     playing: false,
     hinted: false,
     peek: 0,
+    /** The largest |peek| drawn this visit, recorded by the scene's own frames (a sampler in the page can miss it). */
+    peekMax: 0,
   },
   /**
    * A stall's story (shopStore.ts, shopTimeline.ts): the stall whose story the scroll plays (null on
@@ -192,6 +197,7 @@ export function resetFilmState(): void {
   filmState.drawCalls = 0;
   filmState.maxDrawCalls = 0;
   filmState.frames = 0;
+  filmState.cutVeil = 0;
   filmState.canvas = false;
   filmState.ready = false;
   filmState.loaded.plaza = false;
@@ -221,6 +227,7 @@ export function resetFilmState(): void {
   filmState.hub.playing = false;
   filmState.hub.hinted = false;
   filmState.hub.peek = 0;
+  filmState.hub.peekMax = 0;
   Object.assign(filmState.shop, { slug: null, target: 0, q: 0, snap: false, fly: null, flying: false, flyMs: 0, returning: false, held: false });
   filmState.eye[0] = filmState.eye[1] = filmState.eye[2] = 0;
   filmState.away = false;
@@ -249,6 +256,8 @@ declare global {
     __filmNoRescue?: boolean;
     /** E2E only: the next frame throws (the scene's failure path). */
     __filmThrow?: boolean;
+    /** E2E only: the scene's clock runs in fixed steps of this many seconds a frame (deterministic under load). */
+    __filmStep?: number;
     /** E2E only: mounts the film's 3D scene anew (its old one unmounted first). */
     __filmRemount?: () => void;
     /** E2E only: draws issued on a torn-down renderer (FilmScene.tsx). */

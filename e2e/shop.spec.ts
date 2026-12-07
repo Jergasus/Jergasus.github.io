@@ -329,7 +329,10 @@ test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns 
   // Esc mid-fly-in, at the fly's peak speed: the camera turns round from where it is, at the velocity it had (no drop
   // to a standstill, no clipped speed: fix round 1, I2). Deterministic under load: Esc is fired from the page on the
   // scene frame at half the fly, and velocities are measured on the scene's own frame clock (filmState.frameTime).
+  // (Task 6d, item 21: and on the scene's fixed-step clock, so every frame's change of velocity is over the same
+  // interval, however long the frames run under load)
   await page.waitForTimeout(800);
+  await page.evaluate(() => (window.__filmStep = 1 / 60));
   const at = await bringOnScreen(page, 'los-3-toboganes', 0);
   await page.evaluate(() => {
     const w = window as unknown as { __eyes: number[][] };

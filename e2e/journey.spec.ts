@@ -220,11 +220,22 @@ function diffAt(a: Buffer, b: Buffer, w: number, h: number, ox = 0, oy = 0): num
   return sum / n / 255;
 }
 
-/** Scrolls to p and waits until the damped p has landed on the scroll's target exactly (and one more frame is drawn). */
+/** Waits until the scene has drawn n more frames (its own count, not the page's: Task 6d, item 21). */
+async function sceneFrames(page: Page, n: number) {
+  const from = await page.evaluate(() => window.__film!.frames);
+  await expect.poll(() => page.evaluate(() => window.__film!.frames), READY).toBeGreaterThanOrEqual(from + n);
+}
+
+/**
+ * Scrolls to p and waits until the damped p has landed on the scroll's target exactly, the cut's held veil (if any)
+ * has eased out, and two more scene frames are drawn (Task 6d, item 21: a shot right after landing across the cut could
+ * catch the veil easing out).
+ */
 async function settleAt(page: Page, p: number) {
   await scrollTo(page, p);
   await expect.poll(() => page.evaluate(() => Math.abs(window.__film!.p - window.__film!.target)), READY).toBeLessThan(1e-9);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect.poll(() => page.evaluate(() => window.__film!.cutVeil), READY).toBe(0);
+  await sceneFrames(page, 2);
 }
 
 // Review 4d, M2: the painting IS the live view at the foot, so the swap from the scroll to the world at SWAP
@@ -307,7 +318,7 @@ function grow(m: Uint8Array, w: number, h: number, r: number): Uint8Array {
 test.describe('the climb\'s clouds', () => {
   const shot = async (page: Page, what: { clouds: boolean; gates: boolean }) => {
     await page.evaluate((w) => Object.assign(window.__film!.inkCheck, w, { time: 12 }), what);
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await sceneFrames(page, 2);
     return raw(await page.screenshot());
   };
   test('none at the foot or on the way to the tunnel; at mid-climb they show, beside the gates, not on them', async ({ page }) => {
@@ -526,8 +537,10 @@ test.describe('budgets', () => {
     expect(total).toBeLessThanOrEqual(250_000);
   });
 
-  // Sampled on a desktop, on the GPU (playwright.config.ts): the runtime monitor's frame rate over its window.
-  test('the frame rate holds on a desktop, along the journey and on the plaza; draw calls stay under 60', async ({ page }) => {
+  // Sampled on a desktop, on the GPU (playwright.config.ts): the runtime monitor's frame rate over its window. A
+  // timing budget (Task 6d, item 21: rendering speed depends on the machine's load), so it runs in the serial @perf
+  // step, alone; the draw-call bound (not load-dependent) stays in the parallel suite, below.
+  test('@perf the frame rate holds on a desktop, along the journey and on the plaza', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await waitReady(page);
@@ -538,10 +551,22 @@ test.describe('budgets', () => {
       await page.waitForTimeout(2200);
       fps[b.id] = (await film(page)).fps;
     }
-    const f = await film(page);
     test.info().annotations.push({ type: 'fps (1440)', description: JSON.stringify(fps) });
-    console.log(`fps at 1440: ${JSON.stringify(fps)}; max draw calls ${f.maxDrawCalls}`);
+    console.log(`fps at 1440: ${JSON.stringify(fps)}`);
     for (const [id, v] of Object.entries(fps)) expect(v, id).toBeGreaterThanOrEqual(30);
+  });
+
+  test('draw calls stay under 60 along the journey and on the plaza', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await waitReady(page);
+    for (const b of BEATS.filter((x) => x.to > x.from)) {
+      await settleAt(page, (b.from + b.to) / 2);
+      await sceneFrames(page, 3);
+    }
+    const f = await film(page);
+    test.info().annotations.push({ type: 'max draw calls', description: String(f.maxDrawCalls) });
+    expect(f.maxDrawCalls).toBeGreaterThan(0);
     expect(f.maxDrawCalls).toBeLessThan(60);
   });
 
