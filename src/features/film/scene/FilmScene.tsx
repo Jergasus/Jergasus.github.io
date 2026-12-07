@@ -26,7 +26,7 @@ import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
 import { createWake, wakeStep } from '../wake';
 import { KOI_POND, createSchool, scatter, stepSchool } from '../school';
-import { DIVE, DIVE_ARC, GLIDE_M, RISE_BREAK, diveAt, diveClock, riseAt } from '../diveTimeline';
+import { DIVE, RISE_BREAK, createDivePath, diveAt, diveClock, divePose, prepareDive, riseAt } from '../diveTimeline';
 import { createWaterline } from './Waterline';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
@@ -336,12 +336,13 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const flyFrom = { position: new Vector3(), target: new Vector3(), fov: 40 };
   const flyTo = new Vector3();
   const flyLook = new Vector3();
-  const diveTo = new Vector3();
-  const glideDir = new Vector3();
-  /** The pond dive (Task 5f): where the camera left from, where the water was struck, its settled place, its frame. */
+  /** The pond dive (Task 5f): where the camera left from, where the water was struck, its one move, its frame. */
   const diveFrom = { position: new Vector3(), look: new Vector3() };
   const diveAt3 = new Vector3();
-  const settled = new Vector3();
+  const divePath = createDivePath();
+  /** The dive's clock and its rate (it turns round gradually: diveTimeline.ts diveClock). */
+  const diveTick = { s: 0, rate: 0 };
+  const pondCentre = new Vector3(...POND.centre);
   const diveFrame = diveAt(0);
   /** The bubbles' clock (forward only), the rise's (s since the way back broke the surface, -1 none), the dive's state last frame. */
   let burstT = 0;
@@ -615,28 +616,17 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
           if (d < r + 1.1) diveAt3.set(cx + sx + (dx / d) * (r + 1.1), cy, cz + sz + (dz / d) * (r + 1.1));
         }
         scatter(school, { x: at.x - cx, z: at.z - cz }, reducedMotion());
+        // its one move: a curve from here, over the struck point, through the surface to its settled place
+        prepareDive(divePath, diveFrom.position, diveFrom.look, diveAt3, pondCentre);
       }
-      pond.clock = diveClock(pond.clock, diving, dt);
+      diveTick.s = pond.clock;
+      pond.clock = diveClock(diveTick, diving, dt).s;
       pond.t = pond.clock / DIVE.end;
       const dv = diveAt(pond.clock, diveFrame);
       if (pond.clock > 0) {
-        // the fall: a curve from where it was, over the struck point, to just under the water (eased in)
-        const A = diveAt3;
-        flyTo.set(A.x + DIVE_ARC.over[0], cy + DIVE_ARC.over[1], A.z + DIVE_ARC.over[2]);
-        // just over the water: it goes under in the settle, behind the waterline
-        diveTo.set(A.x + DIVE_ARC.water[0], cy + DIVE_ARC.water[1], A.z + DIVE_ARC.water[2]);
-        const f = dv.fall;
-        camera.position.copy(diveFrom.position).multiplyScalar((1 - f) * (1 - f)).addScaledVector(flyTo, 2 * f * (1 - f)).addScaledVector(diveTo, f * f);
-        // on past the fall's end into the crossing along the fall's own heading, slowing from the fall's own speed
-        // (diveTimeline.ts: no step in speed or heading; never a dead stop over the water; still over it)
-        glideDir.subVectors(diveTo, flyTo).normalize();
-        camera.position.addScaledVector(glideDir, GLIDE_M * dv.glide);
-        // the settle: on to its place under the water, past it a little and back (a buoyant overshoot)
-        settled.set(cx, cy - 1.15, cz + 1.9);
-        if (dv.sink !== 0) camera.position.lerpVectors(camera.position, settled, dv.sink);
-        // where it looks: from where it looked, to the struck point, to out under the surface
-        flyLook.lerpVectors(diveFrom.look, A, Math.min(1, f * 1.4));
-        flyLook.lerp(diveTo.set(cx, cy - 0.15, cz - 2.6), Math.min(1, Math.max(0, dv.sink))); // a little up: the surface and the koi against it
+        // one continuous move through the surface on one timing curve, its gaze aimed past and under the struck point
+        // (diveTimeline.ts divePose: no stop, no step in speed, no whip of the head at the waterline)
+        divePose(pond.clock, divePath, camera.position, flyLook);
         camera.lookAt(flyLook);
       }
       // Under the pond only in its dive (the climb's foot is far below the plaza's level too: never there).
