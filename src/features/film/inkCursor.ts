@@ -40,6 +40,20 @@ export const wetness = (age: number): number => ageOf(age).ink;
 /** The dabs still wet at time `now` (s), oldest first. Pure. */
 export const wetDabs = <T extends { t: number }>(dabs: readonly T[], now: number): T[] => dabs.filter((d) => now - d.t < DRY);
 
+/**
+ * The ink still wet at `now`, kept in place (the arrays are laid oldest first): the dry ones dropped from the front,
+ * and at most `max` kept (the oldest, the palest, go first), so a long fast scribble has a bounded cost a frame (Task 6c
+ * fix round 1, m6). No allocation.
+ */
+export function pruneDry<T extends { t: number }>(dabs: T[], now: number, max = Infinity): void {
+  let i = 0;
+  while (i < dabs.length && now - dabs[i].t >= DRY) i++;
+  i = Math.max(i, dabs.length - max);
+  if (i > 0) dabs.splice(0, i);
+}
+/** At most this many points of ink wet at once (~7000 px of travel at the 3.5 px step): 11 passes walk them a frame. */
+export const MAX_INK = 2000;
+
 /** What the native cursor keeps (the tip steps aside over it). */
 const NATIVE = 'a, button, [role="button"], input, select, textarea, label, summary, [contenteditable], p, li';
 
@@ -205,9 +219,9 @@ export function connectInkCursor(): () => void {
     }
     // a rest ends the stroke: its curve laid on to where the brush stopped
     if (brush && t - brush.pts[brush.pts.length - 1].t > REST_S) brushEnd(brush, ink);
-    ink = wetDabs(ink, t);
-    pools = wetDabs(pools, t);
-    drops = wetDabs(drops, t);
+    pruneDry(ink, t, MAX_INK);
+    pruneDry(pools, t);
+    pruneDry(drops, t);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (dirty) g.clearRect(dirty.x0, dirty.y0, dirty.x1 - dirty.x0, dirty.y1 - dirty.y0);
     dirty = null;
