@@ -52,6 +52,32 @@ async function scrollTo(page: Page, p: number) {
 /* ------------------------------------------------------------ the opening */
 
 test.describe('the opening: the hanging scroll is the loader', () => {
+  // Task 6d, item 14 (final review 1.5): while the world loads, the page holds at the top (a scroll moved nothing,
+  // then cut hard at ready to wherever it had got to) and no hub chrome shows over the loader; at ready the journey
+  // starts from its start.
+  test('while the world loads the page holds at the top, with no hub chrome; the journey starts from its start', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release: () => void = () => undefined;
+    const arrived = new Promise<void>((done) => (release = done));
+    await page.route('**/film/ink/world.pk.glb', async (route) => {
+      await arrived;
+      await route.continue();
+    });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-stage', 'pending', READY);
+    await page.mouse.move(720, 450);
+    for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 400);
+    await page.keyboard.press('End');
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
+    await expect(page.locator('[data-hub-bar]')).not.toHaveAttribute('data-shown', /.*/);
+    release();
+    await waitReady(page);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect((await film(page)).p).toBe(0);
+  });
+
   test('the film opens on the scroll, which never runs ahead of the load and opens as soon as the world is in', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     // Hold the world back: the scroll waits, partly unrolled, on the dark wall.

@@ -937,6 +937,14 @@
   html[data-js]:has(.film):not([data-stage]) :is([data-dock], .hub-bar) {
     visibility: hidden;
   }
+
+  /* While the world loads (the hanging scroll is the loader) the page holds at the top: a scroll then moved nothing on
+   * screen and cut hard, at ready, to wherever it had got to (Task 6d, item 14). A deep link still lands (a programmatic
+   * scroll); a failure or ready lets go. The gutter stays, so nothing shifts. */
+  html[data-stage="pending"]:has(.film) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
   html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]),
   html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) * {
     pointer-events: none;

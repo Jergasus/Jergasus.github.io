@@ -56,7 +56,8 @@ export function applyChrome(frame: FilmFrame): void {
   // The plaza is live (spec §8f/§8g): the page hands its drags to the plaza (touch-action, globals.css), the
   // compact footer bar shows. Never while the real site is open over the film, nor while keyboard focus is
   // in the contact block or the footer below it (filmState.away).
-  const live = frame.hub >= 0.5 && filmState.live === null;
+  // (never over the loader: Task 6d, item 14)
+  const live = frame.hub >= 0.5 && filmState.live === null && document.documentElement.dataset.stage !== 'pending';
   const h = live && !filmState.away ? 1 : 0;
   // (stepped aside for the keyboard, the bar stays in the tab order, unseen: Shift+Tab from the pond's links reaches
   // it, and a focus in it brings it back: re-review 6a-2, m-1)
