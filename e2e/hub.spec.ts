@@ -146,7 +146,7 @@ for (const viewport of [
       expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(barBox.y + 1);
     });
 
-    test('a mouse drag grabs the plaza (damped), gives a little past the edge and springs back; never a tap', async ({ page }) => {
+    test('a mouse drag grabs the plaza (1:1), gives a little past the edge and springs back; never a tap', async ({ page }) => {
       await atPlaza(page);
       const c = { x: viewport.width / 2, y: viewport.height * 0.55 };
       await page.mouse.move(c.x, c.y);
@@ -156,8 +156,8 @@ for (const viewport of [
       // Grab the world: right and down move the camera left and forward (toward the head).
       expect(mid.hub.target.x).toBeLessThan(0);
       expect(mid.hub.target.z).toBeLessThan(0);
-      // Damped: the drawn pan follows the asked one, a step behind.
-      expect(Math.abs(mid.hub.pan.x)).toBeLessThan(Math.abs(mid.hub.target.x) + 1e-9);
+      // 1:1 under the pointer (Task 6c, motion audit 3): the drawn pan is the asked one by the next frame.
+      await expect.poll(async () => { const f = await film(page); return Math.abs(f.hub.pan.x - f.hub.target.x) + Math.abs(f.hub.pan.z - f.hub.target.z); }).toBeLessThan(1e-9);
       await page.mouse.move(c.x + 5000, c.y + 40, { steps: 10 });
       const bounds = hubPanBounds(HUB, { w: viewport.width, h: viewport.height });
       const range = bounds.x[1] - bounds.x[0];
@@ -172,6 +172,43 @@ for (const viewport of [
       expect(end.hub.target.x).toBeCloseTo(bounds.x[0], 4);
       await expect.poll(async () => (await film(page)).hub.pan.x, READY).toBeCloseTo(bounds.x[0], 2);
       expect(end.shop).toBeNull();
+    });
+
+    // Task 6c, motion audit 3: let go mid-swipe, the plaza glides on in the swipe's direction and eases to a stop
+    // (no dead stop at release); let go after holding still, it stays where it was.
+    test('a swipe let go glides on and eases to a stop; a held drag let go stays put', async ({ page }) => {
+      await atPlaza(page);
+      const c = { x: viewport.width / 2, y: viewport.height * 0.55 };
+      const bounds = hubPanBounds(HUB, { w: viewport.width, h: viewport.height });
+      // a short quick swipe sideways from the middle (well inside the bounds)
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 6; i++) {
+        await page.mouse.move(c.x + i * 8, c.y);
+        await page.waitForTimeout(8);
+      }
+      const atUp = await film(page);
+      expect(atUp.hub.target.x).toBeGreaterThan(bounds.x[0]);
+      await page.mouse.up();
+      const after = await film(page);
+      // it goes on past where the finger left it, the same way (or to the edge, at most)
+      const way = Math.sign(atUp.hub.target.x);
+      expect(way).not.toBe(0);
+      expect(way * (after.hub.target.x - atUp.hub.target.x)).toBeGreaterThan(0.02);
+      expect(after.hub.target.x).toBeGreaterThanOrEqual(bounds.x[0] - 1e-9);
+      // and is still moving a moment later, then settles on the target
+      await page.waitForTimeout(100);
+      const mid = await film(page);
+      expect(way * (mid.hub.pan.x - atUp.hub.pan.x)).toBeGreaterThan(0.01);
+      await expect.poll(async () => { const f = await film(page); return Math.abs(f.hub.pan.x - f.hub.target.x); }, READY).toBeLessThan(1e-3);
+      // held still before letting go: no glide
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      await page.mouse.move(c.x - 30, c.y, { steps: 4 });
+      await page.waitForTimeout(150);
+      const held = await film(page);
+      await page.mouse.up();
+      expect((await film(page)).hub.target.x).toBeCloseTo(held.hub.target.x, 6);
     });
 
     test('a tap on a client\'s stall plays its story; the pond does nothing yet (its dive is Task 5b)', async ({ page }) => {

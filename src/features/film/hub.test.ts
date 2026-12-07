@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { projects, type Project, type ProjectKind, type ProjectSlug } from '@/content/projects';
 import {
+  FLING_DECAY,
+  FLING_MAX,
   HUB,
   clampPan,
+  flingTarget,
+  flingVelocity,
   coverFov,
   footprint,
   frontCorners,
@@ -248,6 +252,31 @@ describe('panDrag: grab the world, free in 2D, a rubber band at the edges', () =
     expect(r.pan.x).toBeCloseTo(-40 * k, 9);
     expect(r.pan.z).toBeCloseTo(-30 * k, 9);
     expect(r.raw).toEqual(r.pan);
+  });
+});
+
+// Task 6c, motion audit 3: a drag that lets go glides on with its own velocity, as every native scroller does.
+describe('the fling: a released drag glides on', () => {
+  const k = 0.02; // m per px
+  const b = { x: [-6, 6] as [number, number], z: [-4, 4] as [number, number] };
+  it('reads the velocity over the last 80 ms of moves (the world moves against the finger)', () => {
+    // 1000 px/s to the right, 500 px/s down, a move every 16 ms
+    const samples = Array.from({ length: 10 }, (_, i) => ({ t: i * 16, x: i * 16, y: i * 8 }));
+    const v = flingVelocity(samples, 150, k);
+    expect(v.x).toBeCloseTo(-1000 * k, 3);
+    expect(v.z).toBeCloseTo(-500 * k, 3);
+  });
+  it('is no fling when the finger had stopped before letting go, or barely moved', () => {
+    const samples = Array.from({ length: 10 }, (_, i) => ({ t: i * 16, x: i * 16, y: 0 }));
+    expect(flingVelocity(samples, 144 + 100, k)).toEqual({ x: 0, z: 0 });
+    expect(flingVelocity(samples.slice(-1), 150, k)).toEqual({ x: 0, z: 0 });
+    expect(flingVelocity([], 0, k)).toEqual({ x: 0, z: 0 });
+  });
+  it('is capped, and glides v / 4 on, inside the bounds', () => {
+    const wild = flingVelocity([{ t: 0, x: 0, y: 0 }, { t: 20, x: 2000, y: 0 }], 25, k);
+    expect(Math.hypot(wild.x, wild.z)).toBeCloseTo(FLING_MAX, 6);
+    expect(flingTarget({ x: 0, z: 0 }, { x: 4, z: -2 }, b)).toEqual({ x: 4 / FLING_DECAY, z: -2 / FLING_DECAY });
+    expect(flingTarget({ x: 5, z: 0 }, { x: 20, z: 0 }, b)).toEqual({ x: 6, z: 0 });
   });
 });
 

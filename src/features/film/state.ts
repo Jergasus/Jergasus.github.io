@@ -96,6 +96,12 @@ export const filmState = {
   hub: {
     target: { x: 0, z: 0 },
     pan: { x: 0, z: 0 },
+    /**
+     * Task 6c (motion audit 3): a finger or mouse dragging the plaza (the drawn pan is the target, 1:1 under it), and
+     * the velocity it let go with (m/s, set by Film.tsx on release, taken up by the scene: the plaza glides on from it).
+     */
+    dragging: false,
+    fling: null as { x: number; z: number } | null,
     hover: -1,
     /** The stall the cursor or finger lights (its pickable index, -1 none) and how lit it is (0..1, damped). */
     lit: -1,
@@ -198,6 +204,8 @@ export function resetFilmState(): void {
   Object.assign(filmState.pond, { open: false, t: 0, clock: 0, waterline: false, pts: [], school: { feeding: 0, x: 0, z: 0, fish: [] }, bubbles: { burst: 0, drops: 0 }, ripple: 0 });
   filmState.hub.target.x = filmState.hub.target.z = 0;
   filmState.hub.pan.x = filmState.hub.pan.z = 0;
+  filmState.hub.dragging = false;
+  filmState.hub.fling = null;
   filmState.hub.hover = -1;
   filmState.hub.lit = -1;
   filmState.hub.glow = 0;

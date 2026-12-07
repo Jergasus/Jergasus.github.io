@@ -280,6 +280,45 @@ export function panDrag(raw: Pan, dx: number, dy: number, k: number, b: PanBound
   return { raw: next, pan: { x: rubber(next.x, b.x), z: rubber(next.z, b.z) } };
 }
 
+/* ------------------------------------------------------------------ fling */
+
+/** How far back a release's velocity is read (ms), and a pause that long before letting go is no fling. */
+export const FLING_WINDOW = 80;
+/** The glide after a release: the pan decays toward pan + v / FLING_DECAY (x(t) = v/k·(1 − e^(−kt)), as iOS scrolls). */
+export const FLING_DECAY = 4;
+/** No glide faster than this (m/s): a wild flick ends at the edge with a small give, never flung past it. */
+export const FLING_MAX = 24;
+
+/** A drag's recent moves (CSS px and ms), oldest first, kept to the last FLING_WINDOW: the fling's velocity. */
+export interface DragSample {
+  t: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * The plaza's velocity as a drag lets go (m/s on the paving; Task 6c, motion audit 3): from its moves over the last
+ * FLING_WINDOW ms (k metres per px, grabbed: the world moves against the finger). Nothing if the finger had stopped.
+ */
+export function flingVelocity(samples: readonly DragSample[], upAt: number, k: number): Pan {
+  const last = samples[samples.length - 1];
+  if (!last || upAt - last.t > FLING_WINDOW / 2) return { x: 0, z: 0 };
+  const first = samples.find((s) => last.t - s.t <= FLING_WINDOW) ?? last;
+  const dt = (last.t - first.t) / 1000;
+  if (dt < 0.012) return { x: 0, z: 0 };
+  let x = (-(last.x - first.x) * k) / dt;
+  let z = (-(last.y - first.y) * k) / dt;
+  const v = Math.hypot(x, z);
+  if (v > FLING_MAX) {
+    x *= FLING_MAX / v;
+    z *= FLING_MAX / v;
+  }
+  return { x, z };
+}
+
+/** Where a fling glides to: on by v / FLING_DECAY, inside the bounds (the glide meets an edge with a small give). */
+export const flingTarget = (pan: Pan, v: Pan, b: PanBounds): Pan => clampPan({ x: pan.x + v.x / FLING_DECAY, z: pan.z + v.z / FLING_DECAY }, b);
+
 /* ---------------------------------------------------------------- picking */
 
 /** A slot's front as drawn: its four corners on screen (CSS px) and its distance, for picking. */

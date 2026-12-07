@@ -15,7 +15,7 @@ import type { LiveTier } from './tier';
 import { BuildHud, type HudStrings } from './BuildHud';
 import { FILM_CUE, applyChrome, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
-import { HUB, clampPan, hubPanBounds, metresPerPx, panDrag, pickSlot } from './hub';
+import { FLING_WINDOW, HUB, clampPan, flingTarget, flingVelocity, hubPanBounds, metresPerPx, panDrag, pickSlot, type DragSample } from './hub';
 import { chooseSlot, enhanceHubLinks } from './hubHooks';
 import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
@@ -484,6 +484,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     /** A drag step: grab the world, free in 2D, a rubber band past the edges (`raw` carries the drag's own position). */
     const drag = (raw: { x: number; z: number }, dx: number, dy: number) => {
       hub.panned = true;
+      hub.fling = null;
       const r = panDrag(raw, dx, dy, k(), bounds());
       hub.target.x = r.pan.x;
       hub.target.z = r.pan.z;
@@ -506,6 +507,18 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     };
     awake();
     let press: { id: number; x: number; y: number; lastX: number; lastY: number; t: number; scroll: number; dragging: boolean; raw: { x: number; z: number } } | null = null;
+    /** The drag's recent moves (its release velocity: the plaza glides on from it). */
+    const samples: DragSample[] = [];
+    /** A drag lets go: the plaza glides on with the velocity it had (Task 6c), or springs back inside its bounds. */
+    const release = (upAt: number) => {
+      hub.dragging = false;
+      const v = flingVelocity(samples, upAt, k());
+      samples.length = 0;
+      const t = v.x || v.z ? flingTarget(hub.pan, v, bounds()) : clampPan(hub.target, bounds());
+      hub.target.x = t.x;
+      hub.target.z = t.z;
+      hub.fling = v.x || v.z ? v : null;
+    };
     const onDown = (e: PointerEvent) => {
       awake();
       press =
@@ -520,11 +533,18 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       if (press && press.id === e.pointerId) {
         if (!press.dragging && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= EXPLORE_TAP.distance) {
           press.dragging = true;
+          hub.dragging = true;
+          samples.length = 0;
           html.dataset.hubDrag = '';
           setHover(-1);
         }
-        // Always a free 2D pan (owner, round 2): it never scrolls the page.
-        if (press.dragging) press.raw = drag(press.raw, e.clientX - press.lastX, e.clientY - press.lastY);
+        // Always a free 2D pan (owner, round 2): it never scrolls the page. 1:1 under the finger (the scene draws the
+        // target as it is while dragging).
+        if (press.dragging) {
+          press.raw = drag(press.raw, e.clientX - press.lastX, e.clientY - press.lastY);
+          samples.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+          while (samples.length > 2 && e.timeStamp - samples[0].t > FLING_WINDOW * 2) samples.shift();
+        }
         press.lastX = e.clientX;
         press.lastY = e.clientY;
         return;
@@ -545,7 +565,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       press = null;
       if (e.pointerType !== 'mouse') setHover(-1);
       delete html.dataset.hubDrag;
-      if (p?.dragging) settle();
+      if (p?.dragging) release(e.timeStamp);
       if (!p || p.id !== e.pointerId || p.dragging || !onPlaza()) return;
       const tap = isExploreTap({ dx: e.clientX - p.x, dy: e.clientY - p.y, ms: e.timeStamp - p.t, scrolled: window.scrollY - p.scroll });
       if (!tap) return;
@@ -556,7 +576,11 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     };
     const onCancel = (e: Event) => {
       if (e instanceof PointerEvent && e.pointerType !== 'mouse') setHover(-1);
-      if (press?.dragging) settle();
+      if (press?.dragging) {
+        // (a cancelled drag never flings)
+        samples.length = 0;
+        release(0);
+      }
       press = null;
       delete html.dataset.hubDrag;
     };
