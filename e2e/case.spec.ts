@@ -252,3 +252,14 @@ test('a page ships no other case study copy', async ({ request }) => {
     expect(home, `home carries ${slug}`).not.toContain(copy.decisions[0].title);
   }
 });
+
+// Task 6d, item 11: on all five case pages the way back (the paper tag) is the first stop of the keyboard, before
+// the languages (they sit at the top right, after the page in the tab order).
+test('the first Tab on every case page reaches the way back', async ({ page, browserName }) => {
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  for (const slug of ['le-tigre-cakes', 'los-3-toboganes', 'questday', 'sakurai', 'rally-voley']) {
+    await page.goto(`/work/${slug}/`);
+    await page.keyboard.press(tab);
+    await expect(page.locator('[data-frame="back"]'), slug).toBeFocused();
+  }
+});

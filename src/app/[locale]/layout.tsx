@@ -70,10 +70,12 @@ export default async function LocaleLayout({
         <FirstPaint />
       </head>
       <body>
+        {children}
+        {/* (after the page in the tab order, where it sits at the top right: a case page's way back, its first
+            control, comes first: Task 6d, item 11) */}
         <header className="absolute top-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6">
           <LanguageSwitcher currentLocale={locale as Locale} label={tSwitcher('label')} />
         </header>
-        {children}
       </body>
     </html>
   );
