@@ -15,7 +15,7 @@
  * stage not ready, or a live site open over it (its layer zooms then), no ink at all.
  */
 import { INK_DRY, ageOf, dropletsAt, widthAt, type Droplet } from './inkStroke';
-import { REST_S, brushEnd, brushTo, newBrush, noise1, startsNewStroke, taperAt, type Brush, type InkPoint } from './inkPath';
+import { REST_S, brushEnd, brushTo, newBrush, noise1, startAfterRest, startsNewStroke, taperAt, type Brush, type InkPoint } from './inkPath';
 import { createTipLean, leanMove, leanStep } from './tipLean';
 
 /** How long the trail takes to dry (s). */
@@ -272,8 +272,9 @@ export function connectInkCursor(): () => void {
         pools.push({ x: rest.x, y: rest.y, t, r: widthAt(0) * 0.55, pool: true });
         rested = rest;
       }
-      // a move on from a rest starts there, tapering out of the pool; a jump starts where it lands
-      const from = rest && Math.hypot(x - rest.x, y - rest.y) < 240 ? rest : null;
+      // a short move on from a rest starts there, tapering out of the pool; a longer one is a jump: it starts where
+      // it lands (inkPath.ts startAfterRest)
+      const from = startAfterRest(rest, x, y);
       brush = from ? newBrush(from.x, from.y, t - 1 / 120) : newBrush(x, y, t);
       if (!from) {
         kick();

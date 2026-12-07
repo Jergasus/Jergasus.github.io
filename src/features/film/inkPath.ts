@@ -98,6 +98,15 @@ export function startsNewStroke(b: Brush | null, x: number, y: number, t: number
   return d > JUMP_PX && b.stepAvg > 0 && d > JUMP_RATIO * b.stepAvg;
 }
 
+/**
+ * Where a stroke starts when the brush moves on from a rest (Task 6c fix round 1, I4): from the rest point if the
+ * first step is a short one (at most JUMP_PX: a natural press out of the pool), else at the landing (a jump: never a
+ * line from the pool; it drew one long, thick, wet blade). Returns the rest point, or null for the landing.
+ */
+export function startAfterRest<T extends { x: number; y: number }>(rest: T | null, x: number, y: number): T | null {
+  return rest && Math.hypot(x - rest.x, y - rest.y) <= JUMP_PX ? rest : null;
+}
+
 /** A 1D value noise (0..1), smooth, seeded: the dry brush's breakup along and across a stroke. */
 export function noise1(x: number, seed: number): number {
   const i = Math.floor(x);
@@ -209,9 +218,18 @@ export function brushTo(b: Brush, x: number, y: number, t: number, out: InkPoint
   const dt = Math.max(1e-3, t - last.t);
   const d = Math.hypot(x - last.x, y - last.y);
   const speed = d / dt;
-  const k = 1 - Math.exp(-dt / 0.035);
-  b.r += (widthAt(speed) - b.r) * k;
-  b.dry += (dryness(speed) - b.dry) * k;
+  if (b.pts.length === 1) {
+    // the stroke's first step: its width and dryness are its own speed's, the landing's too (no easing from the
+    // slow, wet width: fix round 1, I4 and m7); the taper shapes where it lands
+    b.r = widthAt(speed);
+    b.dry = dryness(speed);
+    last.r = b.r;
+    last.dry = b.dry;
+  } else {
+    const k = 1 - Math.exp(-dt / 0.035);
+    b.r += (widthAt(speed) - b.r) * k;
+    b.dry += (dryness(speed) - b.dry) * k;
+  }
   b.stepAvg = b.stepAvg === 0 ? d : b.stepAvg + (d - b.stepAvg) * 0.3;
   b.pts.push({ x, y, t, r: b.r, dry: b.dry });
   if (b.pts.length > 4) b.pts.shift();

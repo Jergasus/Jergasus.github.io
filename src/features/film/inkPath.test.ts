@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { JUMP_PX, MAX_PER_SEGMENT, REST_S, STEP, brushEnd, brushTo, newBrush, noise1, startsNewStroke, taperAt, type InkPoint } from './inkPath';
+import { widthAt } from './inkStroke';
+import { JUMP_PX, MAX_PER_SEGMENT, REST_S, STEP, brushEnd, brushTo, newBrush, noise1, startAfterRest, startsNewStroke, taperAt, type InkPoint } from './inkPath';
 
 /** A stroke through samples (x, y at t), laid to its end. */
 function stroke(samples: [number, number, number][]) {
@@ -71,6 +72,36 @@ describe('the cursor\'s ink along its curve (Task 6c: the ink at speed)', () => 
       expect(noise1(x, 2)).toBeGreaterThanOrEqual(0);
       expect(noise1(x, 2)).toBeLessThanOrEqual(1);
       expect(Math.abs(noise1(x + 0.01, 2) - noise1(x, 2))).toBeLessThan(0.05);
+    }
+  });
+
+  // Fix round 1, I4: after a rest, a step under 240 px became the stroke's first segment, eased from the rest's slow,
+  // wet width: a long, thick, dark blade (119 of 200 px solid). Now a long first step is a jump (a new stroke where it
+  // lands) and a short one starts at its own speed's width, out of a short press.
+  it.each([60, 120, 200, 400])('a rest, then a first step of %i px: no blade', (D) => {
+    const rest = { x: 100, y: 300, t: 0 };
+    const out: InkPoint[] = [];
+    // as inkCursor.ts add(): the move on from the rest, then three more steps at the same pace
+    const t1 = 0.5;
+    const from = startAfterRest(rest, rest.x + D, rest.y);
+    const b = from ? newBrush(from.x, from.y, t1 - 1 / 120, 3) : newBrush(rest.x + D, rest.y, t1, 3);
+    if (from) brushTo(b, rest.x + D, rest.y, t1, out);
+    for (let i = 1; i <= 3; i++) brushTo(b, rest.x + D + i * 40, rest.y, t1 + i * 0.008, out);
+    brushEnd(b, out);
+    if (D > JUMP_PX) {
+      // a jump: nothing drawn across the gap from the rest
+      expect(from).toBeNull();
+      for (const p of out) expect(p.x).toBeGreaterThanOrEqual(rest.x + D - 1e-6);
+    } else {
+      expect(from).toBe(rest);
+      const fast = widthAt((D * 120 + 40 / 0.008) / 2);
+      // never wider than a fast stroke's brush, and nowhere solid and wet for more than a few px (a short press)
+      let wet = 0;
+      for (let i = 1; i < out.length; i++) {
+        expect(out[i].r * taperAt(out[i].s)).toBeLessThanOrEqual(Math.max(widthAt(D * 120), fast) + 1e-6);
+        if (out[i].dry < 0.12) wet += Math.hypot(out[i].x - out[i - 1].x, out[i].y - out[i - 1].y);
+      }
+      expect(wet).toBeLessThan(8);
     }
   });
 });
