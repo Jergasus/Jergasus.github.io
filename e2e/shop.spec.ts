@@ -326,46 +326,50 @@ test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns 
   test.info().annotations.push({ type: 'still before the fly back (ms)', description: still.toFixed(0) });
   expect(still).toBeLessThan(150);
 
-  // Esc mid-fly-in: the camera turns round from where it is, at the velocity it had (no drop to a standstill)
+  // Esc mid-fly-in, at the fly's peak speed: the camera turns round from where it is, at the velocity it had (no drop
+  // to a standstill, no clipped speed: fix round 1, I2). Deterministic under load: Esc is fired from the page on the
+  // scene frame at half the fly, and velocities are measured on the scene's own frame clock (filmState.frameTime).
   await page.waitForTimeout(800);
   const at = await bringOnScreen(page, 'los-3-toboganes', 0);
   await page.evaluate(() => {
-    const w = window as unknown as { __eyes: [number, number, number, number][] };
+    const w = window as unknown as { __eyes: number[][] };
     w.__eyes = [];
-    // (one sample per frame the scene drew: a busy machine can run this before or after it in a frame)
-    let seen = -1;
-    const tick = (t: number) => {
+    let seen = -1, flyFrom = -1, fired = false;
+    const tick = () => {
       const f = window.__film!;
       if (f.frames !== seen) {
         seen = f.frames;
-        w.__eyes.push([t, f.eye[0], f.eye[1], f.eye[2]]);
+        w.__eyes.push([f.frameTime, f.eye[0], f.eye[1], f.eye[2], f.shop.slug === null ? 1 : 0]);
+        if (f.shop.flying && flyFrom < 0) flyFrom = f.frameTime;
+        if (!fired && flyFrom >= 0 && f.frameTime - flyFrom >= 0.5) {
+          fired = true;
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        }
       }
-      if (w.__eyes.length < 300) requestAnimationFrame(tick);
+      if (w.__eyes.length < 400) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await page.mouse.click(at.x, at.y);
-  await page.waitForTimeout(450);
-  const escAt = await page.evaluate(() => performance.now());
-  await page.keyboard.press('Escape');
   await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
   await expect.poll(() => page.evaluate(() => !window.__film!.shop.flying), READY).toBe(true);
-  const path = await page.evaluate(() => (window as unknown as { __eyes: [number, number, number, number][] }).__eyes);
-  const vel: { t: number; v: number[] }[] = [];
+  const path = await page.evaluate(() => (window as unknown as { __eyes: number[][] }).__eyes);
+  const vel: { v: number[]; out: number }[] = [];
   for (let i = 1; i < path.length; i++) {
-    const dt = (path[i][0] - path[i - 1][0]) / 1000;
-    if (dt > 0) vel.push({ t: path[i][0], v: [1, 2, 3].map((k) => (path[i][k] - path[i - 1][k]) / dt) });
+    const dt = path[i][0] - path[i - 1][0];
+    if (dt > 0) vel.push({ v: [1, 2, 3].map((k) => (path[i][k] - path[i - 1][k]) / dt), out: path[i][4] });
   }
-  const near = vel.filter((v) => Math.abs(v.t - escAt) < 250);
-  const before = vel.filter((v) => v.t < escAt).at(-1)!;
-  const speed = Math.hypot(...before.v);
-  expect(speed).toBeGreaterThan(1);
-  let jump = 0;
-  for (let i = 1; i < near.length; i++) jump = Math.max(jump, Math.hypot(...near[i].v.map((x, k) => x - near[i - 1].v[k])));
-  test.info().annotations.push({ type: 'Esc mid-fly: worst velocity change a frame / speed', description: `${jump.toFixed(2)} / ${speed.toFixed(2)} m/s` });
-  // (a stop and a restart from rest changes it by all of it, 1; carried on, about half at most, a little more on a
-  // loaded machine's uneven frames)
-  expect(jump / speed).toBeLessThan(0.75);
+  const h = vel.findIndex((v) => v.out === 1);
+  expect(h).toBeGreaterThan(5);
+  const speed = Math.hypot(...vel[h - 1].v);
+  expect(speed).toBeGreaterThan(10);
+  const step = (i: number) => Math.hypot(...vel[i].v.map((x, k) => x - vel[i - 1].v[k]));
+  // the fly's own change a frame just before (it was still gathering speed), and the change across the hand-over
+  const own = Math.max(step(h - 4), step(h - 3), step(h - 2));
+  const across = Math.max(step(h - 1), step(h), step(h + 1), step(h + 2));
+  test.info().annotations.push({ type: 'Esc mid-fly: change a frame across the hand-over / the fly\'s own / speed', description: `${across.toFixed(2)} / ${own.toFixed(2)} / ${speed.toFixed(2)} m/s` });
+  // no visible step: no more than the fly's own change a frame plus 5 % of its speed (a stop would be all of it)
+  expect((across - own) / speed).toBeLessThan(0.05);
 });
 
 // Re-review 6a-2: mid-sink (the plaza live, p ≈ 0.86), so the two restore branches differ: the exact saved pixel, at

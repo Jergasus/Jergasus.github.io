@@ -360,6 +360,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const flyLookV = new Vector3();
   /** The camera as drawn on the last two frames, and what it looked at (a point ahead): its velocity. */
   const seen = { position: new Vector3(), before: new Vector3(), look: new Vector3(), lookBefore: new Vector3(), dt: 0 };
+  let seenAt = -1;
   const lookDir = new Vector3();
   /** Where the camera's view meets the ground (eye height), or a point ahead. */
   const lookAhead = (out: Vector3) => {
@@ -653,8 +654,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
           cutFlash = reducedMotion() ? 0 : CUT_FLASH_S;
         }
         flyBegan = performance.now();
-        // (one frame in already: its first frame moves on from the last one drawn, never shows it again)
-        flyStart = flyBegan - (reducedMotion() ? FLY_S * 1000 : Math.min(dt, 1 / 30) * 1000);
+        // On the scene's own clock (the frames' timestamps, as the velocity it carries was measured), one frame in
+        // already: its first frame moves on from the last one drawn, never shows it again.
+        flyStart = time - (reducedMotion() ? FLY_S : seen.dt > 0 ? seen.dt : dt);
         shop.fly = null;
         shop.flying = true;
       }
@@ -670,7 +672,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         // Eased from where it left to where the frame (and the pan) put it now, on a gentle arc. What it looks
         // at travels on the ground ahead of it, a little earlier than the camera itself: it turns toward where
         // it is going, and never noses into a wall on the way.
-        const t = Math.min((performance.now() - flyStart) / (FLY_S * 1000), 1);
+        const t = Math.min((time - flyStart) / FLY_S, 1);
         const k = flyEase(t);
         const lift = Math.min(0.12 * flyFrom.position.distanceTo(camera.position), 1.4) * Math.sin(Math.PI * k);
         flyAt(t, k, flyFrom.position, flyV, camera.position, camera.position);
@@ -694,7 +696,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       seen.lookBefore.copy(seen.look);
       seen.position.copy(camera.position);
       lookAhead(seen.look);
-      seen.dt = dt;
+      seen.dt = seenAt >= 0 ? time - seenAt : dt;
+      seenAt = time;
+      filmState.frameTime = time;
       // The koi pond dive (Task 5b): an ink drop falls into the pond and spreads, the camera sinks after it,
       // through the surface, into the ink-wash under the water (uUnder); surfacing, it rises back to the plaza
       // at the pan it left. With reduced motion there is no scene at all (the calm page cross-fades, pond.ts).

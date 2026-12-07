@@ -35,6 +35,8 @@ export const filmState = {
   maxDrawCalls: 0,
   /** Frames the scene has drawn (it stops counting while the loop rests). */
   frames: 0,
+  /** The scene's clock at its last frame (s): what its time-based moves (a fly) run on. */
+  frameTime: 0,
   /** True while the 3D canvas is mounted. */
   canvas: false,
   /** Counts the frame loop's resumes (tab shown, film back in view): the perf monitor warms up again on each. */

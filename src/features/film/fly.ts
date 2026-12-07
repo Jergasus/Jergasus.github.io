@@ -4,18 +4,24 @@
  *
  * Task 6c (motion audit 8 and 14): a fly that starts from a moving camera (a fly turned round mid-way, a story's
  * end still drifting) carries that velocity on: the eased blend from where it left to where it goes, plus the
- * Hermite term t(1 − t)² scaled by its first velocity, which adds that velocity at its start and nothing at its end
- * (it still lands at rest). It never restarts from a standstill.
+ * quintic Hermite velocity term (t − 6t³ + 8t⁴ − 3t⁵) scaled by its first velocity, which adds that velocity at its
+ * start with no early decay (no acceleration of its own there) and nothing at its end (it still lands at rest). It
+ * never restarts from a standstill, at any speed a fly reaches (fix round 1, I2: a 30 m/s cap clipped flies that
+ * peak at 3·distance/FLY_S, 48+ m/s).
  */
 
 export const FLY_S = 1.05;
-/** No carried velocity faster than this (m/s, or look-point m/s): a glitchy frame never flings the camera. */
-export const FLY_CARRY_MAX = 30;
+/** No carried velocity faster than this (m/s, or look-point m/s): far above any fly (~100 m/s across the plaza), a
+ * guard against a glitched frame only. */
+export const FLY_CARRY_MAX = 250;
 
 /** Ease in and out, a long soft landing (the camera arrives, it does not stop). */
 export const flyEase = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-/** The carried velocity's share at t: slope 1 at 0, nothing left (and no slope) at 1. */
-export const flyCarry = (t: number): number => t * (1 - t) * (1 - t);
+/** The carried velocity's share at t: slope 1 and no curvature at 0, nothing left (no slope, no curvature) at 1. */
+export const flyCarry = (t: number): number => {
+  const t3 = t * t * t;
+  return t - 6 * t3 + 8 * t3 * t - 3 * t3 * t * t;
+};
 
 export interface Vec {
   x: number;
