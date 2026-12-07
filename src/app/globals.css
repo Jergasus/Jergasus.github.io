@@ -1806,14 +1806,24 @@ html[data-pond] .ink-trail {
   margin: -1px 0 0 -1px;
   pointer-events: none;
   opacity: 0;
-  /* it leans and presses about its point (inkCursor.ts) */
+  /* it leans (inkCursor.ts) and presses (the scale: held down, a touch larger, eased) about its point */
   transform-origin: 1px 1px;
-  transition: opacity 120ms linear;
+  transition:
+    opacity 120ms linear,
+    scale 120ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
   html[data-ink-tip] .ink-tip {
     opacity: 1;
+  }
+  html[data-ink-press] .ink-tip {
+    scale: 1.14;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ink-tip {
+      transition: opacity 120ms linear;
+    }
   }
   /* The tip replaces the plain arrow only: links, buttons and fields keep their own cursor (the UA's wins over an
    * inherited one), prose keeps its text cursor, and a visitor's enlarged or high-contrast cursor is never hidden

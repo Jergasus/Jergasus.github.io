@@ -1,7 +1,7 @@
 /*
  * The visible ink cursor (spec §8h, owner's addition to Task 4e; Task 5f: a brush dragging ink over wet paper):
- *  - on a fine pointer, a brush tip follows the cursor, leaning into its travel with a little lag and pressing
- *    down (a touch larger) while a button is held; the native cursor stays on links, buttons and fields (and over
+ *  - on a fine pointer, a brush tip follows the cursor, leaning into its travel on a spring and straightening at
+ *    rest (tipLean.ts), pressing down (a touch larger, eased) while a button is held; the native cursor stays on links, buttons and fields (and over
  *    a stall the plaza's own pointer), where the tip steps aside;
  *  - the cursor, and a finger dragging, leave a trail of ink (inkStroke.ts): thick and pooled when slow, thin and
  *    breaking into dry streaks when fast, a darker wet rim, a soft bleed spreading as it ages, gone in INK_DRY s;
@@ -13,6 +13,7 @@
  * stage not ready, or a live site open over it (its layer zooms then), no ink at all.
  */
 import { INK_DRY, ageOf, dropletsAt, dryness, taper, widthAt, type Droplet } from './inkStroke';
+import { createTipLean, leanMove, leanStep } from './tipLean';
 
 /** How long the trail takes to dry (s). */
 export const DRY = INK_DRY;
@@ -265,45 +266,53 @@ export function connectInkCursor(): () => void {
     if (on) html.dataset.inkTip = '';
     else delete html.dataset.inkTip;
   };
-  /** The tip's lean (deg, eased toward the travel: a little lag) and its press (held down: a touch larger). */
-  let lean = 0;
-  let press = 1;
-  let tx = 0, ty = 0, px = 0, py = 0;
+  /**
+   * The tip's lean (deg): it leans into the travel on a spring, from the pointer's velocity per second, and
+   * straightens once the pointer rests (tipLean.ts), in a small rAF loop that stops when it is upright. Its press
+   * (held down: a touch larger) is the CSS `scale` (globals.css html[data-ink-press]), eased there.
+   */
+  const leaning = createTipLean();
+  let leanFrame = 0;
+  let leanAt = 0;
+  let tx = 0, ty = 0;
   const place = () => {
-    tip.style.transform = `translate(${tx}px, ${ty}px) rotate(${lean.toFixed(1)}deg) scale(${press})`;
+    tip.style.transform = `translate(${tx}px, ${ty}px) rotate(${leaning.lean.x.toFixed(1)}deg)`;
+  };
+  const leanTick = (ms: number) => {
+    const t = ms / 1000;
+    const live = leanStep(leaning, t, Math.min(0.1, Math.max(0, t - leanAt)));
+    leanAt = t;
+    place();
+    leanFrame = live ? requestAnimationFrame(leanTick) : 0;
   };
 
   const move = (e: PointerEvent) => {
     const touchDrag = e.pointerType !== 'mouse' && e.buttons > 0;
     if (canvas && (e.pointerType === 'mouse' || touchDrag)) add(e.clientX, e.clientY);
     if (e.pointerType === 'mouse' && fine.matches) {
+      // the hotspot follows at once; the lean follows the travel on its own frames
       tx = e.clientX;
       ty = e.clientY;
-      // it leans into the travel: the tip trails a little behind as the hand moves (a lag, eased), straightening at rest
-      const dx = tx - px, dy = ty - py;
-      if (Math.hypot(dx, dy) > 1 && !reduced) {
-        const want = Math.max(-28, Math.min(28, (dx * 0.6 - dy * 0.35) * 0.9));
-        lean += (want - lean) * 0.25;
-      }
-      px = tx;
-      py = ty;
       place();
+      if (!reduced) {
+        leanMove(leaning, tx, ty, e.timeStamp / 1000);
+        if (!leanFrame) {
+          leanAt = performance.now() / 1000;
+          leanFrame = requestAnimationFrame(leanTick);
+        }
+      }
       const over = e.target instanceof Element && e.target.closest(NATIVE);
       setTip(!over && html.dataset.hubHover === undefined);
     }
   };
   const down = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') {
-      press = 1.14;
-      place();
-    } else if (canvas) dab(e.clientX, e.clientY);
+    if (e.pointerType === 'mouse') html.dataset.inkPress = '';
+    else if (canvas) dab(e.clientX, e.clientY);
     move(e);
   };
   const lift = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') {
-      press = 1;
-      place();
-    } else last = null;
+    if (e.pointerType === 'mouse') delete html.dataset.inkPress;
+    else last = null;
   };
   const out = (e: PointerEvent) => {
     if (!e.relatedTarget) {
@@ -362,6 +371,8 @@ export function connectInkCursor(): () => void {
     window.removeEventListener('pointerout', out);
     window.removeEventListener('resize', size);
     cancelAnimationFrame(frame);
+    cancelAnimationFrame(leanFrame);
+    delete html.dataset.inkPress;
     setTip(false);
     canvas?.remove();
     tip.remove();

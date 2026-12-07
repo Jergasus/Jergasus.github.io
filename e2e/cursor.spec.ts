@@ -65,6 +65,27 @@ test('a brush tip on a fine pointer; links and buttons keep the native cursor', 
   expect(await link.evaluate((e) => getComputedStyle(e).cursor)).not.toBe('none');
 });
 
+// Task 6c, motion audit 5: the tip leans into a quick move and straightens once the mouse rests (it froze tilted);
+// the press is an eased scale.
+test('the brush tip leans into a quick move, straightens at rest, and presses with an eased scale', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await ready(page);
+  const angle = () => page.locator('.ink-tip').evaluate((el) => Number(/rotate\(([-\d.]+)deg\)/.exec((el as HTMLElement).style.transform)?.[1] ?? NaN));
+  await page.mouse.move(300, 400);
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.move(300 + i * 30, 400);
+    await page.waitForTimeout(16);
+  }
+  expect(Math.abs(await angle())).toBeGreaterThan(3);
+  await expect.poll(angle, { timeout: 2000 }).toBe(0);
+  await page.mouse.down();
+  await expect(page.locator('html')).toHaveAttribute('data-ink-press', '');
+  await expect(page.locator('.ink-tip')).toHaveCSS('scale', '1.14');
+  await page.mouse.up();
+  await expect(page.locator('.ink-tip')).toHaveCSS('scale', '1');
+});
+
 test('words near the cursor turn to wet ink, and their contrast only ever rises', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const at of ['/', '/#plaza']) {
