@@ -1517,10 +1517,11 @@
  * face only sets text out of sight while the film plays (the beats' clipped titles, the pond's bio, the contact and
  * the footer after the film, visually hidden), so it is not fetched before that paint (task 6a fix round 1, the LCP):
  * that text takes the text face until it shows (a dive, a keyboard in it), by then the display face is in (Film.tsx
- * loads it once the film is ready).
+ * loads it once the film is ready). Only with JavaScript (html[data-js], FirstPaint.tsx): without it that text is the
+ * page itself; and never on the calm page, set static before its first paint under reduced motion.
  */
-html:not([data-stage="static"]):not([data-stage="failed"]) .beat__sr,
-html:not([data-stage="static"]):not([data-stage="failed"]):not([data-pond]) :is(.pond-panel, [data-site-footer]):not(:focus-within) :is(h2, h3, legend, p, em) {
+html[data-js]:not([data-stage="static"]):not([data-stage="failed"]) .beat__sr,
+html[data-js]:not([data-stage="static"]):not([data-stage="failed"]):not([data-pond]) :is(.pond-panel, [data-site-footer]):not(:focus-within) :is(h2, h3, legend, p, em) {
   font-family: var(--ff-text), system-ui, sans-serif;
 }
 

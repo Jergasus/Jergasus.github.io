@@ -9,6 +9,7 @@ import { routing, type Locale } from '@/i18n/routing';
 import { SITE_URL } from '@/content/site';
 import { openGraph } from '@/i18n/open-graph';
 import { LanguageSwitcher } from '@/features/home/LanguageSwitcher';
+import { FirstPaint } from '@/design/FirstPaint';
 import '../globals.css';
 
 export const dynamicParams = false;
@@ -64,7 +65,10 @@ export default async function LocaleLayout({
   const tSwitcher = await getTranslations({ locale, namespace: 'switcher' });
 
   return (
-    <html lang={locale} className={fontVariables}>
+    <html lang={locale} className={fontVariables} suppressHydrationWarning>
+      <head>
+        <FirstPaint />
+      </head>
       <body>
         <header className="absolute top-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6">
           <LanguageSwitcher currentLocale={locale as Locale} label={tSwitcher('label')} />

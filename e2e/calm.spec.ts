@@ -204,6 +204,18 @@ test.describe('the calm page', () => {
     });
   }
 
+  // Re-review 6a-1: the calm page is calm from its first paint (FirstPaint.tsx): with its scripts held back, so before
+  // any hydration, it is already static and its headings already ask for the display face (no swap after hydration).
+  test('before hydration it is already the calm page, its headings in the display face', async ({ page }) => {
+    await page.route('**/_next/static/chunks/*.js', (route) => route.abort());
+    await page.goto('/');
+    await expect(html(page)).toHaveAttribute('data-stage', 'static');
+    await expect(html(page)).toHaveAttribute('data-js', '');
+    const faces = await page.evaluate(() => [...document.querySelectorAll('.beat h2, #estanque h2')].map((h) => getComputedStyle(h).fontFamily));
+    expect(faces.length).toBeGreaterThan(3);
+    for (const f of faces) expect(f).toMatch(/displayFont/i);
+  });
+
   test('a deep link to a beat lands on its section; a link to a stall\'s story, on its stall', async ({ page }) => {
     await page.goto('/#nubes');
     await expect(html(page)).toHaveAttribute('data-stage', 'static');
@@ -228,6 +240,18 @@ test('the film downloads no still', async ({ page }) => {
   await page.waitForTimeout(1000);
   await expect(page.locator('[data-calm-still] picture, picture[data-calm-still]')).toHaveCount(0);
   expect(seen).toEqual([]);
+});
+
+// Without JavaScript the film cannot play: the text it would keep out of sight is the page, in its own faces.
+test('without JavaScript the beats\' headings and the pond\'s name are set in the display face', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.locator('html')).not.toHaveAttribute('data-js', /.*/);
+  const faces = await page.evaluate(() => [...document.querySelectorAll('.beat h2, #estanque h2, .film-after__statement')].map((h) => getComputedStyle(h).fontFamily));
+  expect(faces.length).toBeGreaterThan(3);
+  for (const f of faces) expect(f).toMatch(/displayFont/i);
+  await context.close();
 });
 
 /* ------------------------------------------------------------ the film's ways out */

@@ -6,6 +6,7 @@ import { themeColor, themeColorDark } from '@/design/theme-color';
 import { SITE_URL } from '@/content/site';
 import { openGraph } from '@/i18n/open-graph';
 import { LanguageSwitcher } from '@/features/home/LanguageSwitcher';
+import { FirstPaint } from '@/design/FirstPaint';
 import '../globals.css';
 
 // The browser chrome (Android toolbar, Safari tab bar) takes the page colour.
@@ -41,7 +42,10 @@ export default async function EsLayout({ children }: { children: ReactNode }) {
   setRequestLocale('es');
   const tSwitcher = await getTranslations({ locale: 'es', namespace: 'switcher' });
   return (
-    <html lang="es" className={fontVariables}>
+    <html lang="es" className={fontVariables} suppressHydrationWarning>
+      <head>
+        <FirstPaint />
+      </head>
       <body>
         <header className="absolute top-0 right-0 z-20 p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6">
           <LanguageSwitcher currentLocale="es" label={tSwitcher('label')} />
