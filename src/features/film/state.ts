@@ -249,6 +249,8 @@ declare global {
     __filmThrow?: boolean;
     /** E2E only: mounts the film's 3D scene anew (its old one unmounted first). */
     __filmRemount?: () => void;
+    /** E2E only: draws issued on a torn-down renderer (FilmScene.tsx). */
+    __filmDeadDraws?: number;
   }
 }
 

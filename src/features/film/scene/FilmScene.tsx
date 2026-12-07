@@ -203,7 +203,16 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
     toFoot();
     paintedFor = `${size.width}x${size.height}`;
     // the verdict (async: the painting read back without a stall) and how it went, on the film's root for a real load
-    return opening.paint(scene, camera, PAINT_R).then((ok) => {
+    const painting = opening.paint(scene, camera, PAINT_R);
+    // E2E only: a paint is under way (a test can unmount the scene right then), and one that still comes out after
+    // the scene was torn down is counted (it went on, on a renderer being disposed: re-review 6a-2, B1)
+    if (process.env.NEXT_PUBLIC_E2E === '1') {
+      window.dispatchEvent(new Event('film:painting'));
+      void painting.then((ok) => {
+        if (ok && disposed) window.__filmDeadDraws = (window.__filmDeadDraws ?? 0) + 1;
+      });
+    }
+    return painting.then((ok) => {
       filmState.opening.way = opening.trail;
       gl.domElement.closest('[data-film-canvas]')?.setAttribute('data-paint', opening.trail);
       return ok;
@@ -1027,10 +1036,21 @@ export default function FilmScene(props: FilmSceneProps) {
     canvas.addEventListener('webglcontextlost', fail);
 
     let gl: WebGLRenderer | null = null;
+    let deadRenderer = false;
     try {
       gl = new WebGLRenderer({ canvas, antialias: TIER_SETTINGS[propsRef.current.tier].antialias, alpha: false, powerPreference: 'high-performance' });
       gl.outputColorSpace = SRGBColorSpace;
       gl.toneMapping = NeutralToneMapping;
+      // E2E only (inlined away in the deploy build): draws issued on this renderer after it was torn down are counted
+      // (window.__filmDeadDraws), so a test can see a paint that went on after an unmount (re-review 6a-2, B1).
+      if (process.env.NEXT_PUBLIC_E2E === '1') {
+        const r = gl;
+        const render = r.render.bind(r);
+        r.render = (...a: Parameters<typeof render>) => {
+          if (deadRenderer) window.__filmDeadDraws = (window.__filmDeadDraws ?? 0) + 1;
+          return render(...a);
+        };
+      }
     } catch {
       gl = null;
     }
@@ -1158,6 +1178,7 @@ export default function FilmScene(props: FilmSceneProps) {
       filmState.chrome.canvas = null;
       world?.dispose();
       world = null;
+      deadRenderer = true;
       if (gl) {
         gl.renderLists.dispose();
         gl.dispose();
