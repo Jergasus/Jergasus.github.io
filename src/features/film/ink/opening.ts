@@ -38,6 +38,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { shared } from './materials';
+import { dampSpring, type Spring } from '../progress';
 import { brushedName, reseed, seal } from './textures';
 
 /** The view the opening draws into (CSS px). */
@@ -48,13 +49,23 @@ export interface View {
 
 /**
  * How far the scroll has unrolled next frame (0..1): never ahead of the load (it waits at 92 % for the
- * painting), easing to 1 as soon as the world is in; open at once under reduced motion. Pure.
+ * painting), easing to 1 as soon as the world is in; open at once under reduced motion. On a critically damped spring
+ * (Task 6c, motion audit 15: a first-order lag jumped to full speed at each file loaded, so it unrolled in surges),
+ * which never passes the furthest goal it was given. Fills `s` in place. Pure.
  */
-export function unrollStep(open: number, { load, painted, reduced, dt }: { load: number; painted: boolean; reduced: boolean; dt: number }): number {
-  if (reduced) return 1;
+export function unrollStep(s: Spring, { load, painted, reduced, dt }: { load: number; painted: boolean; reduced: boolean; dt: number }): number {
+  if (reduced) {
+    s.x = 1;
+    s.v = 0;
+    return 1;
+  }
   const goal = painted ? 1 : Math.min(0.92, 0.1 + 0.82 * load);
-  const next = open + (goal - open) * (1 - Math.exp(-dt * (painted ? 7 : 3)));
-  return painted && next > 0.995 ? 1 : next;
+  dampSpring(s, goal, painted ? 12 : 4, dt);
+  if (painted && s.x > 0.995) {
+    s.x = 1;
+    s.v = 0;
+  }
+  return s.x;
 }
 
 /**
@@ -165,6 +176,8 @@ export class Opening {
   readonly cam: PerspectiveCamera;
   /** How far unrolled (0..1), how much of the painting has soaked in (0..1), the load's share in (0..1). */
   open: number;
+  /** The unroll's spring (unrollStep): where it is and how fast it goes. */
+  private unroll: Spring = { x: 0, v: 0 };
   inkIn = 0;
   load = 0;
   /** True once the painting is on it (the world is in): the push may start. */
@@ -217,6 +230,7 @@ export class Opening {
     const v = view();
     this.cam = new PerspectiveCamera(30, v.width / v.height, 0.01, 50);
     this.open = reduced ? 1 : 0.0;
+    this.unroll.x = this.open;
     const paperTex = new CanvasTexture(paperCanvas);
     paperTex.wrapS = paperTex.wrapT = RepeatWrapping;
     paperTex.colorSpace = NoColorSpace;
@@ -547,7 +561,7 @@ export class Opening {
    * first rate, InkPath.handover), so the hand-over to the 3D world never stops (Task 6c, motion audit 6).
    */
   render(push: number, dt: number, endRate = 0) {
-    this.open = unrollStep(this.open, { load: this.load, painted: this.painted, reduced: this.reduced, dt });
+    this.open = unrollStep(this.unroll, { load: this.load, painted: this.painted, reduced: this.reduced, dt });
     this.u.uOpen.value = this.open;
     if (this.painted) this.inkIn = Math.min(1, this.reduced ? 1 : this.inkIn + dt / INK_IN_S);
     this.u.uInkIn.value = this.inkIn;

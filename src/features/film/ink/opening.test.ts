@@ -6,8 +6,9 @@ import { INK_IN_S, pushEase, unrollStep } from './opening';
  * it; once the world is in it finishes at once (no artificial minimum); under reduced motion it starts open.
  */
 const run = (frames: number, state: { load: number; painted: boolean; reduced: boolean }, open = 0) => {
-  for (let i = 0; i < frames; i++) open = unrollStep(open, { ...state, dt: 1 / 60 });
-  return open;
+  const s = { x: open, v: 0 };
+  for (let i = 0; i < frames; i++) unrollStep(s, { ...state, dt: 1 / 60 });
+  return s.x;
 };
 
 describe('the opening unrolls with the load', () => {
@@ -23,7 +24,25 @@ describe('the opening unrolls with the load', () => {
   });
 
   it('starts already open under reduced motion', () => {
-    expect(unrollStep(0, { load: 0, painted: false, reduced: true, dt: 0 })).toBe(1);
+    expect(unrollStep({ x: 0, v: 0 }, { load: 0, painted: false, reduced: true, dt: 0 })).toBe(1);
+  });
+
+  // Task 6c, motion audit 15: each file loaded was a step in the goal, and the first-order lag jumped to full speed
+  // there: the scroll unrolled in surges. On a spring its speed builds up and never steps.
+  it('unrolls without surges as files come in: its speed never steps', () => {
+    const s = { x: 0.1, v: 0 };
+    let prev = 0;
+    let worst = 0;
+    for (let i = 1; i <= 240; i++) {
+      const load = Math.min(1, Math.floor(i / 20) / 10); // a file every 20 frames
+      const x0 = s.x;
+      unrollStep(s, { load, painted: false, reduced: false, dt: 1 / 60 });
+      const v = (s.x - x0) * 60;
+      worst = Math.max(worst, Math.abs(v - prev));
+      prev = v;
+    }
+    // per frame, the speed changes by under a tenth of a unit per second (the lag's step was ~0.25)
+    expect(worst).toBeLessThan(0.1);
   });
 });
 
