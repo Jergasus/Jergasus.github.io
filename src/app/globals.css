@@ -1248,6 +1248,19 @@
     transition: opacity 300ms var(--ease-out);
   }
 
+  /* The plaza's chrome drawn once as the film is ready, as on the plaza but under the opaque scroll (chrome.ts
+   * warmChrome, Task 6c). */
+  html[data-warm-chrome] :is(.hub-overlay, .hub-bar, [data-dock], [data-dock] [data-whatsapp-pill], .hub-name) {
+    visibility: visible !important;
+    opacity: 1 !important;
+    z-index: 0 !important;
+    pointer-events: none !important;
+    transition: none !important;
+  }
+  html[data-warm-chrome] .hub-name::after {
+    content: "Le Tigre Cakes";
+  }
+
   .hub-overlay__svg {
     position: absolute;
     inset: 0;
@@ -1587,7 +1600,7 @@ html[data-stage="ready"]:not([data-pond]) .pond-about:focus-within {
 }
 
 /* On the plaza the pill stands above its footer bar (unlayered: the dock's own utilities pin it to the bottom). */
-html[data-hub] [data-dock] {
+html:is([data-hub], [data-warm-chrome]) [data-dock] {
   bottom: var(--hub-bar-h);
 }
 
@@ -1600,7 +1613,7 @@ html[data-hub-rest] {
   overscroll-behavior-x: none;
 }
 
-html[data-hub] [data-whatsapp-pill] {
+html:is([data-hub], [data-warm-chrome]) [data-whatsapp-pill] {
   box-shadow:
     0 0 0 2px var(--wa-ink),
     0 12px 30px -14px rgb(37 211 102 / 0.7);

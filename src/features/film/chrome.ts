@@ -94,3 +94,17 @@ export function resetChrome(): void {
   shown.name = shown.cue = shown.pill = shown.hub = shown.rest = -1;
   shown.explore.clear();
 }
+
+/**
+ * The plaza's chrome (its bar, the pill and its dock, the overlay and its tag) drawn once as the film is ready, as it
+ * will look on the plaza but under the opaque scroll (Task 6c): the GPU's first raster of their shapes, shadows and
+ * text (Skia's pipelines, cold on a first visit) then happens behind the hanging scroll, not as frames of ~120-180 ms
+ * when the plaza comes live mid-sink.
+ */
+export function warmChrome(): void {
+  const html = document.documentElement;
+  if (html.dataset.warmChrome !== undefined) return;
+  html.dataset.warmChrome = '';
+  // (long enough for the compositor to commit and raster them: a few frames can pass before it does)
+  setTimeout(() => delete html.dataset.warmChrome, 700);
+}
