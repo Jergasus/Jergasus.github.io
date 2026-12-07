@@ -103,3 +103,13 @@ describe('dampSpring', () => {
     expect(s).toEqual({ x: 1, v: 0 });
   });
 });
+
+describe('the gap between two seen frames (Task 6d, item 18)', () => {
+  it('is the scene clock\'s step, never more than the frame clamp, never negative; the first is the frame\'s', async () => {
+    const { MAX_SEEN_DT, seenGap } = await import('./progress');
+    expect(seenGap(1.016, 1, 1 / 60)).toBeCloseTo(0.016, 9);
+    expect(seenGap(31, 1, 1 / 60)).toBe(MAX_SEEN_DT);
+    expect(seenGap(1, 2, 1 / 60)).toBe(0);
+    expect(seenGap(5, -1, 1 / 60)).toBe(1 / 60);
+  });
+});

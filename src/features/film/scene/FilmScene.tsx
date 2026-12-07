@@ -14,7 +14,7 @@ import { closePond } from '../pond';
 import { applyHubOverlay } from '../hubOverlay';
 import { applyHud } from '../hud';
 import { createPerfMonitor } from '../perfMonitor';
-import { damp, dampSpring } from '../progress';
+import { damp, dampSpring, seenGap } from '../progress';
 import { filmMedia, type CaseMedia } from '../media';
 import { requestReturn } from '../shopStore';
 import { FLY_S, carried, flyAt, flyEase } from '../fly';
@@ -696,7 +696,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       seen.lookBefore.copy(seen.look);
       seen.position.copy(camera.position);
       lookAhead(seen.look);
-      seen.dt = seenAt >= 0 ? time - seenAt : dt;
+      seen.dt = seenGap(time, seenAt, dt);
       seenAt = time;
       filmState.frameTime = time;
       // The koi pond dive (Task 5b): an ink drop falls into the pond and spreads, the camera sinks after it,

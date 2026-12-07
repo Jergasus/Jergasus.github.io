@@ -5,7 +5,8 @@
  *
  * Requirements:
  *   - Playwright is installed (devDependency @playwright/test)
- *   - For the Rally Voley capture: npm run dev must succeed in ~/WEB/rally-voley
+ *   - For the Rally Voley capture: RALLY_VOLEY_DIR points at a checkout of the Rally Voley app (its dev server is
+ *     started there); without it that capture is skipped
  *   - Internet access for Le Tigre Cakes, QuestDay and SakurAI
  *
  * Output: assets/raw-previews/{le-tigre-cakes,los-3-toboganes,questday,sakurai,rally-voley}.png
@@ -125,10 +126,11 @@ console.log('Capturing SakurAI…');
 
 // ── 3. Rally Voley ────────────────────────────────────────────────────────────
 
-console.log('Capturing Rally Voley…');
+const rallyDir = process.env.RALLY_VOLEY_DIR;
+if (!rallyDir) console.log('Rally Voley skipped (set RALLY_VOLEY_DIR to its checkout)');
 let devServer: ChildProcess | null = null;
-try {
-  const rallyDir = path.resolve(process.cwd(), '../rally-voley');
+if (rallyDir) try {
+  console.log('Capturing Rally Voley…');
 
   // Start the dev server
   devServer = spawn('npm', ['run', 'dev'], {

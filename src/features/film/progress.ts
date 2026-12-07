@@ -48,3 +48,14 @@ export function dampSpring(s: Spring, target: number, omega: number, dt: number)
   }
   return s.x;
 }
+
+/** The longest gap between two seen frames a carried velocity is measured over (the frame step's own clamp). */
+export const MAX_SEEN_DT = 0.1;
+
+/**
+ * The time between the frame seen now and the one before (Task 6d, item 18: it was unclamped, so after a hidden tab
+ * or a long stall a fly asked for began that far into its curve). The first frame takes the frame's own step.
+ */
+export function seenGap(time: number, seenAt: number, dt: number): number {
+  return seenAt >= 0 ? Math.min(Math.max(time - seenAt, 0), MAX_SEEN_DT) : dt;
+}
