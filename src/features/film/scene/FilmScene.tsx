@@ -7,7 +7,7 @@ import { FIRST_CASE } from '@/content/story';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
 import { applyChrome } from '../chrome';
 import { DISARM_GATE, dampDisarm, disarmShown, disarmTarget } from '../explore';
-import { FLING_DECAY, HUB, coverFov, frontCorners, panOffset, pickable } from '../hub';
+import { HUB, coverFov, frontCorners, glideStep, panOffset, pickable } from '../hub';
 import { POND } from '../plaza';
 import { koiAim, type PondShape } from '../koi';
 import { closePond } from '../pond';
@@ -51,7 +51,7 @@ import { buildInkWorld, loadInkAssets, type InkWorld } from '../ink/world';
  * spike's cinematic ~238 ms (2/ω, as the first-order lag of 4.2 it replaces), with no surge per wheel notch.
  */
 const P_OMEGA = 8.4;
-/** How fast the drawn pan catches up with the asked one (a wheel, the keyboard); a fling's glide decays at FLING_DECAY. */
+/** How fast the drawn pan catches up with the asked one (a wheel, the keyboard); a fling's glide is hub.ts glideStep. */
 const PAN_OMEGA = 18;
 const PICKABLE = pickable(HUB);
 /**
@@ -584,7 +584,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // The plaza's 2D pan: damped toward what the input asked, laid over the frame's camera as the hub comes in.
       const hubState = filmState.hub;
       // (Task 6c, motion audit 3) 1:1 under a dragging finger; let go, it glides on from the velocity it had and decays
-      // (FLING_DECAY: no overshoot, unless an edge stops it, which gives a little); otherwise a spring.
+      // (hub.ts glideStep: first order, never past its target, inside the bounds); otherwise a spring.
       if (hubState.pan.x !== panSx.x || hubState.pan.z !== panSz.x) {
         panSx.x = hubState.pan.x;
         panSz.x = hubState.pan.z;
@@ -607,10 +607,14 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       panTo.x = hubState.target.x;
       panTo.z = hubState.target.z;
       if (!hubState.dragging) {
-        const w = panGlide ? FLING_DECAY : PAN_OMEGA;
-        dampSpring(panSx, hubState.target.x, w, dt);
-        dampSpring(panSz, hubState.target.z, w, dt);
-        if (panGlide && panSx.v === 0 && panSz.v === 0) panGlide = false;
+        if (panGlide) {
+          glideStep(panSx, hubState.target.x, dt);
+          glideStep(panSz, hubState.target.z, dt);
+          if (panSx.v === 0 && panSz.v === 0) panGlide = false;
+        } else {
+          dampSpring(panSx, hubState.target.x, PAN_OMEGA, dt);
+          dampSpring(panSz, hubState.target.z, PAN_OMEGA, dt);
+        }
       }
       hubState.pan.x = panSx.x;
       hubState.pan.z = panSz.x;

@@ -7,6 +7,8 @@ import {
   clampPan,
   flingTarget,
   flingVelocity,
+  glideStep,
+  releaseGlide,
   coverFov,
   footprint,
   frontCorners,
@@ -268,7 +270,7 @@ describe('the fling: a released drag glides on', () => {
   });
   it('is no fling when the finger had stopped before letting go, or barely moved', () => {
     const samples = Array.from({ length: 10 }, (_, i) => ({ t: i * 16, x: i * 16, y: 0 }));
-    expect(flingVelocity(samples, 144 + 101, k)).toEqual({ x: 0, z: 0 });
+    expect(flingVelocity(samples, 144 + 41, k)).toEqual({ x: 0, z: 0 });
     expect(flingVelocity(samples.slice(-1), 150, k)).toEqual({ x: 0, z: 0 });
     expect(flingVelocity([], 0, k)).toEqual({ x: 0, z: 0 });
   });
@@ -277,6 +279,47 @@ describe('the fling: a released drag glides on', () => {
     expect(Math.hypot(wild.x, wild.z)).toBeCloseTo(FLING_MAX, 6);
     expect(flingTarget({ x: 0, z: 0 }, { x: 4, z: -2 }, b)).toEqual({ x: 4 / FLING_DECAY, z: -2 / FLING_DECAY });
     expect(flingTarget({ x: 5, z: 0 }, { x: 20, z: 0 }, b)).toEqual({ x: 6, z: 0 });
+  });
+});
+
+// Task 6c fix round 1, I1: the glide handed a spring the fling's full velocity toward a clamped target and went
+// 2.2-3.7 m past the plaza's edge (the rubber band gives at most 1.74 m on desktop). Swept here: release speeds up to
+// the cap, positions from deep inside to the edge and past it (in the rubber band), at 30, 60 and 120 Hz.
+describe('the glide never passes the plaza\'s edge', () => {
+  const b = hubPanBounds(HUB, { w: 1440, h: 900 });
+  it.each([30, 60, 120])('at %i Hz', (hz) => {
+    for (const vx of [-FLING_MAX, -12, -4, -1, 1, 4, 12, FLING_MAX])
+      for (const at of [b.x[0] - 1.2, b.x[0], b.x[0] + 0.5, (b.x[0] + b.x[1]) / 2, b.x[1] - 0.5, b.x[1], b.x[1] + 1.2]) {
+        const r = releaseGlide({ x: at, z: 0 }, { x: vx, z: 0 }, b);
+        const sx = { x: at, v: r.glide ? vx : 0 };
+        const lo = Math.min(at, b.x[0]), hi = Math.max(at, b.x[1]);
+        for (let i = 0; i < hz * 3; i++) {
+          if (r.glide) glideStep(sx, r.target.x, 1 / hz);
+          else {
+            // (let go past an edge: the spring back, from rest)
+            const e = Math.exp(-18 / hz);
+            const d = sx.x - r.target.x, c = sx.v + 18 * d;
+            sx.x = r.target.x + (d + c / hz) * e;
+            sx.v = (c - 18 * (d + c / hz)) * e;
+          }
+          expect(sx.x, `${vx} m/s from ${at.toFixed(2)}`).toBeGreaterThanOrEqual(lo - 1e-9);
+          expect(sx.x, `${vx} m/s from ${at.toFixed(2)}`).toBeLessThanOrEqual(hi + 1e-9);
+        }
+        // it ends inside the bounds
+        expect(sx.x).toBeGreaterThanOrEqual(b.x[0] - 1e-3);
+        expect(sx.x).toBeLessThanOrEqual(b.x[1] + 1e-3);
+      }
+  });
+  it('leaves at the release\'s own speed when nothing clamps it, and the same way at any frame rate', () => {
+    const at = (hz: number) => {
+      const s = { x: 0, v: 6 };
+      for (let i = 0; i < hz * 0.3; i++) glideStep(s, 6 / FLING_DECAY, 1 / hz);
+      return s.x;
+    };
+    const s = { x: 0, v: 6 };
+    glideStep(s, 6 / FLING_DECAY, 1 / 240);
+    expect(s.v).toBeCloseTo(6, 0);
+    expect(at(30)).toBeCloseTo(at(120), 6);
   });
 });
 

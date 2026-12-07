@@ -165,12 +165,26 @@ for (const viewport of [
       const over = (await film(page)).hub.target.x;
       expect(over).toBeLessThan(bounds.x[0]);
       expect(over).toBeGreaterThanOrEqual(bounds.x[0] - 0.15 * range - 1e-6);
+      // the drawn pan every frame from the release: it springs back from where it was let go, never further out
+      // (fix round 1, I1: a glide from there went 3.6-3.7 m past the edge)
+      await page.evaluate(() => {
+        const w = window as unknown as { __pans: number[] };
+        w.__pans = [];
+        const rec = () => {
+          w.__pans.push(window.__film!.hub.pan.x);
+          if (w.__pans.length < 120) requestAnimationFrame(rec);
+        };
+        requestAnimationFrame(rec);
+      });
+      const atRelease = (await film(page)).hub.pan.x;
       await page.mouse.up();
       // Released: back to the edge, the drawn pan springing back to it.
       const end = await film(page);
       // (The page pans from the manifest's camera: the bound to within ~1e-5 m of the Node-side one.)
       expect(end.hub.target.x).toBeCloseTo(bounds.x[0], 4);
       await expect.poll(async () => (await film(page)).hub.pan.x, READY).toBeCloseTo(bounds.x[0], 2);
+      const pans = await page.evaluate(() => (window as unknown as { __pans: number[] }).__pans);
+      expect(Math.min(...pans)).toBeGreaterThanOrEqual(Math.min(atRelease, bounds.x[0]) - 1e-6);
       expect(end.shop).toBeNull();
     });
 
@@ -180,35 +194,57 @@ for (const viewport of [
       await atPlaza(page);
       const c = { x: viewport.width / 2, y: viewport.height * 0.55 };
       const bounds = hubPanBounds(HUB, { w: viewport.width, h: viewport.height });
-      // a short quick swipe sideways from the middle (well inside the bounds)
-      await page.mouse.move(c.x, c.y);
-      await page.mouse.down();
-      for (let i = 1; i <= 6; i++) {
-        await page.mouse.move(c.x + i * 8, c.y);
-        await page.waitForTimeout(8);
-      }
-      const atUp = await film(page);
-      expect(atUp.hub.target.x).toBeGreaterThan(bounds.x[0]);
-      await page.mouse.up();
-      const after = await film(page);
-      // it goes on past where the finger left it, the same way (or to the edge, at most)
-      const way = Math.sign(atUp.hub.target.x);
+      // a short quick swipe sideways from the middle (well inside the bounds), fired from the page itself one move a
+      // frame and let go with the last move (deterministic: a loaded machine's late dispatch is not a held finger,
+      // fix round 1 m1); the drawn pan recorded every frame from there
+      const swipe = (held: number, dir = 1) =>
+        page.evaluate(
+          ([x, y, held, dir]) =>
+            new Promise<{ up: { x: number; t: number }; after: number[]; target: number }>((done) => {
+              const fire = (type: string, px: number) => {
+                const el = document.elementFromPoint(px, y) ?? document.body;
+                el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 9, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: px, clientY: y }));
+              };
+              fire('pointerdown', x);
+              let i = 0;
+              const after: number[] = [];
+              const step = () => {
+                i++;
+                fire('pointermove', x + dir * i * 8);
+                if (i < 6) return requestAnimationFrame(step);
+                const up = () => {
+                  const f = window.__film!;
+                  const atUp = { x: f.hub.target.x, t: performance.now() };
+                  fire('pointerup', x + dir * i * 8);
+                  const target = f.hub.target.x;
+                  const rec = () => {
+                    after.push(f.hub.pan.x);
+                    if (after.length < 90) requestAnimationFrame(rec);
+                    else done({ up: atUp, after, target });
+                  };
+                  requestAnimationFrame(rec);
+                };
+                if (held) setTimeout(up, held);
+                else up();
+              };
+              requestAnimationFrame(step);
+            }),
+          [c.x, c.y, held, dir] as const,
+        );
+      const r = await swipe(0);
+      expect(r.up.x).toBeGreaterThan(bounds.x[0]);
+      // it goes on past where the finger left it, the same way (to the edge at most, never past it)
+      const way = Math.sign(r.up.x);
       expect(way).not.toBe(0);
-      expect(way * (after.hub.target.x - atUp.hub.target.x)).toBeGreaterThan(0.02);
-      expect(after.hub.target.x).toBeGreaterThanOrEqual(bounds.x[0] - 1e-9);
-      // and is still moving a moment later, then settles on the target
-      await page.waitForTimeout(100);
-      const mid = await film(page);
-      expect(way * (mid.hub.pan.x - atUp.hub.pan.x)).toBeGreaterThan(0.01);
+      expect(way * (r.target - r.up.x)).toBeGreaterThan(0.02);
+      expect(r.target).toBeGreaterThanOrEqual(bounds.x[0] - 1e-9);
+      // and is still moving a few frames later, then settles on the target, never past it
+      expect(way * (r.after[6] - r.up.x)).toBeGreaterThan(0.01);
+      for (const x of r.after) expect(way * (x - r.target)).toBeLessThanOrEqual(1e-6);
       await expect.poll(async () => { const f = await film(page); return Math.abs(f.hub.pan.x - f.hub.target.x); }, READY).toBeLessThan(1e-3);
-      // held still before letting go: no glide
-      await page.mouse.move(c.x, c.y);
-      await page.mouse.down();
-      await page.mouse.move(c.x - 30, c.y, { steps: 4 });
-      await page.waitForTimeout(150);
-      const held = await film(page);
-      await page.mouse.up();
-      expect((await film(page)).hub.target.x).toBeCloseTo(held.hub.target.x, 6);
+      // held still 150 ms before letting go (back toward the middle): no glide
+      const h = await swipe(150, -1);
+      expect(h.target).toBeCloseTo(h.up.x, 6);
     });
 
     test('a tap on a client\'s stall plays its story; the pond does nothing yet (its dive is Task 5b)', async ({ page }) => {

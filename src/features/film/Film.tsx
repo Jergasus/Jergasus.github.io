@@ -15,7 +15,7 @@ import type { LiveTier } from './tier';
 import { BuildHud, type HudStrings } from './BuildHud';
 import { FILM_CUE, applyChrome, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
-import { FLING_WINDOW, HUB, clampPan, flingTarget, flingVelocity, hubPanBounds, metresPerPx, panDrag, pickSlot, type DragSample } from './hub';
+import { FLING_WINDOW, HUB, clampPan, flingVelocity, hubPanBounds, metresPerPx, panDrag, pickSlot, releaseGlide, type DragSample } from './hub';
 import { chooseSlot, enhanceHubLinks } from './hubHooks';
 import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
@@ -514,10 +514,10 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       hub.dragging = false;
       const v = flingVelocity(samples, upAt, k());
       samples.length = 0;
-      const t = v.x || v.z ? flingTarget(hub.pan, v, bounds()) : clampPan(hub.target, bounds());
-      hub.target.x = t.x;
-      hub.target.z = t.z;
-      hub.fling = v.x || v.z ? v : null;
+      const r = releaseGlide(hub.target, v, bounds());
+      hub.target.x = r.target.x;
+      hub.target.z = r.target.z;
+      hub.fling = r.glide ? v : null;
     };
     const onDown = (e: PointerEvent) => {
       awake();

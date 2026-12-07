@@ -284,8 +284,8 @@ export function panDrag(raw: Pan, dx: number, dy: number, k: number, b: PanBound
 
 /** How far back a release's velocity is read (ms). */
 export const FLING_WINDOW = 80;
-/** A finger still this long (ms) before it lets go had stopped: no glide. */
-export const FLING_STOP = 100;
+/** A finger still this long (ms) before it lets go had stopped: no glide (as Android's and Flutter's trackers judge it). */
+export const FLING_STOP = 40;
 /** The glide after a release: the pan decays toward pan + v / FLING_DECAY (x(t) = v/k·(1 − e^(−kt)), as iOS scrolls). */
 export const FLING_DECAY = 4;
 /** No glide faster than this (m/s): a wild flick ends at the edge with a small give, never flung past it. */
@@ -318,8 +318,31 @@ export function flingVelocity(samples: readonly DragSample[], upAt: number, k: n
   return { x, z };
 }
 
-/** Where a fling glides to: on by v / FLING_DECAY, inside the bounds (the glide meets an edge with a small give). */
+/** Where a fling glides to: on by v / FLING_DECAY, inside the bounds. */
 export const flingTarget = (pan: Pan, v: Pan, b: PanBounds): Pan => clampPan({ x: pan.x + v.x / FLING_DECAY, z: pan.z + v.z / FLING_DECAY }, b);
+
+/**
+ * A drag let go at `pan` with velocity `v` (Task 6c fix round 1, I1): where the plaza goes and whether it glides. Let
+ * go past an edge (already in the rubber band) it springs back, no glide; inside, it glides toward flingTarget.
+ */
+export function releaseGlide(pan: Pan, v: Pan, b: PanBounds): { target: Pan; glide: boolean } {
+  const inside = pan.x >= b.x[0] && pan.x <= b.x[1] && pan.z >= b.z[0] && pan.z <= b.z[1];
+  if (!inside || (v.x === 0 && v.z === 0)) return { target: clampPan(pan, b), glide: false };
+  return { target: flingTarget(pan, v, b), glide: true };
+}
+
+/**
+ * One frame of the glide on one axis toward its target (s: where it is, its velocity per s): first order at
+ * FLING_DECAY, so it leaves at the release's own speed when the target is the free glide's (x = v/k·(1 − e^(−kt))),
+ * slower when an edge clamped it, and never passes the target (it was given 2.2-3.7 m past the edge by a spring).
+ * Frame-rate independent; lands exactly.
+ */
+export function glideStep(s: { x: number; v: number }, target: number, dt: number): void {
+  const next = target + (s.x - target) * Math.exp(-FLING_DECAY * dt);
+  s.v = dt > 0 ? (next - s.x) / dt : 0;
+  s.x = Math.abs(next - target) < 1e-5 ? target : next;
+  if (s.x === target) s.v = 0;
+}
 
 /* ---------------------------------------------------------------- picking */
 
