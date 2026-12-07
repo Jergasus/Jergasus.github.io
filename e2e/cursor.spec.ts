@@ -83,7 +83,7 @@ test('the brush tip leans into a quick move, straightens at rest, and presses wi
   await expect(page.locator('html')).toHaveAttribute('data-ink-press', '');
   await expect(page.locator('.ink-tip')).toHaveCSS('scale', '1.14');
   await page.mouse.up();
-  await expect(page.locator('.ink-tip')).toHaveCSS('scale', '1');
+  await expect(page.locator('.ink-tip')).toHaveCSS('scale', 'none');
 });
 
 test('words near the cursor turn to wet ink, and their contrast only ever rises', async ({ page }) => {
