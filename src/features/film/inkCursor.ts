@@ -100,50 +100,99 @@ export function connectInkCursor(): () => void {
    * next begun where its tone or width (quantized) changes or the ink breaks off. `style` gives a point's tone, width
    * and offset across the stroke (px along its normal), or null where this pass lays nothing.
    */
-  type Look = { tone: number; width: number; off: number } | null;
-  const pass = (t: number, style: (p: InkPoint, ink: number, bleed: number) => Look) => {
+  interface Look {
+    tone: number;
+    width: number;
+    off: number;
+  }
+  type Style = (p: InkPoint, ink: number, bleed: number, out: Look) => boolean;
+  const look: Look = { tone: 0, width: 0, off: 0 };
+  /** The quantized tones' colours, made once (a pass changes its path only where its tone or width steps). */
+  const TONES = Array.from({ length: 33 }, (_, i) => tone(i / 32));
+  const pass = (t: number, style: Style) => {
     if (!g) return;
     let open = false;
-    let key = '';
+    let kTone = -1, kWidth = -1;
     let seed = -1;
     for (const p of ink) {
-      const { ink: k, bleed } = ageOf(t - p.t);
-      const look = k > 0 ? style(p, k, bleed) : null;
-      if (!look || p.seed !== seed) {
+      const age = (t - p.t) / DRY;
+      const k = age >= 1 ? 0 : age <= 0 ? 1 : (1 - age) ** 1.3;
+      const shown = k > 0 && style(p, k, age <= 0 ? 0 : Math.sqrt(Math.min(1, age)), look);
+      if (!shown || p.seed !== seed) {
         if (open) g.stroke();
         open = false;
         seed = p.seed;
-        if (!look) {
-          key = '';
-          continue;
-        }
+        if (!shown) continue;
       }
       const x = p.x + p.nx * look.off, y = p.y + p.ny * look.off;
-      const tn = Math.round(look.tone * 32) / 32;
+      const tn = Math.max(0, Math.min(32, Math.round(look.tone * 32)));
       const width = Math.max(0.6, Math.round(look.width * 4) / 4);
-      const next = `${tn}:${width}`;
       if (!open) {
-        g.strokeStyle = tone(tn);
+        g.strokeStyle = TONES[tn];
         g.lineWidth = width;
         g.beginPath();
         g.moveTo(x, y);
         g.lineTo(x + 0.01, y);
         open = true;
-        key = next;
-      } else if (next !== key) {
+      } else if (tn !== kTone || width !== kWidth) {
         g.lineTo(x, y);
         g.stroke();
-        g.strokeStyle = tone(tn);
+        g.strokeStyle = TONES[tn];
         g.lineWidth = width;
         g.beginPath();
         g.moveTo(x, y);
-        key = next;
       } else g.lineTo(x, y);
+      kTone = tn;
+      kWidth = width;
     }
     if (open) g.stroke();
   };
   /** The dry brush's bristles: how many, and the breakup (inkPath.ts noise1, seeded per stroke: stable as it dries). */
   const BRISTLES = 7;
+  const width = (p: InkPoint) => p.r * taperAt(p.s);
+  // the passes' looks, made once
+  const bleedStyle: Style = (p, k, bleed, o) => {
+    o.tone = 0.1 * k;
+    o.width = width(p) * (1.15 + 0.9 * bleed);
+    o.off = 0;
+    return true;
+  };
+  const bodyStyle: Style = (p, k, _b, o) => {
+    if (p.dry >= 0.12) return false;
+    o.tone = 0.84 * k;
+    o.width = width(p);
+    o.off = 0;
+    return true;
+  };
+  // flying white: the dry brush splays and its streaks break up, each its own (noise along and across the stroke),
+  // wandering a little, of their own weights, the outer ones breaking first; never parallel rules
+  const bristles: Style[] = Array.from({ length: BRISTLES }, (_, b) => {
+    const lane = b / (BRISTLES - 1) - 0.5;
+    return (p, k, _b, o) => {
+      if (p.dry < 0.12) return false;
+      const w = width(p);
+      // streaks that start and stop at their own places (a slow noise), with the paper's tooth in them (a fine
+      // one), the outer bristles running out first
+      const on = 0.62 * noise1(p.s / 26 + b * 3.1, p.seed + b) + 0.38 * noise1(p.s / 6 + b * 5.7, p.seed + b + 31);
+      if (on < 0.16 + p.dry * (0.24 + 0.4 * Math.abs(lane))) return false;
+      // each wanders across the stroke on its own (never a set of parallel rules), of its own weight and tone
+      const wander = (noise1(p.s / 30 + b * 7.3, p.seed + 3) - 0.5) * w * 0.9;
+      const own = noise1(b * 2.37 + 0.5, p.seed + 17);
+      o.tone = (0.62 + 0.24 * own) * k;
+      o.width = (w / BRISTLES) * (0.7 + 1.6 * own * noise1(p.s / 18 + b * 1.7, p.seed + 23));
+      o.off = lane * w * (1 + 1.2 * p.dry) + wander;
+      return true;
+    };
+  });
+  // the wet rim: a hair darker where the ink gathers at the edges (only on the wet body: round dry streaks it
+  // outlined a tube)
+  const rims: Style[] = [-1, 1].map((side) => (p, k, _b, o) => {
+    if (p.dry >= 0.12) return false;
+    o.tone = 0.8 * k;
+    o.width = 0.8;
+    o.off = (side * width(p)) / 2.15;
+    return true;
+  });
   const draw = () => {
     frame = 0;
     if (!g || !canvas) return;
@@ -167,32 +216,12 @@ export function connectInkCursor(): () => void {
     for (const d of drops) grow(d.x, d.y, d.r + 2);
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    const width = (p: InkPoint) => p.r * taperAt(p.s);
     // three passes, each under the next: the bleed spreading into the paper, the body (wet, or the dry brush's
     // streaks), the darker wet rim; then the pools and the droplets. Opaque tones: overlaps never stack.
-    pass(t, (p, k, bleed) => ({ tone: 0.1 * k, width: width(p) * (1.15 + 0.9 * bleed), off: 0 }));
-    pass(t, (p, k) => (p.dry < 0.12 ? { tone: 0.84 * k, width: width(p), off: 0 } : null));
-    // flying white: the dry brush splays and its streaks break up, each its own (noise along and across the stroke),
-    // wandering a little, of their own weights, the outer ones breaking first; never parallel rules
-    for (let b = 0; b < BRISTLES; b++) {
-      const lane = b / (BRISTLES - 1) - 0.5;
-      pass(t, (p, k) => {
-        if (p.dry < 0.12) return null;
-        const w = width(p);
-        // streaks that start and stop at their own places (a slow noise), with the paper's tooth in them (a fine
-        // one), the outer bristles running out first
-        const on = 0.62 * noise1(p.s / 26 + b * 3.1, p.seed + b) + 0.38 * noise1(p.s / 6 + b * 5.7, p.seed + b + 31);
-        if (on < 0.16 + p.dry * (0.24 + 0.4 * Math.abs(lane))) return null;
-        // each wanders across the stroke on its own (never a set of parallel rules), of its own weight and tone
-        const wander = (noise1(p.s / 30 + b * 7.3, p.seed + 3) - 0.5) * w * 0.9;
-        const own = noise1(b * 2.37 + 0.5, p.seed + 17);
-        const weight = (w / BRISTLES) * (0.7 + 1.6 * own * noise1(p.s / 18 + b * 1.7, p.seed + 23));
-        return { tone: (0.62 + 0.24 * own) * k, width: weight, off: lane * w * (1 + 1.2 * p.dry) + wander };
-      });
-    }
-    // the wet rim: a hair darker where the ink gathers at the edges
-    // (only on the wet body: round dry streaks it outlined a tube)
-    for (const side of [-1, 1]) pass(t, (p, k) => (p.dry < 0.12 ? { tone: 0.8 * k, width: 0.8, off: (side * width(p)) / 2.15 } : null));
+    pass(t, bleedStyle);
+    pass(t, bodyStyle);
+    for (const style of bristles) pass(t, style);
+    for (const style of rims) pass(t, style);
     for (const d of pools) {
       const { ink: k, bleed } = ageOf(t - d.t);
       g.fillStyle = tone(0.1 * k);
