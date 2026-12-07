@@ -112,6 +112,18 @@ function lockScroll(): void {
   }
 }
 
+/** The film ended while the site was open: its close lands where `then` says, not at the film-era scroll. */
+let forgotten: (() => void) | null = null;
+/**
+ * The film failed with the live site open (Task 6d, item 15): its close does not put the film's scroll back (the
+ * calm page lies under it now), it runs `then` instead (the calm page's landing). Whether the site was open.
+ */
+export function forgetLiveScroll(then: () => void): boolean {
+  if (!locked) return false;
+  forgotten = then;
+  return true;
+}
+
 function unlockScroll(): void {
   if (!locked) return;
   const locked0 = locked;
@@ -135,6 +147,12 @@ function unlockScroll(): void {
   if (film && (window.innerWidth !== locked0.width || window.innerHeight !== locked0.height)) {
     const rect = film.getBoundingClientRect();
     top = scrollForProgress(locked0.p, rect.top + window.scrollY, rect.height, window.innerHeight);
+  }
+  if (forgotten) {
+    const then = forgotten;
+    forgotten = null;
+    then();
+    return;
   }
   if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
 }

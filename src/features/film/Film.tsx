@@ -13,13 +13,13 @@ import { detectTier } from './detectTier';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { LiveTier } from './tier';
 import { BuildHud, type HudStrings } from './BuildHud';
-import { FILM_CUE, applyChrome, resetChrome } from './chrome';
+import { FILM_CUE, applyChrome, clearFilmModes, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
 import { FLING_WINDOW, HUB, clampPan, flingVelocity, hubPanBounds, metresPerPx, panDrag, pickSlot, releaseGlide, type DragSample } from './hub';
 import { chooseSlot, enhanceHubLinks } from './hubHooks';
 import { applyHubOverlay, bindHubOverlay } from './hubOverlay';
 import { bindHud } from './hud';
-import { closedLiveSnapshot, liveSnapshot, openLive, subscribeLive } from './liveStore';
+import { closedLiveSnapshot, forgetLiveScroll, liveSnapshot, openLive, subscribeLive } from './liveStore';
 import { filmProgress, scrollForProgress } from './progress';
 import { SHOP_PARAM, cleanShopUrl, connectShop, finishReturn, linkedShop, openLinkedShop, takePlazaPlace } from './shopStore';
 import { SHOP_STORY, shopFrameAt } from './shopTimeline';
@@ -795,9 +795,12 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     document.documentElement.dataset.stage = 'failed';
     enhanceHubLinks(false);
     resetChrome();
+    // Every mode the film set on <html> ends with it (a pond still surfacing, a gesture under way: Task 6d, 1).
+    clearFilmModes();
     setStage((s) => ({ ...s, status: 'failed' }));
-    // Once the scene is gone (its canvas unmounted, a dive surfaced) and the calm sections laid out.
-    requestAnimationFrame(() => landCalm(place));
+    // Once the scene is gone (its canvas unmounted, a dive surfaced) and the calm sections laid out; with the live
+    // site open over it, once that closes (its own scroll restore is the film's, stale now: Task 6d, 15).
+    if (!forgetLiveScroll(() => requestAnimationFrame(() => landCalm(place)))) requestAnimationFrame(() => landCalm(place));
   }, []);
 
   // The real site is open: the film rests until it closes (scroll locked, so its frame cannot

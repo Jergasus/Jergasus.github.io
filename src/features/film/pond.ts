@@ -95,6 +95,7 @@ export function openPond(from: HTMLElement | null = null): void {
  * the film's scroll over the calm page's landing). Its entry stays, without the parameter.
  */
 export function dropPond(): void {
+  // (still surfacing, the scene's mark stays: the film's end clears every mode, chrome.ts clearFilmModes)
   if (!filmState.pond.open) return;
   filmState.pond.open = false;
   opener = null;

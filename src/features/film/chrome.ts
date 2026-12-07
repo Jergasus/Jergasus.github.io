@@ -108,3 +108,15 @@ export function resetChrome(): void {
   shown.name = shown.cue = shown.pill = shown.hub = shown.aside = shown.rest = -1;
   shown.explore.clear();
 }
+
+/**
+ * The film's modes on <html>, all cleared at once when the film ends for any reason (a failure: Task 6d, item 1).
+ * A failure while the pond surfaced left html[data-pond], and with it a calm page that could not scroll, hid its
+ * contact block and its pill; one mid-gesture left data-explore, data-hub-hover or data-hub-drag. The story
+ * (data-shop: shopStore finishReturn) and the live site (data-live: it closes on its own) end their own.
+ */
+export const FILM_MODES = ['pond', 'explore', 'hub', 'hubRest', 'hubHover', 'hubDrag'] as const;
+export function clearFilmModes(): void {
+  const data = document.documentElement.dataset;
+  for (const m of FILM_MODES) delete data[m];
+}
