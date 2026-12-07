@@ -67,10 +67,11 @@ test('@perf a cold first visit scrolls from the top past the swap with no frame 
     expect(frames.filter(([, s]) => s > 0.25).length, 'it scrolled past the swap').toBeGreaterThan(10);
     // the swap itself: at most three vsyncs on a cold cache (the frozen frame it guards against was ~380 ms)
     expect(swap[0]).toBeLessThan(55);
-    // the whole run, the first wheel's frames included: no freeze. What this bound guards is a frozen frame, not
-    // smoothness: on a cold cache the first frames of a page's first scroll can take up to ~4 vsyncs (measured
-    // 50-67 ms in Task 6c before the pointer moved ahead of ready), on any page.
-    expect(worst[0]).toBeLessThan(70);
+    // the whole run, the first wheel's frames included: no freeze. What this bound guards is a frozen frame like the
+    // ~380 ms one it was written for, not smoothness: on a cold cache the first frame of the first scroll (scroll 0)
+    // takes 50-100 ms here (Task 6c: 50-67 ms; Task 6d, the machine loaded 7-17: 82 and 100 ms, with the pointer
+    // moved before ready, which did not change it). Its cause is open (Task 6d report).
+    expect(worst[0]).toBeLessThan(150);
   } finally {
     await browser.close();
   }
