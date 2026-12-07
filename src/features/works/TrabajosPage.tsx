@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { ArrowLeftIcon, ArrowUpRightIcon } from '@phosphor-icons/react/ssr';
+import { ArrowUpRightIcon } from '@phosphor-icons/react/ssr';
 import { projects } from '@/content/projects';
+import { FrameBack, WorksFoot } from '@/features/case/CaseFrame';
+import '@/features/case/case.css';
 import { WhatsAppPill } from '@/features/home/WhatsAppPill';
 import { localizedPath } from '@/i18n/localized-path';
 import { projectMessageKey } from '@/i18n/project-message-key';
@@ -17,21 +19,24 @@ import type { Locale } from '@/i18n/routing';
  */
 export async function TrabajosPage({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
-  const [t, tProjects, tStatus] = await Promise.all([
+  const [t, tProjects, tStatus, tFilm, tCase] = await Promise.all([
     getTranslations({ locale, namespace: 'works' }),
     getTranslations({ locale, namespace: 'projects' }),
     getTranslations({ locale, namespace: 'work.status' }),
+    getTranslations({ locale, namespace: 'film' }),
+    getTranslations({ locale, namespace: 'casePage' }),
   ]);
+  const plaza = `${localizedPath('/', locale)}#plaza`;
   const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
   return (
     <>
-      <main data-backdrop="navy" className="case-page works-page" data-works>
+      {/* In the house (Task 6d, item 5): on the ink world's sumi, in the case pages' frame (the paper tag back to the
+          plaza first in the tab order, the washi foot with the brush rule and the seal); each card keeps its product's
+          accent. */}
+      <main data-backdrop="sumi" className="case-page works-page" data-case data-works>
+        <FrameBack href={plaza} label={tFilm('shop.back')} />
         <header className="case-head">
-          <a className="case-back link-quiet" href={localizedPath('/', locale)}>
-            <ArrowLeftIcon aria-hidden="true" size={18} weight="bold" />
-            {t('back')}
-          </a>
           <h1 className="statement" style={{ '--i': 0 } as CSSProperties}>
             {t('title')}
           </h1>
@@ -86,6 +91,7 @@ export async function TrabajosPage({ locale }: { locale: Locale }) {
             );
           })}
         </ul>
+        <WorksFoot locale={locale} labels={{ home: tCase('homeKicker'), plaza: tFilm('shop.back'), talk: tFilm('beats.finale.title'), nav: t('title') }} />
       </main>
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-end gap-2 px-3 pb-[var(--dock-pad)] md:px-6">
         <div className="pointer-events-auto">

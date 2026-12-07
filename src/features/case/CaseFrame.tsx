@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from '@phosphor-icons/react/ssr';
 import { getProject, type ProjectSlug } from '@/content/projects';
-import { CASES } from '@/content/showcase';
-import { localizedPath } from '@/i18n/localized-path';
+import { contact } from '@/content/contact';
+import { localizedPath, worksPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
 
 /*
@@ -21,7 +21,7 @@ export function FrameBack({ href, label }: { href: string; label: string }) {
   );
 }
 
-type FootLabels = { previous: string; next: string; homeKicker: string; allWork: string; projectNav: string };
+type FootLabels = { previous: string; next: string; allWork: string; work: string; projectNav: string };
 
 /** The way on: the previous and next case and every project, on washi under a brush rule, signed with the seal. */
 export function FrameFoot({ slug, locale, order, labels }: { slug: ProjectSlug; locale: Locale; order: readonly ProjectSlug[]; labels: FootLabels }) {
@@ -30,8 +30,6 @@ export function FrameFoot({ slug, locale, order, labels }: { slug: ProjectSlug; 
     { slug: order[(at + order.length - 1) % order.length], label: labels.previous },
     { slug: order[(at + 1) % order.length], label: labels.next },
   ].filter((n) => n.slug !== slug);
-  const home = localizedPath('/', locale);
-
   return (
     <footer data-frame="foot" className="frame-foot">
       <span data-brush-rule className="frame-foot__rule" aria-hidden="true" />
@@ -47,10 +45,36 @@ export function FrameFoot({ slug, locale, order, labels }: { slug: ProjectSlug; 
               </a>
             );
           })}
-          {/* The way home is named once, at the top; this card leads to the projects on the home. */}
-          <a href={`${home}#${CASES[0]}`} className="case-more__link">
-            <span className="frame-foot__kicker">{labels.homeKicker}</span>
-            <span className="case-more__name">{labels.allWork}</span>
+          {/* The way home is named once, at the top; "all projects" is one place everywhere: the work list, named as the
+              plaza's bar names it (Task 6d, item 12) */}
+          <a href={worksPath(locale)} className="case-more__link">
+            <span className="frame-foot__kicker">{labels.allWork}</span>
+            <span className="case-more__name">{labels.work}</span>
+          </a>
+        </nav>
+        <InkSeal />
+      </div>
+    </footer>
+  );
+}
+
+/**
+ * The work list's end (Task 6d, item 5): the same washi band under the brush rule, signed with the seal, holding the
+ * way back to the plaza and a way to talk (the address, a plain mailto).
+ */
+export function WorksFoot({ locale, labels }: { locale: Locale; labels: { home: string; plaza: string; talk: string; nav: string } }) {
+  return (
+    <footer data-frame="foot" className="frame-foot">
+      <span data-brush-rule className="frame-foot__rule" aria-hidden="true" />
+      <div className="frame-foot__inner">
+        <nav className="case-more frame-foot__nav" aria-label={labels.nav}>
+          <a href={`${localizedPath('/', locale)}#plaza`} className="case-more__link">
+            <span className="frame-foot__kicker">{labels.home}</span>
+            <span className="case-more__name">{labels.plaza}</span>
+          </a>
+          <a href={`mailto:${contact.email}`} className="case-more__link">
+            <span className="frame-foot__kicker">{labels.talk}</span>
+            <span className="case-more__name frame-foot__address">{contact.email}</span>
           </a>
         </nav>
         <InkSeal />

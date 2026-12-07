@@ -61,3 +61,20 @@ test('the home links to the work list from the plaza\'s list and from the footer
   await expect(page.locator('[data-hub-list] a[href="/trabajos/"]')).toHaveCount(1);
   await expect(page.locator('[data-site-footer] a[href="/trabajos/"]')).toHaveCount(1);
 });
+
+// Task 6d, item 5: the work list is in the house: the ink world's sumi, the case pages' frame (the paper tag back to
+// the plaza, first in the tab order; the washi foot with the brush rule and the seal, a way back and a way to talk).
+test('the work list wears the ink frame: back to the plaza first, the washi foot, the seal', async ({ page }) => {
+  await page.goto('/trabajos/');
+  const back = page.locator('[data-frame="back"]');
+  await expect(back).toHaveAttribute('href', '/#plaza');
+  await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  const foot = page.locator('[data-frame="foot"]');
+  await expect(foot.locator('[data-seal]')).toHaveCount(1);
+  await expect(foot.locator('[data-brush-rule]')).toHaveCount(1);
+  await expect(foot.locator('a[href="/#plaza"]')).toHaveCount(1);
+  await expect(foot.locator('a[href^="mailto:"]')).toHaveCount(1);
+  expect(await page.getByRole('main').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(30, 24, 20)');
+  expect(await page.locator('[data-backdrop="navy"]').count()).toBe(0);
+});

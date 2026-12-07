@@ -100,8 +100,9 @@ test('a case page links to its neighbours', async ({ page }) => {
   await expect(more.locator('a[href="/work/sakurai/"]')).toHaveCount(1);
 });
 
-// The way home is named once: the top link goes home, the last card goes to the projects on the home.
-test('a case page names its way home once', async ({ page }) => {
+// The way home is named once: the top link goes home. The last card is "all projects", one place everywhere (Task 6d,
+// item 12): the work list, named as the plaza's bar names it.
+test('a case page names its way home once, and "all projects" is the work list', async ({ page }) => {
   for (const { prefix } of LOCALES) {
     await page.goto(`${prefix}/work/le-tigre-cakes/`);
     const back = page.getByRole('main').locator('a.case-back');
@@ -109,7 +110,10 @@ test('a case page names its way home once', async ({ page }) => {
     await expect(page.getByRole('link', { name: label, exact: true }), prefix).toHaveCount(1);
     await expect(page.getByText(label, { exact: true }), prefix).toHaveCount(1);
     const all = page.locator('.case-more__link').last();
-    await expect(all, prefix).toHaveAttribute('href', `${prefix}/#le-tigre-cakes`);
+    const works = { '': '/trabajos/', '/ca': '/ca/treballs/', '/en': '/en/work/' }[prefix]!;
+    await expect(all, prefix).toHaveAttribute('href', works);
+    const workName = { '': 'Trabajos', '/ca': 'Treballs', '/en': 'Work' }[prefix]!;
+    await expect(all.locator('.case-more__name'), prefix).toHaveText(workName);
   }
 });
 

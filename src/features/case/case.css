@@ -1101,3 +1101,9 @@ body:has([data-case]) [data-language-switcher] a:active {
     margin-top: 24%;
   }
 }
+
+/* the work list's foot: the address set a size smaller, and never wider than the column (Task 6d, item 5) */
+[data-case] .frame-foot .frame-foot__address {
+  font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  overflow-wrap: anywhere;
+}

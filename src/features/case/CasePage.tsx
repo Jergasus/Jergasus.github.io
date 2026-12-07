@@ -37,13 +37,14 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
   if (!project?.hasCaseStudy) throw new Error(`No case study for "${slug}"`);
   // next-intl's server APIs read the request locale; pages render apart from layouts.
   setRequestLocale(locale);
-  const [t, tStudy, tWork, tMeta, tStill, tShowcase] = await Promise.all([
+  const [t, tStudy, tWork, tMeta, tStill, tShowcase, tWorks] = await Promise.all([
     getTranslations({ locale, namespace: 'casePage' }),
     getTranslations({ locale, namespace: `caseStudies.${projectMessageKey[slug]}` }),
     getTranslations({ locale, namespace: 'work' }),
     getTranslations({ locale, namespace: 'meta' }),
     getTranslations({ locale, namespace: 'home.stillAlt' }),
     getTranslations({ locale, namespace: `showcase.${projectMessageKey[slug]}` }),
+    getTranslations({ locale, namespace: 'works' }),
   ]);
   const decisions = tStudy.raw('decisions') as Decision[];
   const home = localizedPath('/', locale);
@@ -57,7 +58,7 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
       slug={slug}
       locale={locale}
       order={caseStudySlugs}
-      labels={{ previous: t('previous'), next: t('next'), homeKicker: t('homeKicker'), allWork: t('allWork'), projectNav: t('projectNav') }}
+      labels={{ previous: t('previous'), next: t('next'), allWork: t('allWork'), work: tWorks('title'), projectNav: t('projectNav') }}
     />
   );
 
