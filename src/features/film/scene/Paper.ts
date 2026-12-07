@@ -61,6 +61,8 @@ const SHADE = /* glsl */ `
     vec3 print = mix(vec3(1.0), texture2D(uMap, uv).rgb, uPrint);
     float tooth = fibre(uv * vec2(3.0, 5.0));
     float fibres = kozo(uv * vec2(3.0, 5.0));
+    // the mirrored print's derivatives taken here, in uniform control flow (the back's fetch is inside a branch)
+    vec2 dux = dFdx(uv), duy = dFdy(uv);
     vec3 col;
     if (gl_FrontFacing) {
       vec3 paper = uPaper * (0.955 + 0.07 * tooth) + vec3(0.035, 0.03, 0.022) * fibres;
@@ -69,7 +71,7 @@ const SHADE = /* glsl */ `
       // the back (only where it faces the camera, review 5c m5): washi, a ghost of the print showing through it,
       // and the wrapping's brush marks and seal
       vec3 back = uBack * (0.94 + 0.08 * tooth) + vec3(0.03, 0.026, 0.02) * fibres;
-      back = mix(back, back * mix(vec3(1.0), texture2D(uMap, vec2(1.0 - uv.x, uv.y)).rgb, uPrint), 0.12);
+      back = mix(back, back * mix(vec3(1.0), textureGrad(uMap, vec2(1.0 - uv.x, uv.y), vec2(-dux.x, dux.y), vec2(-duy.x, duy.y)).rgb, uPrint), 0.12);
       float stroke = smoothstep(0.035, 0.0, abs(uv.y - 0.36 - (uv.x - 0.5) * 0.18 - (vnoise2(uv * 9.0) - 0.5) * 0.03))
         * smoothstep(0.12, 0.2, uv.x) * smoothstep(0.88, 0.8, uv.x) * (0.55 + 0.45 * step(0.3, vnoise2(vec2(uv.x * 300.0, uv.y * 20.0))));
       back = mix(back, vec3(0.012, 0.01, 0.009), stroke * 0.85);

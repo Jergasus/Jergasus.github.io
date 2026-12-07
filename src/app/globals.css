@@ -1606,11 +1606,12 @@ html[data-hub] [data-whatsapp-pill] {
 }
 
 /*
- * Under the koi pond (Task 5b, PondPanel.tsx): the bio and the close show only in the dive. While diving
- * (html[data-pond="diving"]) the camera sinks after the ink drop; once under the water ("open") the panel
- * rises over the underwater view: a veil, darker behind the text, through which the scene shows (the
- * contact block in it shown: it is out of sight otherwise while the film plays). With no 3D (the calm page:
- * reduced motion, no WebGL) there is no dive: the same panel cross-fades in on an ink-wash ground of its own.
+ * Under the koi pond (Task 5b, PondPanel.tsx): the close shows only in the dive (the bio, out of sight while the
+ * film plays, is the page's otherwise). While diving (html[data-pond="diving"]) the camera sinks after the ink drop;
+ * once under the water ("open") the panel rises over the underwater view: a veil, darker behind the text, through
+ * which the scene shows (the contact block in it shown: it is out of sight otherwise while the film plays). With no
+ * 3D (the calm page) there is no dive: the bio and the contact are in the page itself (pond.ts opens only with the
+ * scene).
  * Unlayered, after the rule that hides the contact block, so it wins.
  */
 .pond-close {
@@ -1625,14 +1626,8 @@ html[data-pond] .pond-panel {
   overscroll-behavior: contain;
   padding: max(1.25rem, env(safe-area-inset-top)) var(--gutter) 3rem;
   color: var(--paper);
-  /* the calm page: no scene behind it, so a ground of its own (under the pond, still): the surface's light at the
-   * top, a few soft slanting shafts from it, the deep ink blue-green below */
-  background:
-    linear-gradient(180deg, rgb(118 146 146 / 0.32) 0%, rgb(70 98 100 / 0.12) 16%, transparent 34%),
-    repeating-linear-gradient(104deg, transparent 0 7%, rgb(150 182 180 / 0.045) 9%, transparent 12% 23%, rgb(150 182 180 / 0.03) 25%, transparent 27% 38%),
-    radial-gradient(ellipse 60% 45% at 28% 18%, rgb(80 108 112 / 0.4), transparent 70%),
-    radial-gradient(ellipse 55% 50% at 78% 70%, rgb(50 74 80 / 0.45), transparent 72%),
-    linear-gradient(180deg, #1c2a2c 0%, #11191b 55%, #0a1011 100%);
+  /* (the scene shows through it once ready, below: until then a plain veil) */
+  background: rgb(8 13 15 / 0.8);
   opacity: 0;
   visibility: hidden;
   transition:
