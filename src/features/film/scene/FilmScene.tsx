@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, TextureLoader, Vector2, Vector3, WebGLRenderer, type Texture } from 'three';
+import { NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, TextureLoader, Vector2, Vector3, WebGLRenderer, type Object3D, type Texture } from 'three';
 import type { ProjectSlug } from '@/content/projects';
 import { FIRST_CASE } from '@/content/story';
 import { TIER_SETTINGS, type LiveTier } from '../tier';
@@ -236,6 +236,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // the loader is ready only once the painting is verified on the scroll (never on a black one)
       await paintScroll();
       if (disposed) return;
+      // and once every object of the world has been drawn once, while the scroll still hangs (warmUp)
+      await warmUp();
+      if (disposed) return;
       ready = true;
       filmState.opening.paintedAt = performance.now();
       filmState.loaded.plaza = true;
@@ -244,6 +247,59 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
     .catch(() => {
       if (!disposed) hooks.onError();
     });
+
+  /**
+   * Every object of the world drawn once into the screen's own framebuffer, a few per frame, while the hanging scroll
+   * still shows (it is drawn over them the same frame): the GPU builds each object's pipeline at its first draw, and
+   * on a cold shader cache (a first visit, ANGLE on Metal) that took ~380 ms in one frame a little after the swap,
+   * mid-scroll (Task 6a, B). compileAsync builds the programs, not the pipelines. Resolves once all are drawn.
+   */
+  let warmQueue: Object3D[] = [];
+  let warmDone: (() => void) | null = null;
+  const WARM_PER_FRAME = 4;
+  const warmUp = (): Promise<void> => {
+    warmQueue = [];
+    scene.traverse((o) => {
+      const r = o as Object3D & { isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+      if (r.isMesh || r.isPoints || r.isLine || r.isSprite) warmQueue.push(o);
+    });
+    return new Promise((done) => {
+      warmDone = done;
+    });
+  };
+  const warmBatch = () => {
+    const batch = new Set(warmQueue.splice(0, WARM_PER_FRAME));
+    const overlay = camera.getObjectByName('passage');
+    outside.showAll(true);
+    build?.showAll(true);
+    paper.showAll(true);
+    if (overlay) overlay.visible = true;
+    // only the batch drawn (and every one of its ancestors shown), whatever its place against the view
+    const kept: [Object3D, boolean, boolean][] = [];
+    scene.traverse((o) => kept.push([o, o.visible, o.frustumCulled]));
+    scene.traverse((o) => {
+      const r = o as Object3D & { isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+      if (r.isMesh || r.isPoints || r.isLine || r.isSprite) o.visible = batch.has(o);
+    });
+    for (const o of batch) {
+      o.frustumCulled = false;
+      for (let a: Object3D | null = o; a; a = a.parent) a.visible = true;
+    }
+    gl.setRenderTarget(null);
+    gl.render(scene, camera);
+    for (const [o, visible, culled] of kept) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+    }
+    outside.showAll(false);
+    build?.showAll(false);
+    paper.showAll(false);
+    if (overlay) overlay.visible = false;
+    if (warmQueue.length === 0 && warmDone) {
+      warmDone();
+      warmDone = null;
+    }
+  };
 
   /** Compiles everything once (shown, out of sight of nothing: the renderer only collects programs), so the hand-off frame never waits for a shader. */
   const precompile = (): Promise<void> => {
@@ -741,6 +797,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       if (onScroll) {
         // A resize or a rotation since the painting was made: paint it again for this view before it shows.
         if (ready && paintedFor !== `${size.width}x${size.height}`) void paintScroll();
+        // the world's objects drawn once each before the scroll can be left (warmUp); the scroll drawn over them
+        if (warmDone) warmBatch();
         if (openingCompiled) {
           opening.render(ready ? frame.seq / SWAP : 0, dt);
           if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';

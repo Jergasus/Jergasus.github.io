@@ -73,7 +73,7 @@ test('the film opens on the hanging scroll: the scene is on screen from its firs
   await page.goto('/');
   await waitReady(page);
   const host = page.locator('[data-film-canvas]');
-  await expect(host.locator('canvas')).toHaveCount(1);
+  await expect(host.locator('canvas:not(.ink-trail)')).toHaveCount(1);
   await expect(host).toHaveAttribute('aria-hidden', 'true');
   await expect(host).toHaveCSS('pointer-events', 'none');
   await expect(host).toHaveCSS('visibility', 'visible');
@@ -231,14 +231,14 @@ test('mounting and unmounting the film twice leaks no canvas and no WebGL contex
     await page.evaluate(() => window.__filmRemount!());
     await expect.poll(async () => (await count()).made, READY).toBe(before.made + round);
     await expect.poll(() => page.evaluate(() => window.__film!.opening.paintedAt), READY).toBeGreaterThan(at);
-    await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1);
+    await expect(page.locator('[data-film-canvas] canvas:not(.ink-trail)')).toHaveCount(1);
   }
   const after = await count();
   // Two contexts made, two given back: as many live as before (the film's one, plus any the page held).
   expect(after.made - after.lost).toBe(before.made - before.lost);
   expect(after.lost - before.lost).toBe(2);
   // the film's one canvas (the ink trail's 2D canvas is its own, inkCursor.ts)
-  await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1);
+  await expect(page.locator('[data-film-canvas] canvas:not(.ink-trail)')).toHaveCount(1);
 });
 
 // Re-review 2, B1: unmounting the scene while the scroll's painting is under way (its readback pending) stops that
@@ -248,14 +248,14 @@ test('remounting the scene while it loads and paints leaves no error, and the fi
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto('/');
-  await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1, READY);
+  await expect(page.locator('[data-film-canvas] canvas:not(.ink-trail)')).toHaveCount(1, READY);
   for (let i = 0; i < 4; i++) {
     await page.evaluate(() => window.__filmRemount!());
     await page.waitForTimeout(150 + i * 250);
   }
   await waitReady(page);
   await expect.poll(() => page.evaluate(() => window.__film!.opening.paintedAt), READY).toBeGreaterThan(0);
-  await expect(page.locator('[data-film-canvas] canvas')).toHaveCount(1);
+  await expect(page.locator('[data-film-canvas] canvas:not(.ink-trail)')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 

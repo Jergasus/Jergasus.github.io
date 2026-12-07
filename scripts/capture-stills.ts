@@ -87,7 +87,7 @@ async function capture(crop: StillCrop): Promise<Map<string, Buffer>> {
       if (only && !only.has(still.id)) continue;
       if (still.wide !== crop && still.phone !== crop) continue;
       await frameAt(page, still.p);
-      const png = await page.locator('[data-film-canvas] canvas').screenshot({ type: 'png', animations: 'disabled' });
+      const png = await page.locator('[data-film-canvas] canvas:not(.ink-trail)').screenshot({ type: 'png', animations: 'disabled' });
       shots.set(still.id, png);
       console.log(`${still.id} ${crop}: p ${still.p}`);
     }

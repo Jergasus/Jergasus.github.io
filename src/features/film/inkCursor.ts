@@ -311,6 +311,41 @@ export function connectInkCursor(): () => void {
       last = null;
     }
   };
+  // The layer's first strokes, made once as the film is ready, in paper white (invisible on the paper) and cleared
+  // the next frame: the GPU builds what a stroke, a cap and a pool take then, during the load, not under the first
+  // move of the pointer or the first scroll (a cold shader cache cost ~50 ms there: Task 6a, B).
+  let warmed = false;
+  const warm = () => {
+    if (warmed || !g || !canvas || !host()) return;
+    warmed = true;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.strokeStyle = tone(0);
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(2, 2);
+    g.lineTo(8, 6);
+    g.stroke();
+    g.fillStyle = tone(0);
+    g.beginPath();
+    g.arc(6, 6, 2, 0, Math.PI * 2);
+    g.fill();
+    canvas.dataset.live = '1';
+    // and the brush tip, all but invisible in the corner (it is composited on its own layer)
+    const shown = html.dataset.inkTip !== undefined;
+    if (!shown) tip.style.opacity = '0.01';
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        g.clearRect(0, 0, 12, 12);
+        if (!dabs.length && !drops.length) canvas.dataset.live = '0';
+        tip.style.removeProperty('opacity');
+      }),
+    );
+  };
+  const stage = new MutationObserver(() => {
+    if (html.dataset.stage === 'ready') warm();
+  });
+  stage.observe(html, { attributes: true, attributeFilter: ['data-stage'] });
   const opts = { passive: true } as const;
   window.addEventListener('pointermove', move, opts);
   window.addEventListener('pointerdown', down, opts);
@@ -319,6 +354,7 @@ export function connectInkCursor(): () => void {
   window.addEventListener('pointerout', out, opts);
   window.addEventListener('resize', size, opts);
   return () => {
+    stage.disconnect();
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerdown', down);
     window.removeEventListener('pointerup', lift);
