@@ -293,6 +293,73 @@ test('@history the real site opened in a story, a navigation inside it, closed, 
 
 // Re-review 6a-1 (56295b4): back from a story the plaza lands on the pixel it left when nothing changed size; a phone
 // turned meanwhile lands on the same progress instead (the recomputed branch).
+// Task 6c (motion audit 8 and 14): past a story's end the camera drifts out and flies back without a still half
+// second in between; Esc mid-fly turns it round from where it is, at the speed it had (never from a standstill).
+test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns it round without stopping', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  await tapStall(page, 'los-3-toboganes');
+  await storyTo(page, 0.94);
+  // every frame's eye from here: the end of the story's scroll, the return
+  await page.evaluate(() => {
+    const w = window as unknown as { __eyes: [number, number, number, number][] };
+    w.__eyes = [];
+    const tick = (t: number) => {
+      const f = window.__film!;
+      w.__eyes.push([t, f.eye[0], f.eye[1], f.eye[2]]);
+      // until the fly back has landed
+      if (f.shop.slug !== null || f.shop.flying || w.__eyes.length < 3) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+  });
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
+  await expect.poll(() => page.evaluate(() => !window.__film!.shop.flying), READY).toBe(true);
+  const eyes = await page.evaluate(() => (window as unknown as { __eyes: [number, number, number, number][] }).__eyes);
+  // the longest still stretch (under 2 mm a frame) before the camera has landed back (its last frames: landing)
+  let still = 0, run = 0;
+  for (let i = 1; i < eyes.length - 6; i++) {
+    const d = Math.hypot(eyes[i][1] - eyes[i - 1][1], eyes[i][2] - eyes[i - 1][2], eyes[i][3] - eyes[i - 1][3]);
+    run = d < 0.002 ? run + (eyes[i][0] - eyes[i - 1][0]) : 0;
+    still = Math.max(still, run);
+  }
+  test.info().annotations.push({ type: 'still before the fly back (ms)', description: still.toFixed(0) });
+  expect(still).toBeLessThan(150);
+
+  // Esc mid-fly-in: the camera turns round from where it is, at the velocity it had (no drop to a standstill)
+  await page.waitForTimeout(800);
+  const at = await bringOnScreen(page, 'los-3-toboganes', 0);
+  await page.evaluate(() => {
+    const w = window as unknown as { __eyes: [number, number, number, number][] };
+    w.__eyes = [];
+    const tick = (t: number) => {
+      const e = window.__film!.eye;
+      w.__eyes.push([t, e[0], e[1], e[2]]);
+      if (w.__eyes.length < 300) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.mouse.click(at.x, at.y);
+  await page.waitForTimeout(450);
+  const escAt = await page.evaluate(() => performance.now());
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
+  await expect.poll(() => page.evaluate(() => !window.__film!.shop.flying), READY).toBe(true);
+  const path = await page.evaluate(() => (window as unknown as { __eyes: [number, number, number, number][] }).__eyes);
+  const vel = path.slice(1).map((e, i) => {
+    const dt = (e[0] - path[i][0]) / 1000;
+    return { t: e[0], v: [1, 2, 3].map((k) => (e[k] - path[i][k]) / dt) };
+  });
+  const near = vel.filter((v) => Math.abs(v.t - escAt) < 250);
+  const before = vel.filter((v) => v.t < escAt).at(-1)!;
+  const speed = Math.hypot(...before.v);
+  expect(speed).toBeGreaterThan(1);
+  let jump = 0;
+  for (let i = 1; i < near.length; i++) jump = Math.max(jump, Math.hypot(...near[i].v.map((x, k) => x - near[i - 1].v[k])));
+  test.info().annotations.push({ type: 'Esc mid-fly: worst velocity change a frame / speed', description: `${jump.toFixed(2)} / ${speed.toFixed(2)} m/s` });
+  expect(jump / speed).toBeLessThan(0.5);
+});
+
 test('back from a story after the phone has turned: the plaza at the same progress', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);

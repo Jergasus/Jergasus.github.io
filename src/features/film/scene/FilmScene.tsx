@@ -17,6 +17,7 @@ import { createPerfMonitor } from '../perfMonitor';
 import { damp, dampSpring } from '../progress';
 import { filmMedia, type CaseMedia } from '../media';
 import { requestReturn } from '../shopStore';
+import { FLY_S, carried, flyAt, flyEase } from '../fly';
 import { SHOP_STORY, facingPose, shopFrameAt, storyOf, type Story } from '../shopTimeline';
 import { filmState } from '../state';
 import { frameAt, type CameraPose, type Layout } from '../timeline';
@@ -69,13 +70,6 @@ const reducedMotion = () => {
 };
 /** How fast a story's drawn progress catches up with its scroll (as the film's p). */
 const STORY_OMEGA = P_OMEGA;
-/**
- * The camera's fly to a stall and back over the plaza (owner: "make it feel great"): one eased move, its
- * position along a gentle arc and its turn a slerp, over FLY_S seconds (at once with reduced motion).
- */
-export const FLY_S = 1.05;
-/** Ease in and out, a long soft landing (the camera arrives, it does not stop). */
-const flyEase = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 /** A return from inside a story's build (Esc, "← plaza", Back mid-story) cuts out to its stall under a short warm flash (s). */
 const CUT_FLASH_S = 0.45;
 const FRONTS = PICKABLE.map((s) => frontCorners(s).map((c) => new Vector3(...c)));
@@ -337,6 +331,18 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   let paperKey = '';
   /** The camera's fly to a stall or back (FLY_S): where it left from, and how far into it (s). */
   const flyFrom = { position: new Vector3(), target: new Vector3(), fov: 40 };
+  /** The velocity a fly carries on from (fly.ts), of the camera and of its look point (per s). */
+  const flyV = new Vector3();
+  const flyLookV = new Vector3();
+  /** The camera as drawn on the last two frames, and what it looked at (a point ahead): its velocity. */
+  const seen = { position: new Vector3(), before: new Vector3(), look: new Vector3(), lookBefore: new Vector3(), dt: 0 };
+  const lookDir = new Vector3();
+  /** Where the camera's view meets the ground (eye height), or a point ahead. */
+  const lookAhead = (out: Vector3) => {
+    camera.getWorldDirection(lookDir);
+    const reach = lookDir.y < -0.05 ? (camera.position.y - 1.7) / -lookDir.y : 15;
+    return out.copy(camera.position).addScaledVector(lookDir, Math.min(Math.max(reach, 2), 60));
+  };
   const flyTo = new Vector3();
   const flyLook = new Vector3();
   /** The pond dive (Task 5f): where the camera left from, where the water was struck, its one move, its frame. */
@@ -584,17 +590,21 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         flyFrom.position.copy(camera.position);
         flyFrom.fov = camera.fov;
         // What it was looking at: where its view meets the ground (eye height), or a point ahead.
-        camera.getWorldDirection(forward);
-        const reach = forward.y < -0.05 ? (camera.position.y - 1.7) / -forward.y : 15;
-        flyFrom.target.copy(camera.position).addScaledVector(forward, Math.min(Math.max(reach, 2), 60));
+        lookAhead(flyFrom.target);
+        // and how both were moving (a fly turned round, a story's end still drifting): carried on (fly.ts)
+        carried(seen.position, seen.before, seen.dt, flyV);
+        carried(seen.look, seen.lookBefore, seen.dt, flyLookV);
         if (shop.fly === 'out' && lastStory && lastInside) {
           facingPose(lastStory.slot, storyLayout, facing);
           flyFrom.position.fromArray(facing.position);
           flyFrom.target.fromArray(facing.target);
+          flyV.set(0, 0, 0);
+          flyLookV.set(0, 0, 0);
           cutFlash = reducedMotion() ? 0 : CUT_FLASH_S;
         }
         flyBegan = performance.now();
-        flyStart = flyBegan - (reducedMotion() ? FLY_S * 1000 : 0);
+        // (one frame in already: its first frame moves on from the last one drawn, never shows it again)
+        flyStart = flyBegan - (reducedMotion() ? FLY_S * 1000 : Math.min(dt, 1 / 30) * 1000);
         shop.fly = null;
         shop.flying = true;
       }
@@ -613,10 +623,11 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         const t = Math.min((performance.now() - flyStart) / (FLY_S * 1000), 1);
         const k = flyEase(t);
         const lift = Math.min(0.12 * flyFrom.position.distanceTo(camera.position), 1.4) * Math.sin(Math.PI * k);
-        camera.position.lerpVectors(flyFrom.position, camera.position, k);
+        flyAt(t, k, flyFrom.position, flyV, camera.position, camera.position);
         camera.position.y += lift;
         flyTo.set(frame.camera.target[0] + panX, frame.camera.target[1], frame.camera.target[2] + panZ);
-        flyLook.lerpVectors(flyFrom.target, flyTo, flyEase(Math.min(t * 1.3, 1)));
+        const tl = Math.min(t * 1.3, 1);
+        flyAt(tl, flyEase(tl), flyFrom.target, flyLookV, flyTo, flyLook, FLY_S / 1.3);
         camera.lookAt(flyLook);
         const fov = flyFrom.fov + (camera.fov - flyFrom.fov) * k;
         if (fov !== camera.fov) {
@@ -628,6 +639,12 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
           shop.flyMs = performance.now() - flyBegan;
         }
       }
+      // What the camera shows now and showed the frame before: a fly asked for next carries its velocity on.
+      seen.before.copy(seen.position);
+      seen.lookBefore.copy(seen.look);
+      seen.position.copy(camera.position);
+      lookAhead(seen.look);
+      seen.dt = dt;
       // The koi pond dive (Task 5b): an ink drop falls into the pond and spreads, the camera sinks after it,
       // through the surface, into the ink-wash under the water (uUnder); surfacing, it rises back to the plaza
       // at the pan it left. With reduced motion there is no scene at all (the calm page cross-fades, pond.ts).
@@ -759,7 +776,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       camera.quaternion.toArray(filmState.view.quaternion);
       filmState.view.fov = camera.fov;
       // Scrolled past the end of a story (its way out played): back to the plaza.
-      if (story && !shop.returning && !shop.flying && shop.q >= 0.999 && shop.target >= 0.999) requestReturn();
+      // (at 0.985 of the drawn q: the camera still drifting out, never a still half second before it goes: motion audit 8)
+      if (story && !shop.returning && !shop.flying && shop.q >= 0.985 && shop.target >= 0.999) requestReturn();
 
       // On the plaza: each slot's front on screen (the tap, the hover, the overlay).
       if (frame.hub > 0) {

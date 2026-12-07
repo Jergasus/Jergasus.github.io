@@ -223,7 +223,8 @@ function outOf(story: Story, o: number, layout: Layout, out: FilmFrame): void {
   } else {
     // Out through the stall's window (still light behind us) and back to where the story began.
     const v = (o - X) / (1 - X);
-    const e = 1 - Math.pow(1 - v, 2.2);
+    // (an ease-out still drifting at its end: the fly back carries that on, Task 6c)
+    const e = 1 - Math.pow(1 - v, 1.6);
     const k = smooth(0, 1, v);
     put(slot, lerp(W.x, 0, e), lerp(W.y, EYE, e), lerp(W.z + 0.02, D, e), pos);
     put(slot, lerp(W.x, 0, k), lerp(W.y, LOOK.y, k), lerp(W.z - 8, LOOK.z, k), look);
