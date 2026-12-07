@@ -57,6 +57,8 @@ function landCalm(target: string | Element | null): void {
   } catch {
     el = null;
   }
+  // The plaza is its stalls on the calm page (right after the opening there: Task 6d, item 13).
+  if (el?.matches('[data-beat="hub"]')) el = document.querySelector('[data-calm-stalls]') ?? el;
   // The opening is the top of the page.
   if (!el || el.id === 'inicio') {
     window.scrollTo({ top: 0, behavior: 'instant' });

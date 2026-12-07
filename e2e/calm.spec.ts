@@ -347,7 +347,8 @@ test('a frame that throws on the plaza: the calm page, on the plaza\'s stalls', 
   await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
   await page.evaluate(() => ((window as Window & { __filmThrow?: boolean }).__filmThrow = true));
   await expect(html(page)).toHaveAttribute('data-stage', 'failed', READY);
-  await landedOn(page, '#plaza');
+  // (the plaza is its stalls on the calm page: right after the opening, Task 6d item 13)
+  await landedOn(page, '[data-calm-stalls]');
   await expect(page.locator('[data-calm-stalls]')).toBeVisible();
   await navigatesCalm(page);
 });

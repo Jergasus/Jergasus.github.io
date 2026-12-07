@@ -78,7 +78,6 @@ async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
       </div>
       {beat.project && <ExploreCue slug={beat.project} cueKey={FILM_CUE} title={t('title')} locale={locale} />}
       {beat.id === 'hub' && <HubList locale={locale} />}
-      {beat.id === 'hub' && <CalmStalls locale={locale} />}
     </section>
   );
 }
@@ -202,9 +201,12 @@ export async function HomePage({ locale }: { locale: Locale }) {
           hud={{ header: tHud('header'), image: tHud('image'), text: tHud('text'), buttons: tHud('buttons') }}
           stories={<Stories locale={locale} />}
         >
-          {BEATS.map((beat) => (
-            <BeatSection key={beat.id} beat={beat} locale={locale} />
-          ))}
+          {/* (on the calm page the work comes first: the stalls right after the opening, the film's chapters after
+              them, compact: Task 6d, item 13) */}
+          {BEATS.flatMap((beat) => [
+            <BeatSection key={beat.id} beat={beat} locale={locale} />,
+            ...(beat.id === 'foot' ? [<CalmStalls key="calm-stalls" locale={locale} />] : []),
+          ])}
         </Film>
         {/* Right after the film in the tab order: from the plaza's list of stalls, the next Tab is its bar ("↑"). */}
         <HubBar locale={locale} />

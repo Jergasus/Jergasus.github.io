@@ -76,7 +76,11 @@ export async function CalmStalls({ locale }: { locale: Locale }) {
     </li>
   );
   return (
-    <nav data-calm-stalls aria-labelledby="plaza-heading" className="calm-stalls">
+    <nav data-calm-stalls aria-labelledby="calm-stalls-heading" className="calm-stalls">
+      {/* (right after the opening now: its own heading, Task 6d, item 13) */}
+      <h2 id="calm-stalls-heading" className="calm-stalls__title">
+        {t('label')}
+      </h2>
       <ul role="list" className="calm-stalls__grid">
         {stalls.map(card)}
       </ul>

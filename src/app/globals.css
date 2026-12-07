@@ -2498,3 +2498,88 @@ html:is([data-stage="static"], [data-stage="failed"]) {
   text-decoration-color: var(--work-accent);
   text-decoration-thickness: 2px;
 }
+
+/*
+ * The calm page puts the work first (Task 6d, item 13; impeccable C2: the stalls came after four chapters about
+ * camera moves). The stalls follow the opening (HomePage.tsx); the film's four chapters follow them as a compact
+ * strip: a small still beside its number, its title and one line.
+ */
+html:is([data-stage="static"], [data-stage="failed"]) {
+  & .calm-stalls {
+    max-width: calc(72rem + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 3.5rem var(--gutter) 1rem;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+    grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1.25rem;
+    padding-top: 1.5rem;
+  }
+
+  & .beat:is([data-beat="climb"]) {
+    padding-top: 3rem;
+  }
+
+  & .calm-stalls__title {
+    margin: 0 0 1.25rem;
+    font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) :is(.calm-still, .beat__text) {
+    grid-row: 1;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .calm-still {
+    grid-column: 1;
+    aspect-ratio: 4 / 3;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text {
+    grid-column: 2;
+    padding: 0;
+    text-align: left;
+    justify-self: start;
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title {
+    font-size: clamp(1.25rem, 3.5vw, 1.625rem);
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title::after {
+    width: 3rem;
+    height: 0.35rem;
+    margin-top: 0.5rem;
+    margin-left: 0;
+    scale: 1 1;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text::before {
+    justify-content: flex-start;
+    margin-bottom: 0.5rem;
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__body {
+    max-width: 60ch;
+    margin: 0.6rem 0 0;
+    font-size: 1rem;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  @media (min-width: 64rem) {
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+      grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+      column-gap: 2rem;
+      padding-top: 1.75rem;
+    }
+  }
+}
