@@ -399,3 +399,44 @@ describe('the hidden cut, held in time', () => {
     for (let i = 0; i < 20; i++) expect(holdCut(h, CUT - 0.1 + i * 0.001, 1 / 60)).toBe(false);
   });
 });
+
+// Task 6c, the acceptance bar: every scroll-driven camera segment (the hand-over, the climb, the tunnel, the bank,
+// the descent to the hand-off), both layouts, sampled every 4 px of scroll: no step in speed, no jolt in the gaze.
+// (The push into the painting is the Opening's: pushEase, opening.test.ts. The cut itself is hidden, veiled whole.)
+describe('the journey\'s camera has no step and no dead stretch (every 4 px of scroll)', () => {
+  it.each(LAYOUTS)('%s', (layout) => {
+    const pxPerU = 4.26 * (layout === 'desktop' ? 900 : 844);
+    const du = 4 / pxPerU;
+    const dir = (q: ReturnType<typeof path.pose>) => {
+      const d = q.target.map((x, i) => x - q.position[i]);
+      const l = Math.hypot(...d);
+      return d.map((x) => x / l);
+    };
+    let prev = path.pose(SWAP, layout);
+    let pv = -1, pw = -1;
+    let worstV = 0, worstW = 0, slowest = Infinity;
+    for (const u of us(SWAP + du, 1 - du, du)) {
+      const q = path.pose(u, layout);
+      if (Math.abs(u - CUT) < 1.5 * du) {
+        prev = q;
+        pv = pw = -1;
+        continue;
+      }
+      const v = (dist(q.position, prev.position) / 4) * 100; // m per 100 px
+      const a = dir(q), b = dir(prev);
+      const w = ((Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180) / Math.PI / 4) * 100; // deg per 100 px
+      if (pv >= 0) worstV = Math.max(worstV, Math.abs(v - pv));
+      if (pw >= 0) worstW = Math.max(worstW, Math.abs(w - pw));
+      if (u < CUT) slowest = Math.min(slowest, v);
+      pv = v;
+      pw = w;
+      prev = q;
+    }
+    // speed changes by under 0.08 m/100px from one 4 px to the next (the climb's pace is ~1.4-1.5)
+    expect(worstV).toBeLessThan(0.08);
+    // the gaze's turn rate by under 0.4 °/100px
+    expect(worstW).toBeLessThan(0.4);
+    // and from the hand-over on, the climb never crawls: at least half its pace
+    expect(slowest).toBeGreaterThan(0.65);
+  });
+});
