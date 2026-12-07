@@ -2,16 +2,22 @@
  * The product case pages' captures (Task 7): real screens of QuestDay, SakurAI and Rally Voley, taken from the
  * products themselves at fixed viewports, then written at every width of src/content/caseShots.ts in AVIF and WebP.
  *
- *   npx tsx scripts/capture-cases.ts              capture all three, then optimise
- *   npx tsx scripts/capture-cases.ts questday     one product, then optimise it
- *   npx tsx scripts/capture-cases.ts --optimize   only re-encode what assets/raw-cases/ already holds
+ *   npx tsx scripts/capture-cases.ts --optimize                re-encode what assets/raw-cases/ already holds
+ *   npx tsx scripts/capture-cases.ts --recapture [slug...]     capture again (all three, or the ones named), then
+ *                                                              optimise; RALLY_OUT=<path> is needed for rally-voley
+ *
+ * THE ALTS DESCRIBE THESE FILES. Each capture's alt text lives in messages/{es,ca,en}.json under
+ * caseStudies.<product>.shots.<id>. They are written to hold for any day (the board's three quest cards, the slider,
+ * the clue grid), but a re-capture can still change what is on screen: after one, open every new file and check its
+ * alt in all three languages, and rewrite any that no longer matches. That is why capturing needs --recapture: without
+ * it the script refuses to overwrite the committed captures.
  *
  * Sources
  *   QuestDay  https://playquestday.com (/es and /), the day's board and its three quests, opened but never played
  *             (no guess is sent: the day's counters stay as they are). The how-to-play dialog is closed first.
- *   SakurAI   https://www.getsakurai.com (/es/ and /), the landing's own demo of the widget answering on a shop's site,
- *             at desktop and phone widths, and its "everything from one dashboard" deck.
- *   Rally Voley  the app's own static build (~/WEB/rally-voley/out, built with its `npm run build`, read-only), served
+ *   SakurAI   https://www.getsakurai.com (/es/ and /), the landing's own demo of the widget answering on a sample
+ *             shop, at desktop and phone widths, and its "everything from one dashboard" deck.
+ *   Rally Voley  the app's own static build (its `npm run build` output; pass its folder as RALLY_OUT), served
  *             locally. Its built-in sample ("Ver un partido de ejemplo": Equipo de ejemplo vs Rival de ejemplo): the
  *             report's summary, rotations and points tabs, and the court mid-set (the same sample match, its
  *             events cut after the first set's 23rd point, as the app shows it while you score).
@@ -26,22 +32,31 @@ import { chromium, type Browser, type BrowserContext, type Page } from '@playwri
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { CASE_SHOTS, PRODUCT_SLUGS, shotSrc, type CaseShot, type ProductSlug, type ShotLocale } from '../src/content/caseShots';
 
 const RAW = path.resolve('assets/raw-cases');
 const PUB = path.resolve('public');
-const RALLY_OUT = process.env.RALLY_OUT ?? path.join(os.homedir(), 'WEB/rally-voley/out');
+const SERVE = path.resolve('node_modules/.bin/serve');
 const RALLY_PORT = 4199;
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } as const;
 const DESKTOP = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 } as const;
 
 const args = process.argv.slice(2);
 const optimizeOnly = args.includes('--optimize');
+const recapture = args.includes('--recapture');
 const only = args.filter((a) => !a.startsWith('--')) as ProductSlug[];
+for (const slug of only) if (!PRODUCT_SLUGS.includes(slug)) throw new Error(`Unknown product "${slug}" (${PRODUCT_SLUGS.join(', ')})`);
 const targets = only.length ? only : [...PRODUCT_SLUGS];
+
+if (!optimizeOnly && !recapture) {
+  console.error(
+    'Refusing to capture: the committed captures are described word for word by their alts (messages caseStudies.*.shots).\n' +
+      'Run with --recapture to replace them, then check every new file against its alt in es, ca and en; or --optimize to re-encode.',
+  );
+  process.exit(1);
+}
 
 const rawPath = (slug: ProductSlug, id: string, locale: ShotLocale | null) => path.join(RAW, slug, `${id}${locale ? `.${locale}` : ''}.png`);
 
@@ -51,30 +66,31 @@ async function save(page: Page, slug: ProductSlug, id: string, locale: ShotLocal
   console.log(`  ${slug}/${id}${locale ? `.${locale}` : ''}`);
 }
 
+async function open(page: Page, url: string) {
+  const response = await page.goto(url, { waitUntil: 'networkidle' });
+  if (!response?.ok()) throw new Error(`${url} answered ${response?.status() ?? 'nothing'}`);
+}
+
 // ── QuestDay ───────────────────────────────────────────────────────────────────────────────────────────────────────
 async function questday(browser: Browser) {
   for (const locale of ['es', 'en'] as const) {
-    const home = locale === 'es' ? 'https://playquestday.com/es' : 'https://playquestday.com/';
+    // English has no prefix; the quests' routes are the same in both languages
+    const base = locale === 'es' ? 'https://playquestday.com/es' : 'https://playquestday.com';
     for (const device of ['desktop', 'phone'] as const) {
       const ctx = await browser.newContext({ ...(device === 'phone' ? PHONE : DESKTOP), reducedMotion: 'reduce', locale: locale === 'es' ? 'es-ES' : 'en-GB' });
       const page = await ctx.newPage();
-      await page.goto(home, { waitUntil: 'networkidle' });
+      await open(page, base);
       await page.waitForTimeout(1200);
-      // the first visit opens "how to play": close it with its own button
+      // the first visit opens "how to play": close it with its own button ("¡A jugar!" / "Let's play")
       const dialog = page.getByRole('dialog');
-      if (await dialog.count()) await dialog.getByRole('button').last().click();
+      if (await dialog.count()) await dialog.getByRole('button', { name: /jugar|play/i }).click();
       await page.waitForTimeout(800);
-      // the quests' own routes (daily_website src/app/[locale]/(site)/{revela,percent,emoji}); English has no prefix
-      const base = locale === 'es' ? 'https://playquestday.com/es' : 'https://playquestday.com';
-      const quests = ['revela', 'percent', 'emoji'].map((q) => `${base}/${q}`);
       if (device === 'desktop') {
         // the column the site lives in, from its header to under the third card
         await save(page, 'questday', 'board-desktop', locale, { x: 420, y: 0, width: 600, height: 712 });
       } else {
-        for (const [id, re] of [['percent-phone', /percent\/?$/], ['revela-phone', /revela\/?$/], ['emoji-phone', /emoji\/?$/]] as const) {
-          const href = quests.find((h) => re.test(h));
-          if (!href) throw new Error(`QuestDay ${locale}: no link to ${id} on the board`);
-          await page.goto(href, { waitUntil: 'networkidle' });
+        for (const [id, route] of [['percent-phone', 'percent'], ['revela-phone', 'revela'], ['emoji-phone', 'emoji']] as const) {
+          await open(page, `${base}/${route}`);
           await page.waitForTimeout(1200);
           await save(page, 'questday', id, locale);
         }
@@ -86,15 +102,17 @@ async function questday(browser: Browser) {
 
 // ── SakurAI ────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function sakurai(browser: Browser) {
+  const dropToast = (page: Page) =>
+    page.evaluate(() => document.querySelectorAll('[class*=lang-hint], [class*=lang-toast], [class*=lang-banner]').forEach((el) => el.remove()));
   for (const locale of ['es', 'en'] as const) {
     const url = locale === 'es' ? 'https://www.getsakurai.com/es/' : 'https://www.getsakurai.com/';
     for (const device of ['desktop', 'phone'] as const) {
       // motion on: the demo plays its conversation (question, then the answer); it is captured once it has finished
       const ctx = await browser.newContext({ ...(device === 'phone' ? PHONE : DESKTOP), locale: locale === 'es' ? 'es-ES' : 'en-GB' });
       const page = await ctx.newPage();
-      await page.goto(url, { waitUntil: 'networkidle' });
-      // the language hint toast, if any, is closed so it never sits over a capture
-      await page.evaluate(() => document.querySelectorAll('[class*=lang-hint], [class*=lang-toast], [class*=lang-banner]').forEach((el) => el.remove()));
+      await open(page, url);
+      // the language hint toast, if any, is removed so it never sits over a capture
+      await dropToast(page);
       const demo = page.locator('#hero-browser-mock');
       await demo.scrollIntoViewIfNeeded();
       await page.waitForTimeout(9000);
@@ -116,7 +134,7 @@ async function sakurai(browser: Browser) {
           window.scrollBy(0, el.getBoundingClientRect().top - 28);
         });
         await page.waitForTimeout(800);
-        await page.evaluate(() => document.querySelectorAll('[class*=lang-hint], [class*=lang-toast], [class*=lang-banner]').forEach((el) => el.remove()));
+        await dropToast(page);
         await save(page, 'sakurai', 'widget-phone', locale);
       }
       await ctx.close();
@@ -127,23 +145,38 @@ async function sakurai(browser: Browser) {
 // ── Rally Voley ────────────────────────────────────────────────────────────────────────────────────────────────────
 async function openSample(ctx: BrowserContext) {
   const page = await ctx.newPage();
-  await page.goto(`http://localhost:${RALLY_PORT}/`, { waitUntil: 'networkidle' });
+  await open(page, `http://localhost:${RALLY_PORT}/`);
   await page.getByTestId('demo-btn').click();
   await page.waitForURL(/informe/);
   await page.waitForTimeout(1200);
   return page;
 }
 
-async function rallyVoley(browser: Browser) {
-  if (!existsSync(RALLY_OUT)) throw new Error(`No Rally Voley build at ${RALLY_OUT} (run npm run build there)`);
-  const server = spawn('npx', ['serve', RALLY_OUT, '-l', String(RALLY_PORT), '--no-clipboard'], { stdio: 'ignore' });
-  try {
-    for (let i = 0; i < 60; i++) {
-      try {
-        if ((await fetch(`http://localhost:${RALLY_PORT}/`)).ok) break;
-      } catch {}
-      await new Promise((r) => setTimeout(r, 500));
+async function waitForServer(url: string, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      // not listening yet
     }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`${url} did not answer within ${timeoutMs / 1000} s`);
+}
+
+async function rallyVoley(browser: Browser) {
+  const rallyOut = process.env.RALLY_OUT;
+  if (!rallyOut || !existsSync(path.join(rallyOut, 'index.html'))) {
+    throw new Error('Set RALLY_OUT to the folder of Rally Voley\'s static build (its `npm run build` output)');
+  }
+  // the serve binary itself (not npx), in its own process group: stopping the group stops the server
+  const server = spawn(SERVE, [rallyOut, '-l', String(RALLY_PORT), '--no-clipboard'], { stdio: 'ignore', detached: true });
+  const stop = () => {
+    if (server.pid && server.exitCode === null) process.kill(-server.pid, 'SIGTERM');
+  };
+  try {
+    await waitForServer(`http://localhost:${RALLY_PORT}/`);
     const settings = { reducedMotion: 'reduce', serviceWorkers: 'block', locale: 'es-ES' } as const;
 
     const desk = await browser.newContext({ ...DESKTOP, ...settings });
@@ -153,7 +186,6 @@ async function rallyVoley(browser: Browser) {
 
     const ctx = await browser.newContext({ ...PHONE, ...settings });
     const page = await openSample(ctx);
-    await save(page, 'rally-voley', 'report-phone-full', null);
     for (const [tab, id] of [['Rotaciones', 'rotations-phone'], ['Puntos', 'points-phone']] as const) {
       await page.getByRole('tab', { name: tab }).or(page.getByRole('button', { name: tab })).first().click();
       await page.waitForTimeout(900);
@@ -168,26 +200,36 @@ async function rallyVoley(browser: Browser) {
           req.onsuccess = () => {
             const db = req.result;
             const tx = db.transaction('matches', 'readwrite');
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error ?? new Error('the court transaction was aborted'));
             const store = tx.objectStore('matches');
             const all = store.getAll();
+            all.onerror = () => reject(all.error);
             all.onsuccess = () => {
-              const sample = all.result.find((m: { demo?: boolean }) => m.demo);
-              let points = 0;
-              const cut = sample.events.findIndex((e: { type: string }) => e.type === 'point' && ++points === 23);
-              const id = 'case-court';
-              store.put({ ...sample, id, status: 'in_progress', events: sample.events.slice(0, cut + 1) });
-              tx.oncomplete = () => resolve(id);
+              try {
+                const sample = all.result.find((m: { demo?: boolean }) => m.demo);
+                if (!sample) throw new Error('no sample match in the app');
+                let points = 0;
+                const cut = sample.events.findIndex((e: { type: string }) => e.type === 'point' && ++points === 23);
+                if (cut < 0) throw new Error('the sample match has fewer than 23 points');
+                const id = 'case-court';
+                store.put({ ...sample, id, status: 'in_progress', events: sample.events.slice(0, cut + 1) });
+                tx.oncomplete = () => resolve(id);
+              } catch (error) {
+                tx.abort();
+                reject(error);
+              }
             };
           };
         }),
     );
-    await page.goto(`http://localhost:${RALLY_PORT}/partido/?id=${courtId}`, { waitUntil: 'networkidle' });
+    await open(page, `http://localhost:${RALLY_PORT}/partido/?id=${courtId}`);
     await page.getByTestId('court-view').waitFor();
     await page.waitForTimeout(900);
     await save(page, 'rally-voley', 'court-phone', null);
     await ctx.close();
   } finally {
-    server.kill('SIGTERM');
+    stop();
   }
 }
 
@@ -197,6 +239,7 @@ async function optimize(slug: ProductSlug) {
   for (const shot of [hero.desktop, hero.phone, ...body] as CaseShot[]) {
     for (const locale of shot.localized ? (['es', 'en'] as const) : [null]) {
       const src = rawPath(slug, shot.id, locale);
+      if (!existsSync(src)) throw new Error(`No raw capture at ${path.relative(process.cwd(), src)}`);
       await mkdir(path.join(PUB, 'cases', slug), { recursive: true });
       for (const width of shot.widths) {
         const height = Math.round((width * shot.height) / shot.width);
@@ -223,6 +266,7 @@ if (!optimizeOnly) {
   } finally {
     await browser.close();
   }
+  console.log('Captured. Now check every new file against its alt (messages caseStudies.*.shots) in es, ca and en.');
 }
 for (const slug of targets) {
   console.log(`Optimising ${slug}…`);

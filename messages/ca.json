@@ -171,10 +171,10 @@
       ],
       "stackNote": "Next.js 16 i React 19 sobre Cloudflare Workers, amb D1 com a base de dades. GSAP per a l’animació, next-intl per als dos idiomes, l’SDK d’Embedded Apps de Discord per a l’activitat, i Vitest i Playwright per a les proves.",
       "shots": {
-        "board-desktop": "La portada de QuestDay a l’escriptori: el logo, el dia 341 i les tres missions del dia com a targetes de colors subjectes amb cinta, Revela en rosa, Adivina el % en blau i Emoji en verd llima, cadascuna amb el seu botó Jugar.",
-        "percent-phone": "Adivina el % al mòbil, intent 1 de 4: la pregunta «¿Qué % de jugadores de Metal Gear Solid V: The Phantom Pain ha desmantelado un arma nuclear?», un control lliscant al 50 % i el botó Adivinar.",
-        "revela-phone": "Revela al mòbil, intent 1 de 6: la primera pista, «Es un shooter en primera persona lanzado en octubre de 2016 para PC, PlayStation 4 y Xbox One», cinc pistes encara tancades, el cercador de videojocs i el botó «Saltar y ver otra pista».",
-        "emoji-phone": "Emoji al mòbil, intent 1 de 5: els dos primers emojis, un cor groc i una branca verda, quatre encara tancats, el cercador de videojocs i el botó «Saltar y ver otro emoji»."
+        "board-desktop": "La portada de QuestDay a l’escriptori: el logo, el número del dia i les tres missions com a targetes de colors subjectes amb cinta, Revela en rosa, Adivina el % en blau i Emoji en verd llima, cadascuna amb el seu botó Jugar.",
+        "percent-phone": "Adivina el % al mòbil: la missió del dia pregunta quin percentatge de jugadors d’un videojoc va aconseguir un assoliment; a sota, un control lliscant per respondre, que comença al 50 %, i el botó Adivinar.",
+        "revela-phone": "Revela al mòbil, en començar: la primera pista sobre el videojoc del dia en una targeta blanca, les altres cinc encara tancades, un cercador de videojocs i el botó per saltar i veure una altra pista.",
+        "emoji-phone": "Emoji al mòbil, en començar: els primers emojis del videojoc del dia en targetes blanques, la resta encara tancats, un cercador de videojocs i el botó per saltar i veure un altre emoji."
       }
     },
     "sakurai": {
@@ -203,9 +203,9 @@
       "stackNote": "NestJS amb MongoDB (Mongoose) i Google Gemini per al xat, els embeddings i les eines. El tauler i el widget són Angular. L’API funciona a Railway, el tauler i la landing a Vercel, i GitHub Actions compila i prova les dues parts a cada canvi que arriba a main.",
       "caption": "La demo de la seva landing, getsakurai.com: el widget responent en una botiga d’exemple.",
       "shots": {
-        "demo-desktop": "La demo de getsakurai.com a l’escriptori: la finestra d’una botiga d’exemple, yourstore.com, amb el widget de SakurAI obert. Després de «¡Hola! ¿En qué puedo ayudarte?» arriba la pregunta «¿Cuál es vuestra política de devoluciones?» i la resposta «Las devoluciones son gratuitas en 30 días. Visita tu página de pedidos para iniciarla.»",
-        "widget-phone": "La mateixa demo en un mòbil: el panell del widget, «Respuestas automáticas», amb la pregunta sobre devolucions i la seva resposta; a sota comença «Todo desde un solo panel» i, a la cantonada, el botó amb la flor que obre el xat.",
-        "panel-desktop": "La secció «Todo desde un solo panel» de getsakurai.com: la targeta Conocimiento, «Sube documentos o deja que lea tu sitio», amb una base de coneixement de 5 fonts (FAQ.pdf, Product guide.docx, Return policy.txt, Shipping policy.pdf i yourstore.com · 24 páginas) i «Asistente entrenado y listo»."
+        "demo-desktop": "La demo de getsakurai.com a l’escriptori: la finestra d’una botiga d’exemple amb el widget de SakurAI obert, «Respuestas automáticas»: una salutació, la pregunta d’un client sobre la botiga i la resposta del widget.",
+        "widget-phone": "La mateixa demo en un mòbil: el panell del widget amb la pregunta del client i la resposta; a sota comença la secció de la landing sobre el panell i, a la cantonada, el botó amb la flor que obre el xat.",
+        "panel-desktop": "La secció de getsakurai.com que mostra el panell: la targeta Conocimiento, amb els documents i el web d’una botiga d’exemple com a fonts, cadascuna marcada, i l’assistent entrenat i a punt."
       }
     },
     "rallyVoley": {

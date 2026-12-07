@@ -4,6 +4,9 @@ import type { ProjectSlug } from './projects';
  * The real captures a product's case page is built from (Task 7). scripts/capture-cases.ts takes them from the
  * product itself (the live site, or the app's own build for Rally Voley) at fixed viewports, and writes each one at
  * its `widths` in AVIF and WebP under public/cases/<slug>/. Nothing here is a mock-up: every file is a screenshot.
+ *
+ * Each capture's alt is in messages/{es,ca,en}.json, caseStudies.<product>.shots.<id>, and describes these exact files
+ * (in terms that hold from one day to the next). A re-capture (the script's --recapture) means checking every alt again.
  */
 
 export type ProductSlug = Extract<ProjectSlug, 'questday' | 'sakurai' | 'rally-voley'>;

@@ -171,10 +171,10 @@
       ],
       "stackNote": "Next.js 16 y React 19 sobre Cloudflare Workers, con D1 como base de datos. GSAP para la animación, next-intl para los dos idiomas, el SDK de Embedded Apps de Discord para la actividad, y Vitest y Playwright para las pruebas.",
       "shots": {
-        "board-desktop": "La portada de QuestDay en escritorio: el logo, el día 341 y las tres misiones del día como tarjetas de colores sujetas con cinta, Revela en rosa, Adivina el % en azul y Emoji en verde lima, cada una con su botón Jugar.",
-        "percent-phone": "Adivina el % en el móvil, intento 1 de 4: la pregunta «¿Qué % de jugadores de Metal Gear Solid V: The Phantom Pain ha desmantelado un arma nuclear?», un deslizador en el 50 % y el botón Adivinar.",
-        "revela-phone": "Revela en el móvil, intento 1 de 6: la primera pista, «Es un shooter en primera persona lanzado en octubre de 2016 para PC, PlayStation 4 y Xbox One», cinco pistas aún cerradas, el buscador de videojuegos y el botón «Saltar y ver otra pista».",
-        "emoji-phone": "Emoji en el móvil, intento 1 de 5: los dos primeros emojis, un corazón amarillo y una rama verde, cuatro aún cerrados, el buscador de videojuegos y el botón «Saltar y ver otro emoji»."
+        "board-desktop": "La portada de QuestDay en escritorio: el logo, el número del día y las tres misiones como tarjetas de colores sujetas con cinta, Revela en rosa, Adivina el % en azul y Emoji en verde lima, cada una con su botón Jugar.",
+        "percent-phone": "Adivina el % en el móvil: la misión del día pregunta qué porcentaje de jugadores de un videojuego consiguió un logro; debajo, un deslizador para responder, que empieza en el 50 %, y el botón Adivinar.",
+        "revela-phone": "Revela en el móvil, al empezar: la primera pista sobre el videojuego del día en una tarjeta blanca, las otras cinco aún cerradas, un buscador de videojuegos y el botón para saltar y ver otra pista.",
+        "emoji-phone": "Emoji en el móvil, al empezar: los primeros emojis del videojuego del día en tarjetas blancas, los demás aún cerrados, un buscador de videojuegos y el botón para saltar y ver otro emoji."
       }
     },
     "sakurai": {
@@ -203,9 +203,9 @@
       "stackNote": "NestJS con MongoDB (Mongoose) y Google Gemini para el chat, los embeddings y las herramientas. El panel y el widget son Angular. La API corre en Railway, el panel y la landing en Vercel, y GitHub Actions compila y prueba las dos partes en cada cambio que llega a main.",
       "caption": "La demo de su landing, getsakurai.com: el widget respondiendo en una tienda de ejemplo.",
       "shots": {
-        "demo-desktop": "La demo de getsakurai.com en escritorio: la ventana de una tienda de ejemplo, yourstore.com, con el widget de SakurAI abierto. Tras «¡Hola! ¿En qué puedo ayudarte?» llega la pregunta «¿Cuál es vuestra política de devoluciones?» y la respuesta «Las devoluciones son gratuitas en 30 días. Visita tu página de pedidos para iniciarla.»",
-        "widget-phone": "La misma demo en un móvil: el panel del widget, «Respuestas automáticas», con la pregunta sobre devoluciones y su respuesta; debajo empieza «Todo desde un solo panel» y, en la esquina, el botón con la flor que abre el chat.",
-        "panel-desktop": "La sección «Todo desde un solo panel» de getsakurai.com: la tarjeta Conocimiento, «Sube documentos o deja que lea tu sitio», con una base de conocimiento de 5 fuentes (FAQ.pdf, Product guide.docx, Return policy.txt, Shipping policy.pdf y yourstore.com · 24 páginas) y «Asistente entrenado y listo»."
+        "demo-desktop": "La demo de getsakurai.com en escritorio: la ventana de una tienda de ejemplo con el widget de SakurAI abierto, «Respuestas automáticas»: un saludo, la pregunta de un cliente sobre la tienda y la respuesta del widget.",
+        "widget-phone": "La misma demo en un móvil: el panel del widget con la pregunta del cliente y su respuesta; debajo empieza la sección de la landing sobre el panel y, en la esquina, el botón con la flor que abre el chat.",
+        "panel-desktop": "La sección de getsakurai.com que enseña el panel: la tarjeta Conocimiento, con los documentos y la web de una tienda de ejemplo como fuentes, cada una marcada, y el asistente entrenado y listo."
       }
     },
     "rallyVoley": {
