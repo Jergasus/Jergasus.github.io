@@ -679,6 +679,9 @@
   }
 
   .film-hud__leader {
+    /* a thin washi halo under the sumi line: it stays visible where it crosses a dark site (review 5c, m8). On the
+     * <svg> itself, not its path: every engine paints a CSS filter on the element (halo.spec checks pixels in WebKit). */
+    filter: drop-shadow(0 0 1px var(--washi-chip)) drop-shadow(0 0 0.5px var(--washi-chip));
     position: absolute;
     left: 0;
     bottom: 0;
@@ -689,8 +692,6 @@
 
   .film-hud__leader path {
     fill: none;
-    /* a thin washi halo under the sumi line: it stays visible where it crosses a dark site (review 5c, m8) */
-    filter: drop-shadow(0 0 1px var(--washi-chip)) drop-shadow(0 0 0.5px var(--washi-chip));
     stroke: var(--hud-ink);
     stroke-width: 1.5;
     stroke-linecap: round;

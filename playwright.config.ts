@@ -26,7 +26,8 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'], ...gpu }, grepInvert: /@perf/ },
     // Every iOS browser is WebKit, and its session history differs: the live site's
     // history tests (tagged @history: the live site's and the stall stories') run there too.
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /(alive|shop)\.spec\.ts$/, grep: /@history/ },
+    // (and the build HUD's washi halo: a CSS filter WebKit must paint, halo.spec.ts, @webkit)
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /(alive|shop|halo)\.spec\.ts$/, grep: /@history|@webkit/ },
     ...perf,
   ],
 });

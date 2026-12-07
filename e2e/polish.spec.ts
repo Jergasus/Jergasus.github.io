@@ -92,7 +92,7 @@ for (const { name, viewport, layout, size } of SIZES) {
     }
     // Review 5c m8: the sumi leader and the dot's ring carry a washi halo, so they read over Le Tigre's near-black page.
     const halo = await hud.evaluate((el) => ({
-      leader: getComputedStyle(el.querySelector('.film-hud__leader path')!).filter,
+      leader: getComputedStyle(el.querySelector('.film-hud__leader')!).filter,
       dot: getComputedStyle(el.querySelector('.film-hud__dot')!).boxShadow,
     }));
     expect(halo.leader).toContain('drop-shadow');
