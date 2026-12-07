@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
-import { ArrowUpIcon } from '@phosphor-icons/react/ssr';
+import { ArrowLeftIcon } from '@phosphor-icons/react/ssr';
 import { SITE_NAME } from '@/content/site';
 import type { Locale } from '@/i18n/routing';
 import { Bio, Building, Channels } from './AboutParts';
@@ -15,8 +15,10 @@ export async function PondPanel({ locale, children }: { locale: Locale; children
   const t = await getTranslations({ locale, namespace: 'film.pond' });
   return (
     <div data-pond-panel className="pond-panel">
-      <button type="button" data-pond-close className="pond-close" aria-label={t('close')} title={t('close')}>
-        <ArrowUpIcon aria-hidden="true" size={22} weight="bold" />
+      {/* its own icon and its words in view (Task 6d, item 8: the bar's ↑ means "back to the start") */}
+      <button type="button" data-pond-close className="pond-close">
+        <ArrowLeftIcon aria-hidden="true" size={20} weight="bold" />
+        <span>{t('close')}</span>
       </button>
       <section id="estanque" aria-labelledby="pond-heading" className="pond-about">
         <h2 id="pond-heading" tabIndex={-1} className="pond-about__name">

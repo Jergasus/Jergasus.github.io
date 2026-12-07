@@ -1861,17 +1861,25 @@ html[data-pond] :is([data-dock], .hub-bar, .hub-overlay) {
 }
 
 html[data-pond] .pond-close {
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   position: sticky;
   top: 0;
   margin-left: auto;
-  width: 2.75rem;
-  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem 0 0.9rem;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.12);
   color: var(--paper);
+  font: 700 0.9375rem/1 var(--ff-text), system-ui, sans-serif;
   z-index: 1;
+}
+
+/* (the panel is a column: the close keeps its own width, at the right) */
+html[data-pond] .pond-panel > .pond-close {
+  display: flex;
+  width: max-content;
 }
 
 html[data-pond] .pond-about {

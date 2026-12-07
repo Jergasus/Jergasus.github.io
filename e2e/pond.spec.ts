@@ -147,6 +147,20 @@ test.describe('@webkit surfacing after a tap dive gives the plaza back whole', (
   }
 });
 
+// Task 6d, item 8: the pond's close says what it does, in words, with its own icon (the bar's ↑ is "back to the start").
+test('the pond\'s close is labelled in words, not the bar\'s ↑', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await atPlaza(page);
+  await dive(page);
+  const close = page.locator('[data-pond-close]');
+  await expect(close).toBeVisible();
+  await expect(close).toHaveText(LOCALES[0].m.film.pond.close);
+  const icon = await close.locator('svg').innerHTML();
+  const top = await page.locator('[data-hub-top] svg').first().innerHTML();
+  expect(icon).not.toBe(top);
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
 test('the pond is in the plaza\'s keyboard list: Enter dives, and surfacing gives the focus back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);
