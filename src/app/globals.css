@@ -1472,13 +1472,23 @@
      * the compositor, with no first raster mid-motion) */
     opacity: var(--chrome-unseen);
     pointer-events: none;
-    will-change: opacity;
-    transition: opacity 200ms var(--ease-out);
+    /* (Task 6d: unseen, it also waits just below the view, so its words are never the page's largest paint: at
+     * opacity 0.002 they counted, and took the LCP from the name. Still rastered there, so going live is still only
+     * a compositor change; it moves into place at once and fades in, and on the way out moves after its fade.) */
+    translate: 0 calc(100% + 1rem);
+    will-change: opacity, translate;
+    transition:
+      opacity 200ms var(--ease-out),
+      translate 0s linear 200ms;
   }
 
   html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
     opacity: 1;
     pointer-events: auto;
+    translate: 0 0;
+    transition:
+      opacity 200ms var(--ease-out),
+      translate 0s;
   }
 
   /* the band's brushed top edge: a dry sumi stroke along it, ragged against the washi (part of the band's one layer) */
