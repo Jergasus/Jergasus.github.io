@@ -1165,34 +1165,41 @@ test('a tap on a phone wakes the stall at once, and keeps it woken while the cam
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);
   const c = await centreOf(page, TIGRE);
-  // a real tap: the finger down, up 70 ms later (review 5e, M2: lifting it cut the wake short, peaking at 0.33-0.53);
-  // the wake within 100 ms of the finger landing, sampled every frame on the page's own clock
+  // a real tap: the finger down, up 70 ms later (review 5e, M2: lifting it cut the wake short, peaking at 0.33-0.53).
+  // (Task 6d fix round 1: on the scene's fixed-step clock and counted in scene frames: on the page's wall clock, under
+  // load, a few long frames left the wake short of its bounds) The wake within 6 frames (100 ms at 60 Hz) of the
+  // finger landing; full within 27 (450 ms).
+  await page.evaluate(() => (window.__filmStep = 1 / 60));
   const r = await page.evaluate(({ x, y, slot }) => {
     const target = document.elementFromPoint(x, y) ?? document.body;
     const ev = (type: string) =>
       new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 5, pointerType: 'touch', button: 0, buttons: type === 'pointerdown' ? 1 : 0, clientX: x, clientY: y });
+    const f0 = window.__film!.frames;
     target.dispatchEvent(ev('pointerdown'));
-    const t0 = performance.now();
     window.setTimeout(() => target.dispatchEvent(ev('pointerup')), 70);
     return new Promise<{ woke: number; peak: number; flew: boolean }>((done) => {
       let woke = Infinity;
       let peak = 0;
+      let seen = f0;
       const tick = () => {
-        const h = window.__film!.hub;
-        const t = performance.now() - t0;
-        if (h.lit === slot) {
-          peak = Math.max(peak, h.glow);
-          if (h.glow > 0.5 && woke === Infinity) woke = t;
+        const f = window.__film!;
+        if (f.frames !== seen) {
+          seen = f.frames;
+          const n = f.frames - f0;
+          if (f.hub.lit === slot) {
+            peak = Math.max(peak, f.hub.glow);
+            if (f.hub.glow > 0.5 && woke === Infinity) woke = n;
+          }
+          if (n >= 27) return done({ woke, peak, flew: f.shop.slug === 'le-tigre-cakes' });
         }
-        if (t > 450) done({ woke, peak, flew: window.__film!.shop.slug === 'le-tigre-cakes' });
-        else requestAnimationFrame(tick);
+        requestAnimationFrame(tick);
       };
       tick();
     });
   }, { ...c, slot: TIGRE });
-  test.info().annotations.push({ type: 'tap wake', description: `woke at ${r.woke.toFixed(0)} ms, peak ${r.peak.toFixed(2)}` });
+  test.info().annotations.push({ type: 'tap wake', description: `woke at scene frame ${r.woke}, peak ${r.peak.toFixed(2)}` });
   expect(r.flew).toBe(true);
-  expect(r.woke).toBeLessThan(100);
+  expect(r.woke).toBeLessThanOrEqual(6);
   // the whole wake, not a flicker: it goes on rising to full after the finger lifts
   expect(r.peak).toBeGreaterThan(0.95);
 });

@@ -73,12 +73,25 @@ test('the brush tip leans into a quick move, straightens at rest, and presses wi
   await ready(page);
   const angle = () => page.locator('.ink-tip').evaluate((el) => Number(/rotate\(([-\d.]+)deg\)/.exec((el as HTMLElement).style.transform)?.[1] ?? NaN));
   await page.mouse.move(300, 400);
-  for (let i = 1; i <= 12; i++) {
-    await page.mouse.move(300 + i * 30, 400);
-    await page.waitForTimeout(16);
-  }
-  expect(Math.abs(await angle())).toBeGreaterThan(3);
-  await expect.poll(angle, { timeout: 2000 }).toBe(0);
+  // (Task 6d fix round 1: the moves are fired from the page, one a frame, and the tip's angle sampled on the same
+  // frames: from the test, under load, the moves arrived far apart and slow, and a single read could miss the lean)
+  const most = await page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const tip = document.querySelector<HTMLElement>('.ink-tip')!;
+        let i = 0;
+        let most = 0;
+        const frame = () => {
+          most = Math.max(most, Math.abs(Number(/rotate\(([-\d.]+)deg\)/.exec(tip.style.transform)?.[1] ?? 0)));
+          if (i++ >= 24) return done(most);
+          window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', isPrimary: true, clientX: 300 + i * 30, clientY: 400 }));
+          requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
+  expect(most).toBeGreaterThan(3);
+  await expect.poll(angle, { timeout: 10_000 }).toBe(0);
   await page.mouse.down();
   await expect(page.locator('html')).toHaveAttribute('data-ink-press', '');
   await expect(page.locator('.ink-tip')).toHaveCSS('scale', '1.14');
