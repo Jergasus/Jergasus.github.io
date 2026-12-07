@@ -2315,3 +2315,39 @@ html:is([data-stage="static"], [data-stage="failed"]) {
     font-size: 12px;
   }
 }
+
+/*
+ * Task 7: each card of the work list (/trabajos/) wears its case page's accent, so the list and the pages agree: the
+ * client's own colour for a business, the product world's for a product (src/features/case/case.css). A ring round
+ * the screenshot and the case link's underline; every accent is 3.7:1 or more on the list's navy.
+ *
+ * The product worlds' grounds and accents are named here once: case.css builds each world on them, the case page
+ * rings its WhatsApp pill in the ground, and the list takes the accent.
+ */
+:root {
+  --world-questday: #ffe14d;
+  --world-sakurai: #1b1917;
+  --world-sakurai-accent: #e48aa8;
+  --world-rally-voley: #121110;
+  --world-rally-voley-accent: #63c2b8;
+  /* Le Tigre's neon pink: the plum block's own --hi (scoped to [data-backdrop="plum"] above) */
+  --world-le-tigre-cakes-accent: #ff63c6;
+}
+
+[data-works] [data-work] {
+  --work-accent: var(--fg-soft);
+}
+[data-works] [data-work="le-tigre-cakes"] { --work-accent: var(--world-le-tigre-cakes-accent); }
+[data-works] [data-work="los-3-toboganes"] { --work-accent: var(--bd-terracotta); }
+[data-works] [data-work="questday"] { --work-accent: var(--world-questday); }
+[data-works] [data-work="sakurai"] { --work-accent: var(--world-sakurai-accent); }
+[data-works] [data-work="rally-voley"] { --work-accent: var(--world-rally-voley-accent); }
+
+[data-works] .works-card__shot img {
+  box-shadow: 0 0 0 3px var(--work-accent);
+}
+
+[data-works] .works-card__links a[href*="/work/"] {
+  text-decoration-color: var(--work-accent);
+  text-decoration-thickness: 2px;
+}

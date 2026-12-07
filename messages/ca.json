@@ -169,7 +169,13 @@
           "body": "Un Worker a part, fet amb Hono, atén Discord: verifica la signatura de cada interacció, desa cada intent al servidor perquè ningú no pugui falsejar el resultat i dibuixa la imatge del resum diari. Comparteix la base de dades D1 amb el web."
         }
       ],
-      "stackNote": "Next.js 16 i React 19 sobre Cloudflare Workers, amb D1 com a base de dades. GSAP per a l’animació, next-intl per als dos idiomes, l’SDK d’Embedded Apps de Discord per a l’activitat, i Vitest i Playwright per a les proves."
+      "stackNote": "Next.js 16 i React 19 sobre Cloudflare Workers, amb D1 com a base de dades. GSAP per a l’animació, next-intl per als dos idiomes, l’SDK d’Embedded Apps de Discord per a l’activitat, i Vitest i Playwright per a les proves.",
+      "shots": {
+        "board-desktop": "La portada de QuestDay a l’escriptori: el logo, el número del dia i les tres missions com a targetes de colors subjectes amb cinta, Revela en rosa, Adivina el % en blau i Emoji en verd llima, cadascuna amb el seu botó Jugar.",
+        "percent-phone": "Adivina el % al mòbil: la missió del dia pregunta quin percentatge de jugadors d’un videojoc va aconseguir un assoliment; a sota, un control lliscant per respondre, que comença al 50 %, i el botó Adivinar.",
+        "revela-phone": "Revela al mòbil, en començar: la primera pista sobre el videojoc del dia en una targeta blanca, les altres cinc encara tancades, un cercador de videojocs i el botó per saltar i veure una altra pista.",
+        "emoji-phone": "Emoji al mòbil, en començar: els primers emojis del videojoc del dia en targetes blanques, la resta encara tancats, un cercador de videojocs i el botó per saltar i veure un altre emoji."
+      }
     },
     "sakurai": {
       "title": "SakurAI: un xat amb IA que respon amb el contingut de cada web",
@@ -194,7 +200,13 @@
           "body": "L’agent pot tornar a llegir el web cada setmana o cada mes. Un únic rellotge per hora pregunta quins agents toquen, en lloc d’una tasca programada per agent; a la tercera fallada seguida avisa el propietari per correu i a la cinquena deixa d’intentar-ho."
         }
       ],
-      "stackNote": "NestJS amb MongoDB (Mongoose) i Google Gemini per al xat, els embeddings i les eines. El tauler i el widget són Angular. L’API funciona a Railway, el tauler i la landing a Vercel, i GitHub Actions compila i prova les dues parts a cada canvi que arriba a main."
+      "stackNote": "NestJS amb MongoDB (Mongoose) i Google Gemini per al xat, els embeddings i les eines. El tauler i el widget són Angular. L’API funciona a Railway, el tauler i la landing a Vercel, i GitHub Actions compila i prova les dues parts a cada canvi que arriba a main.",
+      "caption": "La demo de la seva landing, getsakurai.com: el widget responent en una botiga d’exemple.",
+      "shots": {
+        "demo-desktop": "La demo de getsakurai.com a l’escriptori: la finestra d’una botiga d’exemple amb el widget de SakurAI obert, «Respuestas automáticas»: una salutació, la pregunta d’un client sobre la botiga i la resposta del widget.",
+        "widget-phone": "La mateixa demo en un mòbil: el panell del widget amb la pregunta del client i la resposta; a sota comença la secció de la landing sobre el panell i, a la cantonada, el botó amb la flor que obre el xat.",
+        "panel-desktop": "La secció de getsakurai.com que mostra el panell: la targeta Conocimiento, amb els documents i el web d’una botiga d’exemple com a fonts, cadascuna marcada, i l’assistent entrenat i a punt."
+      }
     },
     "rallyVoley": {
       "title": "Rally Voley: estadístiques de vòlei en directe",
@@ -219,7 +231,14 @@
           "body": "Per entrar no cal correu ni contrasenya: hi ha un codi per veure i un altre per anotar, desats només com a hash amb clau (HMAC). Les plantilles desen el dorsal, el nom de pila i la posició, res més."
         }
       ],
-      "stackNote": "Next.js 16 en exportació estàtica, Dexie sobre IndexedDB al mòbil i un Worker de Cloudflare amb D1 per sincronitzar. GSAP per al moviment, que respecta la preferència de moviment reduït, i Vitest i Playwright per a les proves."
+      "stackNote": "Next.js 16 en exportació estàtica, Dexie sobre IndexedDB al mòbil i un Worker de Cloudflare amb D1 per sincronitzar. GSAP per al moviment, que respecta la preferència de moviment reduït, i Vitest i Playwright per a les proves.",
+      "caption": "Captures de l’app amb el seu partit d’exemple.",
+      "shots": {
+        "report-desktop": "L’informe de Rally Voley a l’escriptori, amb el partit d’exemple de l’app: «Partido terminado», Equipo de ejemplo 3, Rival de ejemplo 2, els cinc sets (24–26, 25–23, 25–22, 19–25 i 15–13) i el primer que va decidir el partit: molts punts regalats, un 34 %, 37 de 109 punts del rival són errades pròpies.",
+        "court-phone": "La pista de Rally Voley al mòbil a mig primer set del partit d’exemple: 13–10 al marcador, la meitat del rival a dalt i, sota la xarxa, les sis posicions de l’equip com a botons grans amb el dorsal i el lloc (6 punta, 3 oposat, 2 central, 10 lliure pel 5, 1 col·locador i 4 al servei); a sota, «Remate del 2 · 13–10», Deshacer i la ratxa de punts.",
+        "rotations-phone": "La pestanya Rotaciones de l’informe d’exemple: el balanç de punts a favor i en contra de cada rotació, de R1 a R6 (+7, +3, −3, −1, −12 i +5), amb R5 destacada, i el seu detall: 15–27 i la pista amb qui era a cada posició.",
+        "points-phone": "La pestanya Puntos de l’informe d’exemple: els cinc sets com a pestanyes, la gràfica de la diferència de marcador del primer set (24–26), la millor ratxa de cada equip (5 i 4) i les ratxes de tres punts o més."
+      }
     }
   },
   "home": {
