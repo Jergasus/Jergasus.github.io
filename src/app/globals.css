@@ -869,6 +869,13 @@
   html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock] {
     will-change: opacity;
   }
+  /* Before the film's script runs (JavaScript on, no stage yet: FirstPaint.tsx), the pill and the hub bar are not
+   * shown and not in the tab order: they are the film's, and its script places them (Task 6d, item 2, N1: the pill
+   * showed over the opening until hydration, the bar's links were tabbable). Without JavaScript, or on the calm page,
+   * this never applies. */
+  html[data-js]:has(.film):not([data-stage]) :is([data-dock], .hub-bar) {
+    visibility: hidden;
+  }
   html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]),
   html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) * {
     pointer-events: none;

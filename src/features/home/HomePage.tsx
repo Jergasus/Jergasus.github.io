@@ -194,7 +194,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
       {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
       <noscript>
-        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-cue,.film-hud{display:none}[data-dock]{visibility:visible!important}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar,.hub-list{display:none}[data-calm-stalls]{display:block}.calm-stall__links>button{display:none}'}</style>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-cue,.film-hud{display:none}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar,.hub-list{display:none}[data-calm-stalls]{display:block}.calm-stall__links>button{display:none}'}</style>
       </noscript>
       <main aria-label={tFilm('label')}>
         <Film

@@ -254,6 +254,34 @@ test('without JavaScript the beats\' headings and the pond\'s name are set in th
   await context.close();
 });
 
+// Task 6d, item 2 (N1): with JavaScript on and the film to come (no reduced motion), before its script runs, the
+// WhatsApp pill is not shown and the hub bar's links are not in the tab order: hidden from the first paint. Under
+// reduced motion (the calm page) and without JavaScript, the pill is there.
+test('before the film\'s script runs, the pill is hidden and Tab never reaches the hub bar', async ({ page }) => {
+  await page.route('**/_next/static/chunks/*.js', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-js', '');
+  await expect(page.locator('html')).not.toHaveAttribute('data-stage', /.*/);
+  await expect(page.locator('[data-whatsapp-pill]')).toBeHidden();
+  const reached: string[] = [];
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab');
+    const inBar = await page.evaluate(() => !!document.activeElement?.closest('[data-hub-bar], [data-dock]'));
+    if (inBar) reached.push(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80) ?? ''));
+  }
+  expect(reached).toEqual([]);
+});
+for (const how of ['reduced motion', 'no JavaScript'] as const) {
+  test(`the pill shows from the first paint with ${how}`, async ({ browser }) => {
+    const context = await browser.newContext(how === 'no JavaScript' ? { javaScriptEnabled: false } : { reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    if (how === 'reduced motion') await page.route('**/_next/static/chunks/*.js', (route) => route.abort());
+    await page.goto('/');
+    await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
+    await context.close();
+  });
+}
+
 /* ------------------------------------------------------------ the film's ways out */
 
 test('no WebGL: the calm page, its stills, no canvas', async ({ page }) => {
