@@ -180,6 +180,24 @@ for (const viewport of [
   });
 }
 
+// Task 6d, item 6 (the owner's call): a clear, wordless scroll cue under the hanging scroll: a brushed stroke, seen,
+// breathing, gone at the first scroll; never the page's largest paint; none on the calm page.
+test('a clear brushed scroll cue under the scroll, gone at the first scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitReady(page);
+  const cue = page.locator('.film-cue');
+  await expect(cue).toBeVisible();
+  const box = (await cue.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(48);
+  expect(Number(await cue.evaluate((el) => getComputedStyle(el).opacity))).toBe(1);
+  // under the scroll, at the bottom middle
+  expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThan(2);
+  expect(box.y).toBeGreaterThan(900 * 0.8);
+  await page.mouse.wheel(0, 60);
+  await expect.poll(() => cue.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0);
+});
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
@@ -192,6 +210,7 @@ test.describe('reduced motion', () => {
     expect((await film(page))!.canvas).toBe(false);
     for (const beat of BEATS) await expect(page.locator(`#${beat.anchor} :is(h1, h2)`), beat.id).toBeVisible();
     await expect(page.locator('#inicio [data-calm-still="foot"]')).toBeVisible();
+    await expect(page.locator('.film-cue')).toBeHidden();
     await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
   });
 });

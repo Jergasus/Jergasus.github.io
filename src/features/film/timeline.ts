@@ -505,7 +505,8 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   out.pill = beat.id === 'hub' ? smoothstep(beat.from, beat.from + HUB_RAMP, p) : 0;
   const foot = BEAT_FOOT_END;
   out.name = 1 - smoothstep(0.25 * foot, 0.9 * foot, p);
-  out.cue = 1 - smoothstep(0.02 * foot, 0.3 * foot, p);
+  // the scroll cue: gone at the first scroll (~40 px: Task 6d, item 6)
+  out.cue = 1 - smoothstep(0.004 * foot, 0.045 * foot, p);
   out.idle = 0;
   out.outline = 0;
   out.depth = 0;

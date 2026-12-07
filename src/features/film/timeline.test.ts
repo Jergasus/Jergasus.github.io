@@ -132,6 +132,13 @@ describe.each(LAYOUT_NAMES)('frameAt: the journey, then the plaza (%s)', (layout
     expect(frameAt(beat('climb').from, layout).cue).toBe(0);
   });
 
+  // Task 6d, item 6: the cue leaves at the first scroll, within ~40 px (a film of RUN_VH x 900 px)
+  it('drops the scroll cue at the first scroll', () => {
+    const px = (n: number) => n / (FILM_HEIGHT_VH * 900 - 900);
+    expect(frameAt(px(2), layout).cue).toBe(1);
+    expect(frameAt(px(45), layout).cue).toBe(0);
+  });
+
   it('fills a given frame in place: no new objects or arrays', () => {
     const out = createFrame();
     const refs = [out.camera, out.camera.position, out.camera.target, out.snap, out.draw, out.flood];

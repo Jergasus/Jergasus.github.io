@@ -861,8 +861,13 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
         {stories}
       </div>
       <BuildHud strings={hud} />
+      {/* The scroll cue (Task 6d, item 6, the owner's call): a brushed downward stroke under the hanging scroll, no
+          words, breathing gently; gone at the first scroll (chrome.ts, frame.cue). */}
       <div ref={cue} className="film-cue" aria-hidden="true">
-        <span />
+        <svg viewBox="0 0 40 56" width="40" height="56" focusable="false">
+          <path d="M20.6 3.2c-.9 7.4-.4 16.8.3 26.1.3 4.1-.5 7.6-1.4 10.4" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" />
+          <path d="M7.4 33.8c4.3 4.9 8.4 9.8 12.2 16.3 3.6-6.8 7.9-12.4 13-17.4" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </div>
       {/* `?fps`: the frame rate, draw calls and progress, for checking a phone (the scene fills it). */}
       <div data-film-fps className="film-fps" aria-hidden="true" />
