@@ -357,5 +357,34 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   return a;
 }
 
+/**
+ * The hidden cut guaranteed in time as well as in scroll (Task 6c, motion audit 13): the full veil spans ~35 px of
+ * scroll at 1440×900 (~0.04 vh), which a hard flick's damped progress can step across in one frame, showing a frame of
+ * the far side through a thin veil. A frame that crosses CUT holds the veil whole for CUT_HOLD.frames frames and
+ * CUT_HOLD.s seconds, whichever is longer. A jump (a deep link, "↑") is not a crossing: it lands where it jumped.
+ */
+export const CUT_HOLD = { frames: 2, s: 0.05 } as const;
+export interface CutHold {
+  side: number;
+  frames: number;
+  s: number;
+  jumped: boolean;
+}
+export const createCutHold = (): CutHold => ({ side: 0, frames: 0, s: 0, jumped: false });
+/** One frame at u (dt s since the last): whether the veil must be whole now. Fills `h` in place. */
+export function holdCut(h: CutHold, u: number, dt: number): boolean {
+  const side = u < CUT ? -1 : 1;
+  if (h.side !== 0 && side !== h.side && !h.jumped) {
+    h.frames = CUT_HOLD.frames;
+    h.s = CUT_HOLD.s;
+  }
+  h.side = side;
+  h.jumped = false;
+  if (h.frames <= 0 && h.s <= 1e-6) return false;
+  h.frames--;
+  h.s -= dt;
+  return true;
+}
+
 /** A vertical fov (deg) that keeps a horizontal one on a view of `aspect`. */
 export const vfovFor = (hfov: number, aspect: number): number => deg(2 * Math.atan(Math.tan(rad(hfov) / 2) / aspect));

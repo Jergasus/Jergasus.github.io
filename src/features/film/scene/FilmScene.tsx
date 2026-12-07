@@ -33,7 +33,7 @@ import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
 import { shared } from '../ink/materials';
 import { Opening } from '../ink/opening';
-import { PAINT_R, SWAP, atmosphere, createInkPath, type InkPath } from '../ink/path';
+import { PAINT_R, SWAP, atmosphere, createCutHold, createInkPath, holdCut, type InkPath } from '../ink/path';
 import { washi } from '../ink/textures';
 import { buildInkWorld, loadInkAssets, type InkWorld } from '../ink/world';
 
@@ -166,8 +166,11 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   let ink: InkWorld | null = null;
   let path: InkPath | null = null;
   const atmo = atmosphere(1);
-  const setUniforms = (u: number, time: number) => {
+  /** The hidden cut guaranteed in time too (path.ts holdCut, Task 6c): a frame that crosses it is veiled whole. */
+  const cutHold = createCutHold();
+  const setUniforms = (u: number, time: number, dt = 0) => {
     atmosphere(u, atmo);
+    if (holdCut(cutHold, u, dt)) atmo.veil = 1;
     shared.uTime.value = time;
     shared.uRevealC.value.copy(camera.position);
     shared.uRevealR.value = atmo.revealR;
@@ -493,6 +496,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       if (filmState.snap) {
         filmState.p = filmState.target;
         filmState.snap = false;
+        cutHold.jumped = true;
       }
       if (filmState.p !== pSpring.x) {
         pSpring.x = filmState.p;
@@ -887,7 +891,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         // E2E only (inlined away in the deploy build): what of the world is drawn, and a held clock.
         const check = process.env.NEXT_PUBLIC_E2E === '1' ? filmState.inkCheck : null;
         if (check) ink?.show(check);
-        setUniforms(story || frame.plaza ? 1 : frame.seq, check && check.time >= 0 ? check.time : time);
+        setUniforms(story || frame.plaza ? 1 : frame.seq, check && check.time >= 0 ? check.time : time, dt);
         gl.render(scene, camera);
         if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';
       }

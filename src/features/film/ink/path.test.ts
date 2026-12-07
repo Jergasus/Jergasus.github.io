@@ -5,7 +5,7 @@ import { FILM_HEIGHT_VH, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH, tunedU } from '
 import { coverFov, hubPose } from '../hub';
 import { HANDOFF, POND } from '../plaza';
 import { createFrame, type CameraPose, type Layout } from '../timeline';
-import { CUT, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createInkPath, descentEase, toPlaza, type InkData } from './path';
+import { CUT, CUT_HOLD, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createCutHold, createInkPath, descentEase, holdCut, toPlaza, type InkData } from './path';
 
 /*
  * The ink journey's camera (spec §8i): a pure function of the journey's progress u. It pushes into the
@@ -369,5 +369,33 @@ describe('the atmosphere along the journey', () => {
   it('is pure and fills a given object in place', () => {
     const out = atmosphere(0.4);
     expect(atmosphere(0.4, atmosphere(0.9))).toEqual(out);
+  });
+});
+
+// Task 6c, motion audit 13: the full veil spans ~35 px of scroll; a flick can step across it in one frame. A frame
+// that crosses the cut is veiled whole for 2 frames and 50 ms at least, at any frame rate; a jump is not a crossing.
+describe('the hidden cut, held in time', () => {
+  const across = (hz: number, jumped = false) => {
+    const h = createCutHold();
+    holdCut(h, CUT - 0.05, 1 / hz);
+    h.jumped = jumped;
+    const held: boolean[] = [];
+    for (let i = 0; i < 12; i++) held.push(holdCut(h, CUT + 0.05 + i * 0.001, 1 / hz));
+    return held;
+  };
+  it('holds the veil whole for 2 frames and 50 ms, whichever is longer', () => {
+    expect(across(30).filter(Boolean)).toHaveLength(CUT_HOLD.frames);
+    expect(across(60).filter(Boolean)).toHaveLength(3);
+    expect(across(120).filter(Boolean)).toHaveLength(6);
+    expect(across(60)[0]).toBe(true);
+    // back the other way too
+    const h = createCutHold();
+    holdCut(h, CUT + 0.01, 1 / 60);
+    expect(holdCut(h, CUT - 0.01, 1 / 60)).toBe(true);
+  });
+  it('a jump across is not held, and a scroll that stays on one side never is', () => {
+    expect(across(60, true).some(Boolean)).toBe(false);
+    const h = createCutHold();
+    for (let i = 0; i < 20; i++) expect(holdCut(h, CUT - 0.1 + i * 0.001, 1 / 60)).toBe(false);
   });
 });
