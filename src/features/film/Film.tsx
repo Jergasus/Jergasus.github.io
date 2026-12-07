@@ -8,6 +8,7 @@ import type { Locale } from '@/i18n/routing';
 import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
 
+import { connectPlazaHint } from './plazaHint';
 import { POND_SURFACED, connectPond, dropPond, onPond, openPond } from './pond';
 import { detectTier } from './detectTier';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -355,6 +356,8 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
   useEffect(() => connectInkCursor(), []);
   // The koi pond dive's history, Esc and close (pond.ts).
   useEffect(() => connectPond(), []);
+  // The plaza's one-time touch hint (plazaHint.ts).
+  useEffect(() => connectPlazaHint(), []);
 
   // The warm light follows the finger or the cursor (spec §6 beat 1).
   useEffect(() => {

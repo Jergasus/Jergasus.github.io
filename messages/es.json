@@ -331,7 +331,8 @@
       "work": "Trabajos",
       "linkedin": "LinkedIn (se abre en otra pestaña)",
       "github": "GitHub (se abre en otra pestaña)",
-      "top": "Volver al inicio"
+      "top": "Volver al inicio",
+      "hint": "Arrastra para moverte · toca un puesto"
     },
     "shop": {
       "back": "Volver a la plaza",

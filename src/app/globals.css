@@ -1394,6 +1394,41 @@
     text-transform: none;
   }
 
+  /* The plaza's one-time touch hint (plazaHint.ts): a paper tag in the stall tags' style, above the bar, centred; it
+   * takes no pointer and fades in and out. Hidden: unseen, and empty for screen readers. */
+  .plaza-hint {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--hub-bar-h) + var(--dock-h) + 1.25rem);
+    z-index: 5;
+    max-width: calc(100vw - 2 * var(--gutter));
+    margin: 0;
+    padding: 0.6rem 1.05rem 0.95rem;
+    border-radius: 3px;
+    background:
+      var(--calm-brush, none) no-repeat center bottom 0.42rem / calc(100% - 1.7rem) 0.34rem,
+      #f3ead8;
+    box-shadow:
+      0 0 0 1px rgb(60 44 28 / 0.18),
+      0 6px 18px rgb(28 20 12 / 0.24);
+    color: #15110e;
+    font: 700 15px/1.25 var(--ff-text), system-ui, sans-serif;
+    text-align: center;
+    translate: -50% 0.5rem;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 220ms var(--ease-out),
+      translate 220ms var(--ease-out);
+  }
+  .plaza-hint:empty {
+    display: none;
+  }
+  .plaza-hint[data-shown] {
+    opacity: 1;
+    translate: -50% 0;
+  }
+
   .hub-name[data-shown] {
     opacity: 1;
     scale: 1;

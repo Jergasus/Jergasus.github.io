@@ -331,7 +331,8 @@
       "work": "Work",
       "linkedin": "LinkedIn (opens in a new tab)",
       "github": "GitHub (opens in a new tab)",
-      "top": "Back to the start"
+      "top": "Back to the start",
+      "hint": "Drag to look around · tap a stall"
     },
     "shop": {
       "back": "Back to the plaza",

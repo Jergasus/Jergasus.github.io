@@ -17,7 +17,7 @@ import { personJsonLd } from '@/features/seo/jsonld';
 import { CalmStalls } from './CalmStalls';
 import { CalmStill } from './CalmStill';
 import { FilmContact } from './FilmContact';
-import { HubBar, HubList, HubOverlay } from './HubParts';
+import { HubBar, HubList, HubOverlay, PlazaHint } from './HubParts';
 import { PondPanel } from './PondPanel';
 import { SiteFooter } from './SiteFooter';
 import { stillOf } from './stills';
@@ -213,6 +213,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
         </PondPanel>
       </main>
       <HubOverlay locale={locale} />
+      <PlazaHint locale={locale} />
       <div
         data-dock
         className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-end gap-2 px-3 pb-[var(--dock-pad)] md:px-6"

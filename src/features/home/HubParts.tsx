@@ -60,6 +60,15 @@ export async function HubList({ locale }: { locale: Locale }) {
   );
 }
 
+/**
+ * The plaza's one-time touch hint (Task 6d, item 7, the owner's call): a paper tag, filled and shown by plazaHint.ts
+ * on a touch device the first time the plaza is live in a session; announced politely, never in the way of a tap.
+ */
+export async function PlazaHint({ locale }: { locale: Locale }) {
+  const t = await getTranslations({ locale, namespace: 'film.hub' });
+  return <p data-plaza-hint={t('hint')} className="plaza-hint" role="status" aria-live="polite" />;
+}
+
 /** The plaza's overlay: drawn strokes and labels the scene places each frame. Decorative (the list above is the way in). */
 export async function HubOverlay({ locale }: { locale: Locale }) {
   const tPond = await getTranslations({ locale, namespace: 'film.pond' });

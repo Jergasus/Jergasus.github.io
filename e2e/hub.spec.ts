@@ -25,7 +25,7 @@ const DESCENT = BEATS.find((b) => b.id === 'descent')!;
 const TIGRE = HUB.find((s) => s.slug === 'le-tigre-cakes')!.index;
 const TOBOGANES = HUB.find((s) => s.slug === 'los-3-toboganes')!.index;
 const readJson = (path: string) => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
-type Hub = { enter: string; allWork: string; work: string; linkedin: string; github: string; top: string };
+type Hub = { enter: string; allWork: string; work: string; linkedin: string; github: string; top: string; hint: string };
 const COPY: Record<'es' | 'ca' | 'en', Hub> = {
   es: readJson('messages/es.json').film.hub,
   ca: readJson('messages/ca.json').film.hub,
@@ -1175,4 +1175,38 @@ test('the pond wakes too: hovered, it ripples and shows its tag', async ({ page 
   await page.mouse.move(p.x, p.y);
   await expect.poll(async () => (await wake(page)).pond, READY).toBe(true);
   await expect(page.locator('[data-hub-name]')).toHaveText('El estanque');
+});
+
+// Task 6d, item 7 (the owner's call): on a touch device, once a session, the plaza says how it works in a paper tag
+// as it comes live; it is announced politely, takes no tap, leaves with the first gesture (or after a few seconds),
+// and never shows again in the session; never on a pointer device.
+test.describe('the plaza\'s touch hint', () => {
+  test.describe('on a phone', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    test('shows once as the plaza comes live, takes no tap, leaves with the first gesture', async ({ page }) => {
+      const hint = page.locator('[data-plaza-hint]');
+      await page.goto('/#plaza');
+      await expect(page.locator('html')).toHaveAttribute('data-hub-rest', '', READY);
+      await expect(hint).toHaveAttribute('data-shown', '', READY);
+      await expect(hint).toHaveText(COPY.es.hint);
+      await expect(hint).toHaveAttribute('role', 'status');
+      await expect(hint).toHaveAttribute('aria-live', 'polite');
+      const b = (await hint.boundingBox())!;
+      expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-plaza-hint]') === null, { x: b.x + b.width / 2, y: b.y + b.height / 2 })).toBe(true);
+      await page.touchscreen.tap(195, 300);
+      await expect(hint).not.toHaveAttribute('data-shown', /.*/);
+      await expect(hint).toHaveText('');
+      // never again this session
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-hub-rest', '', READY);
+      await page.waitForTimeout(1500);
+      await expect(hint).not.toHaveAttribute('data-shown', /.*/);
+    });
+  });
+  test('never on a pointer device', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await atPlaza(page);
+    await page.waitForTimeout(800);
+    await expect(page.locator('[data-plaza-hint]')).not.toHaveAttribute('data-shown', /.*/);
+  });
 });
