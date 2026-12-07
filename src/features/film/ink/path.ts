@@ -112,6 +112,12 @@ export interface InkPath {
 const PORTRAIT_VFOV = 70;
 /** How far before the big gate the foot stands (m): the gate spans about half the view either way. */
 const FOOT_BACK: Record<Layout, number> = { desktop: 9, mobile: 11 };
+/** The climb's smoothed gaze: its table's size, its Gaussian's width (u), its pitch kept (of its swing), its ease-in (u). */
+const GAZE_N = 600;
+const GAZE_SIGMA = 0.045;
+const GAZE_PITCH = 0.5;
+const GAZE_IN = 0.06;
+const smooth01 = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /**
  * The climb's first speed at SWAP, as a share of its pace up the stairs (Task 6c, motion audit 6: it started from
  * rest, and the push into the painting eased to a stop: ~280 px at 1440×900 where the view barely moved). Lower
@@ -189,6 +195,56 @@ export function createInkPath(data: InkData): InkPath {
     return { P, T, total, along, vClimb, v0, fov: portrait ? PORTRAIT_VFOV : footV, cover: portrait ? 1 : footAspect };
   };
   const climbs: Record<Layout, ReturnType<typeof climb>> = { mobile: climb('mobile'), desktop: climb('desktop') };
+  /**
+   * The climb's gaze, smoothed (Task 6c, motion audit 7): aimed at the stairs 14 gates on, it nodded with their flights
+   * and landings (pitch 15° → 6.6° → 16.9° over ~900 px, the turn rate pumping 0.1 → 3.4 °/100 px). A table of its look
+   * directions over [SWAP, CUT], Gaussian-smoothed (GAZE_SIGMA), the pitch pulled halfway to its mean; eased in from
+   * the raw gaze just after SWAP, so the foot still registers with the painting. Its position is untouched.
+   */
+  const p = new Vector3();
+  const t = new Vector3();
+  const gazes = {} as Record<Layout, Float64Array>;
+  for (const layout of ['mobile', 'desktop'] as const) {
+    const c = climbs[layout];
+    const raw = new Float64Array(3 * (GAZE_N + 1));
+    for (let i = 0; i <= GAZE_N; i++) {
+      const k = c.P.getUtoTmapping(0, Math.min(c.along(SWAP + ((CUT - SWAP) * i) / GAZE_N), c.total));
+      c.P.getPoint(k, p);
+      c.T.getPoint(k, t).sub(p).normalize();
+      raw[3 * i] = t.x;
+      raw[3 * i + 1] = t.y;
+      raw[3 * i + 2] = t.z;
+    }
+    const sig = (GAZE_SIGMA / (CUT - SWAP)) * GAZE_N;
+    const reach = Math.ceil(3 * sig);
+    const out = new Float64Array(raw.length);
+    let pitchSum = 0;
+    for (let i = 0; i <= GAZE_N; i++) {
+      let x = 0, y = 0, z = 0;
+      for (let j = -reach; j <= reach; j++) {
+        const q = Math.min(GAZE_N, Math.max(0, i + j));
+        const w = Math.exp(-(j * j) / (2 * sig * sig));
+        x += raw[3 * q] * w;
+        y += raw[3 * q + 1] * w;
+        z += raw[3 * q + 2] * w;
+      }
+      const l = Math.hypot(x, y, z);
+      out[3 * i] = x / l;
+      out[3 * i + 1] = y / l;
+      out[3 * i + 2] = z / l;
+      pitchSum += Math.asin(out[3 * i + 1]);
+    }
+    const mean = pitchSum / (GAZE_N + 1);
+    for (let i = 0; i <= GAZE_N; i++) {
+      const pitch = Math.asin(out[3 * i + 1]);
+      const flat = Math.hypot(out[3 * i], out[3 * i + 2]);
+      const p2 = mean + GAZE_PITCH * (pitch - mean);
+      out[3 * i] = (out[3 * i] / flat) * Math.cos(p2);
+      out[3 * i + 2] = (out[3 * i + 2] / flat) * Math.cos(p2);
+      out[3 * i + 1] = Math.sin(p2);
+    }
+    gazes[layout] = out;
+  }
   // The descent: from high above and a little behind the hand-off camera, sinking onto it.
   const above = (layout: Layout): V3 => {
     const h = HANDOFF[layout];
@@ -197,8 +253,6 @@ export function createInkPath(data: InkData): InkPath {
     const l = Math.hypot(fx, fz) || 1;
     return [h.position[0] - (8 * fx) / l, h.position[1] + 22, h.position[2] - (8 * fz) / l];
   };
-  const p = new Vector3();
-  const t = new Vector3();
   return {
     above,
     handover: (layout) => climbs[layout].v0 / FOOT_BACK[layout],
@@ -209,6 +263,22 @@ export function createInkPath(data: InkData): InkPath {
         const k = c.P.getUtoTmapping(0, Math.min(c.along(u), c.total));
         c.P.getPoint(k, p);
         c.T.getPoint(k, t);
+        if (u > SWAP) {
+          // the smoothed gaze, eased in over GAZE_IN after SWAP, the look point as far ahead as it was
+          const g = gazes[layout];
+          const f = ((u - SWAP) / (CUT - SWAP)) * GAZE_N;
+          const i = Math.min(GAZE_N - 1, Math.floor(f));
+          const a = f - i;
+          const w = smooth01((u - SWAP) / GAZE_IN);
+          const far = t.distanceTo(p);
+          const rx = (t.x - p.x) / far, ry = (t.y - p.y) / far, rz = (t.z - p.z) / far;
+          let dx = lerp(g[3 * i], g[3 * i + 3], a), dy = lerp(g[3 * i + 1], g[3 * i + 4], a), dz = lerp(g[3 * i + 2], g[3 * i + 5], a);
+          dx = lerp(rx, dx, w);
+          dy = lerp(ry, dy, w);
+          dz = lerp(rz, dz, w);
+          const l = Math.hypot(dx, dy, dz);
+          t.set(p.x + (dx / l) * far, p.y + (dy / l) * far, p.z + (dz / l) * far);
+        }
         pose.fov = c.fov;
         pose.cover = c.cover;
       } else {

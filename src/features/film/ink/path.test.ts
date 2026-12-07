@@ -183,6 +183,29 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
     expect(path.handover(layout)).toBeCloseTo(speed(SWAP + 1e-6) / (layout === 'desktop' ? 9 : 11), 1);
   });
 
+  // Task 6c, motion audit 7: the gaze nodded with the stairs' flights (pitch swinging ~10° up the tunnel, the turn
+  // rate pumping to 3.4-3.7 °/100 px). Smoothed, it glides: a small swing, a low and even turn rate.
+  it.each(LAYOUTS)('climbs with a steady gaze: pitch within 5° up the stairs, turning under 1.5°/100 px (%s)', (layout) => {
+    const pxPerU = 4.26 * (layout === 'desktop' ? 900 : 844);
+    const du = 4 / pxPerU;
+    const dir = (u: number) => {
+      const q = path.pose(u, layout);
+      const d = q.target.map((x, i) => x - q.position[i]);
+      const l = Math.hypot(...d);
+      return d.map((x) => x / l);
+    };
+    const pitches: number[] = [];
+    let prev = dir(SWAP);
+    for (const u of us(SWAP + du, CUT - du, du)) {
+      const d = dir(u);
+      const turn = (Math.acos(Math.min(1, d[0] * prev[0] + d[1] * prev[1] + d[2] * prev[2])) * 180) / Math.PI;
+      expect(turn * (100 / 4), `u ${u}`).toBeLessThan(1.5);
+      if (u >= TUNNEL_IN) pitches.push((Math.asin(d[1]) * 180) / Math.PI);
+      prev = d;
+    }
+    expect(Math.max(...pitches) - Math.min(...pitches)).toBeLessThan(5);
+  });
+
   it('never leaves the stairs before the cut: at eye height over them, never off their line', () => {
     let onStairs = 0;
     for (const u of us(SWAP, CUT - 1e-6)) {
