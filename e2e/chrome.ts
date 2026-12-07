@@ -6,7 +6,7 @@ import { expect } from './fixtures';
  * when hidden (Task 6c fix round 1, I5). Hidden must still mean hidden to everyone: not seen, not focusable, not in
  * the accessibility tree, not clickable; shown, all of them. (The accessibility tree is read through CDP: Chromium.)
  */
-async function axIgnored(page: Page, el: Locator): Promise<boolean> {
+export async function axIgnored(page: Page, el: Locator): Promise<boolean> {
   const cdp = await page.context().newCDPSession(page);
   try {
     await el.evaluate((e) => e.setAttribute('data-ax-probe', ''));

@@ -1403,7 +1403,8 @@
   }
 
   /* The plaza's one-time touch hint (plazaHint.ts): a paper tag in the stall tags' style, above the bar, centred; it
-   * takes no pointer and fades in and out. Hidden: unseen, and empty for screen readers. */
+   * takes no pointer and fades in and out. Hidden: unseen and empty, but in the accessibility tree, so the live
+   * region is there before its words arrive and their polite announcement is heard (Task 6d fix round 1, I2). */
   .plaza-hint {
     position: fixed;
     left: 50%;
@@ -1430,9 +1431,6 @@
     transition:
       opacity 220ms var(--ease-out),
       translate 220ms var(--ease-out);
-  }
-  .plaza-hint:empty {
-    display: none;
   }
   .plaza-hint[data-shown] {
     opacity: 1;

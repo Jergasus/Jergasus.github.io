@@ -7,7 +7,7 @@ import { projects } from '@/content/projects';
 import { BEATS, JOURNEY_END, JOURNEY_VH, beatMid } from '@/content/story';
 import { HUB, hubPanBounds, hubPose, pickable } from '@/features/film/hub';
 import { frameAt, type FilmFrame } from '@/features/film/timeline';
-import { expectChromeHidden, expectChromeShown } from './chrome';
+import { axIgnored, expectChromeHidden, expectChromeShown } from './chrome';
 import { expect, test } from './fixtures';
 import { panToward } from './plaza';
 
@@ -1224,6 +1224,9 @@ test.describe('the plaza\'s touch hint', () => {
     test('shows once as the plaza comes live, takes no tap, leaves with the first gesture', async ({ page }) => {
       const hint = page.locator('[data-plaza-hint]');
       await page.goto('/#plaza');
+      // the live region is in the accessibility tree before its words arrive (else they may never be announced)
+      await expect(hint).toHaveText('');
+      expect(await axIgnored(page, hint)).toBe(false);
       await expect(page.locator('html')).toHaveAttribute('data-hub-rest', '', READY);
       await expect(hint).toHaveAttribute('data-shown', '', READY);
       await expect(hint).toHaveText(COPY.es.hint);
