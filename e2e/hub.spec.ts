@@ -1210,3 +1210,23 @@ test.describe('the plaza\'s touch hint', () => {
     await expect(page.locator('[data-plaza-hint]')).not.toHaveAttribute('data-shown', /.*/);
   });
 });
+
+// Task 6d, items 9 and 10: the plaza's bar in groups, every target 44 px at least, nothing cut off, at 375 and 1440;
+// the footer's languages sized to their three items, each 44 px.
+for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
+  test(`the plaza's bar: every target at least 44 px, all of it in view (${viewport.width})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await atPlaza(page);
+    const bar = page.locator('[data-hub-bar]');
+    const sizes = await bar.locator('a').evaluateAll((els) =>
+      els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, right: r.right, label: e.getAttribute('aria-label') ?? e.textContent }; }),
+    );
+    expect(sizes.length).toBeGreaterThanOrEqual(6);
+    for (const s of sizes) {
+      expect(s.w, `${s.label}`).toBeGreaterThanOrEqual(44);
+      expect(s.h, `${s.label}`).toBeGreaterThanOrEqual(44);
+      expect(s.right, `${s.label}`).toBeLessThanOrEqual(viewport.width);
+    }
+    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+}
