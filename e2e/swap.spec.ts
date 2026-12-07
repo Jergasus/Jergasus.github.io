@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { chromium, expect, test } from '@playwright/test';
 
@@ -8,8 +8,9 @@ import { chromium, expect, test } from '@playwright/test';
 // (FilmScene.tsx warmUp), and the ink cursor's layers once as it is ready (inkCursor.ts warm).
 //
 // Only a headed browser on the GPU shows it: headless Chromium does not wait on the GPU per frame. So this test
-// launches its own headed Chromium, on macOS only (the cold cache is the OS's Metal cache, cleared first), against
-// the build the suite serves. It is tagged @perf (its own step: `PERF=1 npx playwright test --project=perf`).
+// launches its own headed Chromium, on macOS only (the cold cache is the OS's Metal cache, cleared first, and checked
+// to be gone), against the build the suite serves. It is tagged @perf: its own step,
+// `PERF=1 npx playwright test --project=perf` (macOS, a display for the headed browser, nothing else heavy running).
 
 const READY = { timeout: 90_000 };
 
@@ -17,7 +18,11 @@ test('@perf a cold first visit scrolls from the top past the swap with no frame 
   test.skip(process.platform !== 'darwin', 'the cold Metal shader cache is macOS-specific');
   test.setTimeout(180_000);
   const cache = execFileSync('getconf', ['DARWIN_USER_CACHE_DIR'], { encoding: 'utf8' }).trim();
-  for (const app of ['com.google.chrome.for.testing', 'com.google.chrome.for.testing.helper']) rmSync(`${cache}/${app}/com.apple.metal`, { recursive: true, force: true });
+  // The cold cache must really be cleared (re-review 6a-2, R-B2): a renamed bundle would leave a warm cache and a false
+  // green. None is left before the run, and the run itself writes one there (so these are the browser's own caches).
+  const dirs = ['com.google.chrome.for.testing', 'com.google.chrome.for.testing.helper'].map((app) => `${cache}/${app}/com.apple.metal`);
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  for (const d of dirs) expect(existsSync(d), `${d} still there`).toBe(false);
   const browser = await chromium.launch({ headless: false, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -58,4 +63,5 @@ test('@perf a cold first visit scrolls from the top past the swap with no frame 
   } finally {
     await browser.close();
   }
+  expect(dirs.some((d) => existsSync(d)), `the run wrote no Metal shader cache under ${cache}: the bundle ids may have changed, so the cache may not have been cold`).toBe(true);
 });
