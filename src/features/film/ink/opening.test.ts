@@ -63,3 +63,30 @@ describe('the push into the painting', () => {
     expect(pushEase(0.3, NaN)).toBe(pushEase(0.3, 0));
   });
 });
+
+// Task 6d, item 16 (final review): a throw while painting the scroll must not leave the renderer drawing into the
+// painting's target, or the world's shared uniforms changed.
+describe('painting the scroll', () => {
+  it('restores the render target and the shared uniforms when a draw throws', async () => {
+    const { Opening } = await import('./opening');
+    const { shared } = await import('./materials');
+    const { PerspectiveCamera, Scene } = await import('three');
+    const targets: unknown[] = [];
+    const gl = { FRAMEBUFFER: 1, FRAMEBUFFER_COMPLETE: 2, NO_ERROR: 0, checkFramebufferStatus: () => 2, getError: () => 0 };
+    const renderer = {
+      setRenderTarget: (t: unknown) => targets.push(t),
+      render: () => {
+        throw new Error('a lost context mid-draw');
+      },
+      getContext: () => gl,
+      getPixelRatio: () => 1,
+    };
+    const opening = new Opening(renderer as never, { width: 4, height: 4 } as never, { reduced: false, view: () => ({ width: 390, height: 844 }) as never });
+    const before = { res: shared.uRes.value.clone(), pp: shared.uPaperPx.value, rr: shared.uRevealR.value };
+    await expect(opening.paint(new Scene(), new PerspectiveCamera(), 0.5)).rejects.toThrow('a lost context mid-draw');
+    expect(targets.at(-1)).toBeNull();
+    expect(shared.uRes.value.equals(before.res)).toBe(true);
+    expect(shared.uPaperPx.value).toBe(before.pp);
+    expect(shared.uRevealR.value).toBe(before.rr);
+  });
+});

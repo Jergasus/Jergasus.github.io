@@ -497,22 +497,27 @@ export class Opening {
       shared.uRevealR.value = revealR;
       shared.uPaperPx.value = keep.pp * ((v.height * this.r.getPixelRatio() * sy) / (PAINT_H * scale));
       const rt = new WebGLRenderTarget(PAINT_W * scale, PAINT_H * scale, { samples });
-      this.r.setRenderTarget(rt);
-      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-      if (status === gl.FRAMEBUFFER_COMPLETE) {
-        this.r.render(scene, cam);
-        this.copy.mat.uniforms.uSrc.value = rt.texture;
-        this.r.setRenderTarget(this.painting);
-        this.r.render(this.copy.scene, this.copy.cam);
+      // (a throw mid-draw must not leave the renderer drawing into a dead target, or the world's uniforms changed:
+      // Task 6d, item 16)
+      try {
+        this.r.setRenderTarget(rt);
+        const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        if (status === gl.FRAMEBUFFER_COMPLETE) {
+          this.r.render(scene, cam);
+          this.copy.mat.uniforms.uSrc.value = rt.texture;
+          this.r.setRenderTarget(this.painting);
+          this.r.render(this.copy.scene, this.copy.cam);
+        }
+        return status;
+      } finally {
         this.copy.mat.uniforms.uSrc.value = null;
+        this.r.setRenderTarget(null);
+        // the drawing target only lives while painting
+        rt.dispose();
+        shared.uRes.value.copy(keep.res);
+        shared.uPaperPx.value = keep.pp;
+        shared.uRevealR.value = keep.rr;
       }
-      this.r.setRenderTarget(null);
-      // the drawing target only lives while painting
-      rt.dispose();
-      shared.uRes.value.copy(keep.res);
-      shared.uPaperPx.value = keep.pp;
-      shared.uRevealR.value = keep.rr;
-      return status;
     };
     /** The GL errors raised so far (read only when a way failed: reading them costs a round trip). */
     const errors = () => {

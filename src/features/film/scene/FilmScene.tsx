@@ -908,7 +908,11 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // Draw: the hanging scroll (pushed into as the journey starts), or the world through the camera.
       if (onScroll) {
         // A resize or a rotation since the painting was made: paint it again for this view before it shows.
-        if (ready && paintedFor !== `${size.width}x${size.height}`) void paintScroll();
+        // (a repaint that throws or rejects ends the film like any other failure: Task 6d, item 16)
+        if (ready && paintedFor !== `${size.width}x${size.height}`)
+          paintScroll().catch(() => {
+            if (!disposed) hooks.onError();
+          });
         // the world's objects drawn once each before the scroll can be left (warmUp); the scroll drawn over them
         if (warmDone) warmBatch(rawDt);
         if (openingCompiled) {
