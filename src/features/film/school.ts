@@ -28,6 +28,8 @@ export const PERSONAL = 0.6;
 export const FEED_R = 1.2;
 /** Turn limits (rad/s): a koi at ease, and darting. */
 export const TURN = { calm: 2.4, startle: 6.5 } as const;
+/** How fast a fish's turn rate changes: up to this many times its limit per second (it eases into a turn). */
+export const TURN_ACC = 6;
 /**
  * The fastest a koi ever moves (m/s, a dart): nothing (the others, the stones, the edge) moves one further in a step.
  * Review 5f, I1: the food was a hard disc that snapped fish to its rim, a 1.25 m jump in one frame.
@@ -42,8 +44,9 @@ export interface Fish {
   id: number;
   x: number;
   z: number;
-  /** Heading (rad, 0 along +x), speed (m/s), the swim's phase (rad, the body's undulation). */
+  /** Heading (rad, 0 along +x), its turn rate (rad/s), speed (m/s), the swim's phase (rad, the body's undulation). */
   h: number;
+  w: number;
   v: number;
   phase: number;
   mood: Mood;
@@ -98,6 +101,7 @@ export function createSchool(seed = 13, n = KINDS.length): School {
       x: Math.cos(a) * KOI_POND.ra * e,
       z: Math.sin(a) * KOI_POND.rb * e,
       h: a + Math.PI / 2,
+      w: 0,
       v: 0.2,
       phase: rnd() * 6.283,
       mood: 'wander',
@@ -300,10 +304,15 @@ function step(s: School, dt: number, food: { x: number; z: number } | null, redu
       vx += (gx / gl) * (e - 0.68) * 9;
       vz += (gz / gl) * (e - 0.68) * 9;
     }
-    // a fish turns only so fast, and gathers or sheds speed gently
+    // a fish turns only so fast, and eases into and out of a turn (Task 6c, motion audit 21: its turn rate went from 0
+    // to the cap at once, bang-bang): its turn rate moves toward what the heading asks at most TURN_ACC turns a second
+    // per second, and gathers or sheds speed gently
     const turn = f.mood === 'startle' ? TURN.startle : TURN.calm;
     const d = wrap(Math.atan2(vz, vx) - f.h);
-    f.h = wrap(f.h + Math.max(-turn * dt, Math.min(turn * dt, d)));
+    const wantW = Math.max(-turn, Math.min(turn, d * 4));
+    const dw = TURN_ACC * turn * dt;
+    f.w = Math.max(-turn, Math.min(turn, f.w + Math.max(-dw, Math.min(dw, wantW - f.w))));
+    f.h = wrap(f.h + f.w * dt);
     // it slows to turn hard (and never swims at full pace sideways to where it wants)
     want *= f.mood === 'startle' ? 1 : 0.55 + 0.45 * Math.max(0, Math.cos(d));
     const acc = f.mood === 'startle' ? 5 : 1.1;

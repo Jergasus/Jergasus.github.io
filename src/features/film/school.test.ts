@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEED_R, KOI_POND, MAX_V, PERSONAL, TURN, createSchool, scatter, stepSchool, type School } from './school';
+import { FEED_R, KOI_POND, MAX_V, PERSONAL, TURN, TURN_ACC, createSchool, scatter, stepSchool, type School } from './school';
 
 /*
  * Owner (Task 5f): "mejorar el movimiento de los peces porque ahora al poner el cursor se mueven como todos a la
@@ -50,6 +50,19 @@ describe('the koi', () => {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         expect(Math.abs(d)).toBeLessThanOrEqual(TURN.startle * DT + 1e-9);
         if (f.mood !== 'startle') expect(Math.abs(d)).toBeLessThanOrEqual(TURN.calm * DT + 1e-9);
+      });
+    }
+  });
+
+  // Task 6c, motion audit 21: a turn eases in and out (the turn rate never jumps from 0 to the cap)
+  it('ease into their turns: the turn rate changes gradually', () => {
+    const s = createSchool(11);
+    for (let t = 0; t < 10; t += DT) {
+      const before = s.fish.map((f) => ({ w: f.w, mood: f.mood }));
+      stepSchool(s, DT, t > 3 ? { x: Math.sin(t * 3) * 2, z: 0 } : null, false);
+      s.fish.forEach((f, i) => {
+        // (a mood calming down caps the rate at once: the only drop allowed)
+        if (f.mood === before[i].mood) expect(Math.abs(f.w - before[i].w)).toBeLessThanOrEqual(TURN_ACC * TURN.startle * DT + 1e-9);
       });
     }
   });
