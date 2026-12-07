@@ -227,7 +227,7 @@ export function LiveSite({ items, strings }: { items: readonly LiveItem[]; strin
     const from = { opacity: now.opacity, filter: now.filter, transform: now.transform };
     m.arrival?.cancel();
     m.arrival = null;
-    const leaving = box.animate(siteOut(from), { duration: CLOSE.site, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+    const leaving = box.animate(siteOut(from), { duration: CLOSE.site, easing: SITE_EASE, fill: 'forwards' });
     m.leaving = leaving;
     // On the clock, not on the animation's frames: a busy page never keeps the site on screen longer.
     window.setTimeout(() => {

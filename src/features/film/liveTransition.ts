@@ -7,20 +7,25 @@
  * friendly), and the blur lasts only the end of the zoom. No three.js here.
  */
 
-/** The open (ms): the film's zoom runs the whole way; the site comes in over its second half. */
-export const OPEN = { total: 760, siteDelay: 340, site: 420 } as const;
-/** The close (ms): the site leaves fast while the film un-blurs and zooms back. */
-export const CLOSE = { total: 450, site: 220 } as const;
+/** The open (ms): the film's zoom runs the whole way; the site comes in out of its blur, over its last 60%. */
+export const OPEN = { total: 640, siteDelay: 260, site: 380 } as const;
+/** The close (ms): the site leaves fast (ease-out: it answers at once) while the film un-blurs and zooms back. */
+export const CLOSE = { total: 450, site: 200 } as const;
 
-/** An ease-in for the zoom: it gathers speed into the page. */
-export const ZOOM_EASE = 'cubic-bezier(0.55, 0, 0.75, 0.2)';
+/**
+ * The zoom's curve (Task 6c, motion audit 4): it answers the tap at once and gathers into the page. (An ease-in had a
+ * dead first ~300 ms, scale 1.022 at 304 ms, and its blur came ~70 ms after the panel.)
+ */
+export const ZOOM_EASE = 'cubic-bezier(0.3, 0, 0.2, 1)';
 export const SITE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+/** Where the film's blur starts on the zoom's (eased) way: it grows over the rest, ahead of the panel. */
+export const BLUR_FROM = 0.35;
 
-/** The film: zoom (scale 1 → 1.35) with the blur (0 → 16 px) and a little dimming only in its last 40%. */
+/** The film: zoom (scale 1 → 1.35) with the blur (0 → 16 px) and a little dimming over its last 65%. */
 export function filmZoom(): Keyframe[] {
   return [
     { transform: 'scale(1)', filter: 'blur(0px) brightness(1)' },
-    { transform: 'scale(1.22)', filter: 'blur(0px) brightness(1)', offset: 0.6 },
+    { transform: 'scale(1.18)', filter: 'blur(0px) brightness(1)', offset: BLUR_FROM },
     { transform: 'scale(1.35)', filter: 'blur(16px) brightness(0.72)' },
   ];
 }
