@@ -1639,9 +1639,10 @@ html[data-pond] .pond-panel {
 }
 
 /* With the scene: the underwater view shows through, veiled so that the panel's softest text keeps 7:1 even where the
- * light layer peaks (the surface band, a shaft and a mote at once: light 0.86, world.ts waterLight), task 6a fix round 1. */
+ * light layer peaks (the surface band, a shaft and a mote at once: light 0.86, world.ts waterLight, needs ≥ 0.74),
+ * wherever the panel's text is scrolled to, the right column included (task 6a fix rounds 1 and 2). */
 html[data-stage="ready"][data-pond] .pond-panel {
-  background: linear-gradient(90deg, rgb(8 13 15 / 0.8) 0%, rgb(8 13 15 / 0.74) 55%, rgb(8 13 15 / 0.62) 100%);
+  background: linear-gradient(90deg, rgb(8 13 15 / 0.8) 0%, rgb(8 13 15 / 0.76) 55%, rgb(8 13 15 / 0.74) 100%);
 }
 
 /* A phone's text runs the whole width, under the surface's light at the top: veiled evenly, a touch more up there

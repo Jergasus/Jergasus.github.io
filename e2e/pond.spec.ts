@@ -247,19 +247,28 @@ for (const viewport of [
     const sharp = (await import('sharp')).default;
     const { contrast, parseRgb } = await import('@/features/film/inkWords');
     let worst = Infinity;
-    let at = -1;
+    let at = '';
+    // the panel at its top, then scrolled to its end (the contact's right column under the surface's light: re-review
+    // 6a-1, C2)
+    for (const scrolled of [false, true]) {
+    await page.evaluate((end) => {
+      const p = document.querySelector<HTMLElement>('[data-pond-panel]')!;
+      p.scrollTop = end ? p.scrollHeight : 0;
+    }, scrolled);
     for (let held = 0; held < 48; held += 4) {
       // the text's boxes as they are now (a phone's panel may have reflowed), then the ground behind them
       await page.evaluate((t) => (window.__film!.inkCheck.time = t), held);
       const frames = await page.evaluate(() => window.__film!.frames);
       await expect.poll(() => page.evaluate(() => window.__film!.frames), READY).toBeGreaterThan(frames + 2);
       const boxes = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('.pond-about__name, .pond-about__bio, .pond-about__building, .pond-about__links a, .film-after__statement, .film-after p, #hablemos h3, #hablemos li a')]
+        // the text set straight on the veil (the form's card is its own light ground)
+        [...document.querySelectorAll<HTMLElement>('.pond-about__name, .pond-about__bio, .pond-about__building, .pond-about__links a, .film-after__statement, .film-after__statement + p, #hablemos h3, #hablemos h3 ~ p, #hablemos li a')]
           .map((e) => ({ r: e.getBoundingClientRect(), colour: getComputedStyle(e).color }))
           .filter(({ r }) => r.width > 0 && r.bottom > 0 && r.top < window.innerHeight)
           .map(({ r, colour }) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), colour })),
       );
-      expect(boxes.length).toBeGreaterThan(3);
+      // (scrolled to its end, a wide panel may show only the form's card: its own light ground, not measured here)
+      if (!scrolled) expect(boxes.length).toBeGreaterThan(3);
       const png = await page.screenshot();
       const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
       for (const b of boxes) {
@@ -272,11 +281,12 @@ for (const viewport of [
             if (l > L) [L, bright] = [l, [data[i], data[i + 1], data[i + 2]]];
           }
         const c = contrast(parseRgb(b.colour), bright);
-        if (c < worst) [worst, at] = [c, held];
+        if (c < worst) [worst, at] = [c, `${held} s${scrolled ? ', scrolled' : ''}`];
       }
     }
-    test.info().annotations.push({ type: `pond text contrast (worst, ${viewport.width})`, description: `${worst.toFixed(2)} at t = ${at} s` });
-    console.log(`pond panel text at ${viewport.width}: worst contrast ${worst.toFixed(2)}:1 (t = ${at} s)`);
+    }
+    test.info().annotations.push({ type: `pond text contrast (worst, ${viewport.width})`, description: `${worst.toFixed(2)} at t = ${at}` });
+    console.log(`pond panel text at ${viewport.width}: worst contrast ${worst.toFixed(2)}:1 (t = ${at})`);
     expect(worst).toBeGreaterThanOrEqual(7);
   });
 }
