@@ -672,7 +672,10 @@
     border-radius: 50%;
     border: 1.5px solid var(--hud-ink);
     background: #c23a1f;
-    box-shadow: 0 0 0 2px var(--washi-chip);
+    /* washi inside and out: the sumi ring reads on a dark site as on a light one */
+    box-shadow:
+      0 0 0 2px var(--washi-chip),
+      inset 0 0 0 0.5px var(--washi-chip);
   }
 
   .film-hud__leader {
@@ -686,6 +689,8 @@
 
   .film-hud__leader path {
     fill: none;
+    /* a thin washi halo under the sumi line: it stays visible where it crosses a dark site (review 5c, m8) */
+    filter: drop-shadow(0 0 1px var(--washi-chip)) drop-shadow(0 0 0.5px var(--washi-chip));
     stroke: var(--hud-ink);
     stroke-width: 1.5;
     stroke-linecap: round;
@@ -732,6 +737,7 @@
     width: var(--len, 0);
     height: 1px;
     background: var(--hud-ink);
+    box-shadow: 0 0 0 1px var(--washi-chip);
     transform-origin: 0 50%;
     scale: var(--draw, 0) 1;
     opacity: 0.8;

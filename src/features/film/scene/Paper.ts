@@ -60,20 +60,24 @@ const SHADE = /* glsl */ `
     // Until the site's shot is in (a deep link straight to beat 5), the paper folds blank; then the print fades in.
     vec3 print = mix(vec3(1.0), texture2D(uMap, uv).rgb, uPrint);
     float tooth = fibre(uv * vec2(3.0, 5.0));
-    vec3 paper = uPaper * (0.955 + 0.07 * tooth);
-    paper += vec3(0.035, 0.03, 0.022) * kozo(uv * vec2(3.0, 5.0));
-    vec3 front = hole ? paper * 0.97 : mix(paper * mix(vec3(1.0), print, 0.88), print, uInk);
-    // the back: washi, a ghost of the print showing through it, and the wrapping's brush marks and seal
-    vec3 back = uBack * (0.94 + 0.08 * tooth) + vec3(0.03, 0.026, 0.02) * kozo(uv * vec2(3.0, 5.0));
-    back = mix(back, back * mix(vec3(1.0), texture2D(uMap, vec2(1.0 - uv.x, uv.y)).rgb, uPrint), 0.12);
-    float stroke = smoothstep(0.035, 0.0, abs(uv.y - 0.36 - (uv.x - 0.5) * 0.18 - (vnoise2(uv * 9.0) - 0.5) * 0.03))
-      * smoothstep(0.12, 0.2, uv.x) * smoothstep(0.88, 0.8, uv.x) * (0.55 + 0.45 * step(0.3, vnoise2(vec2(uv.x * 300.0, uv.y * 20.0))));
-    back = mix(back, vec3(0.012, 0.01, 0.009), stroke * 0.85);
-    vec2 sq = abs(uv - vec2(0.62, 0.58)) * vec2(1.0, 0.62);
-    float seal = step(max(sq.x, sq.y), 0.045 + (vnoise2(uv * 180.0) - 0.5) * 0.004);
-    float glyph = step(0.55, vnoise2(uv * 160.0)) * step(max(sq.x, sq.y), 0.036);
-    back = mix(back, vec3(0.62, 0.07, 0.03) * (0.85 + 0.15 * vnoise2(uv * 300.0)), seal * (1.0 - glyph * 0.85));
-    vec3 col = gl_FrontFacing ? front : back;
+    float fibres = kozo(uv * vec2(3.0, 5.0));
+    vec3 col;
+    if (gl_FrontFacing) {
+      vec3 paper = uPaper * (0.955 + 0.07 * tooth) + vec3(0.035, 0.03, 0.022) * fibres;
+      col = hole ? paper * 0.97 : mix(paper * mix(vec3(1.0), print, 0.88), print, uInk);
+    } else {
+      // the back (only where it faces the camera, review 5c m5): washi, a ghost of the print showing through it,
+      // and the wrapping's brush marks and seal
+      vec3 back = uBack * (0.94 + 0.08 * tooth) + vec3(0.03, 0.026, 0.02) * fibres;
+      back = mix(back, back * mix(vec3(1.0), texture2D(uMap, vec2(1.0 - uv.x, uv.y)).rgb, uPrint), 0.12);
+      float stroke = smoothstep(0.035, 0.0, abs(uv.y - 0.36 - (uv.x - 0.5) * 0.18 - (vnoise2(uv * 9.0) - 0.5) * 0.03))
+        * smoothstep(0.12, 0.2, uv.x) * smoothstep(0.88, 0.8, uv.x) * (0.55 + 0.45 * step(0.3, vnoise2(vec2(uv.x * 300.0, uv.y * 20.0))));
+      back = mix(back, vec3(0.012, 0.01, 0.009), stroke * 0.85);
+      vec2 sq = abs(uv - vec2(0.62, 0.58)) * vec2(1.0, 0.62);
+      float seal = step(max(sq.x, sq.y), 0.045 + (vnoise2(uv * 180.0) - 0.5) * 0.004);
+      float glyph = step(0.55, vnoise2(uv * 160.0)) * step(max(sq.x, sq.y), 0.036);
+      col = mix(back, vec3(0.62, 0.07, 0.03) * (0.85 + 0.15 * vnoise2(uv * 300.0)), seal * (1.0 - glyph * 0.85));
+    }
     // Each facet's own normal (the folds are flat panels), toward the camera.
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     float light = 0.62 + 0.38 * max(dot(n, uKey), 0.0);

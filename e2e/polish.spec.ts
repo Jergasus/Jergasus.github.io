@@ -90,6 +90,13 @@ for (const { name, viewport, layout, size } of SIZES) {
       expect(box.y).toBeGreaterThanOrEqual(-1);
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
     }
+    // Review 5c m8: the sumi leader and the dot's ring carry a washi halo, so they read over Le Tigre's near-black page.
+    const halo = await hud.evaluate((el) => ({
+      leader: getComputedStyle(el.querySelector('.film-hud__leader path')!).filter,
+      dot: getComputedStyle(el.querySelector('.film-hud__dot')!).boxShadow,
+    }));
+    expect(halo.leader).toContain('drop-shadow');
+    expect(halo.dot).toMatch(/inset/);
     // Gone once the page has settled.
     await scrollTo(page, HOLD);
     for (let i = 0; i < HUD_COUNT; i++) await expect(labels.nth(i)).toHaveCSS('opacity', '0');
