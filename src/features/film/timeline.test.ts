@@ -101,13 +101,19 @@ describe.each(LAYOUT_NAMES)('frameAt: the journey, then the plaza (%s)', (layout
     }
   });
 
-  it('the plaza\'s chrome (hub ≥ 0.5) turns on only within ~40 px of scroll from the end (at 390 × 844), after the hand-off', () => {
-    const run = RUN * 844;
-    const on = samples(1e-5, 0.9).find((p) => frameAt(p, layout).hub >= 0.5)!;
-    expect(on).toBeGreaterThan(JOURNEY_END);
-    expect((1 - on) * run).toBeLessThan(40);
+  // Task 6a (owner): the plaza is live as soon as the clouds have cleared the stalls, while the camera still sinks
+  // onto it: from the plaza beat (story.ts PLAZA_LIVE_VH after the cut), not only at rest after the hand-off.
+  it('the plaza is live (hub ≥ 0.5) from its beat on, while the camera still sinks onto it', () => {
+    const hub = beat('hub');
+    const on = samples(1e-5, 0.5).find((p) => frameAt(p, layout).hub >= 0.5)!;
+    expect(on).toBeGreaterThanOrEqual(hub.from);
+    // within ~0.05 vh of scroll of the beat's start, and well before the hand-off
+    expect((on - hub.from) * RUN).toBeLessThan(0.05);
+    expect(on).toBeLessThan(JOURNEY_END - 0.1);
+    // the camera is still on the journey there (the descent): not yet at rest on the plaza
+    expect(frameAt(on, layout).plaza).toBe(false);
     expect(frameAt(1, layout).hub).toBe(1);
-    for (const p of samples(1e-3)) if (p < JOURNEY_END) expect(frameAt(p, layout).hub, `p ${p}`).toBe(0);
+    for (const p of samples(1e-3)) if (p < hub.from) expect(frameAt(p, layout).hub, `p ${p}`).toBe(0);
   });
 
   it('shows the WhatsApp pill only from the plaza beat on', () => {

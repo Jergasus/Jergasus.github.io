@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
-import { BEATS, JOURNEY_END } from '@/content/story';
+import { BEATS, JOURNEY_END, JOURNEY_VH, tunedU } from '@/content/story';
 import { CUT, SEA, SWAP, TUNNEL_IN, createInkPath, toPlaza, type InkData } from '@/features/film/ink/path';
 import type { Layout } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
@@ -86,7 +86,7 @@ test.describe('the opening: the hanging scroll is the loader', () => {
     expect((await film(page)).onScroll).toBe(true);
     await scrollTo(page, pAt(SWAP * 0.5));
     expect((await film(page)).onScroll).toBe(true);
-    await scrollTo(page, pAt(SWAP + 0.02));
+    await scrollTo(page, pAt(SWAP + tunedU(0.02)));
     await expect.poll(async () => (await film(page)).onScroll).toBe(false);
     // and back up into the scroll
     await scrollTo(page, 0);
@@ -290,7 +290,7 @@ test.describe('the climb\'s clouds', () => {
     await page.goto('/');
     await waitReady(page);
     await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
-    for (const u of [SWAP + 0.002, (SWAP + TUNNEL_IN) / 2, TUNNEL_IN - 0.005]) {
+    for (const u of [SWAP + tunedU(0.002), (SWAP + TUNNEL_IN) / 2, TUNNEL_IN - tunedU(0.005)]) {
       await settleAt(page, pAt(u));
       const a = await shot(page, { clouds: true, gates: true });
       const b = await shot(page, { clouds: false, gates: true });
@@ -298,7 +298,7 @@ test.describe('the climb\'s clouds', () => {
       test.info().annotations.push({ type: `clouds at u ${u}`, description: `${(cloud * 100).toFixed(3)} % of the view` });
       expect(cloud, `u ${u}`).toBeLessThan(0.0005);
     }
-    await settleAt(page, pAt(SEA + 0.008));
+    await settleAt(page, pAt(SEA + tunedU(0.008)));
     const withClouds = await shot(page, { clouds: true, gates: true });
     const noClouds = await shot(page, { clouds: false, gates: true });
     const noGates = await shot(page, { clouds: false, gates: false });
@@ -367,10 +367,14 @@ test.describe('never a flat frame', () => {
       await page.goto('/');
       await waitReady(page);
       await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
-      const us = [SWAP + 0.01, TUNNEL_IN, SEA, (SEA + CUT) / 2, CUT - 0.004, CUT - 0.001, CUT + 0.001, CUT + 0.004, CUT + 0.02, CUT + 0.05, CUT + 0.1, CUT + 0.2, CUT + 0.3, 0.97];
+      // up to the cut in the journey's u as tuned at 6.45 vh (tunedU: the same scroll); after it, in vh of scroll
+      // (Task 6a: the descent is ~1 vh)
+      const vh = (v: number) => v / JOURNEY_VH;
+      const us = [SWAP + tunedU(0.01), TUNNEL_IN, SEA, (SEA + CUT) / 2, CUT - tunedU(0.004), CUT - tunedU(0.001), CUT + vh(0.0065), CUT + vh(0.026), CUT + vh(0.08), CUT + vh(0.16), CUT + vh(0.3), CUT + vh(0.5), CUT + vh(0.75), 1 - vh(0.05)];
       const out: string[] = [];
-      // the plaza's floor comes into view as the clouds part, from CUT + 0.05 (frames at both sizes, review 5e fix 1)
-      const PLAZA_IN_VIEW = CUT + 0.05;
+      // the plaza's floor comes into view as the clouds part, from as the veil has thinned away (0.16 vh after the
+      // cut; frames at both sizes, review 5e fix 1)
+      const PLAZA_IN_VIEW = CUT + vh(0.16);
       let before = 0;
       let most = 0;
       for (const u of us) {
@@ -400,7 +404,7 @@ for (const { width, height, layout } of [
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await waitReady(page);
-    for (const u of [SWAP + 0.05, 0.3, 0.5, CUT - 0.02, CUT + 0.05, 0.8, 0.97]) {
+    for (const u of [SWAP + tunedU(0.05), tunedU(0.3), tunedU(0.5), CUT - tunedU(0.02), CUT + 0.1 / JOURNEY_VH, CUT + 0.5 / JOURNEY_VH, 1 - 0.1 / JOURNEY_VH]) {
       await scrollTo(page, pAt(u));
       const f = await film(page);
       const want = path.pose(f.seq, layout);

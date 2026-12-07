@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { JOURNEY_VH } from '@/content/story';
+import { JOURNEY_MARKS, JOURNEY_VH, PLAZA_LIVE_VH, tunedU } from '@/content/story';
 import { HANDOFF } from '../plaza';
 import type { CameraPose, Layout } from '../timeline';
 
@@ -11,25 +11,31 @@ import type { CameraPose, Layout } from '../timeline';
  *   TUNNEL_IN .. CUT   a short climb up the stairs through the torii (Task 5d: ~1 vh of scroll, ~12 m of
  *                      stairs), into the sea of clouds, which closes in from SEA
  *   CUT                the hidden cut, inside the densest cloud, to high above the plaza
- *   CUT .. 1           the descent through the plaza's clouds onto the hub's hand-off camera
+ *   CUT .. 1           the descent through the plaza's clouds onto the hub's hand-off camera (~1 vh of scroll: Task 6a)
  * The camera never rolls (up is always +y). Everything is in the plaza's coordinates (`toPlaza`).
+ * Up to the cut every stretch keeps the scroll it was tuned at (story.ts `tunedU`); the descent is ~1 vh.
  */
 
-export const SWAP = 0.149;
+export const SWAP = JOURNEY_MARKS.swap;
 /** Where the camera passes the tunnel's first gate (createInkPath paces the approach to land it there). */
-export const TUNNEL_IN = 0.35;
-export const SEA = 0.428;
-export const CUT = 0.505;
+export const TUNNEL_IN = tunedU(0.35);
+export const SEA = JOURNEY_MARKS.sea;
+export const CUT = JOURNEY_MARKS.cut;
 /** The brush front's radius while the painting is the view (m). */
 export const PAINT_R = 19.5;
 /** The tunnel's gates kept (of the export's 106): the climb's own, and as many again lost in its mist. */
 export const TUNNEL_GATES = 44;
 /** One viewport height of scroll, in the journey's u. */
 const ONE_VH = 1 / JOURNEY_VH;
-/** Where the plaza's clouds part (u after the cut): from as the veil thins to the plaza in clear view. */
-const PART = [0.035, 0.1] as const;
+/**
+ * Where the plaza's clouds part (vh of scroll after the cut): from as the veil thins, to the stalls clear (the plaza
+ * live, story.ts PLAZA_LIVE_VH). Scaled with the shorter descent (Task 6a), never later than before in px.
+ */
+const PART_VH = [0.1, PLAZA_LIVE_VH - 0.02] as const;
+/** The veil over the cut thins away over this much of the descent (vh after the cut). */
+const VEIL_OUT_VH = [0.0258, 0.16] as const;
 /** The veil's stream: how many of its layers pass per unit of the journey (~one every 0.25 vh of scroll). */
-const VEIL_FLOW = 26;
+const VEIL_FLOW = 26 / tunedU(1);
 /** The gate the climb ends at (the cut falls there, inside the cloud). */
 const LAST = 19;
 
@@ -102,6 +108,16 @@ const PORTRAIT_VFOV = 70;
 /** How far before the big gate the foot stands (m): the gate spans about half the view either way. */
 const FOOT_BACK: Record<Layout, number> = { desktop: 9, mobile: 11 };
 
+/**
+ * The descent's share covered at x (0..1 of it): a cubic from the speed `v0` (in descents per descent: the climb's
+ * pace, so the cut's two sides move at the same speed) to rest at the hand-off. It peaks a little before the middle
+ * and eases onto the view as a quadratic (an ease-out of exponent 2: the motion audit's bound). Monotone for
+ * v0 ≤ 3. Pure.
+ */
+export function descentEase(x: number, v0: number): number {
+  return v0 * x + (3 - 2 * v0) * x * x + (v0 - 2) * x * x * x;
+}
+
 export function createInkPath(data: InkData): InkPath {
   // The stair line, from the torii themselves (each stands on it), in walking order (into -z).
   const gates = data.torii.filter((t) => !t.gate).map((t) => new Vector3(...t.p)).sort((a, b) => b.z - a.z);
@@ -154,7 +170,7 @@ export function createInkPath(data: InkData): InkPath {
       if (u >= TUNNEL_IN) return Math.min(total, approach + vClimb * (u - TUNNEL_IN));
       return (approach * ramp((u - SWAP) / span)) / ramp(1);
     };
-    return { P, T, total, along, fov: portrait ? PORTRAIT_VFOV : footV, cover: portrait ? 1 : footAspect };
+    return { P, T, total, along, vClimb, fov: portrait ? PORTRAIT_VFOV : footV, cover: portrait ? 1 : footAspect };
   };
   const climbs: Record<Layout, ReturnType<typeof climb>> = { mobile: climb('mobile'), desktop: climb('desktop') };
   // The descent: from high above and a little behind the hand-off camera, sinking onto it.
@@ -179,10 +195,12 @@ export function createInkPath(data: InkData): InkPath {
         pose.fov = c.fov;
         pose.cover = c.cover;
       } else {
-        // the descent: eased out at the end, onto the hand-off view
+        // the descent: one continuous eased sink onto the hand-off view (descentEase: its first speed the climb's
+        // own, so no step in speed across the hidden cut; at rest on the hand-off)
         const h = HANDOFF[layout];
-        const e = 1 - Math.pow(1 - clamp01((u - CUT) / (1 - CUT)), 2.2);
         const a = above(layout);
+        const len = Math.hypot(a[0] - h.position[0], a[1] - h.position[1], a[2] - h.position[2]);
+        const e = descentEase(clamp01((u - CUT) / (1 - CUT)), (climbs[layout].vClimb * (1 - CUT)) / len);
         p.set(lerp(a[0], h.position[0], e), lerp(a[1], h.position[1], e), lerp(a[2], h.position[2], e));
         t.set(...h.target);
         pose.fov = h.fov;
@@ -225,28 +243,29 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   const a = out ?? { revealR: 0, mist: [0, 0], fogUp: [0, 0, 0], climbClouds: 0, plazaClouds: 0, sky: 0, far: 0, veil: 0, flow: 0 };
   // the brush front opens out over the first ~1 vh of the climb
   a.revealR = u < SWAP ? PAINT_R : u < CUT ? PAINT_R + (46 - PAINT_R) * smooth(SWAP, SWAP + ONE_VH, u) : 90;
+  // (every offset before the cut is in the journey's u as tuned at 6.45 vh: tunedU keeps its scroll)
   a.mist[0] = u < CUT ? 14 : 26;
   a.mist[1] = u < CUT ? 55 : 63;
   // inside the sea the visible distance closes in as the camera climbs: 22-60 m when it starts, 0.4-3.5 m at the cut
   // (Task 5d, round 2) by distance: the bank grows toward the camera from the tunnel's far end while the nearest
   // gates (within ~2.6 m) stay crisp, then in a last quick close it takes them too
-  const inSea = u < CUT ? smooth(SEA - 0.02, CUT - 0.016, u) : 0;
-  const last = u < CUT ? smooth(CUT - 0.016, CUT - 0.004, u) : 0;
+  const inSea = u < CUT ? smooth(SEA - tunedU(0.02), CUT - tunedU(0.016), u) : 0;
+  const last = u < CUT ? smooth(CUT - tunedU(0.016), CUT - tunedU(0.004), u) : 0;
   a.fogUp[0] = lerp(22, 2.6, inSea) - 2.2 * last;
   a.fogUp[1] = lerp(60, 5, inSea) - 1.5 * last;
-  a.fogUp[2] = u < CUT ? smooth(SEA - 0.04, SEA + 0.01, u) : 0;
+  a.fogUp[2] = u < CUT ? smooth(SEA - tunedU(0.04), SEA + tunedU(0.01), u) : 0;
   // the climb's clouds (clouds.ts) come in only once the camera is inside the tunnel (TUNNEL_IN), full a
   // few gates in: none at the foot, none in the scroll's painting
-  a.climbClouds = u < CUT ? smooth(TUNNEL_IN + 0.004, TUNNEL_IN + 0.045, u) : 0;
+  a.climbClouds = u < CUT ? smooth(TUNNEL_IN + tunedU(0.004), TUNNEL_IN + tunedU(0.045), u) : 0;
   // the plaza's clouds: the camera sinks into their layers, which part as it goes (drifting sideways, thinning),
-  // from as the veil thins until ~0.55 vh later: the plaza clear by about 60 % of the film's scroll
-  a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT + PART[0], CUT + PART[1], u);
+  // from as the veil thins until the stalls are clear (the plaza live)
+  a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT + PART_VH[0] * ONE_VH, CUT + PART_VH[1] * ONE_VH, u);
   a.sky = u < CUT ? 0.4 : 0.7;
-  a.far = u < CUT ? 1 - smooth(SEA - 0.04, SEA + 0.01, u) : 0;
+  a.far = u < CUT ? 1 - smooth(SEA - tunedU(0.04), SEA + tunedU(0.01), u) : 0;
   // the veil closes over everything only in the climb's last ~0.06 vh (a quick final ramp: round 2), takes the whole
   // view across the cut, and thins away
-  // over the first ~0.45 vh of the descent, as the plaza's layers take over; its stream: a layer every ~0.25 vh
-  a.veil = u < CUT ? smooth(CUT - 0.012, CUT - 0.002, u) : 1 - smooth(CUT + 0.004, CUT + 0.05, u);
+  // over the descent's first ~0.16 vh, as the plaza's layers take over; its stream: a layer every ~0.25 vh
+  a.veil = u < CUT ? smooth(CUT - tunedU(0.012), CUT - tunedU(0.002), u) : 1 - smooth(CUT + VEIL_OUT_VH[0] * ONE_VH, CUT + VEIL_OUT_VH[1] * ONE_VH, u);
   a.flow = u * VEIL_FLOW;
   return a;
 }

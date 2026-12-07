@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { projects } from './projects';
 import es from '../../messages/es.json';
-import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH, SCROLL_BEATS, SECTION_VH, beatAt, beatByAnchor, beatMid, beatValues } from './story';
+import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH, PLAZA_LIVE_VH, SCROLL_BEATS, SECTION_VH, beatAt, beatByAnchor, beatMid, beatValues } from './story';
 
 describe('the film story (spec §8i: the ink world, from the hanging scroll to the plaza)', () => {
   // The journey's beats (the hanging scroll and the push into its painting, the short climb, the cloud sea,
@@ -30,29 +30,38 @@ describe('the film story (spec §8i: the ink world, from the hanging scroll to t
     expect(anchors).toEqual(['inicio', 'subida', 'nubes', 'descenso', 'plaza', 'contacto']);
   });
 
-  // The owner approved the spike's pacing (8 viewport heights), then asked for a shorter torii climb (Task 5d):
-  // the climb lost ~1.55 vh of stairs and the page lost them with it. The push into the painting and the
-  // descent through the parting clouds keep the spike's lengths in viewport heights (~0.96 vh and 2 vh).
-  it('paces the journey: 6.45 viewport heights, the spike\'s push and descent kept, the climb shortened, then a short hold', () => {
-    expect(JOURNEY_VH).toBe(6.45);
-    expect(JOURNEY_MARKS).toEqual({ swap: 0.149, sea: 0.428, cut: 0.505, plaza: 0.815 });
-    const v = (from: number, to: number) => (to - from) * JOURNEY_VH;
-    expect(BEAT_VH.foot).toBeCloseTo(v(0, 0.149), 9);
+  // The owner approved the spike's pacing (8 viewport heights), then asked for a shorter torii climb (Task 5d,
+  // 6.45 vh), then for a shorter descent (Task 6a): "desde la vista de bajar de las nubes hasta que me puedo mover en
+  // la plaza pasa demasiado tiempo del scroll". Everything up to the cut keeps its scroll in viewport heights; the
+  // descent went from ~3.2 vh to ~1 vh, the page with it.
+  it('paces the journey: 4.26 viewport heights, everything up to the cut kept, a descent of ~1 vh, then a short hold', () => {
+    expect(JOURNEY_VH).toBe(4.26);
+    const vh = (u: number) => u * JOURNEY_VH;
+    // the push, the climb and the cloud bank keep the scroll they had at 6.45 vh (marks 0.149, 0.428, 0.505)
+    expect(vh(JOURNEY_MARKS.swap)).toBeCloseTo(0.149 * 6.45, 9);
+    expect(vh(JOURNEY_MARKS.sea)).toBeCloseTo(0.428 * 6.45, 9);
+    expect(vh(JOURNEY_MARKS.cut)).toBeCloseTo(0.505 * 6.45, 9);
     expect(BEAT_VH.foot).toBeCloseTo(0.96, 1);
-    expect(BEAT_VH.climb).toBeCloseTo(v(0.149, 0.428), 9);
-    expect(BEAT_VH.clouds).toBeCloseTo(v(0.428, 0.505), 9);
-    expect(BEAT_VH.descent).toBeCloseTo(v(0.505, 0.815), 9);
-    expect(BEAT_VH.descent).toBeCloseTo(2, 2);
-    // from the push done to the cut: ~2.3 vh (it was 3.84 vh)
-    expect(v(0.149, 0.505)).toBeLessThan(2.35);
-    expect(BEAT_VH.hub - v(0.815, 1)).toBeGreaterThan(0);
-    expect(BEAT_VH.hub - v(0.815, 1)).toBeLessThan(0.1);
+    // the descent: from the cut to the hand-off, about 1 vh (1.0-1.2), its share of the journey about a quarter
+    const descent = vh(1 - JOURNEY_MARKS.cut);
+    expect(descent).toBeGreaterThanOrEqual(1.0);
+    expect(descent).toBeLessThanOrEqual(1.2);
+    expect(1 - JOURNEY_MARKS.cut).toBeCloseTo(0.235, 2);
+    // in px at 1440 × 900 (it was ~2,870 px): about 900
+    expect(descent * 900).toBeLessThan(1000);
+    // the plaza goes live 0.32 vh after the cut, as the clouds clear the stalls
+    expect(vh(JOURNEY_MARKS.plaza - JOURNEY_MARKS.cut)).toBeCloseTo(PLAZA_LIVE_VH, 9);
+    const v = (from: number, to: number) => (to - from) * JOURNEY_VH;
+    expect(BEAT_VH.climb).toBeCloseTo(v(JOURNEY_MARKS.swap, JOURNEY_MARKS.sea), 9);
+    expect(BEAT_VH.descent).toBeCloseTo(PLAZA_LIVE_VH, 9);
+    expect(BEAT_VH.hub - v(JOURNEY_MARKS.plaza, 1)).toBeGreaterThan(0);
+    expect(BEAT_VH.hub - v(JOURNEY_MARKS.plaza, 1)).toBeLessThan(0.1);
     const run = FILM_HEIGHT_VH - 1;
-    expect(run).toBeLessThan(6.6);
+    expect(run).toBeLessThan(4.4);
     for (const b of BEATS) expect((b.to - b.from) * run, b.id).toBeCloseTo(BEAT_VH[b.id], 9);
     // the journey's marks fall on the beats' edges (the journey's u is p over JOURNEY_END)
-    expect(BEATS[1].from / JOURNEY_END).toBeCloseTo(0.149, 9);
-    expect(BEATS[3].from / JOURNEY_END).toBeCloseTo(0.505, 9);
+    expect(BEATS[1].from / JOURNEY_END).toBeCloseTo(JOURNEY_MARKS.swap, 9);
+    expect(BEATS[3].from / JOURNEY_END).toBeCloseTo(JOURNEY_MARKS.cut, 9);
   });
 
   it('keeps the build the reference section: 2281 px at 390 × 844', () => {

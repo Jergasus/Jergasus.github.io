@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FILM_HEIGHT_VH, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH } from '@/content/story';
+import { FILM_HEIGHT_VH, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH, tunedU } from '@/content/story';
 import { coverFov, hubPose } from '../hub';
 import { HANDOFF, POND } from '../plaza';
 import { createFrame, type CameraPose, type Layout } from '../timeline';
-import { CUT, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createInkPath, toPlaza, type InkData } from './path';
+import { CUT, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createInkPath, descentEase, toPlaza, type InkData } from './path';
 
 /*
  * The ink journey's camera (spec §8i): a pure function of the journey's progress u. It pushes into the
@@ -48,16 +48,16 @@ const passesFirst = (layout: Layout) => {
 };
 
 // Owner feedback (Task 5d): "igual no hacer el recorrido de toris tan largo". The tunnel took ~30 % of the
-// film's scroll; it is cut by about half, with fewer gates and fewer stairs, not by a faster camera.
+// film's scroll; it was cut by about half, with fewer gates and fewer stairs, not by a faster camera. Task 6a
+// shortened the descent (and the page with it): the tunnel keeps its scroll, so its bound is in viewport heights:
+// about one (it was ≤ 16 % of a 6.53 vh run, ≤ 1.05 vh).
 describe('the torii tunnel, shortened', () => {
-  it.each(LAYOUTS)('takes at most 16 %% of the film\'s scroll, from the first gate to the cut (%s)', (layout) => {
+  it.each(LAYOUTS)('takes about one viewport height of scroll, from the first gate to the cut (%s)', (layout) => {
     const into = passesFirst(layout);
     expect(Math.abs(into - TUNNEL_IN), 'TUNNEL_IN is where the camera passes the first gate').toBeLessThan(2e-3);
-    const share = (CUT - into) * JOURNEY_END;
-    expect(share).toBeLessThanOrEqual(0.16);
-    expect(share).toBeGreaterThan(0.1);
-    // in viewport heights of scroll: about one
-    expect(share * (FILM_HEIGHT_VH - 1)).toBeGreaterThan(0.8);
+    const vh = (CUT - into) * JOURNEY_END * (FILM_HEIGHT_VH - 1);
+    expect(vh).toBeLessThanOrEqual(1.05);
+    expect(vh).toBeGreaterThan(0.8);
   });
 
   // The spike's camera ran 12-14.6 m per viewport height up the stairs and peaked at 19.7 on the forecourt (its
@@ -225,6 +225,50 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
   });
 });
 
+// Task 6a (owner): the descent takes about 1 vh of scroll, one continuous eased sink: the hidden cut hides the jump in
+// place, never a jump in speed (the climb's pace carries on into the sink), and it eases onto the hand-off view
+// (an ease-out of exponent ≤ 2, the motion audit's bound), at rest there.
+describe('the descent', () => {
+  it.each(LAYOUTS)('keeps the climb\'s speed across the cut, sinks without a step and comes to rest on the hand-off (%s)', (layout) => {
+    const path = createInkPath(data);
+    const at = (u: number) => path.pose(u, layout).position;
+    // speed in metres per viewport height of scroll, from two poses du apart
+    const du = 1e-5;
+    const speed = (u: number) => Math.hypot(...at(u + du).map((v, i) => v - at(u)[i])) / (du * JOURNEY_VH);
+    const before = speed(CUT - 3 * du);
+    const after = speed(CUT + du);
+    expect(Math.abs(after - before) / before, `climb ${before.toFixed(2)} m/vh, sink ${after.toFixed(2)} m/vh`).toBeLessThan(0.05);
+    // no step anywhere in the sink: between samples 0.002 vh apart the speed changes by < 2 % of its peak
+    let peak = 0;
+    const speeds: number[] = [];
+    for (let u = CUT + du; u < 1 - 2 * du; u += 0.002 / JOURNEY_VH) {
+      const v = speed(u);
+      speeds.push(v);
+      peak = Math.max(peak, v);
+    }
+    for (let i = 1; i < speeds.length; i++) expect(Math.abs(speeds[i] - speeds[i - 1]), `sample ${i}`).toBeLessThan(0.02 * peak);
+    // at rest on the hand-off: the last stretch slows to nothing, quadratically (exponent 2: speed ∝ distance left)
+    expect(speed(1 - 3 * du)).toBeLessThan(0.01 * peak);
+    expect(at(1)).toEqual(path.pose(1, layout).position);
+  });
+
+  it('is the ease the path uses: from the given speed, monotone, onto 1 at rest', () => {
+    for (const v0 of [0, 0.5, 1.5, 3]) {
+      expect(descentEase(0, v0)).toBe(0);
+      expect(descentEase(1, v0)).toBeCloseTo(1, 12);
+      const h = 1e-6;
+      expect((descentEase(h, v0) - descentEase(0, v0)) / h).toBeCloseTo(v0, 4);
+      expect((descentEase(1, v0) - descentEase(1 - h, v0)) / h).toBeCloseTo(0, 4);
+      for (let x = 0; x < 1; x += 0.01) expect(descentEase(x + 0.01, v0)).toBeGreaterThanOrEqual(descentEase(x, v0) - 1e-12);
+    }
+  });
+
+  it('takes about one viewport height of scroll from the cut to the hand-off', () => {
+    expect((1 - CUT) * JOURNEY_VH).toBeGreaterThanOrEqual(1);
+    expect((1 - CUT) * JOURNEY_VH).toBeLessThanOrEqual(1.2);
+  });
+});
+
 describe('the atmosphere along the journey', () => {
   it('paints the world in from the painting\'s edge as the climb starts, all of it from the cut on', () => {
     expect(atmosphere(0).revealR).toBe(atmosphere(SWAP - 1e-6).revealR);
@@ -234,12 +278,13 @@ describe('the atmosphere along the journey', () => {
 
   it('closes the climb into the cloud sea, then parts the plaza\'s clouds as the camera sinks', () => {
     expect(atmosphere(TUNNEL_IN).fogUp[2]).toBe(0);
-    expect(atmosphere(SEA + 0.03).fogUp[2]).toBe(1);
+    expect(atmosphere(SEA + tunedU(0.03)).fogUp[2]).toBe(1);
     expect(atmosphere(SEA).climbClouds).toBe(1);
-    expect(atmosphere(CUT + 0.05).climbClouds).toBe(0);
+    expect(atmosphere(CUT + tunedU(0.05)).climbClouds).toBe(0);
     expect(atmosphere(0.95).plazaClouds).toBeLessThan(1);
-    // the plaza clear by about 60 % of the film's scroll (lead's note, Task 5d fix round)
-    expect(atmosphere(0.6 / JOURNEY_END).plazaClouds).toBe(0);
+    // the plaza clear of cloud where it goes live (Task 6a: 0.32 vh after the cut; it was 0.65 vh)
+    expect(atmosphere(JOURNEY_MARKS.plaza).plazaClouds).toBe(0);
+    expect((JOURNEY_MARKS.plaza - CUT) * JOURNEY_VH).toBeLessThanOrEqual(0.65);
     expect(atmosphere(1).plazaClouds).toBe(0);
     expect(atmosphere(1).fogUp[2]).toBe(0);
   });
@@ -247,7 +292,7 @@ describe('the atmosphere along the journey', () => {
   it('shows the far mountains in the painting and up the climb, gone once the cloud sea closes in, never over the plaza', () => {
     expect(atmosphere(0).far).toBe(1);
     expect(atmosphere(TUNNEL_IN).far).toBe(1);
-    expect(atmosphere(SEA + 0.01).far).toBe(0);
+    expect(atmosphere(SEA + tunedU(0.01)).far).toBe(0);
     for (let u = CUT; u <= 1; u += 0.01) expect(atmosphere(u).far, `u ${u}`).toBe(0);
   });
 
@@ -255,8 +300,8 @@ describe('the atmosphere along the journey', () => {
   // whole view) takes all of it across the hidden cut, and its stream runs on unbroken there.
   it('veils the whole view across the hidden cut, only inside the bank, ramping in and out without a pop', () => {
     for (let u = 0; u <= SEA; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
-    for (const u of [CUT - 0.002, CUT - 1e-6, CUT, CUT + 0.002]) expect(atmosphere(u).veil, `u ${u}`).toBeGreaterThan(0.97);
-    for (let u = CUT + 0.05; u <= 1; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
+    for (const u of [CUT - tunedU(0.002), CUT - 1e-6, CUT, CUT + 0.002]) expect(atmosphere(u).veil, `u ${u}`).toBeGreaterThan(0.97);
+    for (let u = CUT + 0.16 / JOURNEY_VH; u <= 1; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
     let prev = atmosphere(0);
     for (let u = 1e-4; u <= 1; u += 1e-4) {
       const a = atmosphere(u);
@@ -271,13 +316,13 @@ describe('the atmosphere along the journey', () => {
   // Mist is by distance: the near gates stay crisp while the bank grows toward the camera from the far end;
   // the veil only closes over everything in a quick final ramp to hide the cut.
   it('fogs the tunnel by distance, the near gates clear until the very end; the veil is only a last quick ramp', () => {
-    for (let u = SWAP; u < CUT - 0.012; u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
+    for (let u = SWAP; u < CUT - tunedU(0.012); u += 1e-3) expect(atmosphere(u).veil, `u ${u}`).toBe(0);
     // within the last ~0.08 vh it takes the whole view
-    expect(atmosphere(CUT - 0.002).veil).toBeGreaterThan(0.97);
+    expect(atmosphere(CUT - tunedU(0.002)).veil).toBeGreaterThan(0.97);
     // the nearest gates (within 2.5 m: four or five of them) are clear of the fog until the last ~0.1 vh
-    for (let u = SEA; u < CUT - 0.016; u += 1e-3) expect(atmosphere(u).fogUp[0], `u ${u}`).toBeGreaterThan(2.5);
+    for (let u = SEA; u < CUT - tunedU(0.016); u += 1e-3) expect(atmosphere(u).fogUp[0], `u ${u}`).toBeGreaterThan(2.5);
     // and the bank grows toward the camera: the fog's reach closes steadily
-    expect(atmosphere(SEA + 0.04).fogUp[1]).toBeLessThan(atmosphere(SEA).fogUp[1]);
+    expect(atmosphere(SEA + tunedU(0.04)).fogUp[1]).toBeLessThan(atmosphere(SEA).fogUp[1]);
   });
 
   it('is pure and fills a given object in place', () => {

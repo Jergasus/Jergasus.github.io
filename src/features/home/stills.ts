@@ -31,14 +31,14 @@ export interface Still {
 /**
  * The five stills: the open hanging scroll on its wall; the first torii at the foot of the climb; inside the
  * torii tunnel; the clouds parting over the plaza; the plaza at rest with its stalls and the pond. Their progress
- * values were picked from a sweep of the journey (content/story.ts BEATS: the foot ends at 0.147, the climb at
- * 0.423, the clouds at 0.499, the descent at 0.805).
+ * values were picked from a sweep of the journey (content/story.ts BEATS: the foot ends at 0.221, the climb at
+ * 0.636, the clouds at 0.750, the descent at 0.824).
  */
 export const STILLS: readonly Still[] = [
   { id: 'foot', p: 0, wide: 'wide', phone: 'screen' },
-  { id: 'climb', p: 0.18, wide: 'wide', phone: 'tall' },
-  { id: 'clouds', p: 0.465, wide: 'wide', phone: 'tall' },
-  { id: 'descent', p: 0.553, wide: 'wide', phone: 'tall' },
+  { id: 'climb', p: 0.2708, wide: 'wide', phone: 'tall' },
+  { id: 'clouds', p: 0.6997, wide: 'wide', phone: 'tall' },
+  { id: 'descent', p: 0.785, wide: 'wide', phone: 'tall' },
   { id: 'hub', p: 1, wide: 'wide', phone: 'tall' },
 ];
 

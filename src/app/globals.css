@@ -1363,9 +1363,10 @@
     margin-left: auto;
   }
 
-  /* The plaza takes one-finger drags (Film.tsx pans it; past its end they scroll the page): pinch still zooms. */
-  html[data-hub] body,
-  html[data-hub] .film-canvas {
+  /* At rest the plaza takes one-finger drags (Film.tsx pans it): pinch still zooms. While the camera still sinks onto
+   * it (the plaza live early) a finger still scrolls the page. */
+  html[data-hub-rest] body,
+  html[data-hub-rest] .film-canvas {
     touch-action: pinch-zoom;
   }
 
@@ -1550,7 +1551,7 @@ html[data-hub] [data-dock] {
  * (Film.tsx also cancels sideways wheels there). The pill gets a dark ring, so it reads on a bright,
  * daytime plaza (spec §8g) as on a night one.
  */
-html[data-hub] {
+html[data-hub-rest] {
   overscroll-behavior-x: none;
 }
 

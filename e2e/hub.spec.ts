@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { contact } from '@/content/contact';
 import { projects } from '@/content/projects';
-import { BEATS, JOURNEY_VH, beatMid } from '@/content/story';
+import { BEATS, JOURNEY_END, JOURNEY_VH, beatMid } from '@/content/story';
 import { HUB, hubPanBounds, hubPose, pickable } from '@/features/film/hub';
 import { frameAt, type FilmFrame } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
@@ -430,8 +430,8 @@ test('the plaza is the ink world\'s; lite draws less', async ({ browser }) => {
     });
     await page.goto('/');
     await waitReady(page);
-    // On the stairs, where the tunnel's gates are drawn.
-    await scrollTo(page, 0.2);
+    // On the stairs, where the tunnel's gates are drawn (the climb's beat: 0.22-0.64 of the scroll since Task 6a).
+    await scrollTo(page, 0.3);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const at = await film(page);
     expect(at.lite).toBe(tier === 'lite');
@@ -445,7 +445,40 @@ test('the plaza is the ink world\'s; lite draws less', async ({ browser }) => {
   expect(calls.full).toBeLessThan(60);
 });
 
-test('pacing: the journey runs its length (6.45 viewport heights since Task 5d), the plaza last', async ({ page }) => {
+// Task 6a (owner): the plaza is live early, as soon as the clouds have cleared the stalls, while the camera still
+// sinks onto it: at 85 % of the journey a stall wakes under the cursor and the bar is there; the wheel still drives
+// the sink (it is not the plaza's until the camera is at rest).
+test('at 85 % of the journey the plaza is live: a stall wakes under the cursor, the bar shows, the wheel still sinks', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitReady(page);
+  const p = 0.85 * JOURNEY_END;
+  await page.evaluate((t) => {
+    const el = document.querySelector('[data-film]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, p);
+  await expect.poll(async () => Math.abs((await film(page)).p - p), READY).toBeLessThan(0.0005);
+  const at = await film(page);
+  expect(at.frame.plaza, 'still sinking onto the plaza').toBe(false);
+  expect(at.frame.hub).toBeGreaterThan(0.99);
+  await expect(page.locator('html')).toHaveAttribute('data-hub', '');
+  await expect(page.locator('[data-hub-bar]')).toHaveAttribute('data-shown', '');
+  await expect(page.locator('[data-hub-bar]')).toBeVisible();
+  await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
+  // the cursor over Le Tigre's front: it is the hovered stall, and it wakes (its glow comes up)
+  const c = await centreOf(page, TIGRE);
+  await page.mouse.move(c.x - 30, c.y - 30);
+  await page.mouse.move(c.x, c.y, { steps: 5 });
+  await expect.poll(async () => (await film(page)).hub.hover).toBe(TIGRE);
+  await expect.poll(() => page.evaluate(() => window.__film!.hub.glow), READY).toBeGreaterThan(0.3);
+  // the wheel still drives the sink
+  const before = (await film(page)).target;
+  await page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await film(page)).target).toBeGreaterThan(before + 0.01);
+});
+
+test('pacing: the journey runs its length (4.26 viewport heights since Task 6a), the plaza last', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const run = await page.evaluate(() => {
@@ -453,8 +486,9 @@ test('pacing: the journey runs its length (6.45 viewport heights since Task 5d),
     return r.height - window.innerHeight;
   });
   const journey = BEATS.filter((x) => x.to > x.from).reduce((sum, b) => sum + (b.to - b.from), 0) * run;
-  // the approved 5d length (review 5e, M4: the constant itself is pinned, not only the page's use of it)
-  expect(JOURNEY_VH).toBe(6.45);
+  // Task 6a's length: the 5d journey (6.45 vh) with its descent cut from ~3.2 to ~1 vh (review 5e, M4: the constant
+  // itself is pinned, not only the page's use of it)
+  expect(JOURNEY_VH).toBe(4.26);
   expect(journey / 844).toBeCloseTo(JOURNEY_VH + 0.08, 1);
   expect(BEATS.filter((b) => b.to > b.from).at(-1)!.id).toBe('hub');
   expect(await maxScroll(page)).toBeGreaterThan(0);

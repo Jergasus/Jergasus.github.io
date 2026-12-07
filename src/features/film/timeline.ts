@@ -473,9 +473,8 @@ export function clearFrame(out: FilmFrame): FilmFrame {
 }
 const CLEAR = createFrame();
 
-/** Where the plaza goes live: over the start of the hold after the hand-off (shares of the hold). */
-const HUB_LIVE = [0.3, 0.7] as const;
-const JOURNEY_HOLD = 1 - JOURNEY_END;
+/** How quickly the plaza goes live from the start of its beat (p): ~0.04 vh of scroll. */
+const HUB_RAMP = 0.01;
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
   return t * t * (3 - 2 * t);
@@ -499,9 +498,11 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   out.plaza = p >= JOURNEY_END;
   // The ink world is drawn all along the journey (spec §8i), and the plaza is part of it.
   out.street = 1;
-  out.hub = out.plaza ? smoothstep(JOURNEY_END + HUB_LIVE[0] * JOURNEY_HOLD, JOURNEY_END + HUB_LIVE[1] * JOURNEY_HOLD, p) : 0;
-  // The pill shows from the plaza beat on (the plaza from above); the name and the cue only at the foot.
-  out.pill = beat.id === 'hub' ? smoothstep(beat.from, beat.from + 0.01, p) : 0;
+  // The plaza is live from its beat on (Task 6a): as soon as the clouds have cleared the stalls, while the camera
+  // still sinks onto it (taps, hover, the pan laid over the sinking camera, the bar), not only at rest. The pill
+  // shows with it; the name and the cue only at the foot.
+  out.hub = beat.id === 'hub' ? smoothstep(beat.from, beat.from + HUB_RAMP, p) : 0;
+  out.pill = beat.id === 'hub' ? smoothstep(beat.from, beat.from + HUB_RAMP, p) : 0;
   const foot = BEAT_FOOT_END;
   out.name = 1 - smoothstep(0.25 * foot, 0.9 * foot, p);
   out.cue = 1 - smoothstep(0.02 * foot, 0.3 * foot, p);

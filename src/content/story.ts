@@ -47,11 +47,27 @@ export const SECTION_VH = { dive: 0.16 * 13, build: 0.2079 * 13, alive: 0.0771 *
 /**
  * The journey's scroll in viewport heights, and its marks as shares of it (the ink path's own, film/ink/path.ts):
  * the push into the painting done, the cloud sea closing in, the hidden cut, the plaza in view under the parting
- * clouds. The owner approved the spike's 8 (art/realtime/ink, LAN :4181); Task 5d shortened the torii climb (the
- * push and the descent keep their lengths), so 6.45.
+ * clouds (and live from there: the hub takes taps and pans while the camera still sinks onto it).
+ *
+ * The owner approved the spike's 8 (art/realtime/ink, LAN :4181); Task 5d shortened the torii climb (6.45); Task 6a
+ * (owner: "desde la vista de bajar de las nubes hasta que me puedo mover en la plaza pasa demasiado tiempo del
+ * scroll") shortened the descent from ~3.2 to ~1 vh of scroll, the page with it. Everything up to the cut keeps the
+ * scroll it had (TUNED_VH: its marks in viewport heights are unchanged); only the descent is new.
  */
-export const JOURNEY_VH = 6.45;
-export const JOURNEY_MARKS = { swap: 0.149, sea: 0.428, cut: 0.505, plaza: 0.815 } as const;
+export const JOURNEY_VH = 4.26;
+/** The journey's length its first stretches were tuned at, and their marks there: their lengths in vh are kept. */
+const TUNED_VH = 6.45;
+const TUNED = { swap: 0.149, sea: 0.428, cut: 0.505 } as const;
+/** From the cut, how far (vh) until the clouds have cleared the stalls: the plaza is in view, and live. */
+export const PLAZA_LIVE_VH = 0.32;
+export const JOURNEY_MARKS = {
+  swap: (TUNED.swap * TUNED_VH) / JOURNEY_VH,
+  sea: (TUNED.sea * TUNED_VH) / JOURNEY_VH,
+  cut: (TUNED.cut * TUNED_VH) / JOURNEY_VH,
+  plaza: (TUNED.cut * TUNED_VH + PLAZA_LIVE_VH) / JOURNEY_VH,
+} as const;
+/** A stretch of the journey tuned at 6.45 vh, in the journey's u now (the same scroll in vh). */
+export const tunedU = (u: number): number => (u * TUNED_VH) / JOURNEY_VH;
 
 /**
  * Each beat's length in viewport heights of scroll: the journey's stretch between its marks, and the

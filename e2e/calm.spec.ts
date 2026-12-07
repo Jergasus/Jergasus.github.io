@@ -259,7 +259,8 @@ test('the ink world fails to load (its GLB blocked): the calm page, on the beat 
 test('a WebGL context lost for good mid-journey: the calm page, on the beat the visitor was watching', async ({ page }) => {
   await page.goto('/');
   await expect(html(page)).toHaveAttribute('data-stage', 'ready', READY);
-  await scrollFilmTo(page, 0.46);
+  // inside the cloud bank's beat ("Entre las nubes": 0.64-0.75 of the scroll since Task 6a)
+  await scrollFilmTo(page, 0.69);
   await page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>('[data-film-canvas] canvas')!;
     const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGLRenderingContext;

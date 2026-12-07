@@ -14,7 +14,7 @@ import type { FilmFrame } from './timeline';
  * film keep WhatsApp reachable throughout.
  */
 
-const shown = { name: -1, cue: -1, pill: -1, hub: -1, explore: new Map<string, number>() };
+const shown = { name: -1, cue: -1, pill: -1, hub: -1, rest: -1, explore: new Map<string, number>() };
 
 /** The film's own explore cue (beat 4's); each story's is keyed by its stall's slug. */
 export const FILM_CUE = 'film';
@@ -59,10 +59,18 @@ export function applyChrome(frame: FilmFrame): void {
       bar.inert = h !== 1;
     }
   }
+  // At rest on the plaza (the descent done), it also takes the page's one-finger drags and every wheel: while the
+  // camera still sinks onto it, scrolling still drives the sink (Task 6a: the plaza live early).
+  const r = h && frame.plaza ? 1 : 0;
+  if (r !== shown.rest) {
+    if (r) document.documentElement.dataset.hubRest = '';
+    else delete document.documentElement.dataset.hubRest;
+  }
   shown.name = n;
   shown.cue = c;
   shown.pill = w;
   shown.hub = h;
+  shown.rest = r;
 }
 
 /** Hands the chrome back to the page (static tier, a failed scene, leaving the home). */
@@ -78,10 +86,11 @@ export function resetChrome(): void {
     pill.setAttribute('data-shown', '');
   }
   delete document.documentElement.dataset.hub;
+  delete document.documentElement.dataset.hubRest;
   if (bar) {
     bar.inert = false;
     bar.setAttribute('data-shown', '');
   }
-  shown.name = shown.cue = shown.pill = shown.hub = -1;
+  shown.name = shown.cue = shown.pill = shown.hub = shown.rest = -1;
   shown.explore.clear();
 }

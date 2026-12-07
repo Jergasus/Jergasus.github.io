@@ -457,7 +457,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       hubState.pan.x = damp(hubState.pan.x, hubState.target.x, PAN_LAG, dt);
       hubState.pan.z = damp(hubState.pan.z, hubState.target.z, PAN_LAG, dt);
       // The arrival's peek: once, if the visitor has not panned yet; any pan ends it.
-      if (!hubState.hinted && !hubState.playing && !hubState.panned && hubSince >= 0 && frame.hub >= 0.5 && filmState.live === null && performance.now() - hubSince > PEEK.after * 1000) {
+      if (!hubState.hinted && !hubState.playing && !hubState.panned && hubSince >= 0 && frame.hub >= 0.5 && frame.plaza && filmState.live === null && performance.now() - hubSince > PEEK.after * 1000) {
         hubState.playing = true;
         peekAge = reducedMotion() ? -1 : 0;
       } else if (peekAge >= 0) peekAge += dt;

@@ -568,8 +568,9 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
         if (!(e.target instanceof Element && e.target.closest('[data-pond-panel]'))) e.preventDefault();
         return;
       }
-      // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza.
-      if (!onPlaza() || e.ctrlKey) return;
+      // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza. While the camera still sinks
+      // onto the plaza (live early, Task 6a) the wheel is the page's: it drives the sink.
+      if (!onPlaza() || e.ctrlKey || !filmState.frame.plaza) return;
       const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? window.innerHeight : 1;
       // Shift turns a plain wheel sideways (as a page does).
       const sideways = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
