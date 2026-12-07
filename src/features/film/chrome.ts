@@ -87,6 +87,7 @@ export function resetChrome(): void {
   }
   delete document.documentElement.dataset.hub;
   delete document.documentElement.dataset.hubRest;
+  delete document.documentElement.dataset.warmChrome;
   if (bar) {
     bar.inert = false;
     bar.setAttribute('data-shown', '');
