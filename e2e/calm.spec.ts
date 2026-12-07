@@ -282,6 +282,24 @@ for (const how of ['reduced motion', 'no JavaScript'] as const) {
   });
 }
 
+// Task 6d, item 9: the footer's languages are sized to their three items (it stretched into a ~1150 px pill), each a
+// 44 px target, on their own ground.
+test('the footer\'s language switch is three 44 px targets, no wider than they need', async ({ browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await page.goto('/');
+  const list = page.locator('[data-site-footer] nav ul');
+  const box = (await list.boundingBox())!;
+  expect(box.width).toBeLessThan(220);
+  for (const a of await list.locator('a').all()) {
+    const b = (await a.boundingBox())!;
+    expect(b.width).toBeGreaterThanOrEqual(44);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await list.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  await context.close();
+});
+
 /* ------------------------------------------------------------ the film's ways out */
 
 test('no WebGL: the calm page, its stills, no canvas', async ({ page }) => {

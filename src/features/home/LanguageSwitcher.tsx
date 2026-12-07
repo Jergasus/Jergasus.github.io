@@ -22,7 +22,7 @@ export function LanguageSwitcher({ currentLocale, label, embedded = false }: { c
   return (
     <Root data-language-switcher={embedded ? undefined : ''} aria-label={embedded ? undefined : label}>
       {/* (in the plaza's bar, on the bar's own ink: no backdrop blur of the live canvas under it every frame) */}
-      <ul className={`${embedded ? 'bg-[var(--chrome)] shadow-[inset_0_0_0_1px_var(--chrome-line)]' : 'glass'} flex items-center gap-1 rounded-full p-1`}>
+      <ul className={`${embedded ? 'bg-[var(--chrome)] shadow-[inset_0_0_0_1px_var(--chrome-line)]' : 'glass'} flex w-max items-center gap-1 rounded-full p-1`}>
         {LOCALES.map(({ code, label }) => {
           const current = code === currentLocale;
           return (
@@ -32,7 +32,7 @@ export function LanguageSwitcher({ currentLocale, label, embedded = false }: { c
                 hrefLang={code}
                 lang={code}
                 aria-current={current ? 'page' : undefined}
-                className={`grid place-items-center rounded-full font-text text-sm font-bold no-underline transition-colors ${embedded ? 'h-8 min-w-8 px-1' : 'h-9 min-w-11 px-2.5'} ${
+                className={`grid place-items-center rounded-full font-text text-sm font-bold no-underline transition-colors ${embedded ? 'h-11 min-w-11 px-1' : 'h-9 min-w-11 px-2.5'} ${
                   current ? 'bg-paper text-ink' : 'text-white/80 hover:text-white'
                 }`}
               >
