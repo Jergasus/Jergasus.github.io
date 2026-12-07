@@ -833,6 +833,16 @@
     visibility: visible;
   }
 
+  /* "↑" and Home: the veil the jump back to the film's start happens under (Film.tsx toStart), the scroll wall's colour */
+  .film-rewind {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    pointer-events: none;
+    background: rgb(19 15 12);
+    opacity: 0;
+  }
+
   .film-canvas[data-shown] {
     visibility: visible;
   }

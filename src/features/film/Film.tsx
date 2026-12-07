@@ -613,14 +613,51 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     // The keyboard's list: links on the calm page, buttons (role) while the film plays that call the same hooks a tap does.
     const filmPlays = () => html.dataset.stage === 'pending' || html.dataset.stage === 'ready';
     const slotOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('[data-hub-slot][role="button"]') : null);
-    /** Back to the start of the film, smoothly (at once with reduced motion), the focus on its first heading. */
+    /**
+     * Back to the start of the film, the focus on its first heading. Not a rewind of the whole film at warp speed (a
+     * smooth scroll of ~6000 px replayed the descent, the cut and the climb backwards in about a second: Task 6c,
+     * motion audit 12): a quick veil in the scroll wall's colour (180 ms), the jump under it, then the veil lifts
+     * (320 ms) on the hanging scroll. At once with reduced motion.
+     */
+    let rewinding = false;
     const toStart = () => {
       const film = document.querySelector<HTMLElement>('[data-film]');
       const y = film ? film.getBoundingClientRect().top + window.scrollY : 0;
       const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: y, behavior: calm ? 'instant' : 'smooth' });
-      // The focus goes with it, never lost on the body, so the next Tab starts there.
-      film?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+      const jumpTo = () => {
+        window.scrollTo({ top: y, behavior: 'instant' });
+        filmState.target = filmState.p = 0;
+        filmState.snap = true;
+        // The focus goes with it, never lost on the body, so the next Tab starts there.
+        film?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+      };
+      if (calm || typeof document.body.animate !== 'function') {
+        jumpTo();
+        return;
+      }
+      if (rewinding) return;
+      rewinding = true;
+      const veil = document.createElement('div');
+      veil.className = 'film-rewind';
+      veil.setAttribute('aria-hidden', 'true');
+      veil.dataset.filmRewind = '';
+      document.body.append(veil);
+      const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+      const lift = () => {
+        rewinding = false;
+        veil.remove();
+      };
+      veil
+        .animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: ease, fill: 'forwards' })
+        .finished.then(() => {
+          jumpTo();
+          // (two frames: the scene has drawn the start under it)
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: ease, fill: 'forwards' }).finished.then(lift, lift);
+            }),
+          );
+        }, lift);
     };
     const onClick = (e: MouseEvent) => {
       // The plaza's "↑".

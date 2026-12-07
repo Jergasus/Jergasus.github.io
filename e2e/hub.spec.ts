@@ -367,6 +367,29 @@ test.describe('on a phone (touch)', () => {
     await expect(page.locator('html')).toHaveAttribute('data-hub', '');
   });
 
+  // Task 6c, motion audit 12: "↑" no longer rewinds the whole film at warp speed (the descent, the cut and the climb
+  // replayed backwards in about a second): a veil, the jump under it, the veil lifted on the hanging scroll.
+  test('"↑" veils, jumps to the start under the veil and lifts it: the film is never replayed backwards', async ({ page }) => {
+    await atPlaza(page);
+    await page.evaluate(() => {
+      const w = window as unknown as { __ps: number[] };
+      w.__ps = [];
+      const tick = () => {
+        w.__ps.push(window.__film!.p);
+        if (w.__ps.length < 90) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.locator('[data-hub-top]').filter({ visible: true }).first().click();
+    await expect(page.locator('[data-film-rewind]')).toHaveCount(1);
+    await expect.poll(async () => (await film(page)).p, READY).toBe(0);
+    await expect(page.locator('[data-film-rewind]')).toHaveCount(0, READY);
+    await expect(page.locator('[data-film] h1')).toBeFocused();
+    const ps = await page.evaluate(() => (window as unknown as { __ps: number[] }).__ps);
+    // from the plaza straight to the start: no frame drawn on the way
+    expect(ps.filter((p) => p > 0.02 && p < 0.98)).toEqual([]);
+  });
+
   test('the bar\'s "↑" takes a finger back to the start of the film', async ({ page }) => {
     await atPlaza(page);
     const top = page.locator('[data-hub-bar] [data-hub-top]');
