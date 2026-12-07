@@ -177,9 +177,31 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
   useEffect(() => {
     const film = wrapper.current;
     if (!film) return;
+    /**
+     * The view the film's progress was last read at (Task 6d, item 3, final review 1.3): a resize or a rotation keeps
+     * the progress, not the pixel. The film is RUN_VH viewport heights tall, so the same scroll is another frame at
+     * another height: a phone turned landscape → portrait on the plaza fell back to p ≈ 0.46, mid-climb (and a pond
+     * open there surfaced). WebKit has no scroll anchoring to save it.
+     */
+    let kept = { w: window.innerWidth, h: window.innerHeight, film: film.getBoundingClientRect().height, target: filmState.target };
     const read = () => {
       const vh = window.innerHeight;
       filmState.layout = layoutFor(window.innerWidth / Math.max(vh, 1));
+      const rect0 = film.getBoundingClientRect();
+      const resized = window.innerWidth !== kept.w || vh !== kept.h || rect0.height !== kept.film;
+      if (resized && !filmState.shop.slug && document.documentElement.dataset.live === undefined && !calm()) {
+        const at = kept.target;
+        kept = { w: window.innerWidth, h: vh, film: rect0.height, target: at };
+        const top = scrollForProgress(at, rect0.top + window.scrollY, rect0.height, vh);
+        if (Math.abs(window.scrollY - top) > 0.5) window.scrollTo({ top, behavior: 'instant' });
+        filmState.target = at;
+        if (!filmState.ready) {
+          filmState.p = at;
+          frameAt(at, filmState.layout, filmState.frame);
+        }
+        return;
+      }
+      if (resized) kept = { w: window.innerWidth, h: vh, film: rect0.height, target: kept.target };
       // In a stall's story the document scrolls the story's wrapper, not the film's (the film keeps its place).
       const shop = filmState.shop;
       if (shop.slug) {
@@ -193,6 +215,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
         return;
       }
       filmState.target = filmProgress(film.getBoundingClientRect(), vh);
+      kept.target = filmState.target;
       // Before the scene runs there is nothing to damp: the frame follows the scroll.
       if (!filmState.ready) {
         filmState.p = filmState.target;

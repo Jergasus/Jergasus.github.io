@@ -559,6 +559,42 @@ test('the plaza is the ink world\'s; lite draws less', async ({ browser }) => {
   expect(calls.full).toBeLessThan(60);
 });
 
+// Task 6d, item 3 (final review 1.3): a resize or a rotation keeps the film's progress, not its pixel: on the plaza
+// (portrait → landscape → portrait it fell back to p ≈ 0.46, mid-climb), under the pond (which then surfaced into the
+// climb), and mid-climb, both ways.
+test('a turned phone keeps the film where it was: on the plaza, under the pond, mid-climb', async ({ page }) => {
+  const portrait = { width: 390, height: 844 }, landscape = { width: 844, height: 390 };
+  const target = () => page.evaluate(() => window.__film!.target);
+  const turn = async (to: { width: number; height: number }) => {
+    await page.setViewportSize(to);
+    await page.waitForTimeout(400);
+  };
+  await page.setViewportSize(portrait);
+  await atPlaza(page);
+  for (const to of [landscape, portrait, landscape, portrait]) {
+    await turn(to);
+    expect(await target(), `${to.width}x${to.height}`).toBeGreaterThan(0.999);
+    await expect(page.locator('html')).toHaveAttribute('data-hub', '');
+  }
+  // under the pond
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-pond-key]')!.click());
+  await expect(page.locator('html')).toHaveAttribute('data-pond', 'open', READY);
+  for (const to of [landscape, portrait]) {
+    await turn(to);
+    await page.waitForTimeout(700);
+    await expect(page.locator('html')).toHaveAttribute('data-pond', 'open');
+    expect(await target()).toBeGreaterThan(0.999);
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator('html')).not.toHaveAttribute('data-pond', /.*/, READY);
+  // mid-climb, both ways
+  await scrollTo(page, 0.4);
+  for (const to of [landscape, portrait]) {
+    await turn(to);
+    expect(Math.abs((await target()) - 0.4), `${to.width}x${to.height}`).toBeLessThan(0.002);
+  }
+});
+
 // Re-review 6a-2, m-1: with the pond's LinkedIn focused the bar steps aside, but stays in the tab order: Shift+Tab
 // goes back to the bar's last link (and the bar shows again), in Chromium and WebKit.
 test('@webkit Shift+Tab from the pond\'s LinkedIn goes back to the plaza\'s bar', async ({ page, browserName }) => {
