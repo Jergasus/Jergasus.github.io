@@ -6,13 +6,16 @@
  *  - the cursor, and a finger dragging, leave a trail of ink (inkStroke.ts): thick and pooled when slow, thin and
  *    breaking into dry streaks when fast, a darker wet rim, a soft bleed spreading as it ages, gone in INK_DRY s;
  *    it tapers in, a pause leaves a pooled dot, a sharp turn or a flick throws a few droplets; a tap leaves a dab.
+ *    Laid along a smooth curve through every pointer sample (inkPath.ts, Task 6c): round at speed, its dry streaks
+ *    breaking up irregularly, a new stroke after a rest or a jump (never a bar across the gap).
  *  - one fixed 2D canvas, redrawn only while some of it is still wet. It is drawn opaque, from the paper's white
  *    toward ink, and the canvas multiplies onto the page (globals.css: white leaves it untouched, overlaps never
  *    stack into beads); under the water it inverts and screens, light ink on the dark.
  * Decoration only (aria-hidden, no pointer events). Under reduced motion only the tip: no trail. With the film's
  * stage not ready, or a live site open over it (its layer zooms then), no ink at all.
  */
-import { INK_DRY, ageOf, dropletsAt, dryness, taper, widthAt, type Droplet } from './inkStroke';
+import { INK_DRY, ageOf, dropletsAt, widthAt, type Droplet } from './inkStroke';
+import { REST_S, brushEnd, brushTo, newBrush, noise1, startsNewStroke, taperAt, type Brush, type InkPoint } from './inkPath';
 import { createTipLean, leanMove, leanStep } from './tipLean';
 
 /** How long the trail takes to dry (s). */
@@ -43,12 +46,6 @@ const NATIVE = 'a, button, [role="button"], input, select, textarea, label, summ
 /** The ink's colour (sumi), and a tone between the paper's white and it (k 0..1), opaque. */
 const INK = [20, 16, 13];
 const tone = (k: number) => `rgb(${INK.map((c) => Math.round(255 + (c - 255) * Math.max(0, Math.min(1, k)))).join(',')})`;
-/** A stable hash (0..1) for a dab's bristle gaps. */
-const hash = (n: number) => {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
-
 export function connectInkCursor(): () => void {
   if (typeof matchMedia !== 'function') return () => undefined;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -85,7 +82,9 @@ export function connectInkCursor(): () => void {
     canvas.height = Math.round(window.innerHeight * dpr);
   };
   size();
-  let dabs: Dab[] = [];
+  /** The ink laid (inkPath.ts: points along each stroke's curve), the pooled dots, the droplets. */
+  let ink: InkPoint[] = [];
+  let pools: Dab[] = [];
   let drops: (Droplet & { x: number; y: number; t: number })[] = [];
   let frame = 0;
   const now = () => performance.now() / 1000;
@@ -96,117 +95,130 @@ export function connectInkCursor(): () => void {
       ? { x0: Math.min(dirty.x0, x - pad), y0: Math.min(dirty.y0, y - pad), x1: Math.max(dirty.x1, x + pad), y1: Math.max(dirty.y1, y + pad) }
       : { x0: x - pad, y0: y - pad, x1: x + pad, y1: y + pad };
   };
-  /** The strokes as runs of dabs (a new stroke where the pointer lifted or rested). */
-  const strokes = () => {
-    const out: Dab[][] = [];
-    for (const d of dabs) {
-      const run = out.at(-1);
-      if (run && d.t - run[run.length - 1].t <= 0.25 && !d.pool) run.push(d);
-      else out.push([d]);
+  /**
+   * One pass along the strokes as few paths as it can: consecutive points of a stroke joined, a path stroked and the
+   * next begun where its tone or width (quantized) changes or the ink breaks off. `style` gives a point's tone, width
+   * and offset across the stroke (px along its normal), or null where this pass lays nothing.
+   */
+  type Look = { tone: number; width: number; off: number } | null;
+  const pass = (t: number, style: (p: InkPoint, ink: number, bleed: number) => Look) => {
+    if (!g) return;
+    let open = false;
+    let key = '';
+    let seed = -1;
+    for (const p of ink) {
+      const { ink: k, bleed } = ageOf(t - p.t);
+      const look = k > 0 ? style(p, k, bleed) : null;
+      if (!look || p.seed !== seed) {
+        if (open) g.stroke();
+        open = false;
+        seed = p.seed;
+        if (!look) {
+          key = '';
+          continue;
+        }
+      }
+      const x = p.x + p.nx * look.off, y = p.y + p.ny * look.off;
+      const tn = Math.round(look.tone * 32) / 32;
+      const width = Math.max(0.6, Math.round(look.width * 4) / 4);
+      const next = `${tn}:${width}`;
+      if (!open) {
+        g.strokeStyle = tone(tn);
+        g.lineWidth = width;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + 0.01, y);
+        open = true;
+        key = next;
+      } else if (next !== key) {
+        g.lineTo(x, y);
+        g.stroke();
+        g.strokeStyle = tone(tn);
+        g.lineWidth = width;
+        g.beginPath();
+        g.moveTo(x, y);
+        key = next;
+      } else g.lineTo(x, y);
     }
-    return out;
+    if (open) g.stroke();
   };
+  /** The dry brush's bristles: how many, and the breakup (inkPath.ts noise1, seeded per stroke: stable as it dries). */
+  const BRISTLES = 7;
   const draw = () => {
     frame = 0;
     if (!g || !canvas) return;
     const t = now();
     if (!inking()) {
-      dabs = [];
+      ink = [];
+      pools = [];
       drops = [];
+      brush = null;
     }
-    dabs = wetDabs(dabs, t);
+    // a rest ends the stroke: its curve laid on to where the brush stopped
+    if (brush && t - brush.pts[brush.pts.length - 1].t > REST_S) brushEnd(brush, ink);
+    ink = wetDabs(ink, t);
+    pools = wetDabs(pools, t);
     drops = wetDabs(drops, t);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (dirty) g.clearRect(dirty.x0, dirty.y0, dirty.x1 - dirty.x0, dirty.y1 - dirty.y0);
     dirty = null;
-    for (const d of dabs) grow(d.x, d.y, d.r * 2 + 4);
+    for (const p of ink) grow(p.x, p.y, p.r * 2.6 + 4);
+    for (const d of pools) grow(d.x, d.y, d.r * 2 + 4);
     for (const d of drops) grow(d.x, d.y, d.r + 2);
-    const runs = strokes();
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    // three passes, each under the next: the bleed spreading into the paper, the body (wet, or in dry streaks),
-    // the darker wet rim; then the pools and the droplets. Opaque tones: overlaps never stack.
-    for (const pass of ['bleed', 'body', 'rim'] as const) {
-      for (const run of runs) {
-        for (let k = 1; k < run.length; k++) {
-          const [a, b] = [run[k - 1], run[k]];
-          const { ink, bleed } = ageOf(t - b.t);
-          if (ink <= 0) continue;
-          const w = b.r * taper(b.i ?? k);
-          const dry = b.dry ?? 0;
-          if (pass === 'bleed') {
-            g.strokeStyle = tone(0.1 * ink);
-            g.lineWidth = w * (1.15 + 0.9 * bleed);
-            g.beginPath();
-            g.moveTo(a.x, a.y);
-            g.lineTo(b.x, b.y);
-            g.stroke();
-          } else if (pass === 'body') {
-            if (dry < 0.12) {
-              g.strokeStyle = tone(0.84 * ink);
-              g.lineWidth = w;
-              g.beginPath();
-              g.moveTo(a.x, a.y);
-              g.lineTo(b.x, b.y);
-              g.stroke();
-            } else {
-              // flying white: the dry brush splays and splits into streaks, some skipping the paper
-              const n = 5;
-              const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-              const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
-              const ws = w * (1 + 2.4 * dry);
-              g.lineWidth = Math.max(0.8, (w / n) * 1.6);
-              g.strokeStyle = tone(0.78 * ink);
-              for (let s = 0; s < n; s++) {
-                // each bristle keeps its gap along a stretch (a streak, not a dotted line)
-                if (hash(Math.floor((b.i ?? k) / 3) * 0.37 + s * 1.91 + Math.floor(b.t)) < dry * 0.55) continue;
-                const o = (s / (n - 1) - 0.5) * ws;
-                g.beginPath();
-                g.moveTo(a.x + nx * o, a.y + ny * o);
-                g.lineTo(b.x + nx * o, b.y + ny * o);
-                g.stroke();
-              }
-            }
-          } else if (dry < 0.5) {
-            // the wet rim: a hair darker where the ink gathers at the edges
-            const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-            const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
-            g.strokeStyle = tone(0.8 * ink);
-            g.lineWidth = 0.8;
-            for (const side of [-1, 1]) {
-              const o = (side * w) / 2.15;
-              g.beginPath();
-              g.moveTo(a.x + nx * o, a.y + ny * o);
-              g.lineTo(b.x + nx * o, b.y + ny * o);
-              g.stroke();
-            }
-          }
-        }
-      }
+    const width = (p: InkPoint) => p.r * taperAt(p.s);
+    // three passes, each under the next: the bleed spreading into the paper, the body (wet, or the dry brush's
+    // streaks), the darker wet rim; then the pools and the droplets. Opaque tones: overlaps never stack.
+    pass(t, (p, k, bleed) => ({ tone: 0.1 * k, width: width(p) * (1.15 + 0.9 * bleed), off: 0 }));
+    pass(t, (p, k) => (p.dry < 0.12 ? { tone: 0.84 * k, width: width(p), off: 0 } : null));
+    // flying white: the dry brush splays and its streaks break up, each its own (noise along and across the stroke),
+    // wandering a little, of their own weights, the outer ones breaking first; never parallel rules
+    for (let b = 0; b < BRISTLES; b++) {
+      const lane = b / (BRISTLES - 1) - 0.5;
+      pass(t, (p, k) => {
+        if (p.dry < 0.12) return null;
+        const w = width(p);
+        // streaks that start and stop at their own places (a slow noise), with the paper's tooth in them (a fine
+        // one), the outer bristles running out first
+        const on = 0.62 * noise1(p.s / 26 + b * 3.1, p.seed + b) + 0.38 * noise1(p.s / 6 + b * 5.7, p.seed + b + 31);
+        if (on < 0.16 + p.dry * (0.24 + 0.4 * Math.abs(lane))) return null;
+        // each wanders across the stroke on its own (never a set of parallel rules), of its own weight and tone
+        const wander = (noise1(p.s / 30 + b * 7.3, p.seed + 3) - 0.5) * w * 0.9;
+        const own = noise1(b * 2.37 + 0.5, p.seed + 17);
+        const weight = (w / BRISTLES) * (0.7 + 1.6 * own * noise1(p.s / 18 + b * 1.7, p.seed + 23));
+        return { tone: (0.62 + 0.24 * own) * k, width: weight, off: lane * w * (1 + 1.2 * p.dry) + wander };
+      });
     }
-    for (const d of dabs) {
-      if (!d.pool) continue;
-      const { ink, bleed } = ageOf(t - d.t);
-      g.fillStyle = tone(0.1 * ink);
+    // the wet rim: a hair darker where the ink gathers at the edges
+    // (only on the wet body: round dry streaks it outlined a tube)
+    for (const side of [-1, 1]) pass(t, (p, k) => (p.dry < 0.12 ? { tone: 0.8 * k, width: 0.8, off: (side * width(p)) / 2.15 } : null));
+    for (const d of pools) {
+      const { ink: k, bleed } = ageOf(t - d.t);
+      g.fillStyle = tone(0.1 * k);
       g.beginPath();
       g.arc(d.x, d.y, d.r * (0.8 + 0.7 * bleed), 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = tone(0.7 * ink);
+      g.fillStyle = tone(0.7 * k);
       g.beginPath();
       g.arc(d.x, d.y, d.r * 0.55, 0, Math.PI * 2);
       g.fill();
     }
     for (const d of drops) {
-      const { ink } = ageOf(t - d.t);
-      g.fillStyle = tone(0.72 * ink);
+      const { ink: k } = ageOf(t - d.t);
+      g.fillStyle = tone(0.72 * k);
       g.beginPath();
       g.arc(d.x, d.y, d.r, 0, Math.PI * 2);
       g.fill();
     }
-    canvas.dataset.live = String(dabs.length + drops.length);
-    if (dabs.length || drops.length) frame = requestAnimationFrame(draw);
+    const live = ink.length + pools.length + drops.length;
+    canvas.dataset.live = String(live);
+    // (and while a stroke is under way: its rest is noticed here)
+    if (live || (brush !== null && brush.pts.length > 1)) frame = requestAnimationFrame(draw);
   };
-  let last: Dab | null = null;
+  /** The stroke under way (inkPath.ts), where it rested, how it turned. */
+  let brush: Brush | null = null;
+  let rested: { x: number; y: number; t: number } | null = null;
   let dir = 0;
   let dropAt = 0;
   let seed = 11;
@@ -214,39 +226,55 @@ export function connectInkCursor(): () => void {
   const kick = () => {
     if (!frame) frame = requestAnimationFrame(draw);
   };
-  const add = (x: number, y: number) => {
+  /** Ends the stroke under way (a lift, the pointer gone, a hidden tab): the next move starts a new one. */
+  const lift = () => {
+    if (brush) brushEnd(brush, ink);
+    brush = null;
+    rested = null;
+  };
+  const add = (x: number, y: number, t: number) => {
     if (!host()) return;
-    const t = now();
-    // a pause: where the brush rested, one pooled dot per rest (a slow creep never strings blots: review 5f, m2)
-    if (last && !last.pooled && t - last.t > 0.18 && Math.hypot(x - last.x, y - last.y) < 30) {
-      dabs.push({ x: last.x, y: last.y, t, r: widthAt(0) * 0.55, pool: true });
-      last.pooled = true;
+    if (startsNewStroke(brush, x, y, t)) {
+      const last = brush ? brush.pts[brush.pts.length - 1] : null;
+      if (brush) brushEnd(brush, ink);
+      const rest = last && t - last.t > REST_S ? last : null;
+      // a pause: where the brush rested, one pooled dot per rest (a slow creep never strings blots: review 5f, m2)
+      if (rest && t - rest.t > 0.18 && Math.hypot(x - rest.x, y - rest.y) < 30 && rested !== rest) {
+        pools.push({ x: rest.x, y: rest.y, t, r: widthAt(0) * 0.55, pool: true });
+        rested = rest;
+      }
+      // a move on from a rest starts there, tapering out of the pool; a jump starts where it lands
+      const from = rest && Math.hypot(x - rest.x, y - rest.y) < 240 ? rest : null;
+      brush = from ? newBrush(from.x, from.y, t - 1 / 120) : newBrush(x, y, t);
+      if (!from) {
+        kick();
+        return;
+      }
     }
-    if (last && Math.hypot(x - last.x, y - last.y) < 3) return;
-    const fresh = !last || t - last.t > 0.25;
-    const speed = last && !fresh ? Math.hypot(x - last.x, y - last.y) / Math.max(t - last.t, 1 / 120) : 0;
-    const heading = last ? Math.atan2(y - last.y, x - last.x) : dir;
+    const b = brush!;
+    const last = b.pts[b.pts.length - 1];
+    if (Math.hypot(x - last.x, y - last.y) < 1) return;
+    const heading = Math.atan2(y - last.y, x - last.x);
+    const speed = brushTo(b, x, y, t, ink);
     const turn = Math.atan2(Math.sin(heading - dir), Math.cos(heading - dir));
-    // a sharp turn or a flick throws a few droplets off the outside of the stroke (a few a second at most)
-    if (!fresh && last && t - dropAt > 0.3) {
+    if (b.pts.length > 2 && t - dropAt > 0.3) {
+      // a sharp turn or a flick throws a few droplets off the outside of the stroke (a few a second at most)
       const ds = dropletsAt({ turn, speed }, rnd);
       if (ds.length) {
         dropAt = t;
         const out = heading + (turn > 0 ? -Math.PI / 2 : Math.PI / 2);
         for (const d of ds) drops.push({ ...d, x: x + Math.cos(out) * d.dist + Math.cos(heading) * d.along, y: y + Math.sin(out) * d.dist + Math.sin(heading) * d.along, t });
       }
+      // a hard reversal: the brush pivots there, a small pool where it turned (never crossing lines)
+      if (Math.abs(turn) > 2.4 && speed > 300) pools.push({ x: last.x, y: last.y, t, r: b.r * 0.42, pool: true });
     }
     dir = heading;
-    // the width eases toward the speed's (never jumps), the stroke tapering in
-    const r = fresh ? widthAt(0) : 0.6 * (last?.r ?? widthAt(speed)) + 0.4 * widthAt(speed);
-    last = { x, y, t, r, dry: fresh ? 0 : dryness(speed), i: fresh ? 0 : (last?.i ?? 0) + 1 };
-    dabs.push(last);
     kick();
   };
   /** A tap: a small dab of ink where the finger landed. */
   const dab = (x: number, y: number) => {
     if (!host()) return;
-    dabs.push({ x, y, t: now(), r: widthAt(0) * 0.7, pool: true });
+    pools.push({ x, y, t: now(), r: widthAt(0) * 0.7, pool: true });
     kick();
   };
 
@@ -288,7 +316,12 @@ export function connectInkCursor(): () => void {
 
   const move = (e: PointerEvent) => {
     const touchDrag = e.pointerType !== 'mouse' && e.buttons > 0;
-    if (canvas && (e.pointerType === 'mouse' || touchDrag)) add(e.clientX, e.clientY);
+    if (canvas && (e.pointerType === 'mouse' || touchDrag)) {
+      // every sample the browser has since the last event (a fast move: its curve, not a chord)
+      const all = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+      if (all.length > 1) for (const c of all) add(c.clientX, c.clientY, c.timeStamp / 1000);
+      else add(e.clientX, e.clientY, e.timeStamp / 1000);
+    }
     if (e.pointerType === 'mouse' && fine.matches) {
       // the hotspot follows at once; the lean follows the travel on its own frames
       tx = e.clientX;
@@ -310,15 +343,18 @@ export function connectInkCursor(): () => void {
     else if (canvas) dab(e.clientX, e.clientY);
     move(e);
   };
-  const lift = (e: PointerEvent) => {
+  const up = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') delete html.dataset.inkPress;
-    else last = null;
+    else lift();
   };
   const out = (e: PointerEvent) => {
     if (!e.relatedTarget) {
       setTip(false);
-      last = null;
+      lift();
     }
+  };
+  const hidden = () => {
+    if (document.hidden) lift();
   };
   // The layer's first strokes, made once as the film is ready, in paper white (invisible on the paper) and cleared
   // the next frame: the GPU builds what a stroke, a cap and a pool take then, during the load, not under the first
@@ -346,7 +382,7 @@ export function connectInkCursor(): () => void {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         g.clearRect(0, 0, 12, 12);
-        if (!dabs.length && !drops.length) canvas.dataset.live = '0';
+        if (!ink.length && !pools.length && !drops.length) canvas.dataset.live = '0';
         tip.style.removeProperty('opacity');
       }),
     );
@@ -358,16 +394,18 @@ export function connectInkCursor(): () => void {
   const opts = { passive: true } as const;
   window.addEventListener('pointermove', move, opts);
   window.addEventListener('pointerdown', down, opts);
-  window.addEventListener('pointerup', lift, opts);
-  window.addEventListener('pointercancel', lift, opts);
+  window.addEventListener('pointerup', up, opts);
+  window.addEventListener('pointercancel', up, opts);
+  document.addEventListener('visibilitychange', hidden);
   window.addEventListener('pointerout', out, opts);
   window.addEventListener('resize', size, opts);
   return () => {
     stage.disconnect();
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerdown', down);
-    window.removeEventListener('pointerup', lift);
-    window.removeEventListener('pointercancel', lift);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    document.removeEventListener('visibilitychange', hidden);
     window.removeEventListener('pointerout', out);
     window.removeEventListener('resize', size);
     cancelAnimationFrame(frame);
