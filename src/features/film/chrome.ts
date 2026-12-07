@@ -111,7 +111,9 @@ export function resetChrome(): void {
  */
 export function warmChrome(): void {
   const html = document.documentElement;
-  if (html.dataset.warmChrome !== undefined) return;
+  // (only on the way in from the scroll: a film that starts on the plaza, or on its way down to it, shows its chrome
+  // now, and must take its pointer at once)
+  if (html.dataset.warmChrome !== undefined || filmState.frame.hub > 0 || filmState.p > 0.5) return;
   html.dataset.warmChrome = '';
   // (long enough for the compositor to commit and raster them: a few frames can pass before it does)
   setTimeout(() => delete html.dataset.warmChrome, 700);
