@@ -316,10 +316,20 @@ function grow(m: Uint8Array, w: number, h: number, r: number): Uint8Array {
 // never seen from outside the tunnel. Each picture is drawn with the shader clock held, so two frames differ
 // only by what was hidden: the clouds (what they cover on screen) or the torii (their silhouettes).
 test.describe('the climb\'s clouds', () => {
+  // (Task 6d, the full run: under load a frame-time-driven fade (the hand-over just past the swap) can still be under
+  // way a couple of frames after landing, so two shots differed by more than what was hidden. A shot is taken once
+  // the picture holds still: two shots ten scene frames apart the same.)
   const shot = async (page: Page, what: { clouds: boolean; gates: boolean }) => {
     await page.evaluate((w) => Object.assign(window.__film!.inkCheck, w, { time: 12 }), what);
     await sceneFrames(page, 2);
-    return raw(await page.screenshot());
+    let prev = await raw(await page.screenshot());
+    for (let i = 0; i < 12; i++) {
+      await sceneFrames(page, 10);
+      const next = await raw(await page.screenshot());
+      if (changed(prev, next).reduce((n, v) => n + v, 0) === 0) return next;
+      prev = next;
+    }
+    throw new Error(`the picture never held still (${JSON.stringify(what)})`);
   };
   test('none at the foot or on the way to the tunnel; at mid-climb they show, beside the gates, not on them', async ({ page }) => {
     const [width, height] = [1440, 900];

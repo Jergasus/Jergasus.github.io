@@ -362,8 +362,12 @@ test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns 
     const dt = path[i][0] - path[i - 1][0];
     if (dt > 0) vel.push({ v: [1, 2, 3].map((k) => (path[i][k] - path[i - 1][k]) / dt), out: path[i][4] });
   }
-  const h = vel.findIndex((v) => v.out === 1);
-  expect(h).toBeGreaterThan(5);
+  // the hand-over: the first frame back out after the fly in had begun (a frame or two before the click, the plaza at
+  // rest, can be sampled too: Task 6d, the full run)
+  const began = vel.findIndex((v) => v.out === 0);
+  const h = vel.findIndex((v, i) => i > began && v.out === 1);
+  expect(began).toBeGreaterThanOrEqual(0);
+  expect(h - began).toBeGreaterThan(5);
   const speed = Math.hypot(...vel[h - 1].v);
   expect(speed).toBeGreaterThan(10);
   const step = (i: number) => Math.hypot(...vel[i].v.map((x, k) => x - vel[i - 1].v[k]));
