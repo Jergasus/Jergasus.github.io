@@ -1409,6 +1409,8 @@
     left: 50%;
     bottom: calc(var(--hub-bar-h) + var(--dock-h) + 1.25rem);
     z-index: 5;
+    /* (its own width, not what is left right of the centre: it wrapped onto three lines on a phone) */
+    width: max-content;
     max-width: calc(100vw - 2 * var(--gutter));
     margin: 0;
     padding: 0.6rem 1.05rem 0.95rem;
