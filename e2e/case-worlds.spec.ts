@@ -29,7 +29,8 @@ test('each product page is set in its own world', async ({ page }) => {
 });
 
 test('a product hero is composed from a real desktop view and a real phone view', async ({ page }) => {
-  for (const [prefix, lang] of [['', 'es'], ['/en', 'en']] as const) {
+  // Catalan pages show the Spanish UI (QuestDay and SakurAI exist in es and en only)
+  for (const [prefix, lang] of [['', 'es'], ['/ca', 'es'], ['/en', 'en']] as const) {
     for (const slug of PRODUCTS) {
       await page.goto(`${prefix}/work/${slug}/`);
       const hero = page.locator('[data-world-hero]');
@@ -64,7 +65,7 @@ test('Rally Voley says it is in development and links nowhere it cannot go', asy
 
 test('the five case pages share one ink frame', async ({ page }) => {
   const treatments = new Set<string>();
-  for (const prefix of ['', '/en']) {
+  for (const prefix of ['', '/ca', '/en']) {
     for (const slug of CASES) {
       const url = `${prefix}/work/${slug}/`;
       await page.goto(url);
@@ -112,7 +113,7 @@ test.describe('375 px', () => {
   });
 });
 
-for (const prefix of ['', '/en']) {
+for (const prefix of ['', '/ca', '/en']) {
   for (const slug of PRODUCTS) {
     test(`axe finds nothing on ${prefix}/work/${slug}/`, async ({ page }) => {
       await page.goto(`${prefix}/work/${slug}/`);
@@ -122,6 +123,51 @@ for (const prefix of ['', '/en']) {
     });
   }
 }
+
+// SakurAI's serif is its page's alone: every other page never asks for it (and SakurAI's does, so this is not vacuous).
+test('only SakurAI fetches the serif face', async ({ page }) => {
+  await page.goto('/work/sakurai/');
+  await page.evaluate(() => document.fonts.ready);
+  const serif = await page.evaluate(() => {
+    for (const sheet of Array.from(document.styleSheets)) {
+      for (const rule of Array.from(sheet.cssRules)) {
+        if (rule instanceof CSSFontFaceRule && /serif/i.test(rule.style.fontFamily) && !/fallback/i.test(rule.style.fontFamily)) {
+          // the url is relative to its stylesheet
+          const url = rule.style.getPropertyValue('src').match(/url\("?([^")]+)"?\)/)?.[1];
+          return url ? new URL(url, sheet.href ?? location.href).href : null;
+        }
+      }
+    }
+    return null;
+  });
+  expect(serif, 'the serif @font-face').not.toBeNull();
+  const file = new URL(serif!).pathname;
+  const fetched = (url: string) => new URL(url).pathname === file;
+  const loaded = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name));
+  expect(loaded.some(fetched), `SakurAI fetches ${file}`).toBe(true);
+
+  for (const path of ['/work/questday/', '/ca/work/rally-voley/', '/en/work/le-tigre-cakes/', '/trabajos/', '/']) {
+    const requests: string[] = [];
+    const listener = (request: { url: () => string }) => requests.push(request.url());
+    page.on('request', listener);
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    page.off('request', listener);
+    expect(requests.filter(fetched), path).toEqual([]);
+  }
+});
+
+test('a product page preloads its hero lead in AVIF and rings the WhatsApp pill in its ground', async ({ page }) => {
+  for (const slug of PRODUCTS) {
+    await page.goto(`/work/${slug}/`);
+    const preload = page.locator('link[rel="preload"][as="image"][type="image/avif"]');
+    await expect(preload, slug).toHaveCount(1);
+    expect(await preload.getAttribute('imagesrcset'), slug).toContain(`/cases/${slug}/`);
+    const ring = await page.locator('[data-whatsapp-pill]').evaluate((el) => getComputedStyle(el).boxShadow);
+    const ground = await main(page).evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(ring, slug).toContain(`${ground} 0px 0px 0px 4px`);
+  }
+});
 
 test('one heading order on a product page: h1, then h2 sections, then h3 decisions', async ({ page }) => {
   for (const slug of PRODUCTS) {
