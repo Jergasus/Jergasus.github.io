@@ -78,7 +78,15 @@ describe('the cursor\'s ink along its curve (Task 6c: the ink at speed)', () => 
   // Fix round 1, I4: after a rest, a step under 240 px became the stroke's first segment, eased from the rest's slow,
   // wet width: a long, thick, dark blade (119 of 200 px solid). Now a long first step is a jump (a new stroke where it
   // lands) and a short one starts at its own speed's width, out of a short press.
-  it.each([60, 120, 200, 400])('a rest, then a first step of %i px: no blade', (D) => {
+  // (Task 6d, item 20: the cases sit on both sides of JUMP_PX; 400 px was a jump on the old 240 px threshold too, so
+  // it could not fail. What the fix asked for is stated in pixels, not through the constant: a press out of the pool
+  // is short, 120 and 200 px are jumps.)
+  it('after a rest, 30 and 60 px are a press out of the pool; 120 and 200 px are jumps', () => {
+    const rest = { x: 100, y: 300 };
+    for (const D of [30, 60]) expect(startAfterRest(rest, rest.x + D, rest.y), `${D}`).toBe(rest);
+    for (const D of [120, 200]) expect(startAfterRest(rest, rest.x + D, rest.y), `${D}`).toBeNull();
+  });
+  it.each([30, JUMP_PX, JUMP_PX + 1, 120, 200])('a rest, then a first step of %i px: no blade', (D) => {
     const rest = { x: 100, y: 300, t: 0 };
     const out: InkPoint[] = [];
     // as inkCursor.ts add(): the move on from the rest, then three more steps at the same pace

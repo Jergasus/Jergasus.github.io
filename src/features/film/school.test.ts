@@ -115,6 +115,27 @@ describe('the koi', () => {
     }
   });
 
+  // Task 6d, item 20 (final review): the tests above pass on the steering alone (the per-step cap never engages).
+  // Here a correction asks for far more than a step: two fish on one spot (the personal space pushes them 0.3 m
+  // apart) and one put on a stepping stone. The cap must hold each to a koi's step, and it does engage.
+  it('the per-step cap holds when a correction asks for more than a step', () => {
+    const s = createSchool(7);
+    run(s, 1, () => null);
+    const [a, b, c] = s.fish;
+    b.x = a.x;
+    b.z = a.z + 0.01;
+    const [sx, sz] = KOI_POND.stones[0];
+    c.x = sx;
+    c.z = sz;
+    const before = s.fish.map((f) => [f.x, f.z]);
+    stepSchool(s, DT, null, false);
+    const moved = s.fish.map((f, i) => Math.hypot(f.x - before[i][0], f.z - before[i][1]));
+    for (const m of moved) expect(m).toBeLessThanOrEqual(MAX_V * DT + 1e-9);
+    // engaged: the pushed fish went the whole step (steering alone moves a koi a fraction of it)
+    expect(Math.max(moved[0], moved[1])).toBeGreaterThan(0.99 * MAX_V * DT);
+    expect(moved[2]).toBeGreaterThan(0.99 * MAX_V * DT);
+  });
+
   it('are never shoved: a cursor dragged slowly through the school moves no fish faster than a koi swims', () => {
     for (const seed of [4, 7, 11, 19]) {
       const s = createSchool(seed);
