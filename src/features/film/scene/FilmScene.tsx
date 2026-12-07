@@ -259,18 +259,28 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   let warmQueue: Object3D[] = [];
   let warmDone: (() => void) | null = null;
   const WARM_PER_FRAME = 4;
+  /**
+   * The warm-up is bounded in time too: one object a frame once a frame runs long (a cold cache on a phone), and done
+   * after WARM_MAX_S whatever is left (the rest compiles where it is first seen, as before): `ready` never waits on it
+   * longer (re-review 6a-2, R-B1).
+   */
+  const WARM_MAX_S = 4;
+  let warmStarted = 0;
+  let monitorSince = false;
   const warmUp = (): Promise<void> => {
     warmQueue = [];
     scene.traverse((o) => {
       const r = o as Object3D & { isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
       if (r.isMesh || r.isPoints || r.isLine || r.isSprite) warmQueue.push(o);
     });
+    warmStarted = performance.now();
     return new Promise((done) => {
       warmDone = done;
     });
   };
-  const warmBatch = () => {
-    const batch = new Set(warmQueue.splice(0, WARM_PER_FRAME));
+  const warmBatch = (dt: number) => {
+    if ((performance.now() - warmStarted) / 1000 > WARM_MAX_S) warmQueue.length = 0;
+    const batch = new Set(warmQueue.splice(0, dt > 0.05 ? 1 : WARM_PER_FRAME));
     const overlay = camera.getObjectByName('passage');
     outside.showAll(true);
     build?.showAll(true);
@@ -445,7 +455,13 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         monitor.resume();
         rescue.resume();
       }
-      monitor.sample(rawDt * 1000);
+      // (from ready on, with its own warm-up then: the load's and the pipeline warm-up's slow frames are not a trend,
+      // and would drop a cold-cache phone to lite on its first visit: re-review 6a-2, R-B1)
+      if (ready && !monitorSince) {
+        monitorSince = true;
+        monitor.resume();
+      }
+      if (ready) monitor.sample(rawDt * 1000);
       filmState.fps = monitor.fps();
       if (!filmState.lite && !filmState.holdTier && monitor.shouldDowngrade()) {
         filmState.lite = true;
@@ -877,7 +893,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         // A resize or a rotation since the painting was made: paint it again for this view before it shows.
         if (ready && paintedFor !== `${size.width}x${size.height}`) void paintScroll();
         // the world's objects drawn once each before the scroll can be left (warmUp); the scroll drawn over them
-        if (warmDone) warmBatch();
+        if (warmDone) warmBatch(rawDt);
         if (openingCompiled) {
           opening.render(ready ? frame.seq / SWAP : 0, dt, path ? path.handover(layout) * SWAP : 0);
           if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';
