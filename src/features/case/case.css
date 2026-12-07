@@ -84,11 +84,18 @@ body:has([data-case]) [data-language-switcher] a[aria-current="page"] {
   background: var(--calm-brush) no-repeat center bottom 0.55rem / 1.6rem 0.28rem;
 }
 
-/* focus inside the paper, in sumi: it reads on every world's ground because the paper is always behind it */
-[data-case] :is(.frame-back, .frame-foot a):focus-visible,
+/* focus inside the paper tags, in sumi: it reads on every world's ground because the paper is always behind it */
+[data-case] .frame-back:focus-visible,
 body:has([data-case]) [data-language-switcher] a:focus-visible {
   outline: 2px solid var(--calm-sumi);
   outline-offset: -5px;
+  border-radius: 3px;
+}
+
+/* the band's links sit on the paper already: their ring frames the link, clear of its words */
+[data-case] .frame-foot a:focus-visible {
+  outline: 2px solid var(--calm-sumi);
+  outline-offset: 2px;
   border-radius: 3px;
 }
 
@@ -155,7 +162,9 @@ body:has([data-case]) [data-language-switcher] a:active {
   display: grid;
   gap: 0.4rem;
   min-height: 2.75rem;
-  padding-block: 1.1rem;
+  /* inline room for the focus ring; the negative margin keeps the words on the column's edge */
+  margin-inline: -0.6rem;
+  padding: 1.1rem 0.6rem;
   border-bottom: 1px solid var(--calm-rule);
   color: var(--calm-sumi);
   text-decoration: none;
@@ -221,12 +230,12 @@ body:has([data-case]) [data-language-switcher] a:active {
 .case-world {
   padding: 0;
   min-height: 100svh;
-  background: var(--w-ground);
-  color: var(--w-ink);
-  font-family: var(--w-text-font);
-  --focus: var(--w-focus);
-  --w-text-font: var(--ff-text), system-ui, sans-serif;
-  --w-display-font: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+  background: var(--cw-ground);
+  color: var(--cw-ink);
+  font-family: var(--cw-text-font);
+  --focus: var(--cw-focus);
+  --cw-text-font: var(--ff-text), system-ui, sans-serif;
+  --cw-display-font: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
 }
 
 .case-world > * {
@@ -234,20 +243,20 @@ body:has([data-case]) [data-language-switcher] a:active {
 }
 
 .case-world :focus-visible {
-  outline: 3px solid var(--w-focus);
+  outline: 3px solid var(--cw-focus);
   outline-offset: 3px;
 }
 
-.w-hero {
+.cw-hero {
   position: relative;
   display: grid;
   gap: 2.75rem;
-  padding: calc(var(--frame-edge) + 5rem) var(--gutter) 3rem;
-  background: var(--w-ground);
+  padding: calc(var(--frame-edge) + 5rem) max(var(--gutter), calc(50% - 45rem)) 3rem;
+  background: var(--cw-ground);
   overflow: clip;
 }
 
-.w-hero__text {
+.cw-hero__text {
   position: relative;
   z-index: 2;
   display: grid;
@@ -256,23 +265,23 @@ body:has([data-case]) [data-language-switcher] a:active {
   align-content: start;
 }
 
-.w-tags {
+.cw-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0;
 }
 
-.w-title {
+.cw-title {
   margin: 0;
-  font-family: var(--w-display-font);
+  font-family: var(--cw-display-font);
   font-size: clamp(3.5rem, 1.9rem + 7vw, 8rem);
   line-height: 0.92;
   letter-spacing: -0.045em;
   text-wrap: balance;
 }
 
-.w-lede {
+.cw-lede {
   /* em, not ch: the measure stays put when the text face arrives after the fallback (no reflow, no shift) */
   max-width: 19em;
   margin: 0;
@@ -280,11 +289,11 @@ body:has([data-case]) [data-language-switcher] a:active {
   line-height: 1.45;
 }
 
-.w-actions {
+.cw-actions {
   margin: 0.4rem 0 0;
 }
 
-.w-visit {
+.cw-visit {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
@@ -303,7 +312,7 @@ body:has([data-case]) [data-language-switcher] a:active {
     background-color 160ms var(--ease-out);
 }
 
-.w-shots {
+.cw-shots {
   position: relative;
   z-index: 1;
   display: grid;
@@ -311,58 +320,58 @@ body:has([data-case]) [data-language-switcher] a:active {
   margin: 0;
 }
 
-.w-shot :is(picture, img) {
+.cw-shot :is(picture, img) {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.w-caption {
+.cw-caption {
   grid-column: 1 / -1;
   margin-top: 1.25rem;
   font-size: 0.875rem;
   line-height: 1.4;
 }
 
-.w-body {
+.cw-body {
   max-width: calc(72rem + 2 * var(--gutter));
   margin-inline: auto;
   padding: 0 var(--gutter);
 }
 
-.w-section {
+.cw-section {
   display: grid;
   gap: 1.5rem;
   margin-top: clamp(4.5rem, 9vw, 7.5rem);
 }
 
-.w-heading {
+.cw-heading {
   margin: 0;
-  font-family: var(--w-display-font);
+  font-family: var(--cw-display-font);
   font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
   line-height: 1;
   letter-spacing: -0.035em;
 }
 
-.w-prose {
+.cw-prose {
   max-width: 34em;
   margin: 0;
   font-size: clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem);
   line-height: 1.6;
 }
 
-.w-body-shots {
+.cw-body-shots {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(1rem, 4vw, 2.5rem);
   margin-top: 1rem;
 }
 
-.w-body-shots--1 {
+.cw-body-shots--1 {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.w-decisions {
+.cw-decisions {
   display: grid;
   gap: 1.25rem;
   margin: 0;
@@ -370,20 +379,20 @@ body:has([data-case]) [data-language-switcher] a:active {
   list-style: none;
 }
 
-.w-decision h3 {
+.cw-decision h3 {
   margin: 0;
-  font-family: var(--w-display-font);
+  font-family: var(--cw-display-font);
   font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.625rem);
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
 
-.w-decision p {
+.cw-decision p {
   margin: 0.75rem 0 0;
   line-height: 1.55;
 }
 
-.w-stack {
+.cw-stack {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
@@ -393,13 +402,13 @@ body:has([data-case]) [data-language-switcher] a:active {
 }
 
 @media (min-width: 40rem) {
-  .w-decisions {
+  .cw-decisions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 64rem) {
-  .w-hero {
+  .cw-hero {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     align-items: center;
     column-gap: clamp(2rem, 5vw, 5rem);
@@ -407,7 +416,7 @@ body:has([data-case]) [data-language-switcher] a:active {
     padding-top: calc(var(--frame-edge) + 6rem);
     padding-bottom: 5rem;
   }
-  .w-section {
+  .cw-section {
     grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
     column-gap: clamp(2rem, 5vw, 5rem);
     align-items: start;
@@ -416,11 +425,11 @@ body:has([data-case]) [data-language-switcher] a:active {
 
 /* the one entrance: the hero's words rise, its screens settle; nothing else moves (and nothing under reduced motion) */
 @media (prefers-reduced-motion: no-preference) {
-  .w-hero :is(.w-tags, .w-lede, .w-actions, .w-shots) {
-    animation: w-rise 460ms var(--ease-out) both;
+  .cw-hero :is(.cw-tags, .cw-lede, .cw-actions, .cw-shots) {
+    animation: cw-rise 460ms var(--ease-out) both;
     animation-delay: calc(var(--i, 0) * 60ms);
   }
-  @keyframes w-rise {
+  @keyframes cw-rise {
     from {
       opacity: 0;
       translate: 0 14px;
@@ -430,91 +439,90 @@ body:has([data-case]) [data-language-switcher] a:active {
 
 /* ── QuestDay: Arcade Pop ─────────────────────────────────────────────────────────────────────────────────────── */
 /*
- * From the product (daily_website src/app/globals.css, "Arcade Pop"): a yellow ground; sticker surfaces, a solid face
+ * From the product (QuestDay's own stylesheet, "Arcade Pop"): a yellow ground; sticker surfaces, a solid face
  * with a 3 px ink rim and a 5 px hard ink drop (2 px and 3 px on small stickers), tilted a little and taped on; the
  * three quest colours, pink, cyan and lime. Its chunky grotesque is set here in Schibsted Grotesk 800, its text face
  * is the same Atkinson Hyperlegible, its mono labels Geist Mono.
  */
 [data-world="questday"] {
-  --w-ground: #ffe14d;
-  --w-ink: #121212;
-  --w-soft: #4d4632;
-  --w-face: #fffefa;
-  --w-pink: #ff4d8d;
-  --w-cyan: #00d1ff;
-  --w-lime: #a6ff00;
-  --w-focus: #121212;
-  --rim: 3px solid var(--w-ink);
-  --drop: 5px 5px 0 0 var(--w-ink);
+  --cw-ground: var(--world-questday);
+  --cw-ink: #121212;
+  --cw-soft: #4d4632;
+  --cw-face: #fffefa;
+  --cw-pink: #ff4d8d;
+  --cw-cyan: #00d1ff;
+  --cw-lime: #a6ff00;
+  --cw-focus: var(--cw-ink);
+  --rim: 3px solid var(--cw-ink);
+  --drop: 5px 5px 0 0 var(--cw-ink);
   /* the translucent tape that holds a sticker to the page */
   --tape: linear-gradient(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.4));
 }
 
-[data-world="questday"] .w-title {
+[data-world="questday"] .cw-title {
   letter-spacing: -0.055em;
 }
 
-[data-world="questday"] .w-lede,
-[data-world="questday"] .w-caption {
-  color: var(--w-soft);
+[data-world="questday"] .cw-lede {
+  color: var(--cw-soft);
 }
 
 /* the kind and the state as small stickers, like the board's "DAY 341" badge */
-[data-world="questday"] .w-tag {
+[data-world="questday"] .cw-tag {
   display: inline-flex;
   align-items: center;
   min-height: 2rem;
   padding: 0 0.8rem;
-  border: 2px solid var(--w-ink);
+  border: 2px solid var(--cw-ink);
   border-radius: 0.625rem;
-  background: var(--w-face);
-  box-shadow: 3px 3px 0 0 var(--w-ink);
+  background: var(--cw-face);
+  box-shadow: 3px 3px 0 0 var(--cw-ink);
   font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   rotate: -2deg;
 }
 
-[data-world="questday"] .w-tag--status {
-  background: var(--w-lime);
+[data-world="questday"] .cw-tag--status {
+  background: var(--cw-lime);
   rotate: 1.5deg;
 }
 
 /* the "Play" button: a white sticker that moves into its drop when pressed */
-[data-world="questday"] .w-visit {
+[data-world="questday"] .cw-visit {
   border: var(--rim);
   border-radius: 999px;
-  background: var(--w-face);
-  color: var(--w-ink);
+  background: var(--cw-face);
+  color: var(--cw-ink);
   box-shadow: var(--drop);
 }
 
-[data-world="questday"] .w-visit:active {
+[data-world="questday"] .cw-visit:active {
   transform: translate(5px, 5px);
-  box-shadow: 0 0 0 0 var(--w-ink);
+  box-shadow: 0 0 0 0 var(--cw-ink);
 }
 
 @media (hover: hover) {
-  [data-world="questday"] .w-visit:hover {
+  [data-world="questday"] .cw-visit:hover {
     transform: translate(2px, 2px);
-    box-shadow: 3px 3px 0 0 var(--w-ink);
+    box-shadow: 3px 3px 0 0 var(--cw-ink);
   }
 }
 
 /* a capture as a sticker taped to the page */
-[data-world="questday"] .w-shot {
+[data-world="questday"] .cw-shot {
   position: relative;
   border: var(--rim);
   border-radius: 1.125rem;
-  background: var(--w-face);
+  background: var(--cw-face);
   box-shadow: var(--drop);
 }
 
-[data-world="questday"] .w-shot :is(picture, img) {
+[data-world="questday"] .cw-shot :is(picture, img) {
   border-radius: calc(1.125rem - 3px);
 }
 
-[data-world="questday"] .w-shot::before {
+[data-world="questday"] .cw-shot::before {
   content: "";
   position: absolute;
   z-index: 1;
@@ -529,13 +537,13 @@ body:has([data-case]) [data-language-switcher] a:active {
 }
 
 /* on a phone: the board and its three quests lead, big enough to read; a quest is taped over its corner */
-[data-world="questday"] .w-hero .w-shot--desktop {
+[data-world="questday"] .cw-hero .cw-shot--desktop {
   grid-column: 1 / span 10;
   grid-row: 1;
   rotate: -2deg;
 }
 
-[data-world="questday"] .w-hero .w-shot--phone {
+[data-world="questday"] .cw-hero .cw-shot--phone {
   grid-column: 7 / span 6;
   grid-row: 1;
   z-index: 1;
@@ -544,95 +552,95 @@ body:has([data-case]) [data-language-switcher] a:active {
   rotate: 3deg;
 }
 
-[data-world="questday"] .w-hero {
+[data-world="questday"] .cw-hero {
   padding-bottom: clamp(5rem, 20vw, 7rem);
 }
 
-[data-world="questday"] .w-title {
+[data-world="questday"] .cw-title {
   font-size: clamp(3.5rem, 1.6rem + 7vw, 6.75rem);
 }
 
-[data-world="questday"] [data-part="problem"] .w-prose,
-[data-world="questday"] [data-part="built"] .w-prose,
-[data-world="questday"] [data-part="stack"] .w-prose {
-  color: var(--w-ink);
+[data-world="questday"] [data-part="problem"] .cw-prose,
+[data-world="questday"] [data-part="built"] .cw-prose,
+[data-world="questday"] [data-part="stack"] .cw-prose {
+  color: var(--cw-ink);
 }
 
 /* the decisions as the board's quest cards: a solid colour, an ink rule under the title, each a little askew */
-[data-world="questday"] .w-decision {
+[data-world="questday"] .cw-decision {
   padding: 1.25rem 1.25rem 1.4rem;
   border: var(--rim);
   border-radius: 1.125rem;
-  background: var(--w-face);
+  background: var(--cw-face);
   box-shadow: var(--drop);
 }
 
-[data-world="questday"] .w-decision h3 {
+[data-world="questday"] .cw-decision h3 {
   padding-bottom: 0.9rem;
-  border-bottom: 3px solid var(--w-ink);
+  border-bottom: 3px solid var(--cw-ink);
 }
 
-[data-world="questday"] .w-decision:nth-child(4n + 1) {
-  background: var(--w-pink);
+[data-world="questday"] .cw-decision:nth-child(4n + 1) {
+  background: var(--cw-pink);
   rotate: -1deg;
 }
 
-[data-world="questday"] .w-decision:nth-child(4n + 2) {
-  background: var(--w-cyan);
+[data-world="questday"] .cw-decision:nth-child(4n + 2) {
+  background: var(--cw-cyan);
   rotate: 0.8deg;
 }
 
-[data-world="questday"] .w-decision:nth-child(4n + 3) {
-  background: var(--w-lime);
+[data-world="questday"] .cw-decision:nth-child(4n + 3) {
+  background: var(--cw-lime);
   rotate: 0.6deg;
 }
 
-[data-world="questday"] .w-decision:nth-child(4n + 4) {
+[data-world="questday"] .cw-decision:nth-child(4n + 4) {
   rotate: -0.7deg;
 }
 
 /* the body's quests: two phones taped beside the text, tilted the board's way */
-[data-world="questday"] .w-body-shots .w-shot:nth-child(1) {
+[data-world="questday"] .cw-body-shots .cw-shot:nth-child(1) {
   rotate: -2.5deg;
 }
 
-[data-world="questday"] .w-body-shots .w-shot:nth-child(2) {
+[data-world="questday"] .cw-body-shots .cw-shot:nth-child(2) {
   rotate: 2deg;
   margin-top: 2.5rem;
 }
 
 /* the stack as small stickers */
-[data-world="questday"] .w-stack li {
+[data-world="questday"] .cw-stack li {
   display: inline-flex;
   align-items: center;
   min-height: 2.25rem;
   padding: 0 0.85rem;
-  border: 2px solid var(--w-ink);
+  border: 2px solid var(--cw-ink);
   border-radius: 999px;
-  background: var(--w-face);
-  box-shadow: 3px 3px 0 0 var(--w-ink);
+  background: var(--cw-face);
+  box-shadow: 3px 3px 0 0 var(--cw-ink);
   font-weight: 700;
   font-size: 0.9375rem;
 }
 
-[data-world="questday"] .w-stack li:nth-child(3n + 2) {
+[data-world="questday"] .cw-stack li:nth-child(3n + 2) {
   rotate: -1.5deg;
 }
 
-[data-world="questday"] .w-stack li:nth-child(3n) {
+[data-world="questday"] .cw-stack li:nth-child(3n) {
   rotate: 1.2deg;
 }
 
 @media (min-width: 64rem) {
-  [data-world="questday"] .w-hero .w-shot--desktop {
+  [data-world="questday"] .cw-hero .cw-shot--desktop {
     grid-column: 1 / span 8;
     rotate: -1.5deg;
   }
-  [data-world="questday"] .w-hero .w-shot--phone {
+  [data-world="questday"] .cw-hero .cw-shot--phone {
     grid-column: 8 / span 5;
     margin-bottom: -2.5rem;
   }
-  [data-world="questday"] .w-body-shots {
+  [data-world="questday"] .cw-body-shots {
     max-width: 44rem;
     margin-top: 2.5rem;
   }
@@ -646,37 +654,41 @@ body:has([data-case]) [data-language-switcher] a:active {
  * ground is 3.8:1, so small pink type uses a lighter sakura (7.1:1); the pink itself only fills and draws.
  */
 [data-world="sakurai"] {
-  --w-ground: #1b1917;
-  --w-ink: #fefcf9;
-  --w-soft: rgb(254 252 249 / 0.7);
-  --w-card: #201e1c;
-  --w-line: rgb(255 255 255 / 0.08);
-  --w-sakura: #b85475;
-  --w-sakura-light: #e48aa8;
-  --w-focus: #e48aa8;
-  --w-display-font: var(--ff-serif), Georgia, "Times New Roman", serif;
+  --cw-ground: var(--world-sakurai);
+  --cw-ink: #fefcf9;
+  --cw-soft: rgb(254 252 249 / 0.7);
+  --cw-card: #201e1c;
+  --cw-line: rgb(255 255 255 / 0.08);
+  --cw-sakura: #b85475;
+  --cw-sakura-light: var(--world-sakurai-accent);
+  --cw-sakura-deep: #a94a6a;
+  --cw-live: #4ade80;
+  /* the phone's black bezel */
+  --cw-bezel: #121110;
+  --cw-focus: var(--cw-sakura-light);
+  --cw-display-font: var(--ff-serif), Georgia, "Times New Roman", serif;
 }
 
-[data-world="sakurai"] .w-title,
-[data-world="sakurai"] .w-heading,
-[data-world="sakurai"] .w-decision h3 {
+[data-world="sakurai"] .cw-title,
+[data-world="sakurai"] .cw-heading,
+[data-world="sakurai"] .cw-decision h3 {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-[data-world="sakurai"] .w-title {
+[data-world="sakurai"] .cw-title {
   font-size: clamp(4rem, 2rem + 8.5vw, 9rem);
   line-height: 0.9;
 }
 
-[data-world="sakurai"] .w-lede,
-[data-world="sakurai"] .w-prose,
-[data-world="sakurai"] .w-decision p,
-[data-world="sakurai"] .w-caption {
-  color: var(--w-soft);
+[data-world="sakurai"] .cw-lede,
+[data-world="sakurai"] .cw-prose,
+[data-world="sakurai"] .cw-decision p,
+[data-world="sakurai"] .cw-caption {
+  color: var(--cw-soft);
 }
 
-[data-world="sakurai"] .w-tag {
+[data-world="sakurai"] .cw-tag {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -684,51 +696,51 @@ body:has([data-case]) [data-language-switcher] a:active {
   padding: 0 0.8rem;
   border: 1px solid rgb(184 84 117 / 0.45);
   border-radius: 999px;
-  color: var(--w-sakura-light);
+  color: var(--cw-sakura-light);
   font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
   letter-spacing: 0.06em;
 }
 
-[data-world="sakurai"] .w-tag--status::before {
+[data-world="sakurai"] .cw-tag--status::before {
   content: "";
   width: 0.375rem;
   height: 0.375rem;
   border-radius: 50%;
-  background: #4ade80;
+  background: var(--cw-live);
 }
 
-[data-world="sakurai"] .w-visit {
+[data-world="sakurai"] .cw-visit {
   border-radius: 0.75rem;
-  background: var(--w-sakura);
+  background: var(--cw-sakura);
   color: #fff;
   box-shadow: 0 10px 30px -12px rgb(184 84 117 / 0.7);
 }
 
-[data-world="sakurai"] .w-visit:active {
+[data-world="sakurai"] .cw-visit:active {
   transform: scale(0.97);
 }
 
 @media (hover: hover) {
-  [data-world="sakurai"] .w-visit:hover {
-    background: #a94a6a;
+  [data-world="sakurai"] .cw-visit:hover {
+    background: var(--cw-sakura-deep);
   }
 }
 
 /* the flower behind the screens, as on its landing */
-[data-world="sakurai"] .w-bloom {
+[data-world="sakurai"] .cw-bloom {
   position: absolute;
   z-index: 0;
   top: 50%;
   right: -12%;
   width: min(48rem, 120vw);
   translate: 0 -50%;
-  color: var(--w-sakura);
+  color: var(--cw-sakura);
   opacity: 0.55;
   filter: drop-shadow(0 0 12px rgb(184 84 117 / 0.55));
   pointer-events: none;
 }
 
-[data-world="sakurai"] .w-hero::before {
+[data-world="sakurai"] .cw-hero::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -736,89 +748,90 @@ body:has([data-case]) [data-language-switcher] a:active {
   pointer-events: none;
 }
 
-[data-world="sakurai"] .w-shot {
+[data-world="sakurai"] .cw-shot {
   overflow: hidden;
   border-radius: 1.375rem;
-  background: var(--w-card);
+  background: var(--cw-card);
   box-shadow:
-    0 0 0 1px var(--w-line),
+    0 0 0 1px var(--cw-line),
     0 30px 80px -30px rgb(0 0 0 / 0.8),
     0 0 60px -20px rgb(184 84 117 / 0.35);
 }
 
-[data-world="sakurai"] .w-hero .w-shot--desktop {
+[data-world="sakurai"] .cw-hero .cw-shot--desktop {
   grid-column: 1 / -1;
   grid-row: 1;
 }
 
-[data-world="sakurai"] .w-hero .w-shot--phone {
+[data-world="sakurai"] .cw-hero .cw-shot--phone {
   grid-column: 2 / span 10;
   grid-row: 2;
   margin-top: -8%;
   border-radius: 1.75rem;
   box-shadow:
-    0 0 0 1px var(--w-line),
-    0 0 0 6px #121110,
-    0 0 0 7px var(--w-line),
+    0 0 0 1px var(--cw-line),
+    0 0 0 6px var(--cw-bezel),
+    0 0 0 7px var(--cw-line),
     0 30px 80px -24px rgb(0 0 0 / 0.9);
 }
 
-[data-world="sakurai"] .w-caption {
+[data-world="sakurai"] .cw-caption {
   margin-top: 1.5rem;
 }
 
 /* a sakura glyph before each heading, as on the landing's sections */
-[data-world="sakurai"] .w-heading::before {
+[data-world="sakurai"] .cw-heading::before {
   content: "";
   display: block;
   width: 1.1rem;
   height: 1.1rem;
   margin-bottom: 1rem;
-  background: var(--w-sakura-light);
-  -webkit-mask: var(--w-glyph) center / contain no-repeat;
-  mask: var(--w-glyph) center / contain no-repeat;
-  --w-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath id='p' d='M12 12c-1.6-2.1-4-4.4-3.7-7.3.2-2 1.6-3.2 2.9-2.7.5.2.7.7.8 1.2.1-.5.4-1 .8-1.2 1.3-.5 2.7.7 2.9 2.7.3 2.9-2.1 5.2-3.7 7.3Z'/%3E%3Cuse href='%23p' transform='rotate(72 12 12)'/%3E%3Cuse href='%23p' transform='rotate(144 12 12)'/%3E%3Cuse href='%23p' transform='rotate(216 12 12)'/%3E%3Cuse href='%23p' transform='rotate(288 12 12)'/%3E%3C/g%3E%3C/svg%3E");
+  background: var(--cw-sakura-light);
+  -webkit-mask: var(--cw-glyph) center / contain no-repeat;
+  mask: var(--cw-glyph) center / contain no-repeat;
+  --cw-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath id='p' d='M12 12c-1.6-2.1-4-4.4-3.7-7.3.2-2 1.6-3.2 2.9-2.7.5.2.7.7.8 1.2.1-.5.4-1 .8-1.2 1.3-.5 2.7.7 2.9 2.7.3 2.9-2.1 5.2-3.7 7.3Z'/%3E%3Cuse href='%23p' transform='rotate(72 12 12)'/%3E%3Cuse href='%23p' transform='rotate(144 12 12)'/%3E%3Cuse href='%23p' transform='rotate(216 12 12)'/%3E%3Cuse href='%23p' transform='rotate(288 12 12)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-[data-world="sakurai"] .w-body-shots .w-shot {
+[data-world="sakurai"] .cw-body-shots .cw-shot {
   border-radius: 1.375rem;
 }
 
 /* the decisions as the landing's numbered points: an outlined serif numeral in sakura, a card under a hairline */
-[data-world="sakurai"] .w-decisions {
-  counter-reset: w-decision;
+[data-world="sakurai"] .cw-decisions {
+  counter-reset: cw-decision;
 }
 
-[data-world="sakurai"] .w-decision {
-  counter-increment: w-decision;
+[data-world="sakurai"] .cw-decision {
+  counter-increment: cw-decision;
   padding: 1.5rem 1.5rem 1.65rem;
   border-radius: 1rem;
-  background: var(--w-card);
-  box-shadow: 0 0 0 1px var(--w-line);
+  background: var(--cw-card);
+  box-shadow: 0 0 0 1px var(--cw-line);
 }
 
-[data-world="sakurai"] .w-decision::before {
-  content: counter(w-decision, decimal-leading-zero);
+[data-world="sakurai"] .cw-decision::before {
+  /* decoration: the list already numbers its items for a screen reader */
+  content: counter(cw-decision, decimal-leading-zero) / "";
   display: block;
   margin-bottom: 0.9rem;
   font: 600 2.25rem/1 var(--ff-serif), Georgia, serif;
   color: transparent;
-  -webkit-text-stroke: 1px var(--w-sakura-light);
+  -webkit-text-stroke: 1px var(--cw-sakura-light);
 }
 
-[data-world="sakurai"] .w-decision h3 {
+[data-world="sakurai"] .cw-decision h3 {
   font-size: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
   line-height: 1.05;
 }
 
 /* the stack as the dashboard's knowledge base: one row per source, each ticked */
-[data-world="sakurai"] .w-stack {
+[data-world="sakurai"] .cw-stack {
   display: grid;
   gap: 0.5rem;
   max-width: 30rem;
 }
 
-[data-world="sakurai"] .w-stack li {
+[data-world="sakurai"] .cw-stack li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -829,7 +842,7 @@ body:has([data-case]) [data-language-switcher] a:active {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
 
-[data-world="sakurai"] .w-stack li::after {
+[data-world="sakurai"] .cw-stack li::after {
   content: "";
   flex: none;
   width: 1.25rem;
@@ -838,28 +851,28 @@ body:has([data-case]) [data-language-switcher] a:active {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.4l2.6 2.6L14 7.6' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
       center / 100% no-repeat,
-    var(--w-sakura);
+    var(--cw-sakura);
 }
 
 /* wider: the shop's window first, the phone over its lower right corner */
 @media (min-width: 40rem) {
-  [data-world="sakurai"] .w-hero .w-shot--desktop {
+  [data-world="sakurai"] .cw-hero .cw-shot--desktop {
     grid-column: 1 / span 11;
   }
-  [data-world="sakurai"] .w-hero .w-shot--phone {
+  [data-world="sakurai"] .cw-hero .cw-shot--phone {
     grid-column: 8 / span 5;
     margin-top: -22%;
   }
 }
 
 @media (min-width: 64rem) {
-  [data-world="sakurai"] .w-hero {
+  [data-world="sakurai"] .cw-hero {
     grid-template-columns: minmax(0, 4.5fr) minmax(0, 7.5fr);
   }
-  [data-world="sakurai"] .w-title {
+  [data-world="sakurai"] .cw-title {
     font-size: clamp(4rem, 1rem + 6.5vw, 7.5rem);
   }
-  [data-world="sakurai"] .w-hero .w-shot--phone {
+  [data-world="sakurai"] .cw-hero .cw-shot--phone {
     grid-column: 9 / span 4;
     margin-top: -30%;
   }
@@ -867,57 +880,61 @@ body:has([data-case]) [data-language-switcher] a:active {
 
 /* ── Rally Voley: the court at night ──────────────────────────────────────────────────────────────────────────── */
 /*
- * From the app (rally-voley src/app/globals.css): a warm near-black ground and surfaces, ink #f4f0e8, the team in
+ * From the app (Rally Voley's own stylesheet): a warm near-black ground and surfaces, ink #f4f0e8, the team in
  * teal #63c2b8, the rival in coral #ee8a66, amber #f2c14e for what is live, the court's two floors (#38231c the
  * rival's, #1c3230 the team's) and its net. Its wide, heavy display face (Bricolage Grotesque) is set in Schibsted
  * Grotesk 800 with tabular figures; its tracked capitals in Geist Mono.
  */
 [data-world="rally-voley"] {
-  --w-ground: #121110;
-  --w-surface: #1d1b19;
-  --w-raised: #272421;
-  --w-line: #35322e;
-  --w-ink: #f4f0e8;
-  --w-soft: #a39d93;
-  --w-amber: #f2c14e;
-  --w-ours: #63c2b8;
-  --w-rival: #ee8a66;
-  --w-floor-ours: #1c3230;
-  --w-floor-rival: #38231c;
-  --w-focus: #f2c14e;
+  --cw-ground: var(--world-rally-voley);
+  --cw-surface: #1d1b19;
+  --cw-line: #35322e;
+  --cw-ink: #f4f0e8;
+  --cw-soft: #a39d93;
+  --cw-amber: #f2c14e;
+  --cw-ours: var(--world-rally-voley-accent);
+  --cw-rival: #ee8a66;
+  --cw-floor-ours: #1c3230;
+  --cw-floor-rival: #38231c;
+  --cw-focus: var(--cw-amber);
+  /* the light ink on the floors and capsules, the caption on the team's floor, the net's tape, the phone's bezel */
+  --cw-ink-soft: #d8d1c5;
+  --cw-on-ours: #c9d6d3;
+  --cw-net: #e9e3d6;
+  --cw-bezel: #0b0a09;
 }
 
 /* the hero is the court: the rival's floor at the top, the net, the team's floor below */
 /* (the rival's floor runs from the top of the view to the foot of the words, edge to edge; the net is strung there,
  * so it never crosses a line of text, whatever the width) */
-[data-world="rally-voley"] .w-hero {
+[data-world="rally-voley"] .cw-hero {
   isolation: isolate;
-  background: var(--w-floor-ours);
+  background: var(--cw-floor-ours);
 }
 
-[data-world="rally-voley"] .w-hero__text {
+[data-world="rally-voley"] .cw-hero__text {
   z-index: auto;
   padding-bottom: 3rem;
 }
 
-[data-world="rally-voley"] .w-hero__text::before {
+[data-world="rally-voley"] .cw-hero__text::before {
   content: "";
   position: absolute;
   z-index: -1;
   inset: -20rem -100vw 0;
   background:
     radial-gradient(40rem 24rem at 50% 18rem, rgb(255 255 255 / 0.05), transparent 70%),
-    var(--w-floor-rival);
+    var(--cw-floor-rival);
 }
 
-[data-world="rally-voley"] .w-hero__text::after {
+[data-world="rally-voley"] .cw-hero__text::after {
   content: "";
   position: absolute;
   z-index: -1;
   inset: auto -100vw 0;
   height: 1.125rem;
   translate: 0 50%;
-  border-top: 3px solid #e9e3d6;
+  border-top: 3px solid var(--cw-net);
   background:
     repeating-linear-gradient(90deg, rgb(233 227 214 / 0.35) 0 1px, transparent 1px 7px),
     repeating-linear-gradient(0deg, rgb(233 227 214 / 0.35) 0 1px, transparent 1px 7px),
@@ -926,24 +943,24 @@ body:has([data-case]) [data-language-switcher] a:active {
   pointer-events: none;
 }
 
-[data-world="rally-voley"] .w-title {
+[data-world="rally-voley"] .cw-title {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
 }
 
-[data-world="rally-voley"] .w-lede {
-  color: #d8d1c5;
+[data-world="rally-voley"] .cw-lede {
+  color: var(--cw-ink-soft);
 }
 
-[data-world="rally-voley"] :is(.w-prose, .w-decision p, .w-caption) {
-  color: var(--w-soft);
+[data-world="rally-voley"] :is(.cw-prose, .cw-decision p, .cw-caption) {
+  color: var(--cw-soft);
 }
 
-[data-world="rally-voley"] .w-hero .w-caption {
-  color: #c9d6d3;
+[data-world="rally-voley"] .cw-hero .cw-caption {
+  color: var(--cw-on-ours);
 }
 
-[data-world="rally-voley"] .w-tag {
+[data-world="rally-voley"] .cw-tag {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -954,55 +971,55 @@ body:has([data-case]) [data-language-switcher] a:active {
   font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #d8d1c5;
+  color: var(--cw-ink-soft);
 }
 
 /* (the two capsules are wide: on a phone they stack, so the mono face arriving late never rewraps them) */
 @media (max-width: 29.99rem) {
-  [data-world="rally-voley"] .w-tags {
+  [data-world="rally-voley"] .cw-tags {
     flex-direction: column;
     align-items: flex-start;
   }
 }
 
 /* "in development" as the app's own live marker: amber, outlined, with its dot */
-[data-world="rally-voley"] .w-tag--status {
+[data-world="rally-voley"] .cw-tag--status {
   border-color: rgb(242 193 78 / 0.7);
-  color: var(--w-amber);
+  color: var(--cw-amber);
 }
 
-[data-world="rally-voley"] .w-tag--status::before {
+[data-world="rally-voley"] .cw-tag--status::before {
   content: "";
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
-  background: var(--w-amber);
+  background: var(--cw-amber);
 }
 
-[data-world="rally-voley"] .w-shot {
+[data-world="rally-voley"] .cw-shot {
   overflow: hidden;
   border-radius: 1.5rem;
-  background: var(--w-surface);
+  background: var(--cw-surface);
   box-shadow:
-    0 0 0 1px var(--w-line),
+    0 0 0 1px var(--cw-line),
     0 30px 70px -28px rgb(0 0 0 / 0.85);
 }
 
-[data-world="rally-voley"] .w-shot--phone {
+[data-world="rally-voley"] .cw-shot--phone {
   border-radius: 2rem;
   box-shadow:
-    0 0 0 1px var(--w-line),
-    0 0 0 7px #0b0a09,
-    0 0 0 8px var(--w-line),
+    0 0 0 1px var(--cw-line),
+    0 0 0 7px var(--cw-bezel),
+    0 0 0 8px var(--cw-line),
     0 30px 70px -24px rgb(0 0 0 / 0.9);
 }
 
-[data-world="rally-voley"] .w-hero .w-shot--desktop {
+[data-world="rally-voley"] .cw-hero .cw-shot--desktop {
   grid-column: 1 / span 10;
   grid-row: 1;
 }
 
-[data-world="rally-voley"] .w-hero .w-shot--phone {
+[data-world="rally-voley"] .cw-hero .cw-shot--phone {
   grid-column: 5 / span 8;
   grid-row: 1;
   margin-top: 38%;
@@ -1010,14 +1027,14 @@ body:has([data-case]) [data-language-switcher] a:active {
 }
 
 /* the decisions as the match's event list: a rail with a point on it per event, ours and theirs in turn */
-[data-world="rally-voley"] .w-decisions {
+[data-world="rally-voley"] .cw-decisions {
   position: relative;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   padding-left: 1.75rem;
 }
 
-[data-world="rally-voley"] .w-decisions::before {
+[data-world="rally-voley"] .cw-decisions::before {
   content: "";
   position: absolute;
   left: 0.4rem;
@@ -1025,18 +1042,18 @@ body:has([data-case]) [data-language-switcher] a:active {
   bottom: 0.75rem;
   width: 2px;
   border-radius: 2px;
-  background: var(--w-line);
+  background: var(--cw-line);
 }
 
-[data-world="rally-voley"] .w-decision {
+[data-world="rally-voley"] .cw-decision {
   position: relative;
   padding: 1.35rem 1.5rem 1.5rem;
   border-radius: 1.5rem;
-  background: var(--w-surface);
-  box-shadow: 0 0 0 1px var(--w-line);
+  background: var(--cw-surface);
+  box-shadow: 0 0 0 1px var(--cw-line);
 }
 
-[data-world="rally-voley"] .w-decision::before {
+[data-world="rally-voley"] .cw-decision::before {
   content: "";
   position: absolute;
   left: -1.75rem;
@@ -1044,46 +1061,43 @@ body:has([data-case]) [data-language-switcher] a:active {
   width: 0.875rem;
   height: 0.875rem;
   border-radius: 4px;
-  background: var(--w-ours);
-  box-shadow: 0 0 0 4px var(--w-ground);
+  background: var(--cw-ours);
+  box-shadow: 0 0 0 4px var(--cw-ground);
 }
 
-[data-world="rally-voley"] .w-decision:nth-child(even)::before {
-  background: var(--w-rival);
+[data-world="rally-voley"] .cw-decision:nth-child(even)::before {
+  background: var(--cw-rival);
 }
 
 /* the stack as the app's outlined capsules ("PARTIDO TERMINADO") */
-[data-world="rally-voley"] .w-stack li {
+[data-world="rally-voley"] .cw-stack li {
   display: inline-flex;
   align-items: center;
   min-height: 2.25rem;
   padding: 0 1rem;
   border-radius: 999px;
-  background: var(--w-surface);
-  box-shadow: inset 0 0 0 1px var(--w-line);
+  background: var(--cw-surface);
+  box-shadow: inset 0 0 0 1px var(--cw-line);
   font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #d8d1c5;
+  color: var(--cw-ink-soft);
 }
 
-/* on a phone the court reads top to bottom: the words on the rival's floor, the net, the screens on the team's */
+/* wide: the words on the rival's floor at the left, the screens straddling the net at the right */
 @media (min-width: 64rem) {
-  [data-world="rally-voley"] .w-hero {
+  [data-world="rally-voley"] .cw-hero {
     align-items: start;
   }
-  [data-world="rally-voley"] .w-hero__text {
+  [data-world="rally-voley"] .cw-hero__text {
     padding-top: 1rem;
     padding-bottom: 4rem;
   }
-  [data-world="rally-voley"] .w-hero .w-shot--desktop {
+  [data-world="rally-voley"] .cw-hero .cw-shot--desktop {
     grid-column: 1 / span 9;
   }
-  [data-world="rally-voley"] .w-hero .w-shot--phone {
+  [data-world="rally-voley"] .cw-hero .cw-shot--phone {
     grid-column: 8 / span 5;
     margin-top: 24%;
-  }
-  [data-world="rally-voley"] .w-decisions {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

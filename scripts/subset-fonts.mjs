@@ -65,7 +65,7 @@ const FONTS = [
   },
   {
     // Serif: SakurAI's case page only (its landing's display face), one weight.
-    // Loaded by that page alone (src/features/case/worlds.ts), never preloaded elsewhere.
+    // Declared in src/features/case/serif.ts, used by that page alone, never preloaded.
     dir: 'cormorantgaramond',
     file: 'CormorantGaramond[wght].ttf',
     out: 'cormorant-garamond-600-latin.woff2',

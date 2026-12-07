@@ -26,8 +26,6 @@ const siteName = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 
 const isProduct = (slug: ProjectSlug): slug is ProductSlug => (PRODUCT_SLUGS as readonly string[]).includes(slug);
 
-/** Each product world's ground (case.css): the WhatsApp pill is ringed in it. */
-const WORLD_GROUND: Record<ProductSlug, string> = { questday: '#ffe14d', sakurai: '#1b1917', 'rally-voley': '#121110' };
 
 /**
  * A case study. Every case sits in the same ink frame (CaseFrame.tsx: the paper tag back home, the washi band with
@@ -50,7 +48,8 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
   const decisions = tStudy.raw('decisions') as Decision[];
   const home = localizedPath('/', locale);
   const product = isProduct(slug);
-  const ring = product ? WORLD_GROUND[slug] : `var(--bd-${caseBackdrop(slug)})`;
+  // the pill is ringed in the page's ground: a product world's (globals.css --world-*), or a client's colour block
+  const ring = product ? `var(--world-${slug})` : `var(--bd-${caseBackdrop(slug)})`;
 
   const frameBack = <FrameBack href={home} label={t('backHome')} />;
   const frameFoot = (
