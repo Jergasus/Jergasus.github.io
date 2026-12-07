@@ -532,6 +532,12 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       awake();
       if (press && press.id === e.pointerId) {
         if (!press.dragging && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= EXPLORE_TAP.distance) {
+          // While the camera still sinks onto the plaza a finger's move is the page's scroll, never a pan (the page
+          // keeps its touch-action until the plaza is at rest: re-review 6a-2, R-A2); a mouse still drags.
+          if (e.pointerType !== 'mouse' && !filmState.frame.plaza) {
+            press = null;
+            return;
+          }
           press.dragging = true;
           hub.dragging = true;
           samples.length = 0;
@@ -608,7 +614,13 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     };
     const onScroll = () => {
       awake();
-      if (!onPlaza()) setHover(-1);
+      // The page scrolled: the camera moved under a still pointer, so what it hovered has gone from under it (the
+      // next move picks again: re-review 6a-2, R-A3).
+      setHover(-1);
+      if (hub.pond && !hub.pondFocus) {
+        hub.pond = false;
+        delete html.dataset.hubHover;
+      }
     };
     // The keyboard's list: links on the calm page, buttons (role) while the film plays that call the same hooks a tap does.
     const filmPlays = () => html.dataset.stage === 'pending' || html.dataset.stage === 'ready';

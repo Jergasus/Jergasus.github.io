@@ -1376,6 +1376,13 @@
     transition: opacity 300ms var(--ease-out);
   }
 
+  /* Stepped aside for the keyboard (a focus in the pond's bio, the contact block or the footer): unseen and out of the
+   * pointer's way, still in the tab order (chrome.ts). */
+  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-aside] {
+    visibility: visible;
+    pointer-events: none;
+  }
+
   .hub-bar__link {
     display: inline-flex;
     align-items: center;

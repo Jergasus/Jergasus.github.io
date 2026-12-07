@@ -333,6 +333,22 @@ test.describe('on a phone (touch)', () => {
     await cdp.detach();
   }
 
+  // Re-review 6a-2, R-A2: while the camera still sinks onto the plaza (live, not at rest), a finger's vertical move is
+  // the page's scroll, never a plaza pan: the arrival's peek is not spent on it.
+  test('during the sink a finger\'s move scrolls the page, never pans the plaza', async ({ page }) => {
+    await page.goto('/');
+    await waitReady(page);
+    await scrollTo(page, 0.86);
+    const at = await film(page);
+    expect(at.frame.hub).toBeGreaterThan(0.5);
+    expect(at.frame.plaza).toBe(false);
+    await swipe(page, { x: 200, y: 600 }, { x: 205, y: 380 }, 16);
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => ({ panned: window.__film!.hub.panned, target: { ...window.__film!.hub.target } }));
+    expect(after.panned).toBe(false);
+    expect(after.target).toEqual(at.hub.target);
+  });
+
   test('the plaza takes one-finger drags (pinch still zooms)', async ({ page }) => {
     await atPlaza(page);
     expect(await page.locator('body').evaluate((el) => getComputedStyle(el).touchAction)).toBe('pinch-zoom');
@@ -503,6 +519,44 @@ test('the plaza is the ink world\'s; lite draws less', async ({ browser }) => {
   }
   expect(calls.lite).toBeLessThan(calls.full);
   expect(calls.full).toBeLessThan(60);
+});
+
+// Re-review 6a-2, m-1: with the pond's LinkedIn focused the bar steps aside, but stays in the tab order: Shift+Tab
+// goes back to the bar's last link (and the bar shows again), in Chromium and WebKit.
+test('@webkit Shift+Tab from the pond\'s LinkedIn goes back to the plaza\'s bar', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  // (WebKit tabs to links with Alt held, as Safari does by default)
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const last = page.locator('[data-hub-bar] a').last();
+  await last.focus();
+  await page.keyboard.press(tab);
+  await expect(page.locator('#estanque a[href*="linkedin.com"]')).toBeFocused();
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(last).toBeFocused();
+  await expect(page.locator('[data-hub-bar]')).toHaveAttribute('data-shown', '');
+  await expect(last).toBeInViewport();
+});
+
+// Re-review 6a-2, R-A3: a stall woken under a still cursor lets go once the page scrolls it away (the next move
+// picks again).
+test('a stall hovered during the sink lets go once the page scrolls it from under the cursor', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitReady(page);
+  await scrollTo(page, 0.86);
+  const q = await page.evaluate(() => {
+    const all = window.__film!.hub.quads.filter((x) => x.depth > 0).map((x) => ({ i: x.index, x: (x.pts[0] + x.pts[2] + x.pts[4] + x.pts[6]) / 4, y: (x.pts[1] + x.pts[3] + x.pts[5] + x.pts[7]) / 4 }));
+    return all.find((p) => p.x > 40 && p.x < innerWidth - 40 && p.y > 60 && p.y < innerHeight - 120) ?? null;
+  });
+  expect(q).not.toBeNull();
+  await page.mouse.move(q!.x - 2, q!.y);
+  await page.mouse.move(q!.x, q!.y);
+  await expect.poll(async () => (await film(page)).hub.hover).toBe(q!.i);
+  // the wheel is the page's while the camera sinks: it scrolls on toward the plaza
+  await page.mouse.wheel(0, 120);
+  await expect.poll(async () => (await film(page)).hub.hover).toBe(-1);
+  await expect(page.locator('html')).not.toHaveAttribute('data-hub-hover', /.*/);
 });
 
 // Re-review 6a-1, I1: while the film plays, the Tab after the plaza's bar reaches the pond's links (LinkedIn first).
