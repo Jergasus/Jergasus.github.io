@@ -5,6 +5,7 @@ import { FILM_HEIGHT_VH, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH, tunedU } from '
 import { coverFov, hubPose } from '../hub';
 import { HANDOFF, POND } from '../plaza';
 import { createFrame, type CameraPose, type Layout } from '../timeline';
+import { dampSpring } from '../progress';
 import { CUT, CUT_HOLD, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createCutHold, createInkPath, descentEase, holdCut, toPlaza, type InkData } from './path';
 
 /*
@@ -438,5 +439,38 @@ describe('the journey\'s camera has no step and no dead stretch (every 4 px of s
     expect(worstW).toBeLessThan(0.4);
     // and from the hand-over on, the climb never crawls: at least half its pace
     expect(slowest).toBeGreaterThan(0.65);
+  });
+});
+
+// Re-review 6a-2, R-A1 / motion audit 13, against the shorter descent: the full veil spans ~35 px of scroll at 900 high
+// (veil ≥ 0.9 over ~70 px). A flick's damped progress (the scroll's spring) crosses the cut in fewer frames than that;
+// with the hold, every frame from the crossing on, for 50 ms at least, is veiled whole, at 30, 60 and 120 Hz.
+describe('the hidden cut against a hard flick, in px (900 high)', () => {
+  const pxU = 1 / (4.26 * 900);
+  it('measures the full-veil band in px', () => {
+    const band = (min: number) => {
+      const us2 = us(CUT - 80 * pxU, CUT + 120 * pxU, pxU / 4).filter((u) => atmosphere(u).veil >= min);
+      return (us2[us2.length - 1] - us2[0]) / pxU;
+    };
+    expect(band(0.999)).toBeGreaterThan(30);
+    expect(band(0.9)).toBeGreaterThan(60);
+  });
+  it.each([30, 60, 120])('a 900 px and a 3000 px flick across it at %i Hz: whole for 50 ms from the crossing', (hz) => {
+    for (const jump of [900, 3000]) {
+      const spring = { x: CUT - 300 * pxU, v: 0 };
+      const target = CUT + jump * pxU;
+      const h = createCutHold();
+      let crossedAt = -1;
+      for (let i = 0; i < hz * 1.5; i++) {
+        const t = i / hz;
+        dampSpring(spring, Math.min(target, 1), 8.4, 1 / hz);
+        const u = spring.x;
+        const held = holdCut(h, u, 1 / hz);
+        const veil = held ? 1 : atmosphere(u).veil;
+        if (crossedAt < 0 && u >= CUT) crossedAt = t;
+        if (crossedAt >= 0 && t - crossedAt < 0.05 - 1e-9) expect(veil, `${jump} px at ${hz} Hz, ${((t - crossedAt) * 1000).toFixed(0)} ms after`).toBe(1);
+      }
+      expect(crossedAt).toBeGreaterThanOrEqual(0);
+    }
   });
 });
