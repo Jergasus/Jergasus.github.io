@@ -94,6 +94,21 @@ for (const how of ['close', 'Escape', 'Back'] as const) {
   });
 }
 
+// Task 6c, motion audit 17: the panel comes in over 600 ms and leaves in 240 ms (its blocks in 200 ms): the exit
+// answers the click, quicker than the entrance.
+test('the panel leaves quicker than it came', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  await dive(page);
+  const panel = page.locator('[data-pond-panel]');
+  const dur = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(await dur('[data-pond-panel]')).toMatch(/^0\.6s/);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => dur('[data-pond-panel]')).toMatch(/^0\.24s/);
+  expect(await dur('.pond-about > *')).toBe('0.2s, 0.2s');
+  await expect(panel).toBeHidden(READY);
+});
+
 test('the pond is in the plaza\'s keyboard list: Enter dives, and surfacing gives the focus back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await atPlaza(page);
