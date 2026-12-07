@@ -57,6 +57,15 @@ export function unrollStep(open: number, { load, painted, reduced, dt }: { load:
   return painted && next > 0.995 ? 1 : next;
 }
 
+/**
+ * The push's share of its zoom (in log scale) at push p: from rest, ending with slope `end` (0 a smoothstep; 1 the
+ * mean rate) so the view still grows as the 3D world takes over. A cubic, monotone for end in 0..3. Pure.
+ */
+export function pushEase(p: number, end: number): number {
+  const s = Math.max(0, Math.min(2.5, Number.isFinite(end) ? end : 0));
+  return (3 - s) * p * p + (s - 2) * p * p * p;
+}
+
 /** How long the painting takes to soak into the paper once it is in (s): none under reduced motion. */
 export const INK_IN_S = 0.6;
 
@@ -532,8 +541,12 @@ export class Opening {
     }
   }
 
-  /** The scroll and the push: `push` 0 (the whole scroll) .. 1 (the live view's part of the painting fills the view). */
-  render(push: number, dt: number) {
+  /**
+   * The scroll and the push: `push` 0 (the whole scroll) .. 1 (the live view's part of the painting fills the view).
+   * `endRate`: how fast the view should still be growing as the push ends (d ln(size) per unit of push: the climb's
+   * first rate, InkPath.handover), so the hand-over to the 3D world never stops (Task 6c, motion audit 6).
+   */
+  render(push: number, dt: number, endRate = 0) {
     this.open = unrollStep(this.open, { load: this.load, painted: this.painted, reduced: this.reduced, dt });
     this.u.uOpen.value = this.open;
     if (this.painted) this.inkIn = Math.min(1, this.reduced ? 1 : this.inkIn + dt / INK_IN_S);
@@ -545,7 +558,7 @@ export class Opening {
     // the whole scroll in view, the cord and its nail included (headroom above), the roller below
     const fitAll = Math.max(FRAME.half / Math.tan(fov / 2), (MW + 0.4) / 2 / (Math.tan(fov / 2) * this.cam.aspect));
     const near = T.h / 2 / Math.tan(fov / 2);
-    const e = push * push * (3 - 2 * push);
+    const e = pushEase(push, endRate / Math.log(fitAll / near));
     const z = fitAll * Math.pow(near / fitAll, e) + 0.004;
     const cy = MathUtils.lerp(FRAME.cy, T.cy, Math.min(1, e * 1.4));
     this.cam.position.set(0, cy, z);

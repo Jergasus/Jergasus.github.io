@@ -839,7 +839,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         // the world's objects drawn once each before the scroll can be left (warmUp); the scroll drawn over them
         if (warmDone) warmBatch();
         if (openingCompiled) {
-          opening.render(ready ? frame.seq / SWAP : 0, dt);
+          opening.render(ready ? frame.seq / SWAP : 0, dt, path ? path.handover(layout) * SWAP : 0);
           if (gl.domElement.style.visibility) gl.domElement.style.visibility = '';
         }
       }

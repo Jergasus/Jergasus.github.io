@@ -101,12 +101,23 @@ export interface InkPath {
   pose(u: number, layout: Layout, out?: CameraPose): CameraPose;
   /** Where the descent starts (above and behind the hand-off camera): the plaza's clouds gather there. */
   above(layout: Layout): V3;
+  /**
+   * How fast the view grows as the climb starts at SWAP (d ln(size)/du of the big gate, FOOT_BACK ahead): the push
+   * into the painting ends at this rate (Opening.render), so the hand-over keeps moving (Task 6c, motion audit 6).
+   */
+  handover(layout: Layout): number;
 }
 
 /** The climb's lens on a portrait view (Task 5d): a wider vertical fov, so no beam overhead fills a phone. */
 const PORTRAIT_VFOV = 70;
 /** How far before the big gate the foot stands (m): the gate spans about half the view either way. */
 const FOOT_BACK: Record<Layout, number> = { desktop: 9, mobile: 11 };
+/**
+ * The climb's first speed at SWAP, as a share of its pace up the stairs (Task 6c, motion audit 6: it started from
+ * rest, and the push into the painting eased to a stop: ~280 px at 1440×900 where the view barely moved). Lower
+ * where the forecourt is too short to gather the rest of the pace smoothly.
+ */
+const HANDOVER = 0.5;
 
 /**
  * The descent's share covered at x (0..1 of it): a cubic from the speed `v0` (in descents per descent: the climb's
@@ -159,18 +170,23 @@ export function createInkPath(data: InkData): InkPath {
     const vClimb = (total - approach) / (CUT - TUNNEL_IN); // m per u, up the stairs
     const span = TUNNEL_IN - SWAP;
     /**
-     * Metres along the climb at u. From rest at SWAP the camera eases up to the climb's own pace (a smoothstep
-     * in speed over the first `r` of the approach, the length the approach needs) and keeps it: it is never
-     * faster than the stairs' pace.
+     * Metres along the climb at u. From HANDOVER of the climb's pace at SWAP (moving as the push hands over) the
+     * camera eases up to that pace (a smoothstep in speed over the first `r` of the approach, the length the
+     * approach needs) and keeps it: it is never faster than the stairs' pace.
      */
-    const r = Math.min(1, Math.max(0.05, 2 * (1 - approach / (vClimb * span))));
-    const ramp = (x: number) => (x < r ? r * ((x / r) ** 3 - (x / r) ** 4 / 2) : x - r / 2);
+    // (from f0 of the pace, a smoothstep in speed over the first r of the approach, then the pace: the approach's
+    // length fixes r for a given f0, and f0 is kept where r fits)
+    const A = approach / (vClimb * span);
+    const f0 = Math.max(0, Math.min(HANDOVER, 2 * A - 1));
+    const r = Math.min(1, Math.max(0.05, (2 * (1 - A)) / (1 - f0)));
+    const ramp = (x: number) => (x < r ? f0 * x + (1 - f0) * r * ((x / r) ** 3 - (x / r) ** 4 / 2) : x - ((1 - f0) * r) / 2);
     const along = (u: number) => {
       if (u <= SWAP) return 0;
       if (u >= TUNNEL_IN) return Math.min(total, approach + vClimb * (u - TUNNEL_IN));
       return (approach * ramp((u - SWAP) / span)) / ramp(1);
     };
-    return { P, T, total, along, vClimb, fov: portrait ? PORTRAIT_VFOV : footV, cover: portrait ? 1 : footAspect };
+    const v0 = (approach / ramp(1) / span) * f0;
+    return { P, T, total, along, vClimb, v0, fov: portrait ? PORTRAIT_VFOV : footV, cover: portrait ? 1 : footAspect };
   };
   const climbs: Record<Layout, ReturnType<typeof climb>> = { mobile: climb('mobile'), desktop: climb('desktop') };
   // The descent: from high above and a little behind the hand-off camera, sinking onto it.
@@ -185,6 +201,7 @@ export function createInkPath(data: InkData): InkPath {
   const t = new Vector3();
   return {
     above,
+    handover: (layout) => climbs[layout].v0 / FOOT_BACK[layout],
     pose(u, layout, out) {
       const pose = out ?? { position: [0, 0, 0], target: [0, 0, 0], fov: 50, roll: 0 };
       if (u < CUT) {

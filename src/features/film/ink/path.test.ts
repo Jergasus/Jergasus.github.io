@@ -165,6 +165,24 @@ describe.each(LAYOUTS)('the journey camera (%s)', (layout) => {
     for (const u of us(0, SWAP, 0.01)) expect(pose(u)).toEqual(pose(SWAP));
   });
 
+  // Task 6c, motion audit 6: the climb started from rest at SWAP while the push eased to a stop: ~280 px at 1440×900
+  // where the view barely moved. Now it starts at half the stairs' pace and gathers the rest without a step.
+  it.each(LAYOUTS)('starts the climb already moving, at half its pace, and gathers speed with no step (%s)', (layout) => {
+    const du = 4 / 3600;
+    const speed = (u: number) => dist(path.pose(u + du, layout).position, path.pose(u, layout).position) / du;
+    const pace = speed((SEA + CUT) / 2);
+    expect(speed(SWAP + 1e-6) / pace).toBeGreaterThan(0.45);
+    let prev = speed(SWAP + 1e-6);
+    for (const u of us(SWAP + du, TUNNEL_IN + 0.02, du)) {
+      const v = speed(u);
+      expect(Math.abs(v - prev) / pace, `u ${u}`).toBeLessThan(0.01);
+      expect(v).toBeLessThanOrEqual(pace * 1.001);
+      prev = v;
+    }
+    // the view grows at the rate the push ends with: the gate's distance times it is the first speed
+    expect(path.handover(layout)).toBeCloseTo(speed(SWAP + 1e-6) / (layout === 'desktop' ? 9 : 11), 1);
+  });
+
   it('never leaves the stairs before the cut: at eye height over them, never off their line', () => {
     let onStairs = 0;
     for (const u of us(SWAP, CUT - 1e-6)) {
