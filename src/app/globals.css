@@ -927,7 +927,7 @@
   /* (Task 6c fix round 1, I5: never taken out of the render tree while the film plays: it stays a composited layer at
    * opacity 0 (chrome.ts fades it, inert while hidden), so showing it is a compositor change, never a first raster of
    * the pill and its shadow mid-motion; pointer-free while hidden) */
-  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock] {
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock] {
     will-change: opacity;
   }
   /* Before the film's script runs (JavaScript on, no stage yet: FirstPaint.tsx), the pill and the hub bar are not
@@ -945,8 +945,8 @@
     overflow: hidden;
     scrollbar-gutter: stable;
   }
-  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]),
-  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) * {
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]),
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) * {
     pointer-events: none;
   }
 
@@ -1474,7 +1474,7 @@
     transition: opacity 200ms var(--ease-out);
   }
 
-  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
     opacity: 1;
     pointer-events: auto;
   }
@@ -1502,7 +1502,7 @@
 
   /* Stepped aside for the keyboard (a focus in the pond's bio, the contact block or the footer): unseen and out of the
    * pointer's way, still in the tab order (chrome.ts). */
-  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-aside] {
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-aside] {
     pointer-events: none;
   }
 
@@ -1734,7 +1734,7 @@ html[data-stage="ready"]:not([data-pond]) .pond-about:focus-within {
 
 /* On the plaza the pill stands above its footer bar (unlayered: the dock's own utilities pin it to the bottom). While
  * the film plays it only ever shows there, so it stands there from the start: going live moves nothing. */
-html:is([data-hub], :has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-dock] {
+html:is([data-hub], [data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-dock] {
   bottom: var(--hub-bar-h);
 }
 
@@ -1747,7 +1747,7 @@ html[data-hub-rest] {
   overscroll-behavior-x: none;
 }
 
-html:is([data-hub], :has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-whatsapp-pill] {
+html:is([data-hub], [data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-whatsapp-pill] {
   box-shadow:
     0 0 0 2px var(--wa-ink),
     0 12px 30px -14px rgb(37 211 102 / 0.7);
@@ -2054,7 +2054,7 @@ html[data-pond] .ink-trail {
   --calm-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.2C18 2.6 52 2.2 84 3.1 101 3.6 112 4.4 119 5.6 111 6.4 98 6.7 82 7 50 7.6 21 8.3 3 8.9 0.4 8.4 0 6.6 1 5.2Z' fill='%23b8301b'/%3E%3C/svg%3E");
 }
 
-html:is([data-stage="static"], [data-stage="failed"]) {
+html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) {
   --focus: var(--calm-sumi);
   background: var(--calm-washi);
   color: var(--calm-sumi);
@@ -2450,7 +2450,7 @@ html:is([data-stage="static"], [data-stage="failed"]) {
 
 /* A wide view: the label sits on the wall beside the scroll, the name over the pitch, set large. */
 @media (orientation: landscape) and (min-width: 48rem) {
-  html:is([data-stage="static"], [data-stage="failed"]) .beat[data-beat="foot"] .beat__text {
+  html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) .beat[data-beat="foot"] .beat__text {
     top: 50%;
     right: auto;
     left: var(--gutter);
@@ -2459,14 +2459,14 @@ html:is([data-stage="static"], [data-stage="failed"]) {
     max-width: calc(50vw - 0.12 * max(100vw, 160lvh) - var(--gutter) - 2rem);
   }
 
-  html:is([data-stage="static"], [data-stage="failed"]) .beat__pitch {
+  html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) .beat__pitch {
     max-width: 11em;
     margin-top: 1rem;
     font-size: clamp(1.75rem, 3.4vw, 3.25rem);
     line-height: 1.02;
   }
 
-  html:is([data-stage="static"], [data-stage="failed"]) .film-name {
+  html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) .film-name {
     font-size: 12px;
   }
 }
@@ -2512,7 +2512,7 @@ html:is([data-stage="static"], [data-stage="failed"]) {
  * camera moves). The stalls follow the opening (HomePage.tsx); the film's four chapters follow them as a compact
  * strip: a small still beside its number, its title and one line.
  */
-html:is([data-stage="static"], [data-stage="failed"]) {
+html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) {
   & .calm-stalls {
     max-width: calc(72rem + 2 * var(--gutter));
     margin: 0 auto;
@@ -2589,5 +2589,21 @@ html:is([data-stage="static"], [data-stage="failed"]) {
       column-gap: 2rem;
       padding-top: 1.75rem;
     }
+  }
+}
+
+/* Without JavaScript the calm page has no stills (CalmStill draws them on the client only): no empty boxes, the
+ * chapters' lines take the column (Task 6d, item 17). */
+html:not([data-js]):has(.film) {
+  & .calm-still {
+    display: none;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text {
+    grid-column: 1;
   }
 }

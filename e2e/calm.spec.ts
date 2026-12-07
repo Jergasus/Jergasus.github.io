@@ -278,9 +278,33 @@ for (const how of ['reduced motion', 'no JavaScript'] as const) {
     if (how === 'reduced motion') await page.route('**/_next/static/chunks/*.js', (route) => route.abort());
     await page.goto('/');
     await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
+    // and it takes a tap (Task 6d, item 17: without JavaScript it was shown but pointer-free)
+    const b = (await page.locator('[data-whatsapp-pill]').boundingBox())!;
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-whatsapp-pill]') !== null, { x: b.x + b.width / 2, y: b.y + b.height / 2 })).toBe(true);
     await context.close();
   });
 }
+
+// Task 6d, item 17 (final review 6a m11): without JavaScript the calm page is the calm page, styled from the server's
+// HTML: the stall cards on their washi, with padding and the ruled edge, as with reduced motion.
+test('without JavaScript the stall cards are styled as on the calm page', async ({ browser }) => {
+  const styles = async (options: Parameters<typeof browser.newContext>[0]) => {
+    const context = await browser.newContext({ ...options, viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.goto('/');
+    const card = await page.locator('[data-calm-stall="le-tigre-cakes"]').evaluate((el) => {
+      const c = getComputedStyle(el);
+      const boxes = [...document.querySelectorAll('.beat:not([data-beat="foot"]) .calm-still')].filter((s) => s.getBoundingClientRect().height > 0 && !s.querySelector('img')).length;
+      return { bg: c.backgroundColor, pad: c.paddingTop, shadow: c.boxShadow, page: getComputedStyle(document.documentElement).backgroundColor, emptyStills: boxes };
+    });
+    await context.close();
+    return card;
+  };
+  const calm = await styles({ reducedMotion: 'reduce' });
+  const noJs = await styles({ javaScriptEnabled: false });
+  expect(calm.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(noJs).toEqual(calm);
+});
 
 // Task 6d, item 9: the footer's languages are sized to their three items (it stretched into a ~1150 px pill), each a
 // 44 px target, on their own ground.
