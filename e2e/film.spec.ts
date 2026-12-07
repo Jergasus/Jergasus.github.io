@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { BEATS, JOURNEY_END, beatMid, beatValues } from '@/content/story';
+import { expectChromeHidden, expectChromeShown } from './chrome';
 import { expect, test } from './fixtures';
 
 // Dentro del escaparate (spec §6, §8i): the home is one scroll-driven film in
@@ -160,18 +161,20 @@ for (const viewport of [
     const pill = page.locator('[data-whatsapp-pill]');
     await page.goto('/#subida');
     await waitReady(page);
-    await expect(pill).toBeHidden();
+    // (unseen, inert, not clickable, not in the accessibility tree: it stays a layer, Task 6c fix round 1, I5)
+    await expectChromeHidden(page, pill, 'the pill');
     expect(await page.locator('[data-dock]').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
     await page.goto('/#contacto');
     await waitReady(page);
-    await expect(pill).toBeVisible();
+    await expectChromeShown(page, pill, 'the pill');
     expect(await page.locator('[data-dock]').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
     // Back up into the film: it hides again.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await expect(pill).toBeHidden(READY);
+    await expect(page.locator('[data-dock]')).toHaveAttribute('inert', '', READY);
+    await expectChromeHidden(page, pill, 'the pill');
     await page.goto('/#plaza');
     await waitReady(page);
-    await expect(pill).toBeVisible();
+    await expectChromeShown(page, pill, 'the pill');
     // WhatsApp stays reachable for screen readers and the keyboard after the film.
     await expect(page.locator('#hablemos a[href^="https://wa.me/"]').first()).toBeAttached();
   });
