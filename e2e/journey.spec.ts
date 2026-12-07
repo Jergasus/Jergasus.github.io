@@ -473,9 +473,11 @@ for (const { width, height, layout } of [
 /* ------------------------------------------------------------ budgets */
 
 test.describe('budgets', () => {
-  test('the LCP is the HTML text, at first paint', async ({ page, browserName }) => {
+  // (at 1440 too: the plaza's unseen bar shows more of its words there: Task 6d fix round 1, M3)
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`the LCP is the HTML text, at first paint (${viewport.width})`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'largest-contentful-paint is Chromium\'s');
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(viewport);
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     const lcp = await page.evaluate(
@@ -490,6 +492,7 @@ test.describe('budgets', () => {
     expect(lcp.name).toBe(true);
     expect(lcp.at).toBeLessThan(2500);
   });
+  }
 
   // The ink world beyond three.js (spec §8i): ≤ ~1 MB gzipped. Everything the phone fetches on its way to the
   // plaza except the page itself (its HTML, JS, CSS and fonts: the 3D chunk has its own budget).
