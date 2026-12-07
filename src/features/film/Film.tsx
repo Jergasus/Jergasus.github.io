@@ -13,7 +13,7 @@ import { detectTier } from './detectTier';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { LiveTier } from './tier';
 import { BuildHud, type HudStrings } from './BuildHud';
-import { FILM_CUE, applyChrome, resetChrome, warmChrome } from './chrome';
+import { FILM_CUE, applyChrome, resetChrome } from './chrome';
 import { EXPLORE_TAP, HOLD_MS, exploreHit, isExploreTap, isPageTarget, wasHeld } from './explore';
 import { FLING_WINDOW, HUB, clampPan, flingTarget, flingVelocity, hubPanBounds, metresPerPx, panDrag, pickSlot, type DragSample } from './hub';
 import { chooseSlot, enhanceHubLinks } from './hubHooks';
@@ -775,7 +775,6 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     if (!live.current) return;
     filmState.ready = true;
     document.documentElement.dataset.stage = 'ready';
-    warmChrome();
     // The display face sets nothing the first paint shows (globals.css): fetched now, the film in, before a dive or
     // the end of the page needs it.
     const display = getComputedStyle(document.documentElement).getPropertyValue('--ff-display').trim();
