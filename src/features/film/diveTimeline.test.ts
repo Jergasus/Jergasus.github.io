@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HANDOFF, POND } from './plaza';
 import {
-  DIVE, DIVE_SURFACE_AT, DIVE_TURN, DROPS_S, RISE_BREAK, createDivePath, diveAt, diveClock, divePose, prepareDive, riseAt, type V3,
+  DIVE, DIVE_SURFACE_AT, DIVE_TURN, DROPS_S, RISE_BREAK, createDivePath, diveAt, diveClock, divePose, prepareDive, riseAt, rippleAt, type V3,
 } from './diveTimeline';
 
 /*
@@ -164,5 +164,15 @@ describe('the dive into the pond', () => {
     };
     expect(at(30)).toBeCloseTo(at(120), 3);
     expect(at(60)).toBeCloseTo(at(120), 3);
+  });
+
+  // Task 6c, motion audit 16: the rings spread at a constant speed; a real ripple slows as it spreads.
+  it('spreads its ripple fast at first, slowing as it goes, over 0.9 s', () => {
+    expect(rippleAt(0)).toBe(0);
+    expect(rippleAt(0.9)).toBe(1);
+    expect(rippleAt(1.5)).toBe(1);
+    expect(rippleAt(0.3) - rippleAt(0)).toBeGreaterThan(rippleAt(0.9) - rippleAt(0.6));
+    expect(diveAt(0.3).ripple).toBe(rippleAt(0.3));
+    expect(riseAt(0.3).ripple).toBe(rippleAt(0.3));
   });
 });

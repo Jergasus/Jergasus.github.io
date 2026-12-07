@@ -27,7 +27,7 @@ import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
 import { createWake, wakeStep } from '../wake';
 import { KOI_POND, createSchool, scatter, stepSchool } from '../school';
-import { DIVE, RISE_BREAK, createDivePath, diveAt, diveClock, divePose, prepareDive, riseAt } from '../diveTimeline';
+import { DIVE, RISE_BREAK, createDivePath, diveAt, diveClock, divePose, prepareDive, riseAt, rippleAt } from '../diveTimeline';
 import { createWaterline } from './Waterline';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
@@ -724,7 +724,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       const rm = reducedMotion();
       // the ring: the strike's while diving; the rise's once it broke the surface on the way back; a dive closed before
       // going under keeps spreading the strike's own ring, forward (never restarting, never a rewind)
-      const ripple = riseT >= 0 ? rise.ripple : pond.open ? dv.ripple : pond.clock > 0 ? Math.min(1, strikeT / 0.9) : 0;
+      const ripple = riseT >= 0 ? rise.ripple : pond.open ? dv.ripple : pond.clock > 0 ? rippleAt(strikeT) : 0;
       ink?.dive({
         ripple,
         at: [diveAt3.x - cx, diveAt3.z - cz],

@@ -689,8 +689,9 @@ function buildPond(group: Group, pond: InkData['pond']) {
         // comes near: fine rings round that point, a pale reflection of the sky toward the far side, the trees' dark
         vec2 dq = vW.xz - (uC.xz + uDiveAt);
         float dr = length(dq);
+        // (its radius eased out in time, diveTimeline.ts rippleAt; born faint, not at full strength: Task 6c)
         float R0 = uDiveRipple * 5.5;
-        d = max(0.0, d - exp(-pow((dr - R0) * 4.0, 2.0)) * (1.0 - uDiveRipple) * 0.7 * step(0.001, uDiveRipple));
+        d = max(0.0, d - exp(-pow((dr - R0) * 4.0, 2.0)) * smoothstep(0.0, 0.08, uDiveRipple) * (1.0 - uDiveRipple) * 0.7);
         // (the fine rings round the struck point: the dive's only, review 5f m6)
         if (uDiveRipple > 0.001)
           d = max(0.0, d - smoothstep(0.7, 1.0, sin(dr * 11.0 - uTime * 4.5 + vnoise3(vW * 2.0) * 1.5)) * 0.26 * exp(-dr * 0.45));
@@ -704,8 +705,10 @@ function buildPond(group: Group, pond: InkData['pond']) {
         // woken (Task 5e): rings of lighter water spreading from its heart while the pond is hovered or focused
         if (uPondWake > 0.001)
           for (int k = 0; k < 2; k++) {
-            float R = fract(uTime * 0.42 + float(k) * 0.5) * 4.4;
-            d = max(0.0, d - exp(-pow((rr - R) * 3.2, 2.0)) * (1.0 - R / 4.4) * 0.62 * uPondWake);
+            // each ring slows as it spreads (as a real ripple), born faint (Task 6c, motion audit 16)
+            float f = fract(uTime * 0.42 + float(k) * 0.5);
+            float R = sqrt(f) * 4.4;
+            d = max(0.0, d - exp(-pow((rr - R) * 3.2, 2.0)) * smoothstep(0.0, 0.08, f) * (1.0 - f) * 0.62 * uPondWake);
           }
         if (uUnder > 0.0 && cameraPosition.y < vW.y) {
           // the surface from below: light coming through it in rippling bands; far off it sinks into the deep

@@ -191,7 +191,7 @@ export function divePose(s: number, path: DivePath, pos: V3, look: V3): void {
 export function diveAt(s: number, out?: DiveFrame): DiveFrame {
   const f = out ?? { ripple: 0, fall: 0, cross: 0, burst: 0, under: 0, sink: 0, content: false };
   // the ripple: its ring spreads over 0.9 s; the water stays rippling round the point until the crossing
-  f.ripple = s <= 0 || s >= DIVE.cross[1] ? 0 : Math.min(1, s / 0.9);
+  f.ripple = s <= 0 || s >= DIVE.cross[1] ? 0 : rippleAt(s);
   // how near the water (eased in toward the moment it breaks the surface)
   f.fall = smooth(DIVE_MOVE[0], DIVE_SURFACE_AT, s);
   const c = clamp01((s - DIVE.cross[0]) / (DIVE.cross[1] - DIVE.cross[0]));
@@ -219,7 +219,16 @@ export const DROPS_S = 0.5;
 
 export function riseAt(since: number): { ripple: number; drops: number } {
   if (since < 0) return { ripple: 0, drops: 0 };
-  return { ripple: Math.min(1, since / 0.9), drops: since <= DROPS_S ? 1 : 0 };
+  return { ripple: rippleAt(since), drops: since <= DROPS_S ? 1 : 0 };
+}
+
+/**
+ * A ripple ring's spread (0..1 of its reach) t s after the water was broken: fast at first, slowing as it spreads,
+ * as a real one does, over 0.9 s (Task 6c, motion audit 16: it spread at a constant speed).
+ */
+export function rippleAt(t: number): number {
+  const k = Math.min(1, Math.max(0, t / 0.9));
+  return 1 - (1 - k) * (1 - k);
 }
 
 /** How quickly the clock's rate turns round (per s): a turn from diving to surfacing takes ~0.23 s, never a snap. */
