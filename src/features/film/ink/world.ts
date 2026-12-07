@@ -47,6 +47,7 @@ import { backgroundMaterial, cloudMaterial, mountainMaterial, veilMaterial, UNDE
 import { NOISE2_GLSL } from './noise';
 import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
+import { drawShown, glowShown } from '../wake';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
 import { GROVE_KEEP, balanceGrove, exportVariants, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
@@ -576,9 +577,9 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       waterLit.visible = amount > 0;
     },
     light(at, wake) {
-      const amount = at ? wake.glow : 0;
+      const amount = at ? glowShown(wake.glow) : 0;
       shared.uLit.value = amount;
-      shared.uLitDraw.value = at ? wake.draw : 0;
+      shared.uLitDraw.value = at ? drawShown(wake.draw) : 0;
       shared.uLitSwing.value = at ? wake.swing : 0;
       enso.visible = amount > 0.005;
       if (!at) {

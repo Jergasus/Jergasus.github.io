@@ -6,7 +6,18 @@
  */
 
 /** Seconds: to wake, to settle back, to draw the brush mark in. */
-export const WAKE = { in: 0.15, out: 0.25, draw: 0.25, handover: 0.1 } as const;
+export const WAKE = { in: 0.15, out: 0.25, draw: 0.25, handover: 0.06 } as const;
+
+/*
+ * Task 6c (motion audit 11): the state ramps stay linear (easy to reason about, to turn round), and are shaped where
+ * they are drawn: the lift and the light arrive fast and settle (an ease-out), the brush mark starts quick and slows
+ * into its tail. (Linear, they moved at a mechanical constant rate.) A stall handed over to the next one lets go in
+ * 60 ms (it was 100: up to a tenth of a second dark between two stalls).
+ */
+/** How awake a stall looks (its lift, lanterns and pool) at a glow. */
+export const glowShown = (glow: number): number => 1 - (1 - glow) ** 3;
+/** How much of its brush mark is drawn at a draw. */
+export const drawShown = (draw: number): number => 1 - (1 - draw) ** 2.5;
 
 export interface Wake {
   /** The woken stall (its pickable index), -1 none. */

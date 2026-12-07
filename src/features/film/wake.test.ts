@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WAKE, createWake, wakeStep } from './wake';
+import { WAKE, createWake, drawShown, glowShown, wakeStep } from './wake';
 
 /*
  * Owner (Task 5e): "que al poner el cursor en un proyecto se note que se ha puesto el cursor". A stall woken by the
@@ -64,5 +64,29 @@ describe('a stall waking', () => {
     expect([w.lit, w.glow, w.draw, w.swing]).toEqual([4, 1, 1, 0]);
     wakeStep(w, -1, DT, true);
     expect([w.lit, w.glow]).toEqual([-1, 0]);
+  });
+});
+
+describe('the wake as drawn (Task 6c, motion audit 11)', () => {
+  it('lifts and lights with an ease-out, draws its mark fast then slower, from 0 to 1 exactly', () => {
+    expect(glowShown(0)).toBe(0);
+    expect(glowShown(1)).toBe(1);
+    expect(drawShown(0)).toBe(0);
+    expect(drawShown(1)).toBe(1);
+    // more than half there a third of the way in; slowing into its end
+    expect(glowShown(1 / 3)).toBeGreaterThan(0.6);
+    expect(drawShown(1 / 3)).toBeGreaterThan(0.55);
+    expect(glowShown(0.2) - glowShown(0)).toBeGreaterThan(glowShown(1) - glowShown(0.8));
+  });
+  it('hands one stall over to the next within ~60 ms', () => {
+    const w = createWake();
+    for (let i = 0; i < 30; i++) wakeStep(w, 1, 1 / 60, false);
+    let t = 0;
+    while (w.lit !== 2) {
+      wakeStep(w, 2, 1 / 60, false);
+      t += 1 / 60;
+    }
+    expect(t).toBeLessThanOrEqual(WAKE.handover + 1 / 60 + 1e-9);
+    expect(WAKE.handover).toBeLessThanOrEqual(0.06);
   });
 });
