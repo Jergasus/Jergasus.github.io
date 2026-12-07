@@ -49,6 +49,9 @@ function hashAnchor(hash: string): string {
 }
 
 /** The calm page shows (the static tier, or a film that failed): its links are the page's, never the film's. */
+/** The longest the loader may hold the page (s): past it, the calm page. */
+export const LOADER_MAX_S = 25;
+
 const calm = () => document.documentElement.dataset.stage === 'static' || document.documentElement.dataset.stage === 'failed';
 
 function landCalm(target: string | Element | null): void {
@@ -833,6 +836,17 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     // site open over it, once that closes (its own scroll restore is the film's, stale now: Task 6d, 15).
     if (!forgetLiveScroll(() => requestAnimationFrame(() => landCalm(place)))) requestAnimationFrame(() => landCalm(place));
   }, []);
+
+  // The loader holds the page at the top (Task 6d, item 14), but never for ever: a world that never arrives (a stalled
+  // asset, a dead connection) falls to the calm page after LOADER_MAX_S (Task 6d fix round 1, M4).
+  useEffect(() => {
+    if (document.documentElement.dataset.stage !== 'pending') return;
+    const max = process.env.NEXT_PUBLIC_E2E === '1' && window.__filmLoaderMax ? window.__filmLoaderMax : LOADER_MAX_S;
+    const timer = window.setTimeout(() => {
+      if (document.documentElement.dataset.stage === 'pending') onError();
+    }, max * 1000);
+    return () => window.clearTimeout(timer);
+  }, [onError]);
 
   // The real site is open: the film rests until it closes (scroll locked, so its frame cannot
   // change). A resize meanwhile wakes it, so the page and its rectangle on screen follow the view.

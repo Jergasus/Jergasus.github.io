@@ -78,6 +78,21 @@ test.describe('the opening: the hanging scroll is the loader', () => {
     expect((await film(page)).p).toBe(0);
   });
 
+  // Task 6d fix round 1, M4: the loader holds the page, but never for ever: a world that never arrives falls to the
+  // calm page after the loader's limit (LOADER_MAX_S, 25 s; 2 s here), which scrolls and has its contact.
+  test('a world that never arrives: after the loader\'s limit, the calm page, and it scrolls', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => (window.__filmLoaderMax = 2));
+    await page.route('**/film/ink/world.pk.glb', () => undefined); // never answered
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-stage', 'pending', READY);
+    await expect(page.locator('html')).toHaveAttribute('data-stage', 'failed', { timeout: 10_000 });
+    await page.evaluate(() => window.scrollTo({ top: 600, behavior: 'instant' }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await page.locator('#hablemos').scrollIntoViewIfNeeded();
+    await expect(page.locator('#hablemos')).toBeInViewport();
+  });
+
   test('the film opens on the scroll, which never runs ahead of the load and opens as soon as the world is in', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     // Hold the world back: the scroll waits, partly unrolled, on the dark wall.

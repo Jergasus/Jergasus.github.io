@@ -256,6 +256,8 @@ declare global {
     __filmNoRescue?: boolean;
     /** E2E only: the next frame throws (the scene's failure path). */
     __filmThrow?: boolean;
+    /** E2E only: the loader's limit (s) before the calm page, instead of LOADER_MAX_S. */
+    __filmLoaderMax?: number;
     /** E2E only: the scene's clock runs in fixed steps of this many seconds a frame (deterministic under load). */
     __filmStep?: number;
     /** E2E only: mounts the film's 3D scene anew (its old one unmounted first). */
