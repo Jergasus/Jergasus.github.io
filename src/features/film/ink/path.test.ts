@@ -6,6 +6,7 @@ import { coverFov, hubPose } from '../hub';
 import { HANDOFF, POND } from '../plaza';
 import { createFrame, type CameraPose, type Layout } from '../timeline';
 import { dampSpring } from '../progress';
+import { pushCamera, targetRect } from './opening';
 import { CUT, CUT_HOLD, SEA, SWAP, TUNNEL_GATES, TUNNEL_IN, atmosphere, createCutHold, createInkPath, descentEase, holdCut, toPlaza, type InkData } from './path';
 
 /*
@@ -403,7 +404,8 @@ describe('the hidden cut, held in time', () => {
 
 // Task 6c, the acceptance bar: every scroll-driven camera segment (the hand-over, the climb, the tunnel, the bank,
 // the descent to the hand-off), both layouts, sampled every 4 px of scroll: no step in speed, no jolt in the gaze.
-// (The push into the painting is the Opening's: pushEase, opening.test.ts. The cut itself is hidden, veiled whole.)
+// (The push into the painting is sampled the same way below: 'the push into the painting has no step'. The cut itself
+// is hidden, veiled whole.)
 describe('the journey\'s camera has no step and no dead stretch (every 4 px of scroll)', () => {
   it.each(LAYOUTS)('%s', (layout) => {
     const pxPerU = 4.26 * (layout === 'desktop' ? 900 : 844);
@@ -472,5 +474,42 @@ describe('the hidden cut against a hard flick, in px (900 high)', () => {
       }
       expect(crossedAt).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+// Task 6c fix round 1, I3: the push into the painting, on both layouts, every 4 px of scroll: its zoom rate and its
+// slide up to the live view change smoothly (the slide was clamped and stopped dead inside 4 px: a step of 0.045
+// view-tan/100 px against its 0.055 peak), and the zoom still ends at the climb's first rate.
+describe('the push into the painting has no step (every 4 px of scroll)', () => {
+  it.each([
+    ['desktop', { width: 1440, height: 900 }],
+    ['mobile', { width: 390, height: 844 }],
+  ] as const)('%s', (layout, view) => {
+    const pxPerU = 4.26 * view.height;
+    const dp = 4 / (pxPerU * SWAP);
+    const end = path.handover(layout) * SWAP;
+    let prev = pushCamera(0, end, view, 30);
+    let pz = NaN, ps = NaN;
+    let peakZ = 0, peakS = 0, stepZ = 0, stepS = 0;
+    for (let p = dp; p <= 1 + 1e-9; p += dp) {
+      const c = pushCamera(Math.min(1, p), end, view, 30);
+      const zoom = (Math.log(prev.z / c.z) / 4) * 100; // ln per 100 px
+      const slide = (((c.cy - prev.cy) / c.z) / 4) * 100; // view-tan per 100 px
+      if (!Number.isNaN(pz)) {
+        stepZ = Math.max(stepZ, Math.abs(zoom - pz));
+        stepS = Math.max(stepS, Math.abs(slide - ps));
+      }
+      peakZ = Math.max(peakZ, zoom);
+      peakS = Math.max(peakS, Math.abs(slide));
+      pz = zoom;
+      ps = slide;
+      prev = c;
+    }
+    expect(stepZ / peakZ, `zoom: step ${stepZ.toFixed(4)} of peak ${peakZ.toFixed(4)}`).toBeLessThan(0.03);
+    // (the clamp's step was 0.82 of the peak; eased, each 4 px changes it by a few %)
+    expect(stepS / peakS, `slide: step ${stepS.toFixed(4)} of peak ${peakS.toFixed(4)}`).toBeLessThan(0.08);
+    // registered at its end: the live view's part of the painting, at the view's height
+    const last = pushCamera(1, end, view, 30);
+    expect(last.cy).toBeCloseTo(targetRect(view).cy, 9);
   });
 });

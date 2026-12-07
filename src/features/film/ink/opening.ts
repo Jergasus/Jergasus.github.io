@@ -68,6 +68,36 @@ export function unrollStep(s: Spring, { load, painted, reduced, dt }: { load: nu
   return s.x;
 }
 
+/** The live view's part of the painting, for a view: its scale either way, its size and its centre (world units). */
+export function targetRect(v: View): { sx: number; sy: number; w: number; h: number; cy: number } {
+  const a = v.width / v.height;
+  const [sx, sy] = a >= AP ? [1, a / AP] : [AP / a, 1];
+  const h = PH / sy;
+  return { sx, sy, w: PW / sx, h, cy: TOP - M.top - SKY * (PH - h) - h / 2 };
+}
+
+/** The slide up to the painting's live view is done by this share of the zoom (in log scale). */
+const SLIDE_BY = 1 / 1.4;
+
+/**
+ * The push's camera at push p (0 the whole scroll .. 1 the live view filling the view), for a view and a vertical fov
+ * (deg): its distance from the scroll (z) and its height (cy, it looks straight at it). The zoom is log-linear in the
+ * eased share (pushEase, ending at `endRate`); the slide up to the live view eases in and out over the zoom's first
+ * SLIDE_BY (Task 6c fix round 1, I3: it was clamped, stopping dead within 4 px of scroll). Pure.
+ */
+export function pushCamera(p: number, endRate: number, v: View, fovDeg: number): { z: number; cy: number; e: number } {
+  const T = targetRect(v);
+  const fov = (fovDeg * Math.PI) / 180;
+  // the whole scroll in view, the cord and its nail included (headroom above), the roller below
+  const fitAll = Math.max(FRAME.half / Math.tan(fov / 2), (MW + 0.4) / 2 / (Math.tan(fov / 2) * (v.width / v.height)));
+  const near = T.h / 2 / Math.tan(fov / 2);
+  const e = pushEase(p, endRate / Math.log(fitAll / near));
+  const z = fitAll * Math.pow(near / fitAll, e) + 0.004;
+  const k = Math.min(1, e / SLIDE_BY);
+  const cy = FRAME.cy + (T.cy - FRAME.cy) * k * k * (3 - 2 * k);
+  return { z, cy, e };
+}
+
 /**
  * The push's share of its zoom (in log scale) at push p: from rest, ending with slope `end` (0 a smoothstep; 1 the
  * mean rate) so the view still grows as the 3D world takes over. A cubic, monotone for end in 0..3. Pure.
@@ -403,11 +433,7 @@ export class Opening {
 
   /** The target rect: the part of the painting that is exactly the live view (screen aspect). */
   target() {
-    const v = this.view();
-    const a = v.width / v.height;
-    const [sx, sy] = a >= AP ? [1, a / AP] : [AP / a, 1];
-    const h = PH / sy;
-    return { sx, sy, w: PW / sx, h, cy: TOP - M.top - SKY * (PH - h) - h / 2 };
+    return targetRect(this.view());
   }
 
   /** The live camera seen through the painting's wider frustum (the painting's aspect). */
@@ -566,17 +592,10 @@ export class Opening {
     if (this.painted) this.inkIn = Math.min(1, this.reduced ? 1 : this.inkIn + dt / INK_IN_S);
     this.u.uInkIn.value = this.inkIn;
     this.roller.position.set(0, TOP - this.open * MH - 0.03, 0.03);
-    // the push: from the whole scroll to the target rect filling the screen
-    const T = this.target();
-    const fov = (this.cam.fov * Math.PI) / 180;
-    // the whole scroll in view, the cord and its nail included (headroom above), the roller below
-    const fitAll = Math.max(FRAME.half / Math.tan(fov / 2), (MW + 0.4) / 2 / (Math.tan(fov / 2) * this.cam.aspect));
-    const near = T.h / 2 / Math.tan(fov / 2);
-    const e = pushEase(push, endRate / Math.log(fitAll / near));
-    const z = fitAll * Math.pow(near / fitAll, e) + 0.004;
-    const cy = MathUtils.lerp(FRAME.cy, T.cy, Math.min(1, e * 1.4));
-    this.cam.position.set(0, cy, z);
-    this.cam.lookAt(0, cy, 0);
+    // the push: from the whole scroll to the target rect filling the screen (pushCamera)
+    const pc = pushCamera(push, endRate, this.view(), this.cam.fov);
+    this.cam.position.set(0, pc.cy, pc.z);
+    this.cam.lookAt(0, pc.cy, 0);
     this.u.uOverlayAmt.value = 1 - MathUtils.smoothstep(push, 0.55, 0.85);
     this.u.uLit.value = 1 - MathUtils.smoothstep(push, 0.45, 0.85);
     this.r.render(this.scene, this.cam);
