@@ -445,6 +445,27 @@ test('the plaza is the ink world\'s; lite draws less', async ({ browser }) => {
   expect(calls.full).toBeLessThan(60);
 });
 
+// Re-review 6a-1, I1: while the film plays, the Tab after the plaza's bar reaches the pond's links (LinkedIn first).
+// They show on their own ground over the canvas, the plaza's chrome steps aside, and the focused link is what a tap at
+// its centre hits (WCAG 2.4.7, 2.4.11).
+test('the Tab after the plaza\'s bar reaches the pond\'s LinkedIn, shown over the canvas and never covered', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  await page.locator('[data-hub-bar] a').last().focus();
+  await page.keyboard.press('Tab');
+  const linkedin = page.locator('#estanque a[href*="linkedin.com"]');
+  await expect(linkedin).toBeFocused();
+  await expect(linkedin).toBeInViewport();
+  await expect.poll(() => linkedin.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('a') === el;
+  })).toBe(true);
+  // the plaza's bar and the pill step aside
+  await expect(page.locator('[data-hub-bar]')).not.toHaveAttribute('data-shown', /.*/);
+  // its ground is its own (opaque), over the film's canvas
+  expect(await page.locator('#estanque').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(14, 10, 21)');
+});
+
 // Task 6a (owner): the plaza is live early, as soon as the clouds have cleared the stalls, while the camera still
 // sinks onto it: at 85 % of the journey a stall wakes under the cursor and the bar is there; the wheel still drives
 // the sink (it is not the plaza's until the camera is at rest).

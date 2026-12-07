@@ -635,10 +635,10 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       hub.target.x = c.x;
       hub.target.z = c.z;
     };
-    // Keyboard focus in the contact block or the footer (shown when focused) takes the page off the plaza:
+    // Keyboard focus in the pond's bio, the contact block or the footer (shown when focused) takes the page off the plaza:
     // its overlay and bar step aside, so nothing covers the field being filled in.
     const away = () => {
-      const off = filmPlays() && document.activeElement instanceof Element && document.activeElement.closest('.film-after, [data-site-footer]') !== null;
+      const off = filmPlays() && document.activeElement instanceof Element && document.activeElement.closest('.film-after, .pond-about, [data-site-footer]') !== null;
       if (filmState.away === off) return;
       filmState.away = off;
       applyChrome(filmState.frame);

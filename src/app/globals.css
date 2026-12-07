@@ -1541,6 +1541,18 @@ html[data-stage="ready"]:not([data-pond]) .pond-about:not(:focus-within) {
   border: 0;
 }
 
+/* A keyboard in the pond's bio while the film plays shows it as the contact block shows: over the canvas, on its own
+ * ground, the plaza's chrome stepping aside (Film.tsx away). Re-review 6a-1, I1: it was focusable under the canvas. */
+html[data-stage="ready"]:not([data-pond]) .pond-about:focus-within {
+  position: relative;
+  z-index: 1;
+  max-width: none;
+  margin: 0;
+  padding: 6rem var(--gutter) 2rem;
+  background: #0e0a15;
+  color: var(--paper);
+}
+
 /* On the plaza the pill stands above its footer bar (unlayered: the dock's own utilities pin it to the bottom). */
 html[data-hub] [data-dock] {
   bottom: var(--hub-bar-h);
