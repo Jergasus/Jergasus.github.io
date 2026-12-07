@@ -68,6 +68,8 @@ const reducedMotion = () => {
   if (!motionQuery && typeof matchMedia === 'function') motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
   return motionQuery?.matches ?? false;
 };
+/** The lite tier's pixel ratio waits at most this long for a still or veiled frame (s). */
+const DPR_WAIT_S = 2.5;
 /** How fast a story's drawn progress catches up with its scroll (as the film's p). */
 const STORY_OMEGA = P_OMEGA;
 /** A return from inside a story's build (Esc, "← plaza", Back mid-story) cuts out to its stall under a short warm flash (s). */
@@ -352,6 +354,8 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const diveFrom = { position: new Vector3(), look: new Vector3() };
   const diveAt3 = new Vector3();
   const divePath = createDivePath();
+  /** How long the lite tier's pixel ratio has waited for a still or veiled frame (s; -1 none due). */
+  let dprDue = -1;
   /** The springs p, a story's q and the plaza's pan follow (progress.ts dampSpring), and whether the pan glides. */
   const pSpring = { x: 0, v: 0 };
   const qSpring = { x: 0, v: 0 };
@@ -445,7 +449,18 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       filmState.fps = monitor.fps();
       if (!filmState.lite && !filmState.holdTier && monitor.shouldDowngrade()) {
         filmState.lite = true;
-        host.setDpr(1);
+        dprDue = 0;
+      }
+      // The lighter pixel ratio is a resize of the drawing buffer: a frame of ~100-200 ms. Made where it cannot be
+      // seen (Task 6c: it showed as a hitch mid-scroll): the view at rest, or veiled whole at the cut; at most
+      // DPR_WAIT_S late.
+      if (dprDue >= 0) {
+        dprDue += dt;
+        const still = pSpring.v === 0 && filmState.p === filmState.target && !filmState.shop.flying && panSx.v === 0 && panSz.v === 0 && (filmState.pond.clock === 0 || filmState.pond.open);
+        if (still || atmo.veil >= 0.99 || dprDue > DPR_WAIT_S) {
+          dprDue = -1;
+          host.setDpr(1);
+        }
       }
       // Its own window starts once lite is on and the world is in (a load's long frames are not a trend), with its
       // warm-up: the downgrade's first frames are not one either.
@@ -530,10 +545,12 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       const onScroll = !ready || (journey && frame.seq < SWAP);
       if (journey && path) path.pose(frame.seq, layout, frame.camera);
 
-      // The plaza's first frame on screen: the fly build's shot is asked for from then on (never before it).
+      // The plaza's first frame on screen: the fly build's shot is asked for from then on (never before it), once the
+      // camera has come to rest on it (its upload and its programs' compile are a long frame: never mid-sink, Task 6c),
+      // or as a story plays.
       if (ready && !onScroll && (frame.plaza || frame.shop)) {
         if (filmState.plazaAt < 0 && frame.plaza) filmState.plazaAt = performance.now();
-        if (!shotAsked) {
+        if (!shotAsked && (frame.shop || (pSpring.v === 0 && filmState.p === filmState.target))) {
           shotAsked = true;
           askBuild(story?.build === 'fly' ? story.slug : FIRST_CASE, layout);
         }
