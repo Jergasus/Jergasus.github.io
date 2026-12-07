@@ -282,8 +282,10 @@ export function panDrag(raw: Pan, dx: number, dy: number, k: number, b: PanBound
 
 /* ------------------------------------------------------------------ fling */
 
-/** How far back a release's velocity is read (ms), and a pause that long before letting go is no fling. */
+/** How far back a release's velocity is read (ms). */
 export const FLING_WINDOW = 80;
+/** A finger still this long (ms) before it lets go had stopped: no glide. */
+export const FLING_STOP = 100;
 /** The glide after a release: the pan decays toward pan + v / FLING_DECAY (x(t) = v/k·(1 − e^(−kt)), as iOS scrolls). */
 export const FLING_DECAY = 4;
 /** No glide faster than this (m/s): a wild flick ends at the edge with a small give, never flung past it. */
@@ -302,7 +304,7 @@ export interface DragSample {
  */
 export function flingVelocity(samples: readonly DragSample[], upAt: number, k: number): Pan {
   const last = samples[samples.length - 1];
-  if (!last || upAt - last.t > FLING_WINDOW / 2) return { x: 0, z: 0 };
+  if (!last || upAt - last.t > FLING_STOP) return { x: 0, z: 0 };
   const first = samples.find((s) => last.t - s.t <= FLING_WINDOW) ?? last;
   const dt = (last.t - first.t) / 1000;
   if (dt < 0.012) return { x: 0, z: 0 };

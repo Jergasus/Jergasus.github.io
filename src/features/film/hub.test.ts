@@ -268,7 +268,7 @@ describe('the fling: a released drag glides on', () => {
   });
   it('is no fling when the finger had stopped before letting go, or barely moved', () => {
     const samples = Array.from({ length: 10 }, (_, i) => ({ t: i * 16, x: i * 16, y: 0 }));
-    expect(flingVelocity(samples, 144 + 100, k)).toEqual({ x: 0, z: 0 });
+    expect(flingVelocity(samples, 144 + 101, k)).toEqual({ x: 0, z: 0 });
     expect(flingVelocity(samples.slice(-1), 150, k)).toEqual({ x: 0, z: 0 });
     expect(flingVelocity([], 0, k)).toEqual({ x: 0, z: 0 });
   });

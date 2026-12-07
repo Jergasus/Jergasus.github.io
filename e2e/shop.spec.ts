@@ -332,9 +332,14 @@ test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns 
   await page.evaluate(() => {
     const w = window as unknown as { __eyes: [number, number, number, number][] };
     w.__eyes = [];
+    // (one sample per frame the scene drew: a busy machine can run this before or after it in a frame)
+    let seen = -1;
     const tick = (t: number) => {
-      const e = window.__film!.eye;
-      w.__eyes.push([t, e[0], e[1], e[2]]);
+      const f = window.__film!;
+      if (f.frames !== seen) {
+        seen = f.frames;
+        w.__eyes.push([t, f.eye[0], f.eye[1], f.eye[2]]);
+      }
       if (w.__eyes.length < 300) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -346,10 +351,11 @@ test('past a story\'s end the camera flows into the fly back; Esc mid-fly turns 
   await expect.poll(async () => (await state(page)).shop.slug, READY).toBeNull();
   await expect.poll(() => page.evaluate(() => !window.__film!.shop.flying), READY).toBe(true);
   const path = await page.evaluate(() => (window as unknown as { __eyes: [number, number, number, number][] }).__eyes);
-  const vel = path.slice(1).map((e, i) => {
-    const dt = (e[0] - path[i][0]) / 1000;
-    return { t: e[0], v: [1, 2, 3].map((k) => (e[k] - path[i][k]) / dt) };
-  });
+  const vel: { t: number; v: number[] }[] = [];
+  for (let i = 1; i < path.length; i++) {
+    const dt = (path[i][0] - path[i - 1][0]) / 1000;
+    if (dt > 0) vel.push({ t: path[i][0], v: [1, 2, 3].map((k) => (path[i][k] - path[i - 1][k]) / dt) });
+  }
   const near = vel.filter((v) => Math.abs(v.t - escAt) < 250);
   const before = vel.filter((v) => v.t < escAt).at(-1)!;
   const speed = Math.hypot(...before.v);
