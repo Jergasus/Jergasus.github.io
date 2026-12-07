@@ -7,6 +7,7 @@ import { projects } from '@/content/projects';
 import { BEATS, JOURNEY_END, JOURNEY_VH, beatMid } from '@/content/story';
 import { HUB, hubPanBounds, hubPose, pickable } from '@/features/film/hub';
 import { frameAt, type FilmFrame } from '@/features/film/timeline';
+import { expectChromeHidden, expectChromeShown } from './chrome';
 import { expect, test } from './fixtures';
 import { panToward } from './plaza';
 
@@ -127,14 +128,15 @@ for (const viewport of [
       const bar = page.locator('[data-hub-bar]');
       await page.goto('/#subida');
       await waitReady(page);
-      await expect(pill).toBeHidden();
-      await expect(bar).toBeHidden();
+      // (fix round 1, I5: faded and inert while hidden, never out of the render tree: hidden to every way in)
+      await expectChromeHidden(page, pill, 'the pill');
+      await expectChromeHidden(page, bar.locator('a').first(), 'the bar');
       expect(await bar.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
       await scrollTo(page, DESCENT.from + 0.5 * (DESCENT.to - DESCENT.from));
-      await expect(pill).toBeHidden();
+      await expectChromeHidden(page, pill, 'the pill');
       await scrollTo(page, 1);
-      await expect(pill).toBeVisible();
-      await expect(bar).toBeVisible();
+      await expectChromeShown(page, pill, 'the pill');
+      await expectChromeShown(page, bar.locator('a').first(), 'the bar');
       expect(await bar.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
       await expect(bar.locator(`a[href="${contact.instagram}"]`)).toHaveCount(1);
       await expect(bar.locator(`a[href="mailto:${contact.email}"]`)).toHaveCount(1);
@@ -287,7 +289,7 @@ test('on a desktop, a mouse over a stall lights it and shows its name; the curso
   await expect(page.locator('body')).toHaveCSS('cursor', 'pointer');
   await page.mouse.move(5, 5);
   await expect.poll(async () => (await film(page)).hub.hover).toBe(-1);
-  await expect(page.locator('[data-hub-name]')).toBeHidden();
+  await expect(page.locator('[data-hub-name]')).toHaveCSS('opacity', '0');
 });
 
 // Owner ruling (after Task 4): every gesture pans the plaza, the vertical wheel and a trackpad's two fingers
@@ -684,10 +686,11 @@ for (const viewport of [
     await expect(page.locator('[data-hub-overlay]')).not.toHaveAttribute('data-shown', /.*/);
     // The bar steps aside: unseen and out of the pointer's way, still in the tab order (re-review 6a-2, m-1).
     await expect(page.locator('[data-hub-bar]')).toHaveAttribute('data-aside', '');
-    await expect(page.locator('[data-hub-bar]')).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-hub-bar]')).toHaveCSS('opacity', '0.002');
     await expect(page.locator('[data-hub-bar]')).toHaveCSS('pointer-events', 'none');
     // The floating pill steps aside too (the contact block has its own WhatsApp link).
-    await expect(page.locator('[data-whatsapp-pill]')).toBeHidden();
+    await expect(page.locator('[data-dock]')).toHaveCSS('opacity', '0.002');
+    expect(await page.locator('[data-dock]').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
     const box = (await field.boundingBox())!;
     expect(box.width * box.height).toBeGreaterThan(100);
     // Nothing of the plaza's chrome drawn over it.
@@ -697,7 +700,7 @@ for (const viewport of [
         const s = getComputedStyle(el);
         const r = el.getBoundingClientRect();
         let shown = s.visibility !== 'hidden' && s.display !== 'none' && r.width * r.height > 0;
-        for (let p: HTMLElement | null = el; p && shown; p = p.parentElement) if (getComputedStyle(p).visibility === 'hidden' || Number(getComputedStyle(p).opacity) === 0) shown = false;
+        for (let p: HTMLElement | null = el; p && shown; p = p.parentElement) if (getComputedStyle(p).visibility === 'hidden' || Number(getComputedStyle(p).opacity) < 0.01) shown = false; // (unseen: chrome.ts CHROME_UNSEEN)
         if (shown && r.x < b.x + b.width && r.x + r.width > b.x && r.y < b.y + b.height && r.y + r.height > b.y) hits.push(el.className.toString());
       }
       return hits;
@@ -1061,7 +1064,7 @@ test('the stall\'s tag eases in and out, and changes stalls with the light', asy
   await page.mouse.move(5, 5);
   await expect.poll(async () => (await style()).opacity).toBe('0');
   await expect(tag).toHaveText('Los Tres Toboganes');
-  await expect(tag).toBeHidden();
+  await expect(tag).toHaveCSS('opacity', '0');
 });
 
 test('the keyboard\'s focus on a stall\'s key wakes that stall and rings it, visibly', async ({ page }) => {

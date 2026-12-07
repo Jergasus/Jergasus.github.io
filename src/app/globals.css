@@ -46,6 +46,8 @@
   --dock-h: calc(3rem + var(--dock-pad));
   /* The plaza's footer bar and the chips over the plaza: near-opaque ink, so they read on any scene. */
   --hub-bar-h: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  /* the plaza's chrome while hidden: unseen, still rastered (chrome.ts CHROME_UNSEEN) */
+  --chrome-unseen: 0.002;
   --hub-chip: rgb(14 12 19 / 0.9);
   --hub-chip-ink: #fff1e2;
   --gutter: 1.25rem;
@@ -861,8 +863,15 @@
    * The floating WhatsApp pill stays out of the film (chrome.ts shows it from the contacto beat on,
    * with `data-shown`). Hidden, it leaves the tab order; the static tier and a failure always show it.
    */
-  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) {
-    visibility: hidden;
+  /* (Task 6c fix round 1, I5: never taken out of the render tree while the film plays: it stays a composited layer at
+   * opacity 0 (chrome.ts fades it, inert while hidden), so showing it is a compositor change, never a first raster of
+   * the pill and its shadow mid-motion; pointer-free while hidden) */
+  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock] {
+    will-change: opacity;
+  }
+  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]),
+  html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) * {
+    pointer-events: none;
   }
 
   /*
@@ -1235,17 +1244,14 @@
     height: 100lvh;
     z-index: 4;
     pointer-events: none;
+    /* (Task 6c fix round 1, I5: faded, never taken out of the render tree while the film plays; not a layer of its
+     * own, it covers the view: only its tag is) */
     opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 300ms var(--ease-out),
-      visibility 0s linear 300ms;
+    transition: opacity 200ms var(--ease-out);
   }
 
   .hub-overlay[data-shown] {
     opacity: 1;
-    visibility: visible;
-    transition: opacity 300ms var(--ease-out);
   }
 
   .hub-overlay__svg {
@@ -1300,11 +1306,11 @@
     transform-origin: 0 0;
     opacity: 0;
     scale: 0.96;
+    /* (a small layer of its own, kept rastered while hidden: fix round 1, I5) */
+    will-change: opacity, scale;
     transition:
       opacity 100ms var(--ease-out),
-      scale 100ms var(--ease-out),
-      visibility 0s linear 100ms;
-    visibility: hidden;
+      scale 100ms var(--ease-out);
     padding: 0.6rem 1.05rem 0.95rem;
     border-radius: 3px;
     background:
@@ -1325,9 +1331,7 @@
     scale: 1;
     transition:
       opacity 160ms var(--ease-out),
-      scale 160ms var(--ease-out),
-      visibility 0s;
-    visibility: visible;
+      scale 160ms var(--ease-out);
   }
   @media (prefers-reduced-motion: reduce) {
     .hub-name,
@@ -1350,23 +1354,23 @@
     box-shadow: 0 -1px 0 var(--chrome-line);
     color: var(--hub-chip-ink);
     font: 600 0.8125rem/1 var(--ff-text), system-ui, sans-serif;
-    visibility: hidden;
-    opacity: 0;
-    transition:
-      opacity 300ms var(--ease-out),
-      visibility 0s linear 300ms;
+    /* (Task 6c fix round 1, I5: a composited layer, unseen while hidden (--chrome-unseen, not 0: the compositor
+     * skips rastering an opacity-0 layer), inert (chrome.ts), never out of the render tree: going live fades it in on
+     * the compositor, with no first raster mid-motion) */
+    opacity: var(--chrome-unseen);
+    pointer-events: none;
+    will-change: opacity;
+    transition: opacity 200ms var(--ease-out);
   }
 
   html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
-    visibility: visible;
     opacity: 1;
-    transition: opacity 300ms var(--ease-out);
+    pointer-events: auto;
   }
 
   /* Stepped aside for the keyboard (a focus in the pond's bio, the contact block or the footer): unseen and out of the
    * pointer's way, still in the tab order (chrome.ts). */
   html:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-aside] {
-    visibility: visible;
     pointer-events: none;
   }
 
@@ -1422,7 +1426,7 @@
   }
 
   html[data-live] .hub-overlay {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 
@@ -1593,8 +1597,9 @@ html[data-stage="ready"]:not([data-pond]) .pond-about:focus-within {
   color: var(--paper);
 }
 
-/* On the plaza the pill stands above its footer bar (unlayered: the dock's own utilities pin it to the bottom). */
-html[data-hub] [data-dock] {
+/* On the plaza the pill stands above its footer bar (unlayered: the dock's own utilities pin it to the bottom). While
+ * the film plays it only ever shows there, so it stands there from the start: going live moves nothing. */
+html:is([data-hub], :has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-dock] {
   bottom: var(--hub-bar-h);
 }
 
@@ -1607,7 +1612,7 @@ html[data-hub-rest] {
   overscroll-behavior-x: none;
 }
 
-html[data-hub] [data-whatsapp-pill] {
+html:is([data-hub], :has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-whatsapp-pill] {
   box-shadow:
     0 0 0 2px var(--wa-ink),
     0 12px 30px -14px rgb(37 211 102 / 0.7);
@@ -1749,7 +1754,7 @@ html[data-pond] {
 
 /* Under the water the plaza's bar and the pill stay up on the plaza (they are inert behind the panel too). */
 html[data-pond] :is([data-dock], .hub-bar, .hub-overlay) {
-  visibility: hidden;
+  opacity: var(--chrome-unseen) !important;
 }
 
 html[data-pond] .pond-close {

@@ -14,6 +14,13 @@ import type { FilmFrame } from './timeline';
  * film keep WhatsApp reachable throughout.
  */
 
+/**
+ * The opacity of the plaza's chrome while hidden (Task 6c fix round 1, I5): unseen (under half a level of 255 on
+ * any ground), inert, out of the pointer's way, but not 0: the compositor skips rastering a layer at opacity 0, and
+ * its first raster on a cold cache was a frame of ~180-200 ms as the plaza came live mid-sink. Kept equal to
+ * globals.css --chrome-unseen.
+ */
+export const CHROME_UNSEEN = 0.002;
 const shown = { name: -1, cue: -1, pill: -1, hub: -1, aside: -1, rest: -1, explore: new Map<string, number>() };
 
 /** The film's own explore cue (beat 4's); each story's is keyed by its stall's slug. */
@@ -41,7 +48,7 @@ export function applyChrome(frame: FilmFrame): void {
   if (name && n !== shown.name) name.style.opacity = String(n);
   if (cue && c !== shown.cue) cue.style.opacity = String(c);
   if (pill && w !== shown.pill) {
-    pill.style.opacity = String(w);
+    pill.style.opacity = String(Math.max(w, CHROME_UNSEEN));
     const on = w > 0;
     pill.toggleAttribute('data-shown', on);
     pill.inert = !on;

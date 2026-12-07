@@ -21,7 +21,8 @@ export function LanguageSwitcher({ currentLocale, label, embedded = false }: { c
   const Root = embedded ? 'div' : 'nav';
   return (
     <Root data-language-switcher={embedded ? undefined : ''} aria-label={embedded ? undefined : label}>
-      <ul className="glass flex items-center gap-1 rounded-full p-1">
+      {/* (in the plaza's bar, on the bar's own ink: no backdrop blur of the live canvas under it every frame) */}
+      <ul className={`${embedded ? 'bg-[var(--chrome)] shadow-[inset_0_0_0_1px_var(--chrome-line)]' : 'glass'} flex items-center gap-1 rounded-full p-1`}>
         {LOCALES.map(({ code, label }) => {
           const current = code === currentLocale;
           return (
