@@ -11,8 +11,47 @@ import { reseed, rnd } from './brushwork';
  * the far row a pale wash. Pure: the scene passes the ground's height.
  */
 
-/** x, y, z, height, radius, kind (0 cedar, 1 broadleaf), in the plaza's coordinates; then its brush variant, if kept. */
-export type TreeRow = [number, number, number, number, number, number, variant?: number];
+/**
+ * x, y, z, height, radius, kind (0 cedar, 1 broadleaf), in the plaza's coordinates; then its brush variant, if kept, and
+ * its tone, if set (else the climb's 5d tone, or the plaza's by depth).
+ */
+export type TreeRow = [number, number, number, number, number, number, variant?: number, tone?: number];
+
+/**
+ * The foot of the climb as the scroll's painting frames it (Task 8, owner: "a la derecha del torii hay muchos árboles
+ * amontonados y queda feo"). Right of the big gate a tall cedar, a second cedar, five broadleaves and the foreground
+ * bough overlapped into one black mass that touched the painting's edge. The painting IS the 3D world from the foot,
+ * so the trees themselves change (never hidden in the painting only: they would pop in at the hand-over):
+ * - the tall cedar right of the gate (export row 140) stays exactly as it was: the hero pine (nudged toward the gate
+ *   or slimmed, its sprays met the gate's lintel on a wide view);
+ * - the broadleaves crowding it (rows 14 and 400-403, all within 20 m of the foot, right of the stair line) go;
+ * - the second cedar (row 150), just behind the hero, stays as a smaller, paler tree further back;
+ * (the bough is world.ts's, not the export's: it is gone too).
+ * Rows by export index; the test pins where each stands, so an export that moved them fails loudly.
+ */
+export const FOOT_CLEARED: readonly number[] = [14, 400, 401, 402, 403];
+/** Moved back (m, into -z along the climb's view), resized and toned: the rest of each as exported. */
+export const FOOT_MOVED: Readonly<Record<number, { back: number; scale: number; tone: number }>> = {
+  150: { back: 3, scale: 0.78, tone: 0.5 },
+};
+
+/**
+ * The export's rows (with their variants) with the foot cleared: FOOT_CLEARED dropped, FOOT_MOVED moved back
+ * (following the ground), resized and toned. Every other row as it was. Pure.
+ */
+export function clearFoot(rows: readonly TreeRow[], groundAt: (x: number, z: number) => number): TreeRow[] {
+  const out: TreeRow[] = [];
+  rows.forEach((t, i) => {
+    if (FOOT_CLEARED.includes(i)) return;
+    const m = FOOT_MOVED[i];
+    if (!m) return void out.push(t);
+    const [x, z] = [t[0], t[2] - m.back];
+    // (its foot as far above or below the ground there as the export had it where it stood)
+    const y = t[1] + groundAt(x, z) - groundAt(t[0], t[2]);
+    out.push([x, y, z, t[3] * m.scale, t[4] * m.scale, t[5], t[6], m.tone]);
+  });
+  return out;
+}
 
 /**
  * The brush variant (the atlas's column, 0..3) of each exported tree, as the approved 5d build drew them: seeded 77,

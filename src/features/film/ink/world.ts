@@ -50,8 +50,8 @@ import { weld } from './weld';
 import { drawShown, glowShown } from '../wake';
 import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
-import { GROVE_KEEP, balanceGrove, exportVariants, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
-import { BOUGH, TREE_ATLAS } from './brushwork';
+import { GROVE_KEEP, balanceGrove, clearFoot, exportVariants, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
+import { TREE_ATLAS } from './brushwork';
 import { brush, mistNoise, reseed, rnd, splat, treeAtlas } from './textures';
 
 /** Where the ink world's files are. */
@@ -158,13 +158,12 @@ export interface InkAssets {
   world: GLTF;
   torii: GLTF;
   noren: Texture;
-  /** The tree atlas and the foreground bough's sheet (painted in a worker while the files load). */
+  /** The tree atlas (painted in a worker while the files load). */
   trees: TreeTextures;
 }
 
 export interface TreeTextures {
   atlas: Texture;
-  bough: Texture;
 }
 
 /** The ink world's files (≈ 450 KB gzipped): `onProgress` gets the share in, 0..1. */
@@ -210,7 +209,7 @@ export function loadTreeAtlas(seed = 51): Promise<TreeTextures> {
     };
     worker.onerror = fallback;
     worker.onmessageerror = fallback;
-    worker.onmessage = (e: MessageEvent<{ atlas: ArrayBuffer; bough: ArrayBuffer }>) => {
+    worker.onmessage = (e: MessageEvent<{ atlas: ArrayBuffer }>) => {
       worker.terminate();
       const sheet = (buf: ArrayBuffer, { w, h }: { w: number; h: number }) => {
         const t = new DataTexture(new Uint8Array(buf), w, h, RGBAFormat);
@@ -224,7 +223,7 @@ export function loadTreeAtlas(seed = 51): Promise<TreeTextures> {
         t.needsUpdate = true;
         return t;
       };
-      done({ atlas: sheet(e.data.atlas, TREE_ATLAS), bough: sheet(e.data.bough, BOUGH) });
+      done({ atlas: sheet(e.data.atlas, TREE_ATLAS) });
     };
     worker.postMessage({ seed });
   });
@@ -282,7 +281,7 @@ const idle = (): Promise<void> => {
  * Builds the ink world from its files, in steps (each short: the main thread is handed back between them,
  * review 4d I1), so the page stays responsive while the world goes together.
  */
-export async function buildInkWorld({ data: raw, world, torii, noren, trees: { atlas, bough } }: InkAssets): Promise<InkWorld> {
+export async function buildInkWorld({ data: raw, world, torii, noren, trees: { atlas } }: InkAssets): Promise<InkWorld> {
   const data = toPlaza(raw);
   const O = raw.plazaCentre;
   const shift: V3 = [-O[0], -O[1], -O[2]];
@@ -424,23 +423,22 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   // each exported tree keeps the brush variant the approved painting and climb drew it with (exportVariants)
   const variants = exportVariants(data.trees.length);
   const exported = (data.trees as TreeRow[]).map(([x, y, z, h, r, kind], i): TreeRow => [x, y, z, h, r, kind, variants[i]]);
-  const grove = balanceGrove(exported, GROVE_KEEP, views, groundAt);
+  // the foot of the climb cleared right of the big gate (Task 8, grove.ts clearFoot): one hero cedar, one paler behind it
+  const grove = balanceGrove(clearFoot(exported, groundAt), GROVE_KEEP, views, groundAt);
   // (review 5e, I2 and M5: the tone by depth is the plaza's only, one for each view, the phone's from the phone's;
   // the climb's trees keep their 5d tone)
   // (a row: x, y, z, height, radius, kind, variant (-1: drawn at random), then its two tones near the plaza)
-  const treeRows = grove.map(([x, y, z, h, r, kind, variant]): number[] => {
+  const treeRows = grove.map(([x, y, z, h, r, kind, variant, tone]): number[] => {
     const t: TreeRow = [x, y, z, h, r, kind];
     const row = [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind, variant ?? -1];
-    return nearPlaza(t) ? [...row, groveTone(t, views[0]), groveTone(t, views[1])] : row;
+    return nearPlaza(t) ? [...row, groveTone(t, views[0]), groveTone(t, views[1])] : tone !== undefined ? [...row, tone, tone] : row;
   });
   // the ground's canopy shade under them (soft, filtered: no texels), and the noise its dapples break into
   const canopy = canopyShade(grove);
   shared.uCanopy.value = canopy.texture;
   shared.uShadeBox.value.copy(canopy.box);
-  // the foreground pine bough at the foot (Task 5d): over the forecourt, coming in from the right, before the big gate
-  const bigGate = data.torii.find((t) => t.gate);
-  if (bigGate) treeRows.push([bigGate.p[0] + 2.5, bigGate.p[1] + 3.0, bigGate.p[2] + 6.2, 2.9, 2.9, 3, -1]);
-  g.add(treeSprites(treeRows, atlas, bough));
+  // (the foreground pine bough at the foot, Task 5d, is gone: Task 8, it was part of the tangle right of the gate)
+  g.add(treeSprites(treeRows, atlas));
   await idle();
   // the sacred camphor, prominent at the head of the plaza
   if (data.camphor) {
@@ -459,7 +457,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       const d = (k === 0 ? 0 : 0.45 + rnd() * 0.35) * c.r * 1.1;
       blots.push([c.p[0] + Math.cos(a) * d, c.p[1] + c.h * (0.3 + rnd() * 0.1), c.p[2] + Math.sin(a) * d * 0.7 + 1.5, c.h * (0.42 + rnd() * 0.1), c.r * (0.85 + rnd() * 0.3), 2]);
     }
-    g.add(treeSprites(blots, atlas, bough));
+    g.add(treeSprites(blots, atlas));
   }
   // the brush strokes
   const strokes = new Mesh(strokeGeometry(data.lines), strokeMaterial(brush(), { px: 4.2 }));
@@ -617,7 +615,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
         m.geometry.dispose();
         (m.material as Material).dispose();
       });
-      for (const t of [atlas, bough, cloudTex, sp, noren, canopy.texture]) t.dispose();
+      for (const t of [atlas, cloudTex, sp, noren, canopy.texture]) t.dispose();
     },
   };
 }
@@ -1020,9 +1018,9 @@ function waterLight() {
 
 /**
  * Brush-painted trees: one camera-facing (about the vertical) quad per tree, its painting from
- * the atlas (kind 0 cedar, 1 broadleaf, 2 a broadleaf blot for the camphor, 3 the foreground bough), one draw call.
+ * the atlas (kind 0 cedar, 1 broadleaf, 2 a broadleaf blot for the camphor), one draw call.
  */
-function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
+function treeSprites(rows: number[][], atlas: Texture) {
   const n = rows.length;
   const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const geo = new InstancedBufferGeometry().copy(plane as unknown as InstancedBufferGeometry);
@@ -1035,13 +1033,13 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   rows.forEach(([x, y, z, h, r, kind, variant = -1, tone, phoneTone], i) => {
     P.set([x, y, z], i * 3);
     S.set([r * 2.0, h], i * 2);
-    // its tone: given by depth (the grove), else a little varied; the camphor and the bough full ink
+    // its tone: given by depth (the grove) or set (the foot, grove.ts clearFoot), else a little varied; the camphor full ink
     // (-1: the climb's trees as approved in Task 5d, toned on the GPU by a hash of their place)
-    T.set(kind >= 2 ? [1, 1] : [tone ?? -1, phoneTone ?? tone ?? -1], i * 2);
+    T.set(kind === 2 ? [1, 1] : [tone ?? -1, phoneTone ?? tone ?? -1], i * 2);
     // its brush variant: kept from the export (grove.ts exportVariants), else drawn here (the camphor's blots, added trees)
     const col = variant >= 0 ? variant : Math.floor(rnd() * 4);
-    // 2 = the camphor (row 1, full ink), 3 = the foreground bough (row 2, two cells wide, full ink)
-    V.set([kind === 3 ? 0 : col, kind === 0 ? 0 : kind === 2 ? 2 : kind === 3 ? 3 : 1], i * 2);
+    // 2 = the camphor (row 1, full ink)
+    V.set([col, kind === 0 ? 0 : kind === 2 ? 2 : 1], i * 2);
   });
   geo.setAttribute('iPos', new InstancedBufferAttribute(P, 3));
   geo.setAttribute('iSize', new InstancedBufferAttribute(S, 2));
@@ -1049,30 +1047,29 @@ function treeSprites(rows: number[][], atlas: Texture, bough: Texture) {
   geo.setAttribute('iTone', new InstancedBufferAttribute(T, 2));
   geo.instanceCount = n;
   const m = new Mesh(geo, new ShaderMaterial({
-    uniforms: { ...shared, uAtlas: { value: atlas }, uBough: { value: bough } },
+    uniforms: { ...shared, uAtlas: { value: atlas } },
     vertexShader: /* glsl */ `
       attribute vec3 iPos; attribute vec2 iSize, iCell, iTone; uniform float uPhone;
-      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy; varying float vBough;
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
       void main(){
         vCanopy = iCell.y > 1.5 && iCell.y < 2.5 ? uv.y : 1.0;
         vec3 toCam = cameraPosition - iPos;
         vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
         vec3 w = iPos + right * position.x * iSize.x + vec3(0.0, position.y * iSize.y, 0.0);
-        // the atlas's rows (brushwork.ts): cedars, broadleaves (and the camphor's blots); the bough has its own sheet
-        vBough = iCell.y > 2.5 ? 1.0 : 0.0;
-        vUv = vBough > 0.5 ? uv : vec2((uv.x + iCell.x) / 4.0, 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0);
+        // the atlas's rows (brushwork.ts): cedars, broadleaves (and the camphor's blots)
+        vUv = vec2((uv.x + iCell.x) / 4.0, 1.0 - ((1.0 - uv.y) + min(iCell.y, 1.0)) / 2.0);
         vW = w; vDist = distance(w, cameraPosition);
         float tone = mix(iTone.x, iTone.y, uPhone);
         vTone = tone >= 0.0 ? tone : 0.72 + 0.2 * fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uAtlas, uBough, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR, uUnder;
+      uniform sampler2D uAtlas, uPaper; uniform vec3 uInk, uRevealC; uniform float uPaperPx, uRevealR, uUnder;
       uniform vec2 uMist; uniform vec3 uFogUp;
       ${CLOUD_GLSL}
-      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy; varying float vBough;
+      varying vec2 vUv; varying vec3 vW; varying float vDist; varying float vTone; varying float vCanopy;
       void main(){
-        float a = vBough > 0.5 ? texture2D(uBough, vUv).a : texture2D(uAtlas, vUv).a;
+        float a = texture2D(uAtlas, vUv).a;
         a = smoothstep(0.03, 0.9, a) * smoothstep(0.42, 0.55, vCanopy);   // the camphor's blots: canopy only, its own trunk is 3D
         float m = smoothstep(uMist.x, uMist.y, vDist);
         m = max(m, uFogUp.z * smoothstep(uFogUp.x, uFogUp.y, vDist));

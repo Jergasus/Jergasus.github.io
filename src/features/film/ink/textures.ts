@@ -6,7 +6,7 @@
  */
 import { CanvasTexture, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping } from 'three';
 
-import { BOUGH, brushStroke, drawBough, drawTreeAtlas, reseed, rnd, TREE_ATLAS } from './brushwork';
+import { brushStroke, drawTreeAtlas, reseed, rnd, TREE_ATLAS } from './brushwork';
 
 export { brushStroke, reseed, rnd };
 
@@ -234,15 +234,11 @@ export function seal(g: CanvasRenderingContext2D, x: number, y: number, s: numbe
   g.restore();
 }
 
-/** The sumi-e tree atlas and the bough's sheet (brushwork.ts), painted here on the main thread (where no worker can: world.ts). */
+/** The sumi-e tree atlas (brushwork.ts), painted here on the main thread (where no worker can: world.ts). */
 export function treeAtlas(s = 51) {
   const [c, g] = canvas(TREE_ATLAS.w, TREE_ATLAS.h);
   drawTreeAtlas(g, s);
   const atlas = tex(c);
   atlas.generateMipmaps = true;
-  const [b, bg] = canvas(BOUGH.w, BOUGH.h);
-  drawBough(bg, 0, 0, BOUGH.w, BOUGH.h);
-  const bough = tex(b);
-  bough.generateMipmaps = true;
-  return { atlas, bough };
+  return { atlas };
 }

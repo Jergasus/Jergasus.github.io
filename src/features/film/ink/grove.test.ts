@@ -7,8 +7,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { HUB, coverFov } from '../hub';
 import { HANDOFF } from '../plaza';
 import { reseed, rnd } from './brushwork';
-import { GROVE_KEEP, balanceGrove, exportVariants, groveView, heightField, keepsClear, nearPlaza, sideWeights, type TreeRow } from './grove';
-import { toPlaza, type InkData } from './path';
+import { FOOT_CLEARED, FOOT_MOVED, GROVE_KEEP, balanceGrove, clearFoot, exportVariants, groveView, heightField, keepsClear, nearPlaza, sideWeights, type TreeRow } from './grove';
+import { PAINT_R, SWAP, createInkPath, toPlaza, type InkData } from './path';
 
 /*
  * Owner (Task 5e): "que en la plaza a ambos lados hayan muchos árboles, porque ahora a la derecha hay más que a
@@ -117,5 +117,90 @@ describe('the plaza\'s grove', () => {
     const v = groveView('desktop');
     expect(v.position).toEqual(HANDOFF.desktop.position);
     expect(v.fov).toBeCloseTo(coverFov(HANDOFF.desktop.fov, HANDOFF.desktop.size[0] / HANDOFF.desktop.size[1], 1440 / 900), 6);
+  });
+});
+
+/*
+ * Owner (Task 8): "a la derecha del torii hay muchos árboles amontonados y queda feo". The scroll's painting is the 3D
+ * world from the foot, so the trees at the foot themselves change: right of the big gate, one hero cedar and one
+ * smaller, paler cedar behind it; nothing else of the climb.
+ */
+describe('the foot of the climb, as the scroll\'s painting frames it', () => {
+  const variants = exportVariants(raw.length);
+  const rows = raw.map(([x, y, z, h, r, k], i): TreeRow => [x, y, z, h, r, k, variants[i]]);
+  const path = createInkPath(data);
+  const gate = data.torii.find((t) => t.gate)!.p;
+  /** Where a tree stands seen from the foot (layout): across the painting (0 left .. 1 right) and its distance. */
+  const seen = (t: TreeRow, layout: 'desktop' | 'mobile') => {
+    const pose = path.pose(SWAP, layout);
+    const [px, py, pz] = pose.position;
+    const f = [pose.target[0] - px, pose.target[2] - pz];
+    const fl = Math.hypot(f[0], f[1]);
+    const depth = ((t[0] - px) * f[0] + (t[2] - pz) * f[1]) / fl;
+    const across = ((t[0] - px) * -f[1] + (t[2] - pz) * f[0]) / fl / depth;
+    return { across, dist: Math.hypot(t[0] - px, t[1] + t[3] / 2 - py, t[2] - pz), depth };
+  };
+  const gateAcross = (layout: 'desktop' | 'mobile') => seen([gate[0], gate[1], gate[2], 0, 0, 0], layout).across;
+
+  it('drops only the broadleaves crowding the gate\'s right: each near the foot, right of the stair line', () => {
+    const out = clearFoot(rows, ground);
+    expect(out.length).toBe(rows.length - FOOT_CLEARED.length);
+    for (const i of FOOT_CLEARED) {
+      const t = rows[i];
+      expect(t[5], `row ${i}: a broadleaf`).toBe(1);
+      expect(t[0], `row ${i}: right of the gate`).toBeGreaterThan(gate[0]);
+      expect(seen(t, 'desktop').dist, `row ${i}: within the painting's brush front`).toBeLessThan(PAINT_R + 2);
+    }
+    // every other row as exported, its brush variant kept
+    const key = (t: readonly (number | undefined)[]) => t.slice(0, 7).join();
+    const kept = rows.filter((_, i) => !FOOT_CLEARED.includes(i) && !(i in FOOT_MOVED)).map(key);
+    expect(out.filter((_, j) => kept.includes(key(out[j]))).map(key)).toEqual(kept);
+  });
+
+  it('keeps the hero cedar as it was, and moves the second cedar back, smaller and paler', () => {
+    const out = clearFoot(rows, ground);
+    const hero = rows[140];
+    expect(hero[5]).toBe(0);
+    expect(out).toContainEqual(hero);
+    const [i, m] = Object.entries(FOOT_MOVED).map(([k, v]) => [Number(k), v] as const)[0];
+    const was = rows[i];
+    const now = out.find((t) => t[0] === was[0] && t[2] === was[2] - m.back)!;
+    expect(was[5]).toBe(0);
+    expect(now[3]).toBeLessThan(was[3]);
+    expect(now[7]).toBeLessThan(0.72);   // paler than any climb tree's own tone (0.72..0.92)
+    expect(now[6]).toBe(was[6]);
+    expect(Math.abs(now[1] - was[1] - (ground(now[0], now[2]) - ground(was[0], was[2])))).toBeLessThan(1e-9);
+  });
+
+  /** The painting's half width as a tangent (opening.ts paintCamera: the live view's on a wide view, half its height on a tall one). */
+  const halfWidth = (layout: 'desktop' | 'mobile') => {
+    const [w, h] = layout === 'desktop' ? [1440, 900] : [390, 844];
+    const pose = path.pose(SWAP, layout);
+    const tanV = Math.tan((coverFov(pose.fov, pose.cover ?? 1, w / h) * Math.PI) / 360);
+    return tanV * Math.max(w / h, 0.5);
+  };
+  // (within the brush front: its edge's soft band ends 1.5 m past PAINT_R; past it a tree is at most a broken wash)
+  for (const [layout, expected] of [['desktop', [140, 150]], ['mobile', [140, 150]]] as const) {
+    it(`right of the gate, in the painting and within its brush front: the hero cedar and the paler one (${layout})`, () => {
+      const right = (ts: readonly TreeRow[]) =>
+        ts.filter((t) => {
+          const s = seen(t, layout);
+          // its trunk right of the gate's middle, its sprite (world.ts: r × 1.25 a broadleaf's half width, × 0.8 a cedar's) in frame
+          const half = (t[4] * (t[5] ? 1.25 : 0.8)) / s.depth;
+          return !nearPlaza(t) && s.depth > 1 && s.dist < PAINT_R + 1.5 && s.across > gateAcross(layout) && s.across - half < halfWidth(layout);
+        });
+      // (as exported: the tangle, several more)
+      expect(right(rows).length).toBeGreaterThanOrEqual(expected.length + 2);
+      const after = right(clearFoot(rows, ground));
+      expect(after.map((t) => rows.findIndex((r) => r[0] === t[0] && r[5] === t[5] && r[3] >= t[3]))).toEqual(expected);
+    });
+  }
+
+  it('changes nothing else of the climb through the grove\'s balance: every other climb tree and its brush variant', () => {
+    const grove = balanceGrove(clearFoot(rows, ground), GROVE_KEEP, VIEWS, flat);
+    const climb = grove.filter((t) => !nearPlaza(t)).map((t) => t.slice(0, 7).join());
+    const expected = clearFoot(rows, ground).filter((t) => !nearPlaza(t)).map((t) => t.slice(0, 7).join());
+    expect(climb).toEqual(expected);
+    expect(climb.length).toBe(rows.filter((t) => !nearPlaza(t)).length - FOOT_CLEARED.length);
   });
 });
