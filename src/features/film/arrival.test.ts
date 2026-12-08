@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BEATS, JOURNEY_MARKS, JOURNEY_END } from '@/content/story';
 import { CUT } from './ink/path';
-import { SETTLE, settleEase, settleMs, wantsSettle, type SettleAsk } from './arrival';
+import { SETTLE, afterInput, scrollKey, settleEase, settleMs, wantsSettle, type SettleAsk } from './arrival';
 
 /*
  * Task 8, point 5: with the plaza live only at the completed arrival, a stop just short of it would leave the visitor
@@ -20,7 +20,7 @@ describe('the arrival\'s settle', () => {
   it('starts after the hidden cut and the clouds: never crosses the cut', () => {
     // the final stretch starts where the plaza goes clear of cloud, after the cut
     expect(hub.from).toBeGreaterThan(CUT * JOURNEY_END);
-    expect(hub.from).toBeCloseTo(JOURNEY_MARKS.plaza * JOURNEY_END, 1);
+    expect(hub.from).toBeCloseTo(JOURNEY_MARKS.plaza * JOURNEY_END, 6);
     expect(wantsSettle(ask({ target: hub.from - 1e-4 }))).toBe(false);
     expect(wantsSettle(ask({ target: CUT * JOURNEY_END }))).toBe(false);
   });
@@ -47,5 +47,24 @@ describe('the arrival\'s settle', () => {
     expect(settleEase(h) / h).toBeLessThan(0.01);
     expect((1 - settleEase(1 - h)) / h).toBeLessThan(0.01);
     for (let t = 0; t < 1; t += 0.01) expect(settleEase(t + 0.01)).toBeGreaterThanOrEqual(settleEase(t));
+  });
+});
+
+// Review 8, 3a and 3b: a stop is the visitor's only after their own scrolling input. Any input stops a settle under
+// way; a click, Tab or Esc (an input that does not scroll) cancels it for good, until the visitor scrolls again; a
+// page change (a resize or a rotation restoring the scroll, a jump) never starts one.
+describe('what an input does to the arrival\'s settle', () => {
+  it('lets the next stop have its own settle only after the visitor scrolls', () => {
+    expect(afterInput('scroll')).toEqual({ cancel: true, settled: false });
+    expect(afterInput('other')).toEqual({ cancel: true, settled: true });
+    expect(afterInput('page')).toEqual({ cancel: true, settled: true });
+    // so after a click, Tab or Esc, or a rotation, no settle starts (the stop is settled)
+    for (const kind of ['other', 'page'] as const) expect(wantsSettle(ask({ settled: afterInput(kind).settled }))).toBe(false);
+    expect(wantsSettle(ask({ settled: afterInput('scroll').settled }))).toBe(true);
+  });
+
+  it('tells the keys that scroll the page from the ones that do not', () => {
+    for (const key of ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'End', 'Home']) expect(scrollKey(key), key).toBe(true);
+    for (const key of ['Tab', 'Escape', 'Enter', 'Shift', 'a', 'ArrowLeft', 'ArrowRight']) expect(scrollKey(key), key).toBe(false);
   });
 });

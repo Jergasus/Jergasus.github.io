@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { FILM_HEIGHT_VH, FIRST_CASE, beatAt, beatByAnchor, beatMid, type Beat } from '@/content/story';
 import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
-import { SETTLE, settleEase, settleMs, wantsSettle } from './arrival';
+import { SETTLE, afterInput, scrollKey, settleEase, settleMs, wantsSettle, type SettleInput } from './arrival';
 import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
 
@@ -338,14 +338,30 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     let settled = true;
     let timer = 0;
     let frame = 0;
-    /** The visitor's own input: any settle under way stops at once, and the next stop may have its own. */
-    const onInput = () => {
+    /**
+     * An input, or a change the page makes (arrival.ts afterInput): any settle under way stops at once; only the
+     * visitor's own scrolling lets the next stop have its own (a click, Tab or Esc cancels it for good, until they
+     * scroll again; a resize, a rotation or a jump never starts one: review 8, 3a and 3b).
+     */
+    const onInput = (kind: SettleInput) => {
       if (frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
-      settled = false;
+      settled = afterInput(kind).settled;
       window.clearTimeout(timer);
+    };
+    const onWheel = () => onInput('scroll');
+    const onKey = (e: KeyboardEvent) => onInput(scrollKey(e.key) ? 'scroll' : 'other');
+    const onPointer = () => onInput('other');
+    const onJump = () => onInput('page');
+    // (a resize is a change of width or of the film's own height, as the scroll's restore has it: never the phone's URL
+    // bar sliding, which only changes innerHeight and moves no scroll)
+    let size = { w: window.innerWidth, film: film.getBoundingClientRect().height };
+    const onResize = () => {
+      const now = { w: window.innerWidth, film: film.getBoundingClientRect().height };
+      if (now.w !== size.w || now.film !== size.film) onInput('page');
+      size = now;
     };
     const free = () =>
       document.documentElement.dataset.stage === 'ready' && filmState.ready && !filmState.shop.slug && filmState.live === null && !filmState.pond.open && !filmState.frame.plaza;
@@ -370,38 +386,50 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       // (the settle's own steps are not the visitor's)
       if (frame) return;
       const y = window.scrollY;
-      if (y !== lastY) dir = Math.sign(y - lastY);
+      if (y !== lastY) {
+        dir = Math.sign(y - lastY);
+        moved = true;
+      }
       lastY = y;
       window.clearTimeout(timer);
       timer = window.setTimeout(check, SETTLE.pauseMs);
     };
+    /** Whether the page has scrolled since the finger came down (a finger that never moved it was a tap). */
+    let moved = false;
     const onTouchStart = () => {
       finger = true;
-      onInput();
+      moved = false;
+      onInput('scroll');
     };
     const onTouchEnd = (e: TouchEvent) => {
       finger = e.touches.length > 0;
+      // a tap (no scroll under the finger) is not a scroll of the visitor's: it cancels the settle for good, as a click
+      if (!finger && !moved) onInput('other');
       window.clearTimeout(timer);
       timer = window.setTimeout(check, SETTLE.pauseMs);
     };
     const opts = { passive: true } as const;
     window.addEventListener('scroll', onScroll, opts);
-    window.addEventListener('wheel', onInput, opts);
-    window.addEventListener('keydown', onInput, opts);
-    window.addEventListener('pointerdown', onInput, opts);
+    window.addEventListener('wheel', onWheel, opts);
+    window.addEventListener('keydown', onKey, opts);
+    window.addEventListener('pointerdown', onPointer, opts);
     window.addEventListener('touchstart', onTouchStart, opts);
     window.addEventListener('touchend', onTouchEnd, opts);
     window.addEventListener('touchcancel', onTouchEnd, opts);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('hashchange', onJump);
     return () => {
       window.clearTimeout(timer);
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('wheel', onInput);
-      window.removeEventListener('keydown', onInput);
-      window.removeEventListener('pointerdown', onInput);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('hashchange', onJump);
     };
   }, []);
 

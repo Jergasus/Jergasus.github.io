@@ -794,6 +794,51 @@ test('new input during the settle stops it at once: the visitor leads', async ({
   await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
 });
 
+// Review 8, 3b: an input that does not scroll (Esc, Tab, a click) during the settle cancels it for good: it never
+// resumes on its own (it did, 220 ms later), until the visitor scrolls again.
+test('a key that does not scroll, pressed during the settle, cancels it for good', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitReady(page);
+  await scrollInstant(page, pAtJourney(0.86));
+  await expect.poll(async () => Math.abs((await film(page)).p - pAtJourney(0.86)), READY).toBeLessThan(0.0005);
+  await page.mouse.move(720, 450);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(async () => (await film(page)).target, { timeout: 3000, intervals: [16] }).toBeGreaterThan(pAtJourney(0.9));
+  await page.keyboard.press('Escape');
+  const caught = (await film(page)).target;
+  expect(caught).toBeLessThan(0.999);
+  await page.waitForTimeout(1200);
+  // where the key stopped it (a frame's step at most), never carried on to the end
+  const after = (await film(page)).target;
+  expect(after).toBeLessThan(caught + 0.01);
+  expect(after).toBeLessThan(0.999);
+  expect((await film(page)).frame.plaza).toBe(false);
+});
+
+// Review 8, 3a: a resize or a rotation restores the scroll by itself; that scroll is the page's, never a stop of the
+// visitor's, so it never starts a settle, even in the final stretch after an earlier stop of theirs going up.
+test('a rotation inside the final stretch never starts a settle', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitReady(page);
+  await scrollInstant(page, pAtJourney(0.93));
+  await expect.poll(async () => Math.abs((await film(page)).p - pAtJourney(0.93)), READY).toBeLessThan(0.0005);
+  // the visitor's own stop going up, inside the stretch: no settle (it never goes against a scroll up)
+  await page.mouse.move(720, 450);
+  await page.mouse.wheel(0, -60);
+  await page.waitForTimeout(700);
+  const stop = (await film(page)).target;
+  expect(stop).toBeLessThan(pAtJourney(0.93));
+  // turned: the page restores the journey's progress at the new size (a scroll of its own, down the page here)
+  await page.setViewportSize({ width: 900, height: 1440 });
+  await expect.poll(async () => Math.abs((await film(page)).target - stop), READY).toBeLessThan(0.002);
+  await page.waitForTimeout(1200);
+  const after = (await film(page)).target;
+  expect(Math.abs(after - stop), 'still where the visitor left it').toBeLessThan(0.002);
+  expect((await film(page)).frame.plaza).toBe(false);
+});
+
 test('pacing: the journey runs its length (4.26 viewport heights since Task 6a), the plaza last', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

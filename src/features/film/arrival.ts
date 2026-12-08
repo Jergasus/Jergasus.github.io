@@ -45,3 +45,24 @@ export function settleEase(t: number): number {
   const x = t <= 0 ? 0 : t >= 1 ? 1 : t;
   return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
 }
+
+/**
+ * What stops or arms the settle (review 8, 3a and 3b): the visitor's scrolling input (a wheel, a finger, a scrolling
+ * key), any other input of theirs (a click, Tab, Esc), or a change the page makes itself (a resize or a rotation that
+ * restores the scroll, a jump).
+ */
+export type SettleInput = 'scroll' | 'other' | 'page';
+
+/**
+ * After an input of `kind`: a settle under way stops at once (always), and whether the stop is settled. Only the
+ * visitor's own scrolling lets the next stop have its settle; anything else cancels it for good, until they scroll
+ * again. Pure.
+ */
+export function afterInput(kind: SettleInput): { cancel: true; settled: boolean } {
+  return { cancel: true, settled: kind !== 'scroll' };
+}
+
+/** Whether a key scrolls the page (the arrows up and down, the page keys, Space, Home and End). Pure. */
+export function scrollKey(key: string): boolean {
+  return key === 'ArrowDown' || key === 'ArrowUp' || key === 'PageDown' || key === 'PageUp' || key === ' ' || key === 'End' || key === 'Home';
+}
