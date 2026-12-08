@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { JOURNEY_MARKS, JOURNEY_VH, PLAZA_LIVE_VH, tunedU } from '@/content/story';
+import { JOURNEY_MARKS, JOURNEY_VH, tunedU } from '@/content/story';
 import { HANDOFF } from '../plaza';
+import { PLAZA_CLEAR_VH } from './clouds';
 import type { CameraPose, Layout } from '../timeline';
 
 /*
@@ -28,12 +29,10 @@ export const TUNNEL_GATES = 44;
 /** One viewport height of scroll, in the journey's u. */
 const ONE_VH = 1 / JOURNEY_VH;
 /**
- * Where the plaza's clouds part (vh of scroll after the cut): from as the veil thins, to the stalls clear (the plaza
- * live, story.ts PLAZA_LIVE_VH). Scaled with the shorter descent (Task 6a), never later than before in px.
+ * The veil over the cut thins away over this much of the descent (vh after the cut): the plaza's clouds take over as the
+ * cover from there (Task 8, point 4: it lifted at 0.16 vh, when most of the clouds' parting was already behind it).
  */
-const PART_VH = [0.1, PLAZA_LIVE_VH - 0.02] as const;
-/** The veil over the cut thins away over this much of the descent (vh after the cut). */
-const VEIL_OUT_VH = [0.0258, 0.16] as const;
+const VEIL_OUT_VH = [0.0258, 0.11] as const;
 /** The veil's stream: how many of its layers pass per unit of the journey (~one every 0.25 vh of scroll). */
 const VEIL_FLOW = 26 / tunedU(1);
 /** The gate the climb ends at (the cut falls there, inside the cloud). */
@@ -313,9 +312,15 @@ export interface Atmosphere {
   mist: [number, number];
   /** The cloud sea: the visible distance's near, far (m), and how much of it (0..1). */
   fogUp: [number, number, number];
-  /** The climb's clouds (beside the tunnel and below the stairs), and the plaza's layer the descent sinks through (0..1). */
+  /**
+   * The climb's clouds (beside the tunnel and below the stairs, 0..1); whether the plaza's layers the descent sinks
+   * through still show (0..1: 1 from the cut, easing to 0 where the last of them is out, clouds.ts PLAZA_CLEAR_VH);
+   * and how far the descent has gone (vh of scroll after the cut, -1 before it): each plaza cloud parts on its own
+   * stretch of it (clouds.ts plazaCloudAt).
+   */
   climbClouds: number;
   plazaClouds: number;
+  descent: number;
   /** A faint wash of sky behind everything. */
   sky: number;
   /** The far mountains behind the torii (0..1): in the painting and up the climb, gone as the cloud sea closes. */
@@ -327,7 +332,7 @@ export interface Atmosphere {
 }
 
 export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
-  const a = out ?? { revealR: 0, mist: [0, 0], fogUp: [0, 0, 0], climbClouds: 0, plazaClouds: 0, sky: 0, far: 0, veil: 0, flow: 0 };
+  const a = out ?? { revealR: 0, mist: [0, 0], fogUp: [0, 0, 0], climbClouds: 0, plazaClouds: 0, descent: -1, sky: 0, far: 0, veil: 0, flow: 0 };
   // the brush front opens out over the first ~1 vh of the climb
   a.revealR = u < SWAP ? PAINT_R : u < CUT ? PAINT_R + (46 - PAINT_R) * smooth(SWAP, SWAP + ONE_VH, u) : 90;
   // (every offset before the cut is in the journey's u as tuned at 6.45 vh: tunedU keeps its scroll)
@@ -344,9 +349,10 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   // the climb's clouds (clouds.ts) come in only once the camera is inside the tunnel (TUNNEL_IN), full a
   // few gates in: none at the foot, none in the scroll's painting
   a.climbClouds = u < CUT ? smooth(TUNNEL_IN + tunedU(0.004), TUNNEL_IN + tunedU(0.045), u) : 0;
-  // the plaza's clouds: the camera sinks into their layers, which part as it goes (drifting sideways, thinning),
-  // from as the veil thins until the stalls are clear (the plaza live)
-  a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT + PART_VH[0] * ONE_VH, CUT + PART_VH[1] * ONE_VH, u);
+  // the plaza's clouds: the camera sinks through their layers, which part as it goes, each on its own stretch of the
+  // scroll (clouds.ts), all of them out where the plaza goes live (Task 8, point 4)
+  a.descent = u < CUT ? -1 : (u - CUT) * JOURNEY_VH;
+  a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT, CUT + PLAZA_CLEAR_VH * ONE_VH, u);
   a.sky = u < CUT ? 0.4 : 0.7;
   a.far = u < CUT ? 1 - smooth(SEA - tunedU(0.04), SEA + tunedU(0.01), u) : 0;
   // the veil closes over everything only in the climb's last ~0.06 vh (a quick final ramp: round 2), takes the whole

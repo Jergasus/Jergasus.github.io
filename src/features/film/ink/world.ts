@@ -43,12 +43,12 @@ import {
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { backgroundMaterial, cloudMaterial, mountainMaterial, veilMaterial, UNDER_GLSL, UNDER_WATER_GLSL, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
+import { backgroundMaterial, cloudMaterial, mountainMaterial, plazaCloudMaterial, veilMaterial, UNDER_GLSL, UNDER_WATER_GLSL, CLOUD_GLSL, hullMaterial, inkMaterial, shared, strokeGeometry, strokeMaterial, washMaterial } from './materials';
 import { NOISE2_GLSL } from './noise';
 import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { drawShown, glowShown } from '../wake';
-import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, toriiKind, toriiMatrix } from './clouds';
+import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, plazaClouds as plazaCloudCards, toriiKind, toriiMatrix, type PlazaCloud } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
 import { GROVE_KEEP, balanceGrove, clearFoot, exportVariants, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
 import { TREE_ATLAS } from './brushwork';
@@ -236,8 +236,8 @@ export interface InkWorld {
   data: InkData;
   /** Sets what the journey's atmosphere asks (path.ts): the cloud layers, the sky. The shared uniforms are the scene's. */
   setAtmosphere(a: Atmosphere): void;
-  /** The plaza's cloud layer, gathered around where the descent starts (built once that point is known). */
-  addPlazaClouds(start: V3): void;
+  /** The plaza's clouds, for a descent from `start` looking at `target` (built once). */
+  addPlazaClouds(start: V3, target: readonly number[]): void;
   /** The lite tier: the far tunnel's brush silhouettes go (half the torii's triangles). */
   setLite(on: boolean): void;
   /**
@@ -478,6 +478,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   const climbClouds = cloudCards(climbCloudCards(data, gateShape, gateBoxes(data, gateShape)), cloudTex, { near: [1.5, 5.0], drift: CLOUD_DRIFT });
   g.add(climbClouds);
   let plazaClouds: Mesh | null = null;
+  let plazaCloudCount = 0;
   // the veil: inside the bank, streaming mist over the whole view (it covers the hidden cut), one quad
   const veil = new Mesh(new PlaneGeometry(2, 2), veilMaterial(cloudTex));
   veil.frustumCulled = false;
@@ -518,9 +519,9 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       climbClouds.visible = debug.clouds && a.climbClouds > 0;
       if (plazaClouds) {
         const pu = (plazaClouds.material as ShaderMaterial).uniforms;
-        // the plaza's clouds: all there at the cut, parting (sideways, thinning) as the camera sinks
-        pu.uVis.value = debug.clouds ? Math.min(1, a.plazaClouds * 4) : 0;
-        pu.uPart.value = 1 - a.plazaClouds;
+        // the plaza's clouds: all there at the cut, each parting on its own stretch of the descent (clouds.ts)
+        pu.uVis.value = debug.clouds ? 1 : 0;
+        pu.uDescent.value = a.descent;
         plazaClouds.visible = debug.clouds && a.plazaClouds > 0;
       }
       veilU.uVeil.value = a.veil;
@@ -602,10 +603,15 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
     setLite(on) {
       lite = on;
       for (const h of tunnelHulls) h.visible = !on && debug.gates;
+      // the lite tier draws the plaza's heavier clouds only (they are ordered by weight)
+      if (plazaClouds) (plazaClouds.geometry as InstancedBufferGeometry).instanceCount = Math.ceil(plazaCloudCount * (on ? 0.6 : 1));
     },
-    addPlazaClouds(start) {
+    addPlazaClouds(start, target) {
       if (plazaClouds) return;
-      plazaClouds = cloudCards(plazaClouds_(data, new Vector3(...start)), cloudTex, { near: [2.0, 9.0] });
+      const cards = plazaCloudCards(start, target);
+      plazaCloudCount = cards.length;
+      plazaClouds = plazaCloudSheets(cards, cloudTex);
+      if (lite) (plazaClouds.geometry as InstancedBufferGeometry).instanceCount = Math.ceil(plazaCloudCount * 0.6);
       g.add(plazaClouds);
     },
     dispose() {
@@ -1124,32 +1130,28 @@ function cloudCards(cards: number[][], noise: Texture, { near = [1.5, 8.0], drif
   return m;
 }
 
-/**
- * The cloud layers over the plaza that the descent sinks through (Task 5d): four layers of a few large, soft,
- * clearly separate forms, clean paper between them, centred on the line of sight down to the plaza, all of them
- * above where the descent lands (so above the camphor's canopy: a cloud behind its sprites would paint over them).
- * They part as it sinks (cloudMaterial `uPart`), the plaza clear by about 60 % of the scroll.
- */
-function plazaClouds_(data: InkData, start: Vector3) {
-  reseed(81);
-  const out: number[][] = [];
-  const heights = [start.y - 2, start.y - 7, start.y - 12, start.y - 17];
-  heights.forEach((y, li) => {
-    for (let i = 0; i < 11; i++) {
-      // spread on a loose ring so the forms stay apart, a few nearer the middle
-      const a = (i / 11) * Math.PI * 2 + li * 0.9 + rnd() * 0.5;
-      const d = (i % 3 === 0 ? 0.25 : 0.55 + rnd() * 0.45) * (26 + li * 4);
-      const w = 9 + rnd() * 10;
-      const f = 0.3 + li * 0.12;
-      const cx = start.x + (data.plazaCentre[0] - start.x) * f, cz = start.z + (data.plazaCentre[2] - start.z) * f;
-      out.push([cx + Math.cos(a) * d, y + (rnd() - 0.5) * 1.5, cz + Math.sin(a) * d * 0.7, w, w * (0.2 + rnd() * 0.08)]);
-    }
+/** The plaza's clouds (clouds.ts `plazaClouds`): flat sheets of mist, one draw call (materials.ts `plazaCloudMaterial`). */
+function plazaCloudSheets(cards: readonly PlazaCloud[], noise: Texture) {
+  const n = cards.length;
+  const plane = new PlaneGeometry(1, 1);
+  const geo = new InstancedBufferGeometry().copy(plane as unknown as InstancedBufferGeometry);
+  plane.dispose();
+  const P = new Float32Array(n * 3), S = new Float32Array(n * 2), K = new Float32Array(n), R = new Float32Array(n * 4);
+  cards.forEach((c, i) => {
+    P.set([c.x, c.y, c.z], i * 3);
+    S.set([c.w, c.d], i * 2);
+    K[i] = c.k;
+    R.set([c.from, c.to, c.dx, c.dz], i * 4);
   });
-  for (let i = 0; i < 40; i++) {                // a knot of small bands around the descent's start (the hidden cut)
-    const w = 1.4 + rnd() * 3;
-    out.push([start.x + (rnd() - 0.5) * 16, start.y - 2 + (rnd() - 0.5) * 6, start.z + (rnd() - 0.5) * 16, w, w * 0.24]);
-  }
-  return out;
+  geo.setAttribute('iPos', new InstancedBufferAttribute(P, 3));
+  geo.setAttribute('iSize', new InstancedBufferAttribute(S, 2));
+  geo.setAttribute('iK', new InstancedBufferAttribute(K, 1));
+  geo.setAttribute('iPart', new InstancedBufferAttribute(R, 4));
+  geo.instanceCount = n;
+  const m = new Mesh(geo, plazaCloudMaterial(noise));
+  m.frustumCulled = false;
+  m.renderOrder = 6;
+  return m;
 }
 
 /**

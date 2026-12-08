@@ -233,7 +233,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       }
       ink = world;
       path = createInkPath(world.data);
-      world.addPlazaClouds(path.above(layout));
+      world.addPlazaClouds(path.above(layout), path.pose(1, layout).target);
       outside.setVenue({ group: world.group, update: (_c, _t, lite) => world.setLite(lite), dispose: () => world.dispose() });
       outside.group.visible = true;
       toFoot();

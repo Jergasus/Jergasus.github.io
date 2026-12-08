@@ -17,10 +17,14 @@
 import {
   BackSide,
   BufferGeometry,
+  CustomBlending,
   DoubleSide,
   Float32BufferAttribute,
   FrontSide,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   ShaderMaterial,
+  ZeroFactor,
   Vector2,
   Vector3,
   Vector4,
@@ -701,6 +705,64 @@ export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: 
       }`,
     transparent: true,
     depthWrite: false,
+  });
+}
+
+/**
+ * The plaza's clouds (Task 8, point 4; clouds.ts `plazaClouds`): flat sheets of mist lying in the air, world-aligned (they
+ * never turn with the camera), each parting on its own ramp of the descent (iPart: from, to in vh after the cut; its
+ * slide x, z in m): thinning and sliding away from the view's axis as `uDescent` (vh after the cut) passes through it,
+ * exactly as clouds.ts `plazaCloudAt` has it. They fade as the camera comes within `near` m (falling through a layer).
+ *
+ * A cloud only ever lightens what it covers toward paper: it is drawn premultiplied, its paper over what is behind, and
+ * its faint grey modelling taken from what is behind (dst × (1 − a(1 + g))), so over the bright ground it shades a few
+ * per cent, while over the dark pond, the roofs or the trees it veils them toward white, never darker.
+ */
+export function plazaCloudMaterial(noise: Texture, near: [number, number] = [2.0, 9.0]) {
+  return new ShaderMaterial({
+    uniforms: { ...shared, uNoise: { value: noise }, uVis: { value: 1 }, uNear: { value: new Vector2(...near) }, uDescent: { value: 0 } },
+    vertexShader: /* glsl */ `
+      attribute vec3 iPos; attribute vec2 iSize; attribute float iK; attribute vec4 iPart;
+      uniform float uDescent;
+      varying vec2 vUv; varying float vK, vDist, vAsp, vLeft;
+      void main(){
+        float k = clamp((uDescent - iPart.x) / (iPart.y - iPart.x), 0.0, 1.0);
+        k = k * k * (3.0 - 2.0 * k);
+        vec3 c = iPos + vec3(iPart.z, 0.0, iPart.w) * k;
+        vec3 w = c + vec3(position.x * iSize.x, 0.0, -position.y * iSize.y);
+        vUv = uv; vK = iK; vAsp = iSize.x / iSize.y; vLeft = 1.0 - k * k; vDist = distance(w, cameraPosition);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uPaper; uniform float uPaperPx, uVis, uTime; uniform vec2 uNear;
+      ${MIST_GLSL}
+      varying vec2 vUv; varying float vK, vDist, vAsp, vLeft;
+      void main(){
+        vec2 e = (vUv - 0.5) * 2.0;
+        vec2 np = vec2(vUv.x * vAsp * 0.55, vUv.y) * 0.42 + vK * vec2(7.31, 3.17) + vec2(uTime * 0.004, 0.0);
+        float n = mistField(np);
+        float body = 1.0 - length(e);
+        // parting, it thins from its edges in as well as fading
+        float dens = body * 1.1 + (n - 0.5) * 1.8 - (1.0 - vLeft) * 0.3;
+        // (and nothing at the sheet's own edge, whatever the noise: never a straight line)
+        float a = smoothstep(0.0, 0.4, dens) * (1.0 - smoothstep(0.62, 0.98, length(e))) * vLeft * smoothstep(uNear.x, uNear.y, vDist) * uVis;
+        // its grey modelling, a share of what is behind: a pale mottle where the mist thins, and a wash along its edge
+        // (most on the side away from the light), so each form reads on the paper ground
+        float thin = smoothstep(0.62, 0.3, n) * smoothstep(0.05, 0.5, dens);
+        float rim = (1.0 - smoothstep(0.0, 0.6, dens)) * (0.6 + 0.4 * smoothstep(-0.6, 0.6, e.y));
+        float g = 0.05 + 0.1 * thin + 0.18 * rim;
+        a = min(a * 0.92, 1.0 / (1.0 + g));
+        if (a < 0.004) discard;
+        vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
+        gl_FragColor = vec4(P * 1.01 * a, a * (1.0 + g));
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: OneFactor,
   });
 }
 

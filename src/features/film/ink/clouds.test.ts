@@ -4,7 +4,11 @@ import { BufferAttribute, BufferGeometry as BufferGeometryC, type Box3, type Buf
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CLOUD_CLEAR, toriiKind, clearance, climbClouds, gateBoxes, measureGate, type Card, type GateShape } from './clouds';
+import { Vector3 } from 'three';
+import { JOURNEY_MARKS, JOURNEY_VH } from '@/content/story';
+import { coverFov } from '../hub';
+import { heightField } from './grove';
+import { CLOUD_CLEAR, PART_MIN_VH, floorOf, PLAZA_CLEAR_VH, toriiKind, clearance, climbClouds, gateBoxes, measureGate, plazaCloudAt, plazaClouds, type Card, type GateShape, type PlazaCloud } from './clouds';
 import { CUT, SEA, SWAP, atmosphere, createInkPath, toPlaza, type InkData } from './path';
 
 /*
@@ -105,5 +109,156 @@ describe('the climb\'s clouds', () => {
     expect(atmosphere(passes(16)).climbClouds).toBeGreaterThan(0.9);
     expect(atmosphere(SEA).climbClouds).toBe(1);
     expect(atmosphere(CUT).climbClouds).toBe(0);
+  });
+});
+
+/*
+ * Task 8, point 4 (owner: "cuando bajas por las nubes hay un momento antes de llegar a la plaza que las nubes aparecen
+ * y desaparecen y se mueven de forma extraña"): the plaza's clouds part once, calmly. Each form thins and slides away
+ * on its own long ramp of the scroll (never a pop), they lie across the whole view in several layers (never one
+ * clump), they never turn with the camera (flat in the world, materials.ts), and every one is out where the plaza goes
+ * live.
+ */
+describe('the plaza\'s clouds, parting over the descent', () => {
+  const raw = JSON.parse(readFileSync(resolve(process.cwd(), 'public/film/ink/data.json'), 'utf8')) as InkData;
+  const layouts = [
+    { layout: 'desktop', w: 1440, h: 900 },
+    { layout: 'mobile', w: 390, h: 844 },
+  ] as const;
+  /** The ground and what stands on it (the trees' tops and crowns, the camphor's), as world.ts gives plazaClouds. */
+  const tops = (): [number, number, number, number][] => {
+    const out: [number, number, number, number][] = data.trees.map(([x, y, z, th, r, k]) => [x, z, y + th * 1.05, r * (k ? 1.25 : 0.8)]);
+    if (data.camphor) out.push([data.camphor.p[0], data.camphor.p[2], data.camphor.p[1] + data.camphor.h * 1.05, data.camphor.r * 1.15]);
+    return out;
+  };
+  let sets: { layout: 'desktop' | 'mobile'; w: number; h: number; clouds: PlazaCloud[] }[] = [];
+  let groundAt: (x: number, z: number) => number = () => 0;
+  /** One pixel of scroll at 1440 × 900 (900 px a viewport height), in vh. */
+  const PX = 1 / 900;
+  beforeAll(async () => {
+    const b = readFileSync(resolve(process.cwd(), 'public/film/ink/world.pk.glb'));
+    const glb = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
+    let terrain: Mesh | undefined;
+    glb.scene.traverse((o) => {
+      if ((o as Mesh).isMesh && /^terrain/.test(o.parent?.name || o.name)) terrain = o as Mesh;
+    });
+    terrain!.updateWorldMatrix(true, false);
+    const src = terrain!.geometry.attributes.position;
+    const [ox, oy, oz] = raw.plazaCentre;
+    const v = new Vector3();
+    const pts = Array.from({ length: src.count }, (_, i) => v.fromBufferAttribute(src, i).applyMatrix4(terrain!.matrixWorld).toArray());
+    groundAt = heightField({ count: pts.length, getX: (i) => pts[i][0] - ox, getY: (i) => pts[i][1] - oy, getZ: (i) => pts[i][2] - oz });
+    const floor = floorOf(groundAt, tops());
+    sets = layouts.map(({ layout, w, h }) => ({ layout, w, h, clouds: plazaClouds(path.above(layout), path.pose(1, layout).target, floor) }));
+  });
+  it('are dense at the cut (under the whole veil) and all out where the plaza goes live, and after', () => {
+    expect(PLAZA_CLEAR_VH).toBeCloseTo((JOURNEY_MARKS.plaza - CUT) * JOURNEY_VH, 9);
+    expect(atmosphere(CUT).veil).toBe(1);
+    for (const { clouds } of sets) {
+      expect(clouds.length).toBeGreaterThanOrEqual(40);
+      for (const c of clouds) {
+        expect(plazaCloudAt(c, 0).alpha).toBe(1);
+        for (const d of [PLAZA_CLEAR_VH, PLAZA_CLEAR_VH + 0.01, 0.6, 1.1]) expect(plazaCloudAt(c, d).alpha, `d ${d}`).toBe(0);
+      }
+    }
+    expect(atmosphere(JOURNEY_MARKS.plaza).plazaClouds).toBe(0);
+  });
+
+  it('never pop: each takes at least 150 px of scroll at 900 px tall to part, its opacity and place changing a little each pixel', () => {
+    // the steepest its opacity (1 − smoothstep², plazaCloudAt) falls over PART_MIN_VH, per pixel of scroll (at most ~2 / 150)
+    const maxStep = 2 / (PART_MIN_VH * 900) + 1e-9;
+    for (const { clouds } of sets)
+      for (const c of clouds) {
+        expect(c.to - c.from, 'its parting\'s length').toBeGreaterThanOrEqual(PART_MIN_VH - 1e-12);
+        let prev = plazaCloudAt(c, 0);
+        for (let d = PX; d <= 1.01; d += PX) {
+          const now = plazaCloudAt(c, d);
+          expect(Math.abs(now.alpha - prev.alpha)).toBeLessThanOrEqual(maxStep);
+          // its place: a slide of a few metres over its parting, never a jump (< 0.15 m a pixel)
+          expect(Math.hypot(now.x - prev.x, now.z - prev.z)).toBeLessThan(0.15);
+          prev = now;
+        }
+      }
+  });
+
+  it('empty the sky gradually: the forms part one after another, not all at once', () => {
+    for (const { clouds } of sets) {
+      const shown = (d: number) => clouds.reduce((s, c) => s + plazaCloudAt(c, d).alpha, 0) / clouds.length;
+      // never more than ~a quarter of the whole cloud gone in any 30 px of scroll (all of it must go within the ~280 px from
+      // the cut to the plaza going live, each form over 150 px or more: with the starts spread evenly and each form held
+      // a little before it lets go, their overlap peaks at ~0.25)
+      for (let d = 0; d < PLAZA_CLEAR_VH; d += PX) expect(shown(d) - shown(d + 30 * PX), `d ${d.toFixed(3)}`).toBeLessThan(0.3);
+      const starts = new Set(clouds.map((c) => Math.round(c.from * 100)));
+      expect(starts.size).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  for (const { layout, w, h } of layouts) {
+    it(`lie across the whole view as the veil clears, near and far, and part away from its middle (${layout})`, () => {
+      const clouds = sets.find((s) => s.layout === layout)!.clouds;
+      /** How many forms show (over 0.3) in each third of the view across, and the layers they lie in, d vh after the cut. */
+      const seen = (d: number) => {
+      const pose = path.pose(CUT + d / JOURNEY_VH, layout);
+      const cam = new Vector3(...pose.position);
+      const fwd = new Vector3(...pose.target).sub(cam).normalize();
+      const right = new Vector3().crossVectors(fwd, new Vector3(0, 1, 0)).normalize();
+      const up = new Vector3().crossVectors(right, fwd);
+      const tv = Math.tan((coverFov(pose.fov, pose.cover ?? 1, w / h) * Math.PI) / 360), th = tv * (w / h);
+      const thirds = [0, 0, 0];
+      /** And how much cloud (the forms' opacities summed) in each ninth of the view (3 × 3, the middle one 4). */
+      const amount = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+      const heights = new Set<number>();
+      for (const c of clouds) {
+        const s = plazaCloudAt(c, d);
+        if (s.alpha < 0.3) continue;
+        const q = new Vector3(s.x, c.y, s.z).sub(cam);
+        const z = q.dot(fwd);
+        if (z < 1) continue;
+        const x = q.dot(right) / z / th, y = q.dot(up) / z / tv;
+        if (Math.abs(x) > 1 || Math.abs(y) > 1) continue;
+        thirds[Math.min(2, Math.floor((x + 1) * 1.5))]++;
+        amount[Math.min(2, Math.floor((y + 1) * 1.5)) * 3 + Math.min(2, Math.floor((x + 1) * 1.5))] += s.alpha;
+        heights.add(Math.round(c.y));
+      }
+      return { thirds, heights, amount };
+      };
+      // as the veil thins (half gone): cloud across the whole view, left, centre and right, in more than one layer
+      expect(atmosphere(CUT + 0.07 / JOURNEY_VH).veil).toBeGreaterThan(0.2);
+      const thinning = seen(0.07);
+      expect(thinning.thirds.every((n) => n >= 2), JSON.stringify(thinning.thirds)).toBe(true);
+      expect(thinning.heights.size, 'layers in view').toBeGreaterThanOrEqual(2);
+      // the veil gone (path.ts VEIL_OUT_VH): the middle opening on the plaza first, cloud still round it
+      expect(atmosphere(CUT + 0.16 / JOURNEY_VH).veil).toBe(0);
+      const open = seen(0.16);
+      expect(open.thirds[0] + open.thirds[2], JSON.stringify(open.thirds)).toBeGreaterThanOrEqual(2);
+      const around = open.amount.reduce((a, b) => a + b, 0) - open.amount[4];
+      expect(open.amount[4], JSON.stringify(open.amount.map((v) => v.toFixed(2)))).toBeLessThan(around / 8);
+      // the forms part away from the descent's axis (from its start to the view's target): each slides outward
+      const from = new Vector3(...path.above(layout));
+      const axis = new Vector3(...path.pose(1, layout).target).sub(from);
+      for (const c of clouds) {
+        const f = (from.y - c.y) / -axis.y;
+        const ax = from.x + axis.x * f, az = from.z + axis.z * f;
+        expect((c.x - ax) * c.dx + (c.z - az) * c.dz, 'slides away from the axis').toBeGreaterThan(0);
+      }
+    });
+  }
+
+
+
+  it('float clear of the ground, the trees and the camphor wherever they slide (never cut by a hill or a roof)', () => {
+    const all = tops();
+    const lowest = (c: PlazaCloud, x: number, z: number) => {
+      let top = -Infinity;
+      for (const [fx, fz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0, 0]]) top = Math.max(top, groundAt(x + fx * c.w, z + fz * c.d));
+      for (const [tx, tz, ty, r] of all) if (Math.abs(tx - x) < c.w / 2 + r && Math.abs(tz - z) < c.d / 2 + r) top = Math.max(top, ty);
+      return c.y - top;
+    };
+    for (const { clouds } of sets)
+      for (const c of clouds)
+        for (const d of [0, (c.from + c.to) / 2, c.to]) {
+          const s = plazaCloudAt(c, d);
+          expect(lowest(c, s.x, s.z), `cloud at ${c.x.toFixed(1)},${c.y.toFixed(1)},${c.z.toFixed(1)}`).toBeGreaterThan(3);
+        }
   });
 });

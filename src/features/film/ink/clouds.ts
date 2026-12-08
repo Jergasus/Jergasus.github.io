@@ -1,5 +1,6 @@
 import { Box3, Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { reseed, rnd } from './brushwork';
+import { PLAZA_LIVE_VH } from '@/content/story';
 import type { InkData } from './path';
 
 /*
@@ -165,4 +166,135 @@ export function climbClouds(data: InkData, shape: GateShape, boxes: readonly Box
     place([c.x + (rnd() - 0.5) * (6 + 22 * d), c.y + (rnd() - 0.3) * (3 + 8 * d), c.z + (rnd() - 0.5) * 6, w, h, 0], dir);
   }
   return out;
+}
+
+/*
+ * The plaza's clouds (Task 8, point 4; owner: "cuando bajas por las nubes hay un momento antes de llegar a la plaza que
+ * las nubes aparecen y desaparecen y se mueven de forma extraña"). With the descent cut to ~1 vh, the old cards (one
+ * clump of camera-facing bands, parting on a single 0.2 vh ramp and blinking out over its last quarter) popped in and
+ * out in ~100 px of scroll and swung as the camera pitched. Now they PART, once and calmly:
+ * - flat sheets of mist lying in the air (world-aligned: nothing turns with the camera), in four layers between the
+ *   descent's start and the plaza, each a ring of forms round the view's axis: left, centre and right, near and far;
+ * - each form thins and slides away from the axis on its own long ramp tied to the scroll (never under PART_MIN_VH of
+ *   it), the centre first, the outer ring last, so the sky empties gradually onto the plaza's middle;
+ * - the camera's own fall through them does the rest (parallax by depth); no drift of their own;
+ * - every form is out by PLAZA_CLEAR_VH after the cut, where the plaza goes live.
+ * `plazaCloudAt` is the schedule; materials.ts `plazaCloudMaterial` draws the same on the GPU (keep them in step).
+ */
+
+/** Every plaza cloud is out this far (vh of scroll) after the cut: where the plaza goes live. */
+export const PLAZA_CLEAR_VH = PLAZA_LIVE_VH;
+/** The shortest a cloud's parting may be (vh of scroll): 150 px at 900 px tall. */
+export const PART_MIN_VH = 150 / 900;
+
+/** A plaza cloud: its centre at the cut (m), its size along x and z (m), its noise seed, its parting (vh after the cut, and its slide in m). */
+export interface PlazaCloud {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  d: number;
+  k: number;
+  from: number;
+  to: number;
+  dx: number;
+  dz: number;
+}
+
+const smooth01 = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+/** A plaza cloud `d` vh of scroll after the cut: how much of it shows (0..1) and where its centre is. Pure. */
+export function plazaCloudAt(c: PlazaCloud, d: number): { alpha: number; x: number; z: number } {
+  const k = smooth01((d - c.from) / (c.to - c.from));
+  // (held a little longer, then let go: 1 − k², still 0 slope at both ends)
+  return { alpha: 1 - k * k, x: c.x + c.dx * k, z: c.z + c.dz * k };
+}
+
+/**
+ * The first parting starts this far after the cut (vh): as the veil thins (path.ts VEIL_OUT_VH), so the sky is full when
+ * it lifts and empties in view.
+ */
+const FIRST = 0.045;
+/** How far the camera has sunk below the descent's start by the middle of the parting (m, path.ts: ~0.2 vh after the cut). */
+const SUNK = 3.8;
+/** The plaza clouds' layers: how far below the descent's start (m). */
+const LAYERS = [7.5, 10, 12.5, 15] as const;
+/** A cloud's least height over what is under it (the ground, a tree's top, the camphor's), m. */
+const CLEAR_ABOVE = 4;
+
+/**
+ * The plaza's clouds for a descent from `start` looking at `target` (the hand-off view's target), over `floor` (the
+ * highest thing under a point: the ground or a tree's top). Four layers below the start, each a grid of soft forms
+ * round the point where the view's axis crosses it: seven columns, closer together toward the middle (a phone's narrow
+ * view sees the middle ones), three rows along the view, each a little jittered, as wide as the view is there by the
+ * middle of the parting. A form that would come within CLEAR_ABOVE of what is under it (a hill, a tall
+ * tree) is left out. Their partings start
+ * from the middle out (the middle's under the veil, the edges' last), each sliding straight away from the axis; all
+ * end by PLAZA_CLEAR_VH. Ordered by weight: a lighter tier may draw only the first ones. Deterministic.
+ */
+export function plazaClouds(start: readonly number[], target: readonly number[], floor: (x: number, z: number) => number = () => -Infinity): PlazaCloud[] {
+  reseed(83);
+  const [sx, sy, sz] = start;
+  const [tx, ty, tz] = target;
+  // the view's ground directions: ahead (toward the target) and across
+  const fl = Math.hypot(tx - sx, tz - sz) || 1;
+  const ahead = [(tx - sx) / fl, (tz - sz) / fl], across = [-ahead[1], ahead[0]];
+  const out: (PlazaCloud & { weight: number })[] = [];
+  const cols = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1].map((t) => Math.sign(t) * Math.abs(t) ** 1.6 * 0.95);
+  for (const below of LAYERS) {
+    const y0 = sy - below;
+    const f = (sy - y0) / (sy - ty);
+    const ax = sx + (tx - sx) * f, az = sz + (tz - sz) * f;
+    const depth = below - SUNK;
+    for (const col of cols)
+      for (const row of [-0.75, 0, 0.75]) {
+        const u = (col + (rnd() - 0.5) * 0.12) * depth;
+        const v = (row + (rnd() - 0.5) * 0.3) * depth * 1.15;
+        let x = ax + across[0] * u + ahead[0] * v, z = az + across[1] * u + ahead[1] * v;
+        const radial = Math.hypot(col, row / 0.75 * 0.6);
+        const w = (0.34 + 0.22 * Math.abs(col) + rnd() * 0.18) * depth;
+        const d = w * (0.5 + rnd() * 0.3);
+        // straight away from the axis (from the middle: to one side)
+        let ox = x - ax, oz = z - az;
+        if (Math.hypot(ox, oz) < 0.3) {
+          const side = rnd() < 0.5 ? -1 : 1;
+          ox = across[0] * side * 0.3;
+          oz = across[1] * side * 0.3;
+          x = ax + ox;
+          z = az + oz;
+        }
+        const ol = Math.hypot(ox, oz);
+        const slide = (0.4 + 0.3 * rnd()) * depth;
+        const dx = (ox / ol) * slide, dz = (oz / ol) * slide;
+        // clear of what is under it, wherever it slides
+        let under = -Infinity;
+        for (const k of [0, 0.5, 1])
+          for (const fx of [-0.5, 0, 0.5]) for (const fz of [-0.5, 0, 0.5]) under = Math.max(under, floor(x + dx * k + fx * w, z + dz * k + fz * d));
+        const k = rnd();
+        if (under + CLEAR_ABOVE > y0) continue;
+        out.push({ x, y: y0, z, w, d, k, from: radial + rnd() * 0.25, to: 0, dx, dz, weight: w * d * (2 - Math.min(1, radial)) });
+      }
+  }
+  // the partings, in order from the middle out (with a little play), spread evenly over the descent's first stretch so
+  // the sky empties steadily: never shorter than PART_MIN_VH, all out by PLAZA_CLEAR_VH
+  const last = PLAZA_CLEAR_VH - PART_MIN_VH - 0.01;
+  [...out].sort((a, b) => a.from - b.from).forEach((c, i, all) => {
+    c.from = FIRST + (last - FIRST) * (i / (all.length - 1));
+    c.to = Math.min(PLAZA_CLEAR_VH, c.from + PART_MIN_VH + 0.004 + rnd() * 0.012);
+  });
+  out.sort((a, b) => b.weight - a.weight);
+  for (const c of out) delete (c as Partial<typeof c>).weight;
+  return out;
+}
+
+/**
+ * The highest thing under a point (m): the ground there, or the top of a tree (x, z, top, crown radius) or the camphor
+ * whose crown reaches within a few metres of it. For plazaClouds' `floor`. Pure.
+ */
+export function floorOf(groundAt: (x: number, z: number) => number, tops: readonly (readonly [number, number, number, number])[]): (x: number, z: number) => number {
+  return (x, z) => {
+    let h = groundAt(x, z);
+    for (const [tx, tz, top, r] of tops) if (top > h && Math.hypot(tx - x, tz - z) < r + 3) h = top;
+    return h;
+  };
 }
