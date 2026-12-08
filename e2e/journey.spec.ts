@@ -495,9 +495,12 @@ test.describe('never a flat frame', () => {
       const vh = (v: number) => v / JOURNEY_VH;
       const us = [SWAP + tunedU(0.01), TUNNEL_IN, SEA, (SEA + CUT) / 2, CUT - tunedU(0.004), CUT - tunedU(0.001), CUT + vh(0.0065), CUT + vh(0.026), CUT + vh(0.08), CUT + vh(0.16), CUT + vh(0.3), CUT + vh(0.5), CUT + vh(0.75), 1 - vh(0.05)];
       const out: string[] = [];
-      // the plaza's floor comes into view as the clouds part, from as the veil has thinned away (0.16 vh after the
-      // cut; frames at both sizes, review 5e fix 1)
-      const PLAZA_IN_VIEW = CUT + vh(0.16);
+      // the plaza's floor comes into view as the clouds part, from as the veil has thinned away (frames at both sizes,
+      // review 5e fix 1). Task 8 lifts the veil by 0.11 vh (path.ts VEIL_OUT_VH, it was 0.16): the floor is in view
+      // from its half, ~0.07 vh after the cut. (Fix round 2: the clouds now veil toward the paper, so the floor's open
+      // ground under them is the paper it is by design, as from 0.16 vh on; before, their grey, then white, modelling
+      // textured it.)
+      const PLAZA_IN_VIEW = CUT + vh(0.07);
       let before = 0;
       let most = 0;
       for (const u of us) {

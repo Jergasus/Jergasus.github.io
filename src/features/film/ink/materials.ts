@@ -759,10 +759,14 @@ export function plazaCloudMaterial(noise: Texture, near: [number, number] = [2.0
         float dens = body * 1.1 + (n - 0.5) * 1.8 - (1.0 - vLeft) * 0.3;
         // (and nothing at the sheet's own edge, whatever the noise: never a straight line)
         float a = smoothstep(0.0, 0.55, dens) * (1.0 - smoothstep(0.62, 0.98, length(e))) * vLeft * smoothstep(uNear.x, uNear.y, vDist) * uVis;
-        // its wash: soft and low-frequency, a little more on one side of each form (away from the light), never a rim
+        // its wash: soft, a little more on one side of each form (away from the light), never a rim, and mottled by the
+        // mist's own noise so a dense bank keeps a texture of its own (never a flat sheet of paper: Task 5d)
         float under = smoothstep(0.35, -0.75, e.y + (n - 0.5) * 0.35);
-        float wash = ${CLOUD_WASH.toFixed(3)} * mix(0.4, 1.0, under);
-        a *= 0.92;
+        // (the mottle a step finer than the form's own noise: a bank of mist over bare paper reads by it, Task 5d)
+        float m = dot(texture2D(uNoise, np * 0.9 + 0.53).gb, vec2(0.6, 0.4));
+        float wash = ${CLOUD_WASH.toFixed(3)} * smoothstep(0.38, 0.68, m + 0.35 * (n - 0.5) + 0.2 * under);
+        // (and never quite opaque: what it veils still shows through it a little)
+        a *= 0.88;
         if (a < 0.004) discard;
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
         // premultiplied toward the paper less its wash (plazaCloudInk): never past paper, never more than the wash darker
