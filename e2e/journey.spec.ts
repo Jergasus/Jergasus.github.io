@@ -269,6 +269,12 @@ test.describe('the hand-over from the painting to the world', () => {
       if (from) {
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         await page.setViewportSize({ width, height });
+        // The film keeps its progress across a resize by scrolling back to it. Wait until it has taken the turn
+        // (the new width seen, two frames, two scene frames) before scrolling, or that restore can land after the
+        // test's own scroll and undo it (seen once under parallel load).
+        await page.waitForFunction((w) => window.innerWidth === w, width);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        await sceneFrames(page, 2);
       }
       // Only the canvas: the page's text and chrome scroll over both pictures differently.
       await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
