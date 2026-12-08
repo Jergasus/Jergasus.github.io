@@ -825,19 +825,19 @@
     translate: -50% -115%;
   }
 
-  /* The scroll cue: a thin warm line with a drop of light running down it. */
   /*
    * The scroll cue (Task 6d, item 6; impeccable F2: it was a 1 px line at 0.45 alpha): a brushed downward stroke in
    * washi under the hanging scroll, wordless, breathing gently (not under reduced motion: the calm page hides it).
-   * Fixed and small: never the largest paint, never a shift.
+   * Fixed and small: never the largest paint, never a shift. Task 8: just under the roller (it was drawn over it), in
+   * the scene's units as the canvas is laid out (top-anchored, 100lvh): ink/opening.ts wallCss, kept in step by a test.
    */
   .film-cue {
     position: fixed;
     left: 50%;
-    bottom: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));
+    top: calc(50lvh + var(--wall-unit) * 1.511);
     z-index: 2;
-    width: 2.5rem;
-    height: 3.5rem;
+    width: calc(var(--wall-unit) * 0.2 * 5 / 7);
+    height: calc(var(--wall-unit) * 0.2);
     translate: -50% 0;
     color: rgb(242 233 213 / 0.86);
     filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
@@ -869,12 +869,15 @@
   }
 
   /*
-   * The real-time canvas (spec §8i): the film from its first picture, the hanging scroll on its dark wall.
-   * Until the scene's chunk runs, the wall is drawn here (the scroll's wall shader, ink/opening.ts: a warm
-   * pool of light falling from just above the scroll's top, in the scene's units: min(29.07lvh, 61.7vw) a unit,
-   * the view centred 0.17 above the scroll's middle: ink/opening.ts FRAME),
-   * so the loader's ground shows at once.
+   * The real-time canvas (spec §8i): the film from its first picture, the hanging scroll on its wall.
+   * Until the scene's chunk runs, the wall is drawn here (the scroll's wall shader, ink/opening.ts wallCss: a warm
+   * pool of light falling from just above the scroll's top, in the scene's units, the view centred on the scroll's
+   * frame), so the loader's ground shows at once. --wall-unit is the root's: the cue is laid out in it too.
    */
+  :root {
+    --wall-unit: min(28.72lvh, 61.7vw);
+  }
+
   .film-canvas {
     position: fixed;
     inset: 0 0 auto;
@@ -882,16 +885,15 @@
     z-index: 1;
     pointer-events: none;
     visibility: hidden;
-    --wall-unit: min(29.07lvh, 61.7vw);
     background: radial-gradient(
-        calc(var(--wall-unit) * 2.15) calc(var(--wall-unit) * 3.7) at 50% calc(50% - var(--wall-unit) * 1.4),
-        rgb(51 39 29) 0%,
-        rgb(46 36 27) 25%,
-        rgb(35 28 22) 50%,
-        rgb(25 20 16) 75%,
-        rgb(19 15 12) 100%
+        calc(var(--wall-unit) * 3.01) calc(var(--wall-unit) * 5.21) at 50% calc(50% - var(--wall-unit) * 1.54),
+        rgb(90 70 52) 0%,
+        rgb(77 60 45) 25%,
+        rgb(53 42 32) 50%,
+        rgb(37 30 23) 75%,
+        rgb(31 25 21) 100%
       ),
-      rgb(17 14 11);
+      rgb(30 24 20);
   }
 
   html[data-stage="pending"] .film-canvas {
@@ -904,7 +906,7 @@
     inset: 0;
     z-index: 90;
     pointer-events: none;
-    background: rgb(19 15 12);
+    background: rgb(30 24 20);
     opacity: 0;
   }
 
@@ -2122,8 +2124,8 @@ html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)
     color: var(--calm-washi);
     /* the scroll's wall (as .film-canvas draws it before the film's first frame), under the still as it loads */
     background:
-      radial-gradient(70vmax 110vmax at 50% 20%, rgb(51 39 29) 0%, rgb(35 28 22) 50%, rgb(19 15 12) 100%),
-      rgb(17 14 11);
+      radial-gradient(90vmax 150vmax at 50% 20%, rgb(90 70 52) 0%, rgb(53 42 32) 50%, rgb(31 25 21) 100%),
+      rgb(30 24 20);
   }
 
   & .calm-still--cover {

@@ -1,6 +1,7 @@
 /*
  * The opening (spec §8i), ported from the approved spike (art/realtime/ink/opening.js): a kakejiku on a
- * dark wall. It is the loader: it unrolls downward while the world loads, never ahead of the load and
+ * plaster wall (Task 8: an object of sumi-black silk with vermilion strips, a half-round top rod, a thick roller
+ * with lacquered knobs, its shadow cast on the wall, settling on its nail). It is the loader: it unrolls downward while the world loads, never ahead of the load and
  * finishing as soon as it is in, then hangs with the painting of the first torii, the name brushed in a
  * corner and a red seal. Under reduced motion it starts already open. Scrolling pushes the camera into
  * the paper until the part of the painting that IS the live view fills the screen, where the scene
@@ -12,12 +13,12 @@
  * rotation paints it again for the new view (`paint` is cheap once its programs are compiled).
  */
 import {
-  BoxGeometry,
   CanvasTexture,
   CatmullRomCurve3,
   Color,
   CylinderGeometry,
   LatheGeometry,
+  TorusGeometry,
   TubeGeometry,
   Vector2,
   Vector3,
@@ -37,6 +38,7 @@ import {
   type Material,
   type WebGLRenderer,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shared } from './materials';
 import { dampSpring, type Spring } from '../progress';
 import { brushedName, reseed, seal } from './textures';
@@ -89,7 +91,7 @@ export function pushCamera(p: number, endRate: number, v: View, fovDeg: number):
   const T = targetRect(v);
   const fov = (fovDeg * Math.PI) / 180;
   // the whole scroll in view, the cord and its nail included (headroom above), the roller below
-  const fitAll = Math.max(FRAME.half / Math.tan(fov / 2), (MW + 0.4) / 2 / (Math.tan(fov / 2) * (v.width / v.height)));
+  const fitAll = Math.max(FRAME.half / Math.tan(fov / 2), FRAME_W / 2 / (Math.tan(fov / 2) * (v.width / v.height)));
   const near = T.h / 2 / Math.tan(fov / 2);
   const e = pushEase(p, endRate / Math.log(fitAll / near));
   const z = fitAll * Math.pow(near / fitAll, e) + 0.004;
@@ -114,12 +116,12 @@ const AP = 0.5;               // the painting's aspect (width / height)
 const PW = 1, PH = PW / AP;   // the painting, world units
 const M = { top: 0.5, bottom: 0.24, side: 0.11 };   // the silk mounting around it
 const MW = PW + 2 * M.side, MH = PH + M.top + M.bottom;
-const TOP = MH / 2;            // the top roller's line
+const TOP = MH / 2;            // the top rod's line
 const PAINT_W = 1024, PAINT_H = 2048;   // the painting's pixels
 /**
  * Where the live view sits in a painting taller than it (a wide view: the painting is the view and more sky
- * above and ground below): the share of the extra height that goes above it (Task 5d: more sky for the peaks,
- * the bough and the inscription, less paving).
+ * above and ground below): the share of the extra height that goes above it (Task 5d: more sky for the peaks
+ * and the inscription, less paving).
  */
 const SKY = 0.64;
 /** The ways to paint, in order: multisampled at full size, then plain, then plain at half size (painting black). */
@@ -130,17 +132,72 @@ const PAINT_WAYS = [
 ] as const;
 /** Where the pool of light on the wall is brightest (world y): just above the scroll's top. */
 const LIGHT_Y = TOP + 0.2;
-/** The nail the cord hangs from (world y, above the top roller). */
-const NAIL_Y = TOP + 0.36;
+/** The nail the cord hangs from (world y, above the top rod). */
+const NAIL_Y = TOP + 0.28;
+/** The top rod (hasso): a slim half-round, the cloth wrapped over it (radius, world units). */
+const ROD_R = 0.022;
+/** The bottom roller (jikugi): its radius, how far in front of the cloth its axis runs, below the cloth's end. */
+const ROLL = { r: 0.04, z: 0.03, drop: 0.032 };
+/** The room under the roller for the scroll cue (the brushed arrow, .film-cue in globals.css), world units. */
+const CUE = { gap: 0.04, h: 0.2 };
 /**
- * The opening's whole-scroll view: from just under the roller to a little above the nail (review 5d, m6: the cord
- * and its nail in view on a wide screen), its centre and half height (world units). The CSS wall the canvas
- * replaces (globals.css .film-canvas) is drawn in the same units: keep them in step.
+ * The opening's whole-scroll view: from the cue's room under the roller to a little above the nail (review 5d, m6: the
+ * cord and its nail in view on a wide screen), its centre and half height (world units). Task 8: the cue under the
+ * roller, no longer drawn over it. The CSS wall and cue (globals.css .film-canvas, .film-cue) are drawn in the same
+ * units: `wallCss` gives their numbers, a test keeps the stylesheet in step.
  */
 const FRAME = (() => {
-  const top = NAIL_Y + 0.1, bottom = TOP - MH - 0.12;
-  return { cy: (top + bottom) / 2, half: (top - bottom) / 2 + 0.06 };
+  const top = NAIL_Y + 0.12, bottom = TOP - MH - ROLL.drop - ROLL.r - CUE.gap - CUE.h - 0.03;
+  return { cy: (top + bottom) / 2, half: (top - bottom) / 2 };
 })();
+/** The whole scroll's width in view (the knobs and a margin): the frame on a narrow view. */
+const FRAME_W = MW + 0.4;
+
+/**
+ * The wall (Task 8): a warm plaster, lighter than the scroll's black silk so its silhouette reads at once, with a pool of
+ * light falling from just above the scroll's top. Its colour at a point: (BASE + POOL × light) × the plaster's mottle,
+ * the light exp(-|d|² × 1.6), d its offset from the pool's heart scaled by FALL.
+ */
+const WALL = { base: [0.118, 0.096, 0.078], pool: [0.235, 0.18, 0.125], fall: [0.52, 0.3] } as const;
+
+/**
+ * The numbers the stylesheet draws the opening with before the scene's first frame, and the cue under the roller (CSS
+ * lengths; the scene's unit is `unit`: the frame's height fills the view, or its width on a narrow one). Pure.
+ */
+export function wallCss() {
+  const r = (x: number, d = 2) => Number(x.toFixed(d));
+  const rgb = (l: number) => WALL.base.map((b, i) => Math.round((b + WALL.pool[i] * l) * 255)).join(' ');
+  // the gradient's ellipse: where the light has fallen to its 100 % stop (a fiftieth of its peak: the plain wall), across and up/down
+  const reach = Math.sqrt(Math.log(50) / 1.6);
+  const rx = reach / WALL.fall[0], ry = reach / WALL.fall[1];
+  return {
+    unit: `min(${r(100 / (2 * FRAME.half))}lvh, ${r(100 / FRAME_W, 1)}vw)`,
+    /** The pool's heart above the view's middle, and the gradient's radii (units). */
+    light: r(LIGHT_Y - FRAME.cy),
+    radii: [r(rx), r(ry)],
+    stops: [0, 0.25, 0.5, 0.75, 1].map((f) => `rgb(${rgb(Math.exp(-1.6 * (f * reach) ** 2))}) ${f * 100}%`),
+    edge: `rgb(${rgb(0)})`,
+    /** The cue: its top under the view's middle and its height (units). */
+    cueTop: r(FRAME.cy - (TOP - MH - ROLL.drop - ROLL.r - CUE.gap), 3),
+    cueH: r(CUE.h, 3),
+  };
+}
+
+/** The arrival's settle (s): the scroll sways a hair about its nail once unrolled, still well before this. */
+export const SWAY_S = 1.1;
+
+/**
+ * The hanging scroll's sway about its nail (rad) t s after it finished unrolling: a barely perceptible swing (the
+ * roller's ~3 px at 1440 px) dying out in about a second, exactly 0 from SWAY_S on, under reduced motion, and as soon
+ * as the push into the painting starts (the painting's registration with the world is exact). Pure.
+ */
+export function swayAt(t: number, push: number, reduced: boolean): number {
+  if (reduced || t <= 0 || t >= SWAY_S || push >= 0.02) return 0;
+  const k = push / 0.02;
+  const fade = 1 - k * k * (3 - 2 * k);
+  const end = 1 - (t / SWAY_S) ** 2;
+  return 0.0042 * Math.exp(-t / 0.34) * Math.sin((2 * Math.PI * t) / 0.82) * end * end * fade;
+}
 
 /** The wall's plaster: a soft mottle and faint trowel sweeps (value noise, 0..1). */
 const PLASTER = /* glsl */ `
@@ -154,51 +211,34 @@ const PLASTER = /* glsl */ `
   }`;
 
 /**
- * The mounting's silks (q in world units on the scroll): an indigo twill with a gold-thread kikko lattice and
- * small four-petal flowers, and a gold brocade with a small diamond figure. The thread-fine weave fades out by
- * its size on screen (fwidth), so it never shimmers far off and shows up close.
+ * The mounting's silks (q in world units on the scroll), Task 8: a warm sumi-black twill woven in a herringbone (its
+ * diagonal turning every 12 mm: a figure only seen up close, tone on tone), and a vermilion silk for the two strips
+ * (ichimonji) at the painting's head and foot. The thread-fine weave fades out by its size on screen (fwidth), so it
+ * never shimmers far off and shows up close.
  */
 const WEAVE = /* glsl */ `
   float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-  // threads: warp and weft, a twill's diagonal floats, each thread a little uneven
-  float weave(vec2 q, float pitch){
+  // threads: warp and weft, a twill's diagonal floats (turning with dir), each thread a little uneven
+  float weave(vec2 q, float pitch, float dir){
     vec2 t = q / pitch;
     vec2 cell = floor(t), f = fract(t);
-    float over = mod(cell.x + cell.y, 4.0) < 2.0 ? 1.0 : 0.0;          // 2/2 twill
+    float over = mod(cell.x + dir * cell.y + 400.0, 4.0) < 2.0 ? 1.0 : 0.0;    // 2/2 twill
     float warp = sin(f.x * 3.14159), weft = sin(f.y * 3.14159);
     float th = mix(weft, warp, over) * (0.85 + 0.3 * wh(over > 0.5 ? vec2(cell.x, 0.0) : vec2(0.0, cell.y)));
     float fw = fwidth(t.x) + fwidth(t.y);
     return mix(th, 0.62, smoothstep(0.35, 0.9, fw));                    // far off: the average sheen
   }
-  vec3 indigoBrocade(vec2 q){
-    vec3 ground = vec3(0.085, 0.1, 0.165) * (0.78 + 0.32 * weave(q, 0.0016));
-    // the kikko lattice: hexagons ~5 cm across, outlined in a gold thread, a flower at each heart
-    vec2 p = q / 0.066;
-    const vec2 r = vec2(1.0, 1.7320508);
-    vec2 a = mod(p, r) - r * 0.5, b = mod(p - r * 0.5, r) - r * 0.5;
-    vec2 g = dot(a, a) < dot(b, b) ? a : b;
-    vec2 ag = abs(g);
-    float hd = max(dot(ag, normalize(r)), ag.x);                            // 0.5 on the hexagon's edge
-    float aa = fwidth(hd) * 1.2 + 0.004;
-    float line = 1.0 - smoothstep(0.018, 0.018 + aa, abs(hd - 0.5));
-    float ang = atan(g.y, g.x), rr = length(g);
-    float petal = 0.11 * (0.55 + 0.45 * abs(cos(2.0 * ang)));
-    float flower = 1.0 - smoothstep(petal - aa, petal + aa, rr);
-    float heart = 1.0 - smoothstep(0.025, 0.025 + aa, rr);
-    // the figure is woven tone on tone: a muted gold that sits in the indigo, not on it
-    vec3 gold = vec3(0.42, 0.33, 0.18) * (0.7 + 0.45 * weave(q.yx, 0.0011));
-    vec3 c = mix(ground, gold, max(line * 0.8, flower * 0.55));
-    return mix(c, vec3(0.42, 0.14, 0.09) * (0.8 + 0.3 * weave(q, 0.0011)), heart * 0.8);   // a vermilion heart
+  vec3 sumiSilk(vec2 q){
+    // the herringbone: the twill's diagonal turns every 12 mm, each band catching the light a hair differently
+    float b = q.x / 0.012;
+    float band = mod(floor(b), 2.0);
+    float near = 1.0 - smoothstep(0.15, 0.6, fwidth(b));               // only up close
+    float w = weave(q, 0.0014, band > 0.5 ? 1.0 : -1.0);
+    vec3 c = vec3(0.07, 0.061, 0.054) * (0.8 + 0.34 * w);
+    return c * (1.0 + near * (band > 0.5 ? 0.05 : -0.04));
   }
-  vec3 goldBrocade(vec2 q){
-    vec3 c = vec3(0.54, 0.41, 0.19) * (0.72 + 0.42 * weave(q, 0.0013));
-    // a small figure of linked diamonds in a darker, browner thread
-    vec2 p = q / 0.018;
-    vec2 f = fract(p) - 0.5;
-    float dmd = abs(f.x) + abs(f.y);
-    float aa = fwidth(dmd) + 0.01;
-    float ring = 1.0 - smoothstep(0.06, 0.06 + aa, abs(dmd - 0.32));
-    return mix(c, vec3(0.34, 0.22, 0.1), ring * 0.55);
+  vec3 vermilionSilk(vec2 q){
+    return vec3(0.62, 0.16, 0.085) * (0.8 + 0.3 * weave(q, 0.0011, 1.0));
   }`;
 
 export class Opening {
@@ -217,6 +257,10 @@ export class Opening {
   private readonly view: () => View;
   private readonly u: Record<string, { value: unknown }>;
   private readonly roller = new Group();
+  /** The whole hanging scroll, pivoting on its nail (its arrival's sway: swayAt). */
+  private readonly hang = new Group();
+  /** How long the scroll has hung fully open (s): the sway's clock. */
+  private hung = 0;
   private readonly owned: { dispose(): void }[] = [];
   /** The painting as the scroll samples it (mipmapped, kept), and the copy pass from the multisampled one. */
   private readonly painting = new WebGLRenderTarget(PAINT_W, PAINT_H, {
@@ -256,7 +300,7 @@ export class Opening {
     this.r = renderer;
     this.reduced = reduced;
     this.view = view;
-    this.scene.background = new Color(0.075, 0.062, 0.055);
+    this.scene.background = new Color(...WALL.base);
     const v = view();
     this.cam = new PerspectiveCamera(30, v.width / v.height, 0.01, 50);
     this.open = reduced ? 1 : 0.0;
@@ -277,97 +321,157 @@ export class Opening {
       uOverlayAmt: { value: 1 },
       uLit: { value: 1 },
     };
-    // the wall: warm dark plaster, a soft pool of light falling from above onto the scroll, and the scroll's
-    // own soft shadow, as long as it has unrolled
+    const f = (x: number) => x.toFixed(4);
+    const v3 = (c: readonly number[]) => `vec3(${c.map(f).join(', ')})`;
+    // the wall: warm plaster, a soft pool of light falling from above onto the scroll, and the scroll's own shadow:
+    // close under the rod where the cloth touches, wider and softer toward the roller, where it hangs free (Task 8)
     const wall = new Mesh(new PlaneGeometry(20, 20), new ShaderMaterial({
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uOpen; varying vec2 vP;
         ${PLASTER}
         void main(){
           // the pool: brightest just above the scroll's top, falling off down and to the sides
-          vec2 d = (vP - vec2(0.0, ${LIGHT_Y.toFixed(3)})) * vec2(0.52, 0.3);
+          vec2 d = (vP - vec2(0.0, ${f(LIGHT_Y)})) * vec2(${f(WALL.fall[0])}, ${f(WALL.fall[1])});
           float l = exp(-dot(d, d) * 1.6) * (0.75 + 0.25 * smoothstep(-2.0, 1.5, vP.y));
           float n = plaster(vP);
-          vec3 c = (vec3(0.066, 0.053, 0.045) + vec3(0.135, 0.1, 0.068) * l) * (0.9 + 0.2 * n);
-          // the scroll's shadow: soft, a little below and right of it, as long as it hangs
-          float len = uOpen * ${MH.toFixed(3)};
-          vec2 h = vec2(${(MW / 2 + 0.02).toFixed(3)}, len / 2.0 + 0.02);
-          vec2 q = abs(vP - vec2(0.035, ${TOP.toFixed(3)} - len / 2.0 - 0.06)) - h;
-          float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-          float shadow = 1.0 - smoothstep(-0.05, 0.22, sd);
-          gl_FragColor = vec4(c * (1.0 - 0.55 * shadow), 1.0);
+          vec3 c = (${v3(WALL.base)} + ${v3(WALL.pool)} * l) * (0.9 + 0.2 * n);
+          // the scroll's shadow, as far as it has unrolled (to the roller's foot), cast a little down and right
+          float top = ${f(TOP + ROD_R)};
+          float len = uOpen * ${f(MH)} + ${f(ROLL.drop + ROLL.r)};
+          float k = clamp((top - vP.y) / len, 0.0, 1.0);          // 0 at the rod .. 1 at the roller
+          float hw = ${f(MW / 2 + 0.004)} + 0.03 * k;
+          float dx = abs(vP.x - (0.01 + 0.03 * k)) - hw - 0.03 * smoothstep(0.92, 1.0, k);   // the knobs reach wider
+          float dy = max(vP.y - top, (top - len - 0.015 - 0.05 * k) - vP.y);
+          float sd = length(max(vec2(dx, dy), 0.0)) + min(max(dx, dy), 0.0);
+          float blur = 0.02 + 0.15 * k;
+          float shadow = 1.0 - smoothstep(-0.3 * blur, blur, sd);
+          gl_FragColor = vec4(c * (1.0 - 0.62 * shadow * (1.0 - 0.2 * k)), 1.0);
         }`,
       uniforms: this.u,
     }));
     wall.position.z = -0.08;
     this.scene.add(wall);
-    // the mounting and the painting: strips that come off the bottom roller, curling into it
-    const strip = (w: number, h: number, y0: number, frag: string, z: number, x = 0) => {
-      const g = new PlaneGeometry(w, h, 1, 120).translate(x, y0 - h / 2, z);
+    // the nail, on the wall; the scroll hangs from it: all of it in one group that sways about the nail on arrival
+    const nail = new Vector3(0, NAIL_Y, 0.0);
+    this.hang.position.copy(nail);
+    const body = new Group();
+    body.position.y = -NAIL_Y;
+    this.hang.add(body);
+    this.scene.add(this.hang);
+    /**
+     * The mounting and the painting: strips that come off the bottom roller, curling into it, and down off the top
+     * rod's front. The mount's long edges (`edges`, its half width) curl forward a hair and are not ruler lines.
+     */
+    const strip = (w: number, h: number, y0: number, frag: string, z: number, xs: readonly number[] = [0], edges = 0) => {
+      // (one mesh however many strips: one draw call)
+      const g = mergeGeometries(xs.map((x) => new PlaneGeometry(w, h, edges ? 24 : 1, 160).translate(x, y0 - h / 2, z)));
       const m = new Mesh(g, new ShaderMaterial({
         uniforms: this.u,
-        vertexShader: `uniform float uOpen, uTop, uLen, uCurl; varying vec2 vUv; varying float vCurl, vY;
+        vertexShader: `uniform float uOpen, uTop, uLen, uCurl; varying vec2 vUv; varying float vCurl, vY, vX;
           void main(){
             vUv = uv;
             vec3 p = position;
-            float down = uTop - p.y;                 // distance down from the top roller
+            float down = uTop - p.y;                 // distance down from the top rod
             float shown = uOpen * uLen;
             float past = down - shown;
             vCurl = 0.0;
-            if (past > 0.0) { p.y = uTop - shown; p.z += 0.035; vCurl = 1.0; }
+            if (past > 0.0) { p.y = uTop - shown; p.z += ${f(ROLL.z + 0.005)}; vCurl = 1.0; }
             else {
               float c = smoothstep(uCurl, 0.0, -past);   // the soft curl onto the roller
-              p.z += c * c * 0.03;
+              p.z += c * c * ${f(ROLL.z)};
               p.y += c * 0.004;
               vCurl = c;
-              float t = smoothstep(0.08, 0.0, down);      // and off the top roller
-              p.z += t * t * 0.012;
+              float t = smoothstep(${f(ROD_R * 2.5)}, 0.0, down);   // and down off the rod's front
+              p.z += t * t * ${f(ROD_R * 0.9)};
             }
+            ${edges ? `
+            // the long edges: a forward curl of a few millimetres (none at the rod, which holds the cloth flat), and a
+            // selvedge that is not a ruler line
+            float e = ${f(edges)} - abs(p.x);
+            float k = smoothstep(0.035, 0.0, e) * smoothstep(0.0, 0.5, down);
+            p.z += k * k * 0.008;
+            float j = sin(p.y * 41.0) * 0.6 + sin(p.y * 117.0 + 1.3) * 0.4;
+            p.x += sign(p.x) * step(e, 0.001) * j * 0.0011;` : ''}
             vY = p.y;
+            vX = p.x;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
           }`,
         fragmentShader: frag,
       }));
-      this.scene.add(m);
+      body.add(m);
       return m;
     };
-    // the light from above on the silk: brighter at the top, a little dimmer toward the roller
-    const LIT = `uniform float uLit; float lit(float y){ return mix(1.0, 0.84 + 0.24 * smoothstep(${(TOP - MH).toFixed(3)}, ${(TOP + 0.1).toFixed(3)}, y), uLit); }`;
-    // silk mounting: an indigo brocade, a twill ground with a gold-thread tortoiseshell (kikko) figure, each cell
-    // holding a small four-petal flower; gold brocade bands (ichimonji) above and below the painting
-    strip(MW, MH, TOP, `uniform float uOpen; varying vec2 vUv; varying float vCurl, vY;
+    // the light from above on the silk: brighter at the top, a little dimmer toward the roller; and the faint lengthwise
+    // folds of a hanging cloth (none at the rod), both easing off as the push nears the view (uLit)
+    const LIT = `uniform float uLit;
+      float lit(float y){ return mix(1.0, 0.84 + 0.24 * smoothstep(${f(TOP - MH)}, ${f(TOP + 0.1)}, y), uLit); }
+      float folds(float x, float y, float amt){
+        float a = smoothstep(${f(TOP)}, ${f(TOP - 0.7)}, y) * amt * uLit;
+        return 1.0 + a * (0.05 * sin(x * 8.3 + 0.6) + 0.028 * sin(x * 21.0 + 2.1) + 0.012 * sin(x * 47.0 + 0.4));
+      }
+      float sheen(float x, float y){
+        float a = smoothstep(${f(TOP + 0.02)}, ${f(TOP - 0.5)}, y) * (0.55 + 0.45 * smoothstep(${f(TOP - MH)}, ${f(TOP)}, y)) * uLit;
+        float s = 0.5 + 0.5 * sin(x * 8.3 + 0.6 + 0.9 * sin(y * 1.7));
+        float t = 0.5 + 0.5 * sin(x * 21.0 + 2.1 - 0.6 * sin(y * 2.3));
+        return a * (0.55 * s * s * s + 0.3 * t * t * t * t);
+      }`;
+    const HEAD = M.top - 0.05, FOOT = M.top + PH + 0.034, FUTAI = { w: 0.05, len: M.top - 0.1, x: MW * 0.24 };
+    // silk mounting: a sumi-black twill in a herringbone, the two vermilion strips (ichimonji) at the painting's head and
+    // foot; the painting a paper's thickness above it, its soft shadow cast on the silk below and right of it
+    strip(MW, MH, TOP, `uniform float uOpen; varying vec2 vUv; varying float vCurl, vY, vX;
       ${WEAVE}
       ${LIT}
       void main(){
-        vec2 q = vUv * vec2(${MW.toFixed(3)}, ${MH.toFixed(3)});
-        float y = (1.0 - vUv.y) * ${MH.toFixed(3)};
-        float band = step(${(M.top - 0.09).toFixed(3)}, y) * step(y, ${(M.top - 0.02).toFixed(3)})
-                   + step(${(M.top + PH + 0.02).toFixed(3)}, y) * step(y, ${(M.top + PH + 0.07).toFixed(3)});
-        vec3 c = band > 0.5 ? goldBrocade(q) : indigoBrocade(q);
+        vec2 q = vUv * vec2(${f(MW)}, ${f(MH)});
+        float y = (1.0 - vUv.y) * ${f(MH)};
+        float x = vX;
+        // (the ichimonji are as wide as the painting, as on a mounted scroll: the side borders run past them)
+        bool red = abs(x) < ${f(PW / 2)} && ((y > ${f(HEAD)} && y < ${f(M.top)}) || (y > ${f(M.top + PH)} && y < ${f(FOOT)}));
+        vec3 c = red ? vermilionSilk(q) : sumiSilk(q);
         // a fine darker seam where the silks meet
-        float seam = min(min(abs(y - ${(M.top - 0.09).toFixed(3)}), abs(y - ${(M.top - 0.02).toFixed(3)})), min(abs(y - ${(M.top + PH + 0.02).toFixed(3)}), abs(y - ${(M.top + PH + 0.07).toFixed(3)})));
-        c *= 0.7 + 0.3 * smoothstep(0.0, 0.0025, seam);
+        float seam = abs(x) < ${f(PW / 2)} ? min(abs(y - ${f(HEAD)}), abs(y - ${f(FOOT)})) : 1.0;
+        if (y > ${f(HEAD)} && y < ${f(FOOT)}) seam = min(seam, abs(abs(x) - ${f(PW / 2)}));
+        c *= 0.68 + 0.32 * smoothstep(0.0, 0.0022, seam);
+        // the selvedge: woven tighter and a hair lighter along each long edge, the edge itself in shade
+        float e = ${f(MW / 2)} - abs(x);
+        c *= 1.0 + 0.3 * smoothstep(0.0012, 0.0028, e) * (1.0 - smoothstep(0.005, 0.0075, e)) - 0.4 * (1.0 - smoothstep(0.0, 0.0016, e));
+        // the painting's shadow on the silk (the light from above, a little left)
+        vec2 pq = abs(vec2(x - 0.0035, y - ${f(M.top + PH / 2)} - 0.005)) - vec2(${f(PW / 2)}, ${f(PH / 2)});
+        float ps = length(max(pq, 0.0)) + min(max(pq.x, pq.y), 0.0);
+        c *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.008, ps));
+        // the hanging strips' (futai) shadows on the upper silk
+        float fx = abs(abs(x) - ${f(FUTAI.x)} - 0.004) - ${f(FUTAI.w / 2)};
+        float fy = y - ${f(FUTAI.len)} - 0.004;
+        float fs = length(max(vec2(fx, fy), 0.0)) + min(max(fx, fy), 0.0);
+        c *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.007, fs));
         c *= 1.0 - 0.35 * vCurl;
-        gl_FragColor = vec4(c * lit(vY), 1.0);
-      }`, 0);
-    // the two hanging strips (futai) over the upper mounting, gold brocade, their ends turned in
-    for (const x of [-MW * 0.24, MW * 0.24]) {
-      strip(0.052, M.top - 0.1, TOP, `varying vec2 vUv; varying float vCurl, vY;
+        // the rod stands proud of the silk hanging from it: a soft shade just under it
+        c *= 1.0 - 0.4 * (1.0 - smoothstep(${f(ROD_R * 0.7)}, ${f(ROD_R * 2.2)}, y));
+        // the silk's sheen: the folds' crests catch the light from above (on black silk the sheen is what shows them),
+        // and the left edge, turned a hair toward the light, a fine rim
+        float rimL = (1.0 - smoothstep(0.0015, 0.006, e)) * smoothstep(0.003, -0.003, x) * 0.7 + (1.0 - smoothstep(0.0015, 0.004, e)) * 0.3;
+        vec3 sh = vec3(0.105, 0.095, 0.085) * (sheen(x, vY) * (red ? 0.4 : 1.0) + rimL * smoothstep(${f(TOP - MH)}, ${f(TOP)}, vY) * 0.8);
+        gl_FragColor = vec4(c * lit(vY) * folds(x, vY, 1.0) + sh * (1.0 - vCurl), 1.0);
+      }`, 0, [0], MW / 2);
+    // the two hanging strips (futai) over the upper mounting: the same sumi silk, a satin a little brighter in the
+    // light, their long edges folded under, their ends turned in
+    strip(FUTAI.w, FUTAI.len, TOP, `varying vec2 vUv; varying float vCurl, vY, vX;
         ${WEAVE}
         ${LIT}
         void main(){
-          vec2 q = vUv * vec2(0.052, ${(M.top - 0.1).toFixed(3)}) + vec2(${x.toFixed(3)}, 0.0);
-          vec3 c = goldBrocade(q);
-          float edge = min(vUv.x, 1.0 - vUv.x) * 0.052;
-          c *= 0.62 + 0.38 * smoothstep(0.0, 0.004, edge);              // the folded edges, a hair darker
-          c *= 0.8 + 0.2 * smoothstep(0.0, 0.03, vUv.y * ${(M.top - 0.1).toFixed(3)});
-          gl_FragColor = vec4(c * (1.0 - 0.35 * vCurl) * lit(vY), 1.0);
-        }`, 0.006, x);
-    }
-    // the painting on washi: fibres, a hair of thickness at the edge, the ink soaking in; the light from above
-    // eases off as the push nears the view (the painting is then the live view, colour for colour)
+          vec2 q = vec2(vX, vUv.y * ${f(FUTAI.len)});
+          vec3 c = sumiSilk(q.yx) * 1.3;
+          float edge = min(vUv.x, 1.0 - vUv.x) * ${f(FUTAI.w)};
+          c *= 0.6 + 0.55 * smoothstep(0.0, 0.0035, edge) - 0.15 * smoothstep(0.0035, 0.012, edge);   // the folded edges catch the light
+          float end = vUv.y * ${f(FUTAI.len)};
+          c *= 0.75 + 0.25 * smoothstep(0.0, 0.012, end);
+          gl_FragColor = vec4(c * (1.0 - 0.35 * vCurl) * lit(vY) * folds(vX, vY, 1.0) + vec3(0.1, 0.09, 0.08) * sheen(vX, vY) * 0.7, 1.0);
+        }`, 0.006, [-FUTAI.x, FUTAI.x]);
+    // the painting on washi: fibres, a hair of thickness at the edge (lit along the top, cut dark along the foot), the
+    // ink soaking in; the light from above and the cloth's folds ease off as the push nears the view (the painting is
+    // then the live view, colour for colour)
     strip(PW, PH, TOP - M.top, `uniform sampler2D uPaint, uWashi, uOverlay; uniform float uInkIn, uOverlayAmt;
-      varying vec2 vUv; varying float vCurl, vY;
+      varying vec2 vUv; varying float vCurl, vY, vX;
       ${LIT}
       void main(){
         vec3 w = texture2D(uWashi, vUv * vec2(1.6, 3.2)).rgb;
@@ -375,49 +479,77 @@ export class Opening {
         vec3 c = mix(w, paint, uInkIn);
         vec4 o = texture2D(uOverlay, vUv);
         c = mix(c, o.rgb, o.a * uOverlayAmt * uInkIn);
-        float edge = min(min(vUv.x, 1.0 - vUv.x) * ${PW.toFixed(2)}, min(vUv.y, 1.0 - vUv.y) * ${PH.toFixed(2)});
+        vec2 px = vec2(vUv.x * ${f(PW)}, vUv.y * ${f(PH)});
+        float edge = min(min(px.x, ${f(PW)} - px.x), min(px.y, ${f(PH)} - px.y));
         c *= 0.9 + 0.1 * smoothstep(0.0, 0.006, edge);
+        c *= 1.0 + 0.08 * uLit * (1.0 - smoothstep(0.0, 0.0015, ${f(PH)} - px.y)) - 0.18 * uLit * (1.0 - smoothstep(0.0, 0.0015, px.y));
         c *= 1.0 - 0.3 * vCurl;
-        gl_FragColor = vec4(c * lit(vY), 1.0);
+        gl_FragColor = vec4(c * lit(vY) * folds(vX, vY, 0.45), 1.0);
       }`, 0.004);
-    // the rollers: a slim top bar (hasso) and the weighted bottom roller (jiku) with its turned bone knobs
-    const wood = (tone: string, spec = 0.25, grainK = 90) => new ShaderMaterial({
-      vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 vN; varying vec3 vP;
+    // the light the turned and wrapped pieces are lit by (from above, a little left and in front), and their shading
+    const SHADE = `varying vec3 vN; varying vec3 vP;
+      vec3 L = normalize(vec3(-0.25, 0.9, 0.5));
+      float diffuse(){ return max(dot(normalize(vN), L), 0.0); }
+      float gloss(float k){ return pow(max(dot(reflect(-L, normalize(vN)), vec3(0.0, 0.0, 1.0)), 0.0), k); }
+      float rim(){ return pow(1.0 - max(normalize(vN).z, 0.0), 3.0); }`;
+    const VERT = 'varying vec3 vN; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+    /** Silk wrapped round a cylinder along x (the top rod, the roller): the weave runs round it, a soft sheen along it. */
+    const wrapped = (r: number) => new ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: `${SHADE}
+        ${WEAVE}
         void main(){
-          vec3 L = normalize(vec3(-0.2, 0.9, 0.5));
-          vec3 N = normalize(vN);
-          float d = max(dot(N, L), 0.0);
-          float grain = 0.5 + 0.5 * sin(vP.x * ${grainK.toFixed(1)} + sin(vP.x * 7.0 + vP.y * 40.0) * 2.0);
-          vec3 base = vec3(${tone}) * (0.85 + 0.15 * grain);
-          float spec = pow(max(dot(reflect(-L, N), vec3(0, 0, 1)), 0.0), 24.0) * ${spec.toFixed(2)};
-          gl_FragColor = vec4(base * (0.3 + 0.8 * d) + spec, 1.0);
+          vec2 q = vec2(vP.x, atan(vP.y, vP.z) * ${f(r)});
+          vec3 c = sumiSilk(q);
+          // the light from above along its top, a soft sheen band, the far side in shade
+          float up = max(normalize(vN).y, 0.0);
+          vec3 lightTop = vec3(0.2, 0.18, 0.16) * pow(up, 3.0) + vec3(0.07, 0.064, 0.058) * pow(up, 0.8);
+          gl_FragColor = vec4(c * (0.25 + 1.05 * diffuse()) + lightTop + vec3(0.11, 0.1, 0.09) * gloss(6.0) + vec3(0.04, 0.036, 0.032) * rim(), 1.0);
         }`,
     });
-    const top = new Mesh(new BoxGeometry(MW + 0.03, 0.03, 0.026), wood('0.2, 0.12, 0.07'));
-    top.position.set(0, TOP + 0.015, 0.011);
-    this.scene.add(top);
-    // the hanging cord: from the top bar's two eyes up to a nail, a slight sag in each run
-    const nail = new Vector3(0, NAIL_Y, 0.0);
+    // the top rod (hasso): a slim half-round, flat to the wall, the silk wrapped over it
+    const rod = new Mesh(new CylinderGeometry(ROD_R, ROD_R, MW + 0.004, 28, 1, false, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2), wrapped(ROD_R));
+    rod.position.set(0, TOP - ROD_R * 0.35, 0);
+    body.add(rod);
+    /** Turned, lacquered pieces: black lacquer, a deep gloss; vermilion lacquer between `ring` (along x, from the inner end). */
+    const lacquer = (ring: readonly [number, number], at = 0) => new ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: `${SHADE}
+        void main(){
+          float a = abs(vP.x) - ${f(at)};
+          float red = smoothstep(${f(ring[0])}, ${f(ring[0] + 0.0012)}, a) * (1.0 - smoothstep(${f(ring[1])}, ${f(ring[1] + 0.0012)}, a));
+          vec3 base = mix(vec3(0.03, 0.026, 0.024), vec3(0.6, 0.14, 0.07), red);
+          gl_FragColor = vec4(base * (0.35 + 0.9 * diffuse()) + vec3(0.75, 0.68, 0.6) * gloss(70.0) + vec3(0.16, 0.14, 0.12) * gloss(9.0) + vec3(0.06, 0.05, 0.045) * rim(), 1.0);
+        }`,
+    });
+    // the cord's two metal eyes (kan) on the rod, and the cord from them up to the nail: dark silk, a slight sag
+    body.add(new Mesh(mergeGeometries([-1, 1].map((s) => new TorusGeometry(0.0095, 0.0024, 8, 20).translate(s * MW * 0.3, TOP + ROD_R * 0.75, ROD_R * 0.3))), lacquer([1, 1])));
+    const lift = TOP + ROD_R * 0.75 + 0.008;
     const cordPath = new CatmullRomCurve3([
-      new Vector3(-MW * 0.33, TOP + 0.03, 0.006), new Vector3(-MW * 0.17, TOP + 0.19, 0.004), nail,
-      new Vector3(MW * 0.17, TOP + 0.19, 0.004), new Vector3(MW * 0.33, TOP + 0.03, 0.006),
+      new Vector3(-MW * 0.3, lift, 0.006), new Vector3(-MW * 0.15, lift + (NAIL_Y - lift) * 0.53, 0.004), nail,
+      new Vector3(MW * 0.15, lift + (NAIL_Y - lift) * 0.53, 0.004), new Vector3(MW * 0.3, lift, 0.006),
     ], false, 'centripetal', 0.2);
-    this.scene.add(new Mesh(new TubeGeometry(cordPath, 64, 0.0045, 6, false), wood('0.52, 0.4, 0.24', 0.15, 600)));
-    const head = new Mesh(new CylinderGeometry(0.012, 0.012, 0.012, 16).rotateX(Math.PI / 2), wood('0.12, 0.1, 0.09', 0.5, 1));
+    const cord = new Mesh(new TubeGeometry(cordPath, 64, 0.0042, 8, false), new ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: `${SHADE}
+        void main(){
+          float twist = 0.5 + 0.5 * sin(vP.x * 900.0 + vP.y * 900.0);
+          gl_FragColor = vec4(vec3(0.05, 0.042, 0.036) * (0.4 + 0.9 * diffuse()) + vec3(0.12, 0.1, 0.085) * gloss(8.0) * twist, 1.0);
+        }`,
+    }));
+    body.add(cord);
+    const head = new Mesh(new CylinderGeometry(0.011, 0.011, 0.012, 16).rotateX(Math.PI / 2), lacquer([1, 1]));
     head.position.copy(nail).add(new Vector3(0, 0.004, 0.006));
     this.scene.add(head);
-    const rod = new Mesh(new CylinderGeometry(0.028, 0.028, MW + 0.02, 24).rotateZ(Math.PI / 2), wood('0.17, 0.1, 0.06'));
-    this.roller.add(rod);
-    // the knobs (jiku-saki): turned, a collar, a swell and a rounded end
+    // the bottom roller (jikugi): the silk rolled round a thick wooden core, and its knobs (jiku), turned black
+    // lacquer with a vermilion ring at the collar
+    this.roller.add(new Mesh(new CylinderGeometry(ROLL.r, ROLL.r, MW + 0.004, 40).rotateZ(Math.PI / 2), wrapped(ROLL.r)));
+    const k = ROLL.r / 0.028;
     const prof = [[0, 0], [0.034, 0], [0.036, 0.006], [0.03, 0.012], [0.038, 0.024], [0.041, 0.04], [0.036, 0.056], [0.022, 0.066], [0, 0.07]]
-      .map(([r, y]) => new Vector2(r, y));
-    for (const s of [-1, 1]) {
-      const knob = new Mesh(new LatheGeometry(prof, 28).rotateZ((-s * Math.PI) / 2), wood('0.66, 0.58, 0.45', 0.35, 30));
-      knob.position.x = s * (MW / 2 + 0.008);
-      this.roller.add(knob);
-    }
-    this.scene.add(this.roller);
+      .map(([r, y]) => new Vector2(r * k, y * k));
+    const knobs = [-1, 1].map((s) => new LatheGeometry(prof, 40).rotateZ((-s * Math.PI) / 2).translate(s * (MW / 2 + 0.002), 0, 0));
+    this.roller.add(new Mesh(mergeGeometries(knobs), lacquer([0.006 * k, 0.012 * k], MW / 2 + 0.002)));
+    body.add(this.roller);
     this.resize();
   }
 
@@ -596,7 +728,10 @@ export class Opening {
     this.u.uOpen.value = this.open;
     if (this.painted) this.inkIn = Math.min(1, this.reduced ? 1 : this.inkIn + dt / INK_IN_S);
     this.u.uInkIn.value = this.inkIn;
-    this.roller.position.set(0, TOP - this.open * MH - 0.03, 0.03);
+    this.roller.position.set(0, TOP - this.open * MH - ROLL.drop, ROLL.z);
+    // on arrival, a hair of sway about the nail, dying out; none once the push starts (swayAt)
+    this.hung = this.open === 1 ? this.hung + dt : 0;
+    this.hang.rotation.z = swayAt(this.hung, push, this.reduced);
     // the push: from the whole scroll to the target rect filling the screen (pushCamera)
     const pc = pushCamera(push, endRate, this.view(), this.cam.fov);
     this.cam.position.set(0, pc.cy, pc.z);

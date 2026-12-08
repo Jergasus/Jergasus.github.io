@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { INK_IN_S, pushEase, unrollStep } from './opening';
+import { INK_IN_S, SWAY_S, pushEase, swayAt, unrollStep, wallCss } from './opening';
 
 /*
  * The opening is the loader (spec §8i): the hanging scroll unrolls only as the world loads, never ahead of
@@ -88,5 +90,61 @@ describe('painting the scroll', () => {
     expect(shared.uRes.value.equals(before.res)).toBe(true);
     expect(shared.uPaperPx.value).toBe(before.pp);
     expect(shared.uRevealR.value).toBe(before.rr);
+  });
+});
+
+// Task 8: on arrival the scroll may settle with a barely perceptible sway, still and flat by the time the visitor can
+// push in (the painting's registration with the world at the hand-over is exact); none under reduced motion.
+describe('the scroll settling on its nail', () => {
+  it('sways a hair and dies out within about a second, exactly still from then on', () => {
+    let peak = 0;
+    for (let t = 0; t < SWAY_S; t += 1 / 240) peak = Math.max(peak, Math.abs(swayAt(t, 0, false)));
+    // barely perceptible: the roller, ~3 units below the nail, moves under 0.015 units (~4 px at 1440 × 900)
+    expect(peak).toBeGreaterThan(0.001);
+    expect(peak * 3.1).toBeLessThan(0.015);
+    expect(SWAY_S).toBeLessThanOrEqual(1.2);
+    for (const t of [0, SWAY_S, SWAY_S + 0.5, 60]) expect(swayAt(t, 0, false)).toBe(0);
+    // and it fades to nothing, never ends on a jump
+    expect(Math.abs(swayAt(SWAY_S - 1 / 60, 0, false))).toBeLessThan(peak * 0.01);
+  });
+
+  it('never sways under reduced motion, nor once the push has started', () => {
+    for (let t = 0; t < SWAY_S; t += 0.05) {
+      expect(swayAt(t, 0, true)).toBe(0);
+      expect(swayAt(t, 0.02, false)).toBe(0);
+      expect(swayAt(t, 1, false)).toBe(0);
+      expect(Math.abs(swayAt(t, 0.01, false))).toBeLessThanOrEqual(Math.abs(swayAt(t, 0, false)));
+    }
+  });
+});
+
+// The wall and the cue are drawn by the stylesheet before the scene's first frame (and the calm page's opening sits on
+// the same wall): its numbers are the scene's (wallCss), in its units.
+describe('the stylesheet\'s wall and cue, in step with the scene', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+  const w = wallCss();
+  const rule = (sel: string) => {
+    const i = css.indexOf(`${sel} {`);
+    expect(i, sel).toBeGreaterThan(-1);
+    return css.slice(i, css.indexOf('\n  }', i));
+  };
+
+  it('draws the wall in the scene\'s units, its pool of light where the scene\'s is, in its colours', () => {
+    const canvas = rule('.film-canvas');
+    // one unit for the canvas and the cue, set once
+    expect(css.match(/--wall-unit:[^;]*;/g)).toEqual([`--wall-unit: ${w.unit};`]);
+    expect(canvas).toContain(`calc(var(--wall-unit) * ${w.radii[0]}) calc(var(--wall-unit) * ${w.radii[1]}) at 50% calc(50% - var(--wall-unit) * ${w.light})`);
+    for (const stop of w.stops) expect(canvas).toContain(stop);
+    expect(canvas).toContain(`${w.edge};`);
+    // the veil the jump back to the start happens under, and the calm page's opening: the same wall
+    expect(rule('.film-rewind')).toContain(`background: ${w.edge};`);
+    const calm = css.slice(css.indexOf('& .beat[data-beat="foot"] {'));
+    for (const stop of [w.stops[0], w.stops[4]]) expect(calm.slice(0, 600)).toContain(stop);
+  });
+
+  it('puts the cue just under the roller, its size in the scene\'s units', () => {
+    const cue = rule('.film-cue');
+    expect(cue).toContain(`top: calc(50lvh + var(--wall-unit) * ${w.cueTop});`);
+    expect(cue).toContain(`height: calc(var(--wall-unit) * ${w.cueH});`);
   });
 });
