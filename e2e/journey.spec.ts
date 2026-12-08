@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { BEATS, JOURNEY_END, JOURNEY_VH, tunedU } from '@/content/story';
+import { CLOUD_WASH } from '@/features/film/ink/materials';
 import { CUT, SEA, SWAP, TUNNEL_IN, createInkPath, toPlaza, type InkData } from '@/features/film/ink/path';
+import { PAPER } from '@/features/film/ink/textures';
 import type { Layout } from '@/features/film/timeline';
 import { expect, test } from './fixtures';
 
@@ -396,17 +398,22 @@ test.describe('the climb\'s clouds', () => {
     expect(outside / n).toBeGreaterThan(0.85);
   });
 
-  // Review 8, I2 (owner: the clouds over the plaza showed as dark smudges): over the descent a plaza cloud only ever
-  // lightens what is behind it. The same frame with and without the clouds: no pixel darker, and the dark things under
-  // them (the pond, the roofs, the trees) lifted toward paper.
+  // Review 8, I2 and its round 2 (owner: the clouds over the plaza showed as dark smudges; and, the first complaint,
+  // "aparecen como manchas blancas"): mist is the paper. The same frame with and without the clouds: no pixel a cloud
+  // touched is brighter than the paper, none darker than a faint wash, and the dark things under them (the pond, the
+  // roofs, the trees) lifted toward paper.
   for (const [width, height] of [[1440, 900], [390, 844]] as const)
-    test(`the plaza's clouds lighten what they cover, never darken it (${width} × ${height})`, async ({ page }) => {
+    test(`the plaza's clouds veil what they cover toward paper: never white, never a dark smudge (${width} × ${height})`, async ({ page }) => {
       test.setTimeout(240_000);
       await page.setViewportSize({ width, height });
       await page.goto('/');
       await waitReady(page);
       await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
       const notes: string[] = [];
+      // the paper's brightest (textures.ts PAPER, its lighter fibres and mottle a few levels over it), per channel
+      const paperRef = PAPER.map((v) => Math.round(v * 255) + 10);
+      // the most a cloud's wash may darken (materials.ts CLOUD_WASH of paper), in levels, with a level of rounding
+      const washMax = Math.ceil(CLOUD_WASH * 255) + 2;
       // (down the journey as a visitor goes, across the cut, then into the descent as its veil has gone)
       // (the steps the flat-frame walk takes: a single long jump can leave the damped p short of its target)
       for (const u of [SWAP + tunedU(0.01), TUNNEL_IN, SEA, CUT - tunedU(0.004), CUT - tunedU(0.001), CUT + 0.0065 / JOURNEY_VH, CUT + 0.026 / JOURNEY_VH, CUT + 0.08 / JOURNEY_VH])
@@ -415,11 +422,18 @@ test.describe('the climb\'s clouds', () => {
         await settleAt(page, pAt(CUT + d / JOURNEY_VH));
         const a = await shot(page, { clouds: true, gates: true });
         const b = await shot(page, { clouds: false, gates: true });
-        let darker = 0, lighter = 0, darkUnder = 0, darkLifted = 0;
+        let white = 0, smudge = 0, lighter = 0, shown = 0, darkUnder = 0, darkLifted = 0, most = 0, least = 0;
         for (let i = 0; i < a.length; i += 3) {
           const dRgb = [a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]];
-          if (Math.min(...dRgb) < -2) darker++;
+          most = Math.max(most, ...dRgb);
+          least = Math.min(least, ...dRgb);
+          // lifted past the paper: a white blot
+          if (Math.max(...dRgb) > 2 && [0, 1, 2].some((c) => a[i + c] > paperRef[c])) white++;
+          // darker than a faint wash: a smudge
+          if (Math.min(...dRgb) < -washMax) smudge++;
           if (Math.max(...dRgb) > 4) lighter++;
+          // (over bare paper a cloud shows only as its faint wash: any change counts)
+          if (Math.max(...dRgb.map(Math.abs)) > 2) shown++;
           // a dark thing behind (the pond, a roof, a trunk): under a cloud it comes out lighter
           if (b[i] + b[i + 1] + b[i + 2] < 3 * 110 && Math.max(...dRgb) > 4) {
             darkUnder++;
@@ -427,9 +441,10 @@ test.describe('the climb\'s clouds', () => {
           }
         }
         const n = a.length / 3;
-        notes.push(`d ${d}: darker ${((100 * darker) / n).toFixed(4)} %, lighter ${((100 * lighter) / n).toFixed(2)} %, dark things under cloud ${darkUnder} px, ${darkLifted} lifted`);
-        expect(darker / n, `d ${d}: pixels a cloud made darker`).toBeLessThan(0.0001);
-        expect(lighter / n, `d ${d}: the clouds show`).toBeGreaterThan(0.002);
+        notes.push(`d ${d}: over paper ${white} px, darker than the wash ${smudge} px, lighter ${((100 * lighter) / n).toFixed(2)} %, shown ${((100 * shown) / n).toFixed(2)} %, change ${least}..+${most} levels, dark things under cloud ${darkUnder} px, ${darkLifted} lifted`);
+        expect(white, `d ${d}: pixels a cloud lifted past paper`).toBe(0);
+        expect(smudge, `d ${d}: pixels a cloud darkened past its wash`).toBe(0);
+        expect(shown / n, `d ${d}: the clouds show`).toBeGreaterThan(0.002);
         expect(darkLifted, `d ${d}`).toBe(darkUnder);
       }
       test.info().annotations.push({ type: `plaza clouds ${width} × ${height}`, description: notes.join('; ') });

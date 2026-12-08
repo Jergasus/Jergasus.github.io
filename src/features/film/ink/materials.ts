@@ -22,7 +22,7 @@ import {
   Float32BufferAttribute,
   FrontSide,
   OneFactor,
-  OneMinusSrcColorFactor,
+  OneMinusSrcAlphaFactor,
   ShaderMaterial,
   ZeroFactor,
   Vector2,
@@ -711,11 +711,26 @@ export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: 
  * slide x, z in m): thinning and sliding away from the view's axis as `uDescent` (vh after the cut) passes through it,
  * exactly as clouds.ts `plazaCloudAt` has it. They fade as the camera comes within `near` m (falling through a layer).
  *
- * A cloud only ever lightens what it covers (review 8, I2; the owner saw the old grey modelling as dark smudges): it is
- * screened, src + dst × (1 − src) with src its paper × its density, so every channel ends at or above what was behind
- * it, whatever the shader writes (materials.test pins the blend). Over the dark pond, the roofs and the trees it veils
- * them toward paper; over the paper ground it is a faint brighter mist. Its modelling is only ever less lightening.
+ * Mist is the paper (review 8, I2, and its round 2; the owner saw the old grey modelling as dark smudges, and, before,
+ * clouds that showed "como manchas blancas"): a cloud veils what it covers toward the scene's own paper (the washi the
+ * ground and sky are painted with), never past it. Drawn premultiplied over what is behind, its source the paper less a
+ * faint wash: dst × (1 − a) + a × P × (1 − w), w at most CLOUD_WASH. So it is never lighter than paper; over anything
+ * darker than paper (the pond, the roofs, the trees, the fence) it only lightens, toward paper; and over bare paper it
+ * shows only as that faint, low-frequency wash (at most CLOUD_WASH darker), so its forms read on open ground without
+ * ever reading as a smudge or a white blot. One draw call. `plazaCloudInk` is what it writes (materials.test pins it).
  */
+/** The most a plaza cloud's wash darkens bare paper (a share of it): faint, so a form reads, never a smudge. */
+export const CLOUD_WASH = 0.04;
+
+/**
+ * What a plaza cloud writes for one channel (premultiplied), its paper channel `paper`, its coverage `a` and its wash
+ * (capped at CLOUD_WASH): [colour, alpha]. The shader computes the same (plazaCloudMaterial). Pure.
+ */
+export function plazaCloudInk(paper: number, a: number, wash: number): [number, number] {
+  const w = Math.min(wash, CLOUD_WASH);
+  return [paper * (1 - w) * a, a];
+}
+
 export function plazaCloudMaterial(noise: Texture, near: [number, number] = [2.0, 9.0]) {
   return new ShaderMaterial({
     uniforms: { ...shared, uNoise: { value: noise }, uVis: { value: 1 }, uNear: { value: new Vector2(...near) }, uDescent: { value: 0 } },
@@ -743,24 +758,22 @@ export function plazaCloudMaterial(noise: Texture, near: [number, number] = [2.0
         // parting, it thins from its edges in as well as fading
         float dens = body * 1.1 + (n - 0.5) * 1.8 - (1.0 - vLeft) * 0.3;
         // (and nothing at the sheet's own edge, whatever the noise: never a straight line)
-        float a = smoothstep(0.0, 0.4, dens) * (1.0 - smoothstep(0.62, 0.98, length(e))) * vLeft * smoothstep(uNear.x, uNear.y, vDist) * uVis;
-        // its modelling, only ever as less lightening: a pale mottle where the mist thins, and its edge (most on the
-        // side away from the light) lightening less than its body, so each form keeps a soft grey underside over the
-        // dark things it veils
-        float thin = smoothstep(0.62, 0.3, n) * smoothstep(0.05, 0.5, dens);
-        float rim = (1.0 - smoothstep(0.0, 0.6, dens)) * (0.6 + 0.4 * smoothstep(-0.6, 0.6, e.y));
-        float g = 0.12 * thin + 0.35 * rim;
+        float a = smoothstep(0.0, 0.55, dens) * (1.0 - smoothstep(0.62, 0.98, length(e))) * vLeft * smoothstep(uNear.x, uNear.y, vDist) * uVis;
+        // its wash: soft and low-frequency, a little more on one side of each form (away from the light), never a rim
+        float under = smoothstep(0.35, -0.75, e.y + (n - 0.5) * 0.35);
+        float wash = ${CLOUD_WASH.toFixed(3)} * mix(0.4, 1.0, under);
         a *= 0.92;
         if (a < 0.004) discard;
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
-        // screened (src + dst × (1 − src)): it lifts what is behind toward white by its paper's share, never darker
-        gl_FragColor = vec4(P * (1.0 - g) * a, a);
+        // premultiplied toward the paper less its wash (plazaCloudInk): never past paper, never more than the wash darker
+        float w = min(wash, ${CLOUD_WASH.toFixed(3)});
+        gl_FragColor = vec4(P * (1.0 - w) * a, a);
       }`,
     transparent: true,
     depthWrite: false,
     blending: CustomBlending,
     blendSrc: OneFactor,
-    blendDst: OneMinusSrcColorFactor,
+    blendDst: OneMinusSrcAlphaFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
   });

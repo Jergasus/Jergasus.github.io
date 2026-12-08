@@ -1,6 +1,7 @@
 import { AddEquation, CustomBlending, DstAlphaFactor, DstColorFactor, MaxEquation, OneFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, SrcAlphaFactor, SrcColorFactor, Texture, ZeroFactor, type Material } from 'three';
 import { describe, expect, it } from 'vitest';
-import { inkMaterial, plazaCloudMaterial } from './materials';
+import { CLOUD_WASH, inkMaterial, plazaCloudInk, plazaCloudMaterial } from './materials';
+import { PAPER } from './textures';
 
 /** The fragment shader as compiled with a material's defines: `#ifdef X … #endif` blocks kept only when X is defined. */
 function compiled(src: string, defines: Record<string, unknown>): string {
@@ -58,24 +59,49 @@ function blended(m: Material, src: number, srcA: number, dst: number, dstA = 1):
   }
 }
 
-// Review 8, I2 (owner: the clouds over the plaza showed as dark smudges): a plaza cloud only ever lightens what it
-// covers. The blend is what guarantees it, whatever colour and alpha the shader writes: swept over every source a
-// fragment can write (the GPU clamps it to 0..1) and every background from black to paper and white, never darker.
+// Review 8, I2 and the controller's round 2 (owner: the clouds over the plaza showed as dark smudges; and, the very
+// first complaint, "aparecen como manchas blancas"): mist is the paper. A plaza cloud veils what it covers toward the
+// scene's paper, never past it: never lighter than paper, never darker over anything darker than paper, and over the
+// paper itself only a faint wash (at most CLOUD_WASH darker) so its forms read on open ground.
 describe('the plaza\'s clouds', () => {
-  it('never make a pixel darker than it was: from black to paper, for anything the shader writes', () => {
-    const m = plazaCloudMaterial(new Texture());
-    let worst = Infinity;
-    for (let dst = 0; dst <= 1 + 1e-9; dst += 1 / 255)
-      for (let src = 0; src <= 1 + 1e-9; src += 1 / 32)
-        for (let a = 0; a <= 1 + 1e-9; a += 1 / 32) worst = Math.min(worst, blended(m, src, a, dst) - dst);
-    expect(worst, 'the most a cloud changes any background (≥ 0: it never darkens)').toBeGreaterThanOrEqual(-1e-12);
+  const m = plazaCloudMaterial(new Texture());
+  /** The paper's channels (textures.ts PAPER) and the washi's brightest fibre over it. */
+  const papers = [...PAPER, 0.97];
+
+  it('write what plazaCloudInk says: the paper, the wash capped at CLOUD_WASH, premultiplied by the coverage', () => {
+    expect(m.fragmentShader).toContain(`float w = min(wash, ${CLOUD_WASH.toFixed(3)});`);
+    expect(m.fragmentShader).toContain('gl_FragColor = vec4(P * (1.0 - w) * a, a);');
+    expect(m.fragmentShader).not.toMatch(/\bg\b\s*=|1\.0 \+ g/);
+    expect(plazaCloudInk(0.9, 0.5, 1)).toEqual([0.9 * (1 - CLOUD_WASH) * 0.5, 0.5]);
   });
 
-  it('lighten the dark things under them (the pond, the roofs) toward paper, and keep what is behind them in its alpha', () => {
-    const m = plazaCloudMaterial(new Texture());
-    // a dense cloud (paper, its alpha 0.8) over the pond's dark water and a mid-grey roof
-    const paper = 0.92;
-    for (const dst of [0.08, 0.35, 0.6]) expect(blended(m, paper * 0.8, 0.8, dst)).toBeGreaterThan(dst + 0.5 * (paper - dst));
+  it('never lighter than paper, never darker over what is darker than paper, at most a faint wash over paper', () => {
+    let overPaper = -Infinity, darkening = 0;
+    for (const P of papers)
+      for (let dst = 0; dst <= P + 1e-9; dst += 1 / 255)
+        for (let a = 0; a <= 1 + 1e-9; a += 1 / 32)
+          for (const wash of [0, CLOUD_WASH / 2, CLOUD_WASH, 0.2, 1]) {
+            const [src, srcA] = plazaCloudInk(P, a, wash);
+            const out = blended(m, src, srcA, dst);
+            // (1) never lighter than paper
+            expect(out, `P ${P} dst ${dst} a ${a} wash ${wash}`).toBeLessThanOrEqual(P + 1e-12);
+            // (2) over anything darker than ~90 % of paper it only lightens
+            if (dst < 0.9 * P) expect(out).toBeGreaterThanOrEqual(dst - 1e-12);
+            // (3) and nowhere more than a 4 % wash darker
+            expect(out).toBeGreaterThanOrEqual(dst * 0.96 - 1e-12);
+            overPaper = Math.max(overPaper, out - P);
+            darkening = Math.max(darkening, (dst - out) / Math.max(dst, 1e-9));
+          }
+    expect(overPaper).toBeLessThanOrEqual(0);
+    expect(darkening).toBeLessThanOrEqual(CLOUD_WASH + 1e-12);
+  });
+
+  it('lift the dark things under them (the pond, the roofs) toward paper, and keep what is behind them in its alpha', () => {
+    const P = PAPER[1];
+    for (const dst of [0.08, 0.35, 0.6]) {
+      const [src, srcA] = plazaCloudInk(P, 0.8, CLOUD_WASH);
+      expect(blended(m, src, srcA, dst)).toBeGreaterThan(dst + 0.5 * (P - dst));
+    }
     expect(m.blendSrcAlpha).toBe(ZeroFactor);
     expect(m.blendDstAlpha).toBe(OneFactor);
   });
