@@ -35,6 +35,8 @@ const probe = (el: Locator) =>
   });
 
 export async function expectChromeHidden(page: Page, link: Locator, what: string) {
+  // (it fades out over ~100 ms as the camera leaves the plaza's rest: Task 8, point 5)
+  await expect.poll(async () => (await probe(link)).opacity, { timeout: 5000 }).toBeLessThanOrEqual(0.002);
   const p = await probe(link);
   // (unseen: at most chrome.ts CHROME_UNSEEN, under half a level of 255)
   expect(p.opacity, `${what}: unseen`).toBeLessThanOrEqual(0.002);

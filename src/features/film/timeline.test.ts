@@ -101,28 +101,31 @@ describe.each(LAYOUT_NAMES)('frameAt: the journey, then the plaza (%s)', (layout
     }
   });
 
-  // Task 6a (owner): the plaza is live as soon as the clouds have cleared the stalls, while the camera still sinks
-  // onto it: from the plaza beat (story.ts PLAZA_LIVE_VH after the cut), not only at rest after the hand-off.
-  it('the plaza is live (hub ≥ 0.5) from its beat on, while the camera still sinks onto it', () => {
-    const hub = beat('hub');
+  // Task 8, point 5 (owner: "la línea del bottom con toda la info aparece antes de haber completado el scroll en la
+  // plaza y poderte mover"): the plaza goes live, and its chrome shows, only once the arrival is complete: the descent
+  // done and the camera at rest on the hand-off view (the damped progress past the journey's end, in the hold). Task
+  // 6a had it live from the plaza beat on, ~0.6 vh of scroll before.
+  it('the plaza is live (hub ≥ 0.5) only once the arrival is complete: the camera at rest on the hand-off view', () => {
     const on = samples(1e-5, 0.5).find((p) => frameAt(p, layout).hub >= 0.5)!;
-    expect(on).toBeGreaterThanOrEqual(hub.from);
-    // within ~0.05 vh of scroll of the beat's start, and well before the hand-off
-    expect((on - hub.from) * RUN).toBeLessThan(0.05);
-    expect(on).toBeLessThan(JOURNEY_END - 0.1);
-    // the camera is still on the journey there (the descent): not yet at rest on the plaza
-    expect(frameAt(on, layout).plaza).toBe(false);
+    expect(on).toBeGreaterThanOrEqual(JOURNEY_END);
+    expect(frameAt(on, layout).plaza).toBe(true);
+    expect(frameAt(on, layout).seq).toBe(1);
+    // just inside the hold at the end of the scroll (~0.01 vh past the arrival), well before its end
+    expect((on - JOURNEY_END) * RUN).toBeLessThan(0.02);
+    expect(on).toBeLessThan(1);
     expect(frameAt(1, layout).hub).toBe(1);
-    for (const p of samples(1e-3)) if (p < hub.from) expect(frameAt(p, layout).hub, `p ${p}`).toBe(0);
+    for (const p of samples(1e-3)) if (p < JOURNEY_END) expect(frameAt(p, layout).hub, `p ${p}`).toBe(0);
+    // no longer at the plaza beat's start (Task 6a's early live plaza)
+    expect(frameAt(beat('hub').from + 0.02, layout).hub).toBe(0);
   });
 
-  it('shows the WhatsApp pill only from the plaza beat on', () => {
-    const hub = beat('hub');
-    for (const p of samples(1e-3)) {
-      const { pill } = frameAt(p, layout);
-      if (p < hub.from) expect(pill, `p ${p}`).toBe(0);
-      if (p >= hub.from + 0.012) expect(pill, `p ${p}`).toBe(1);
+  it('shows the WhatsApp pill with the plaza: only once the arrival is complete', () => {
+    for (const p of samples(1e-4)) {
+      const f = frameAt(p, layout);
+      if (p < JOURNEY_END) expect(f.pill, `p ${p}`).toBe(0);
+      expect(f.pill, `p ${p}`).toBe(f.hub);
     }
+    expect(frameAt(1, layout).pill).toBe(1);
   });
 
   it('shows the name and the scroll cue at the top, gone as the climb starts', () => {

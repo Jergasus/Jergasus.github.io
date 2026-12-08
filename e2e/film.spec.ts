@@ -151,7 +151,8 @@ test('the draw calls stay under 60 through the journey and onto the plaza', asyn
   expect(maxDrawCalls).toBeLessThan(60);
 });
 
-// The floating WhatsApp pill never interrupts the film: hidden through it, shown from the plaza on.
+// The floating WhatsApp pill never interrupts the film: hidden through it (the whole descent included), shown once the
+// arrival on the plaza is complete (Task 8, point 5).
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
@@ -172,6 +173,16 @@ for (const viewport of [
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await expect(page.locator('[data-dock]')).toHaveAttribute('inert', '', READY);
     await expectChromeHidden(page, pill, 'the pill');
+    // the whole descent, to just short of the arrival: still hidden
+    for (const share of [0.8, 0.9, 0.97]) {
+      await page.evaluate((t) => {
+        const el = document.querySelector('[data-film]')!;
+        const r = el.getBoundingClientRect();
+        window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+      }, share * JOURNEY_END);
+      await expect.poll(() => page.evaluate((t) => Math.abs(window.__film!.p - t), share * JOURNEY_END), READY).toBeLessThan(0.0005);
+      await expectChromeHidden(page, pill, `the pill at ${share * 100} % of the journey`);
+    }
     await page.goto('/#plaza');
     await waitReady(page);
     await expectChromeShown(page, pill, 'the pill');

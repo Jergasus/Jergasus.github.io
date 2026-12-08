@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { FILM_HEIGHT_VH, FIRST_CASE, beatAt, beatByAnchor, beatMid, type Beat } from '@/content/story';
 import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
+import { SETTLE, settleEase, settleMs, wantsSettle } from './arrival';
 import { connectInkCursor } from './inkCursor';
 import { connectInkWords } from './inkWords';
 
@@ -320,6 +321,87 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       window.removeEventListener('scroll', read);
       window.removeEventListener('resize', read);
       window.removeEventListener('hashchange', onHash);
+    };
+  }, []);
+
+  // The arrival's settle (arrival.ts, Task 8 point 5): a stop just short of the plaza's completed arrival is carried
+  // to the end of the journey by the film itself, calmly, and never against the visitor.
+  useEffect(() => {
+    const film = wrapper.current;
+    const hub = beatByAnchor('plaza');
+    if (!film || !hub) return;
+    let lastY = window.scrollY;
+    let dir = 0;
+    let finger = false;
+    // (a stop is the visitor's only after their own input: a wheel, a touch, a key. A jump, a deep link or any other
+    // scroll the page makes itself never settles)
+    let settled = true;
+    let timer = 0;
+    let frame = 0;
+    /** The visitor's own input: any settle under way stops at once, and the next stop may have its own. */
+    const onInput = () => {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      settled = false;
+      window.clearTimeout(timer);
+    };
+    const free = () =>
+      document.documentElement.dataset.stage === 'ready' && filmState.ready && !filmState.shop.slug && filmState.live === null && !filmState.pond.open && !filmState.frame.plaza;
+    const check = () => {
+      timer = 0;
+      if (frame || !wantsSettle({ target: filmState.target, from: hub.from, dir, finger, settled, free: free() })) return;
+      settled = true;
+      const rect = film.getBoundingClientRect();
+      const y0 = window.scrollY;
+      const y1 = scrollForProgress(1, rect.top + window.scrollY, rect.height, viewH());
+      const ms = settleMs(y1 - y0);
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = settleEase((now - t0) / ms);
+        window.scrollTo({ top: y0 + (y1 - y0) * k, behavior: 'instant' });
+        lastY = window.scrollY;
+        frame = k < 1 ? requestAnimationFrame(step) : 0;
+      };
+      frame = requestAnimationFrame(step);
+    };
+    const onScroll = () => {
+      // (the settle's own steps are not the visitor's)
+      if (frame) return;
+      const y = window.scrollY;
+      if (y !== lastY) dir = Math.sign(y - lastY);
+      lastY = y;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(check, SETTLE.pauseMs);
+    };
+    const onTouchStart = () => {
+      finger = true;
+      onInput();
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      finger = e.touches.length > 0;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(check, SETTLE.pauseMs);
+    };
+    const opts = { passive: true } as const;
+    window.addEventListener('scroll', onScroll, opts);
+    window.addEventListener('wheel', onInput, opts);
+    window.addEventListener('keydown', onInput, opts);
+    window.addEventListener('pointerdown', onInput, opts);
+    window.addEventListener('touchstart', onTouchStart, opts);
+    window.addEventListener('touchend', onTouchEnd, opts);
+    window.addEventListener('touchcancel', onTouchEnd, opts);
+    return () => {
+      window.clearTimeout(timer);
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wheel', onInput);
+      window.removeEventListener('keydown', onInput);
+      window.removeEventListener('pointerdown', onInput);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
     };
   }, []);
 

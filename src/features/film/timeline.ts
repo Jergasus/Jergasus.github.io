@@ -473,8 +473,11 @@ export function clearFrame(out: FilmFrame): FilmFrame {
 }
 const CLEAR = createFrame();
 
-/** How quickly the plaza goes live from the start of its beat (p): ~0.04 vh of scroll. */
-const HUB_RAMP = 0.01;
+/**
+ * How quickly the plaza goes live once the arrival is complete (p, from the journey's end into the hold after it):
+ * ~0.017 vh of scroll, live (hub ≥ 0.5) ~8 px past the arrival at 900 px tall.
+ */
+const HUB_RAMP = 0.004;
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
   return t * t * (3 - 2 * t);
@@ -498,11 +501,13 @@ export function frameAt(p: number, layout: Layout, out: FilmFrame = createFrame(
   out.plaza = p >= JOURNEY_END;
   // The ink world is drawn all along the journey (spec §8i), and the plaza is part of it.
   out.street = 1;
-  // The plaza is live from its beat on (Task 6a): as soon as the clouds have cleared the stalls, while the camera
-  // still sinks onto it (taps, hover, the pan laid over the sinking camera, the bar), not only at rest. The pill
-  // shows with it; the name and the cue only at the foot.
-  out.hub = beat.id === 'hub' ? smoothstep(beat.from, beat.from + HUB_RAMP, p) : 0;
-  out.pill = beat.id === 'hub' ? smoothstep(beat.from, beat.from + HUB_RAMP, p) : 0;
+  // The plaza is live once the arrival is complete (Task 8, point 5; owner: "la línea del bottom con toda la info
+  // aparece antes de haber completado el scroll en la plaza y poderte mover"): the descent done, the camera at rest on
+  // the hand-off view; its taps, hover, pan and chrome all at once, nothing looking usable before it is (Task 6a had it
+  // live from the plaza beat on, while the camera still sank). The pill shows with it; the name and the cue only at
+  // the foot.
+  out.hub = smoothstep(JOURNEY_END, JOURNEY_END + HUB_RAMP, p);
+  out.pill = out.hub;
   const foot = BEAT_FOOT_END;
   out.name = 1 - smoothstep(0.25 * foot, 0.9 * foot, p);
   // the scroll cue: gone at the first scroll (~40 px: Task 6d, item 6)

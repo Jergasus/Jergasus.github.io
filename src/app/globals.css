@@ -933,6 +933,12 @@
    * the pill and its shadow mid-motion; pointer-free while hidden) */
   html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock] {
     will-change: opacity;
+    /* (Task 8, point 5: it shows as the arrival completes, a step in the frame: the fade is the compositor's, in over
+     * ~200 ms, out over ~100 ms as the camera leaves its rest) */
+    transition: opacity 100ms var(--ease-out);
+  }
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock][data-shown] {
+    transition: opacity 200ms var(--ease-out);
   }
   /* Before the film's script runs (JavaScript on, no stage yet: FirstPaint.tsx), the pill and the hub bar are not
    * shown and not in the tab order: they are the film's, and its script places them (Task 6d, item 2, N1: the pill
@@ -1479,9 +1485,10 @@
      * a compositor change; it moves into place at once and fades in, and on the way out moves after its fade.) */
     translate: 0 calc(100% + 1rem);
     will-change: opacity, translate;
+    /* (out over ~100 ms as the camera leaves its rest on the plaza: Task 8, point 5) */
     transition:
-      opacity 200ms var(--ease-out),
-      translate 0s linear 200ms;
+      opacity 100ms var(--ease-out),
+      translate 0s linear 100ms;
   }
 
   html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
@@ -2103,9 +2110,11 @@ html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)
     display: block;
   }
 
-  /* The WhatsApp pill is always there on the calm page (the film's fade of it never applies). */
+  /* The WhatsApp pill is always there on the calm page (the film's fade of it never applies: none from its unseen
+   * state either, after a failure: Task 8, point 5). */
   & [data-dock] {
     opacity: 1 !important;
+    transition: none;
     visibility: visible;
   }
 

@@ -65,6 +65,14 @@ const centreOf = async (page: Page, index: number) => {
   return { x: (q.pts[0] + q.pts[2] + q.pts[4] + q.pts[6]) / 4, y: (q.pts[1] + q.pts[3] + q.pts[5] + q.pts[7]) / 4 };
 };
 const maxScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+/** p at a share of the journey (the journey runs over p 0 .. JOURNEY_END), and an instant scroll there. */
+const pAtJourney = (share: number) => share * JOURNEY_END;
+const scrollInstant = (page: Page, p: number) =>
+  page.evaluate((t) => {
+    const el = document.querySelector('[data-film]')!;
+    const r = el.getBoundingClientRect();
+    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+  }, p);
 
 function cameraGap(a: FilmFrame, b: FilmFrame): number {
   let worst = Math.abs(a.camera.fov - b.camera.fov) + Math.abs(a.camera.roll - b.camera.roll);
@@ -371,20 +379,22 @@ test.describe('on a phone (touch)', () => {
     await cdp.detach();
   }
 
-  // Re-review 6a-2, R-A2: while the camera still sinks onto the plaza (live, not at rest), a finger's vertical move is
-  // the page's scroll, never a plaza pan: the arrival's peek is not spent on it.
+  // Re-review 6a-2, R-A2: while the camera still sinks onto the plaza, a finger's vertical move is the page's scroll,
+  // never a plaza pan: the arrival's peek is not spent on it. (Task 8, point 5: the plaza is no longer live there at
+  // all, so the page simply scrolls the sink on.)
   test('during the sink a finger\'s move scrolls the page, never pans the plaza', async ({ page }) => {
     await page.goto('/');
     await waitReady(page);
     await scrollTo(page, 0.86);
     const at = await film(page);
-    expect(at.frame.hub).toBeGreaterThan(0.5);
+    expect(at.frame.hub).toBe(0);
     expect(at.frame.plaza).toBe(false);
     await swipe(page, { x: 200, y: 600 }, { x: 205, y: 380 }, 16);
     await page.waitForTimeout(400);
     const after = await page.evaluate(() => ({ panned: window.__film!.hub.panned, target: { ...window.__film!.hub.target } }));
     expect(after.panned).toBe(false);
     expect(after.target).toEqual(at.hub.target);
+    expect((await film(page)).target).toBeGreaterThan(at.target);
   });
 
   test('the plaza takes one-finger drags (pinch still zooms)', async ({ page }) => {
@@ -659,12 +669,11 @@ test('@webkit Shift+Tab from the pond\'s LinkedIn goes back to the plaza\'s bar'
 });
 
 // Re-review 6a-2, R-A3: a stall woken under a still cursor lets go once the page scrolls it away (the next move
-// picks again).
-test('a stall hovered during the sink lets go once the page scrolls it from under the cursor', async ({ page }) => {
+// picks again). Task 8, point 5: nothing wakes during the sink any more (the plaza is live at rest only), so the case
+// is now the camera leaving its rest under a still cursor: the page scrolled back up off the plaza.
+test('a stall hovered at rest lets go once the page scrolls the plaza from under the cursor', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await waitReady(page);
-  await scrollTo(page, 0.86);
+  await atPlaza(page);
   const q = await page.evaluate(() => {
     const all = window.__film!.hub.quads.filter((x) => x.depth > 0).map((x) => ({ i: x.index, x: (x.pts[0] + x.pts[2] + x.pts[4] + x.pts[6]) / 4, y: (x.pts[1] + x.pts[3] + x.pts[5] + x.pts[7]) / 4 }));
     return all.find((p) => p.x > 40 && p.x < innerWidth - 40 && p.y > 60 && p.y < innerHeight - 120) ?? null;
@@ -673,8 +682,8 @@ test('a stall hovered during the sink lets go once the page scrolls it from unde
   await page.mouse.move(q!.x - 2, q!.y);
   await page.mouse.move(q!.x, q!.y);
   await expect.poll(async () => (await film(page)).hub.hover).toBe(q!.i);
-  // the wheel is the page's while the camera sinks: it scrolls on toward the plaza
-  await page.mouse.wheel(0, 120);
+  // the page scrolled back up into the sink (a key, the scrollbar): the camera leaves its rest, the stall lets go
+  await scrollInstant(page, pAtJourney(0.9));
   await expect.poll(async () => (await film(page)).hub.hover).toBe(-1);
   await expect(page.locator('html')).not.toHaveAttribute('data-hub-hover', /.*/);
 });
@@ -700,37 +709,89 @@ test('the Tab after the plaza\'s bar reaches the pond\'s LinkedIn, shown over th
   expect(await page.locator('#estanque').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(14, 10, 21)');
 });
 
-// Task 6a (owner): the plaza is live early, as soon as the clouds have cleared the stalls, while the camera still
-// sinks onto it: at 85 % of the journey a stall wakes under the cursor and the bar is there; the wheel still drives
-// the sink (it is not the plaza's until the camera is at rest).
-test('at 85 % of the journey the plaza is live: a stall wakes under the cursor, the bar shows, the wheel still sinks', async ({ page }) => {
+// Task 8, point 5 (owner: "la línea del bottom con toda la info aparece antes de haber completado el scroll en la plaza y
+// poderte mover"): the plaza and its chrome go live only once the arrival is complete, the camera at rest on the
+// hand-off view (Task 6a had them live from 85 % on, while the camera still sank). Before that nothing looks or is
+// usable: the bar, the pill, a stall's wake. A stop just short of the end is carried there by the film itself.
+
+test('at 85 % of the journey the plaza is not live yet: no bar, no pill, no stall wakes; the wheel still sinks', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await waitReady(page);
-  const p = 0.85 * JOURNEY_END;
-  await page.evaluate((t) => {
-    const el = document.querySelector('[data-film]')!;
-    const r = el.getBoundingClientRect();
-    window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
-  }, p);
+  const p = pAtJourney(0.85);
+  await scrollInstant(page, p);
   await expect.poll(async () => Math.abs((await film(page)).p - p), READY).toBeLessThan(0.0005);
   const at = await film(page);
   expect(at.frame.plaza, 'still sinking onto the plaza').toBe(false);
-  expect(at.frame.hub).toBeGreaterThan(0.99);
-  await expect(page.locator('html')).toHaveAttribute('data-hub', '');
-  await expect(page.locator('[data-hub-bar]')).toHaveAttribute('data-shown', '');
-  await expect(page.locator('[data-hub-bar]')).toBeVisible();
-  await expect(page.locator('[data-whatsapp-pill]')).toBeVisible();
-  // the cursor over Le Tigre's front: it is the hovered stall, and it wakes (its glow comes up)
-  const c = await centreOf(page, TIGRE);
-  await page.mouse.move(c.x - 30, c.y - 30);
-  await page.mouse.move(c.x, c.y, { steps: 5 });
-  await expect.poll(async () => (await film(page)).hub.hover).toBe(TIGRE);
-  await expect.poll(() => page.evaluate(() => window.__film!.hub.glow), READY).toBeGreaterThan(0.3);
+  expect(at.frame.hub).toBe(0);
+  await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
+  // hidden to every way in (e2e/chrome.ts): unseen, not focusable, not clickable, not in the accessibility tree
+  await expectChromeHidden(page, page.locator('[data-hub-bar] a').first(), 'the bar');
+  await expectChromeHidden(page, page.locator('[data-whatsapp-pill]'), 'the pill');
+  // the cursor swept over the plaza's stalls (the sinking view): none wakes
+  for (const [x, y] of [[300, 300], [520, 360], [720, 450], [920, 360], [1140, 300], [720, 250]]) await page.mouse.move(x, y, { steps: 4 });
+  await page.waitForTimeout(300);
+  expect((await film(page)).hub.hover).toBe(-1);
+  expect(await page.evaluate(() => window.__film!.hub.glow)).toBe(0);
   // the wheel still drives the sink
   const before = (await film(page)).target;
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => (await film(page)).target).toBeGreaterThan(before + 0.01);
+});
+
+test('a stop at ~90 % is carried to the end by the film, which then shows the plaza\'s chrome; a scroll up hides it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitReady(page);
+  const bar = page.locator('[data-hub-bar] a').first();
+  const pill = page.locator('[data-whatsapp-pill]');
+  // into the final stretch by the visitor's own wheel, then a stop at ~90 %
+  await scrollInstant(page, pAtJourney(0.86));
+  await expect.poll(async () => Math.abs((await film(page)).p - pAtJourney(0.86)), READY).toBeLessThan(0.0005);
+  await page.mouse.move(720, 450);
+  await page.mouse.wheel(0, 150);
+  await expect.poll(async () => (await film(page)).target, READY).toBeGreaterThan(pAtJourney(0.88));
+  expect((await film(page)).target).toBeLessThan(pAtJourney(0.95));
+  // mid-descent, before the settle: hidden to every way in
+  await expectChromeHidden(page, bar, 'the bar');
+  // the film settles to the end of the scroll by itself, in well under a second after the pause
+  await expect.poll(async () => (await film(page)).target, { timeout: 3000 }).toBeGreaterThan(0.999);
+  await expect.poll(async () => (await film(page)).frame.plaza, READY).toBe(true);
+  await expectChromeShown(page, bar, 'the bar');
+  await expectChromeShown(page, pill, 'the pill');
+  await expect(page.locator('html')).toHaveAttribute('data-hub', '');
+  // the camera at rest on the hand-off view
+  const end = await film(page);
+  const pose = hubPose(end.layout, { x: 0, z: 0 });
+  for (let i = 0; i < 3; i++) expect(end.frame.camera.position[i]).toBeCloseTo(pose.position[i], 3);
+  // scrolling back up off the rest hides the chrome again (the page's own scroll: at rest the wheel pans the plaza)
+  await scrollInstant(page, pAtJourney(0.93));
+  await expect.poll(async () => (await film(page)).frame.plaza, READY).toBe(false);
+  await expect.poll(() => bar.evaluate((el) => el.closest('[data-hub-bar]')!.hasAttribute('data-shown'))).toBe(false);
+  await page.waitForTimeout(250);
+  await expectChromeHidden(page, bar, 'the bar');
+  await expectChromeHidden(page, pill, 'the pill');
+});
+
+test('new input during the settle stops it at once: the visitor leads', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitReady(page);
+  await scrollInstant(page, pAtJourney(0.86));
+  await expect.poll(async () => Math.abs((await film(page)).p - pAtJourney(0.86)), READY).toBeLessThan(0.0005);
+  await page.mouse.move(720, 450);
+  await page.mouse.wheel(0, 120);
+  // the settle starts after the pause: catch it under way, then scroll up
+  await expect.poll(async () => (await film(page)).target, { timeout: 3000, intervals: [16] }).toBeGreaterThan(pAtJourney(0.9));
+  const caught = (await film(page)).target;
+  expect(caught).toBeLessThan(0.999);
+  await page.mouse.wheel(0, -200);
+  await page.waitForTimeout(900);
+  const after = (await film(page)).target;
+  // it never went on to the end: the visitor's scroll up stands, and no settle fights it
+  expect(after).toBeLessThan(caught);
+  expect((await film(page)).frame.plaza).toBe(false);
+  await expect(page.locator('html')).not.toHaveAttribute('data-hub', /.*/);
 });
 
 test('pacing: the journey runs its length (4.26 viewport heights since Task 6a), the plaza last', async ({ page }) => {
