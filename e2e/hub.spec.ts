@@ -1295,7 +1295,7 @@ test.describe('the plaza\'s touch hint', () => {
       // the live region is in the accessibility tree before its words arrive (else they may never be announced)
       await expect(hint).toHaveText('');
       expect(await axIgnored(page, hint)).toBe(false);
-      await expect(page.locator('html')).toHaveAttribute('data-hub-rest', '', READY);
+      await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
       await expect(hint).toHaveAttribute('data-shown', '', READY);
       await expect(hint).toHaveText(COPY.es.hint);
       await expect(hint).toHaveAttribute('role', 'status');
@@ -1307,7 +1307,7 @@ test.describe('the plaza\'s touch hint', () => {
       await expect(hint).toHaveText('');
       // never again this session
       await page.reload();
-      await expect(page.locator('html')).toHaveAttribute('data-hub-rest', '', READY);
+      await expect(page.locator('html')).toHaveAttribute('data-hub', '', READY);
       await page.waitForTimeout(1500);
       await expect(hint).not.toHaveAttribute('data-shown', /.*/);
     });

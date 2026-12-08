@@ -53,13 +53,13 @@ export function connectPlazaHint(): () => void {
     window.addEventListener('pointerdown', hide, { passive: true });
     window.addEventListener('wheel', hide, { passive: true });
   };
-  // the plaza live at rest (chrome.ts sets html[data-hub-rest])
+  // the plaza live (at rest: chrome.ts sets html[data-hub] only once the arrival is complete)
   const watch = new MutationObserver(() => {
-    if (html.dataset.hubRest !== undefined && html.dataset.stage === 'ready') show();
-    else if (html.dataset.hubRest === undefined) hide();
+    if (html.dataset.hub !== undefined && html.dataset.stage === 'ready') show();
+    else if (html.dataset.hub === undefined) hide();
   });
-  watch.observe(html, { attributes: true, attributeFilter: ['data-hub-rest', 'data-stage'] });
-  if (html.dataset.hubRest !== undefined && html.dataset.stage === 'ready') show();
+  watch.observe(html, { attributes: true, attributeFilter: ['data-hub', 'data-stage'] });
+  if (html.dataset.hub !== undefined && html.dataset.stage === 'ready') show();
   return () => {
     watch.disconnect();
     hide();

@@ -648,12 +648,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       awake();
       if (press && press.id === e.pointerId) {
         if (!press.dragging && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= EXPLORE_TAP.distance) {
-          // While the camera still sinks onto the plaza a finger's move is the page's scroll, never a pan (the page
-          // keeps its touch-action until the plaza is at rest: re-review 6a-2, R-A2); a mouse still drags.
-          if (e.pointerType !== 'mouse' && !filmState.frame.plaza) {
-            press = null;
-            return;
-          }
+          // (the plaza is live only at rest, the arrival complete: a finger's move during the sink never gets here)
           press.dragging = true;
           hub.dragging = true;
           samples.length = 0;
@@ -714,9 +709,9 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
         if (!(e.target instanceof Element && e.target.closest('[data-pond-panel]'))) e.preventDefault();
         return;
       }
-      // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza. While the camera still sinks
-      // onto the plaza (live early, Task 6a) the wheel is the page's: it drives the sink.
-      if (!onPlaza() || e.ctrlKey || !filmState.frame.plaza) return;
+      // A pinch on a trackpad arrives as ctrl+wheel: it zooms the page, never the plaza. Before the plaza is live (the
+      // arrival complete) the wheel is the page's: it drives the sink.
+      if (!onPlaza() || e.ctrlKey) return;
       const unit = e.deltaMode === 1 ? LINE : e.deltaMode === 2 ? window.innerHeight : 1;
       // Shift turns a plain wheel sideways (as a page does).
       const sideways = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;

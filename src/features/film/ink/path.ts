@@ -350,7 +350,7 @@ export function atmosphere(u: number, out?: Atmosphere): Atmosphere {
   // few gates in: none at the foot, none in the scroll's painting
   a.climbClouds = u < CUT ? smooth(TUNNEL_IN + tunedU(0.004), TUNNEL_IN + tunedU(0.045), u) : 0;
   // the plaza's clouds: the camera sinks through their layers, which part as it goes, each on its own stretch of the
-  // scroll (clouds.ts), all of them out where the plaza goes live (Task 8, point 4)
+  // scroll (clouds.ts), all of them out where the plaza beat starts (Task 8, point 4)
   a.descent = u < CUT ? -1 : (u - CUT) * JOURNEY_VH;
   a.plazaClouds = u < CUT ? 0 : 1 - smooth(CUT, CUT + PLAZA_CLEAR_VH * ONE_VH, u);
   a.sky = u < CUT ? 0.4 : 0.7;

@@ -17,11 +17,11 @@ import type { FilmFrame } from './timeline';
 /**
  * The opacity of the plaza's chrome while hidden (Task 6c fix round 1, I5): unseen (under half a level of 255 on
  * any ground), inert, out of the pointer's way, but not 0: the compositor skips rastering a layer at opacity 0, and
- * its first raster on a cold cache was a frame of ~180-200 ms as the plaza came live mid-sink. Kept equal to
+ * its first raster on a cold cache was a frame of ~180-200 ms as the plaza came live (then mid-sink). Kept equal to
  * globals.css --chrome-unseen.
  */
 export const CHROME_UNSEEN = 0.002;
-const shown = { name: -1, cue: -1, pill: -1, hub: -1, aside: -1, rest: -1, explore: new Map<string, number>() };
+const shown = { name: -1, cue: -1, pill: -1, hub: -1, aside: -1, explore: new Map<string, number>() };
 
 /** The film's own explore cue (beat 4's); each story's is keyed by its stall's slug. */
 export const FILM_CUE = 'film';
@@ -73,18 +73,10 @@ export function applyChrome(frame: FilmFrame): void {
     }
   }
   shown.aside = aside;
-  // At rest on the plaza (the descent done), it also takes the page's one-finger drags and every wheel: while the
-  // camera still sinks onto it, scrolling still drives the sink (Task 6a: the plaza live early).
-  const r = h && frame.plaza ? 1 : 0;
-  if (r !== shown.rest) {
-    if (r) document.documentElement.dataset.hubRest = '';
-    else delete document.documentElement.dataset.hubRest;
-  }
   shown.name = n;
   shown.cue = c;
   shown.pill = w;
   shown.hub = h;
-  shown.rest = r;
 }
 
 /** Hands the chrome back to the page (static tier, a failed scene, leaving the home). */
@@ -100,13 +92,12 @@ export function resetChrome(): void {
     pill.setAttribute('data-shown', '');
   }
   delete document.documentElement.dataset.hub;
-  delete document.documentElement.dataset.hubRest;
   if (bar) {
     bar.inert = false;
     bar.setAttribute('data-shown', '');
     bar.removeAttribute('data-aside');
   }
-  shown.name = shown.cue = shown.pill = shown.hub = shown.aside = shown.rest = -1;
+  shown.name = shown.cue = shown.pill = shown.hub = shown.aside = -1;
   shown.explore.clear();
 }
 
@@ -116,7 +107,7 @@ export function resetChrome(): void {
  * contact block and its pill; one mid-gesture left data-explore, data-hub-hover or data-hub-drag. The story
  * (data-shop: shopStore finishReturn) and the live site (data-live: it closes on its own) end their own.
  */
-export const FILM_MODES = ['pond', 'explore', 'hub', 'hubRest', 'hubHover', 'hubDrag'] as const;
+export const FILM_MODES = ['pond', 'explore', 'hub', 'hubHover', 'hubDrag'] as const;
 export function clearFilmModes(): void {
   const data = document.documentElement.dataset;
   for (const m of FILM_MODES) delete data[m];

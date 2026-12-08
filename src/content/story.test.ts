@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { projects } from './projects';
 import es from '../../messages/es.json';
-import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH, PLAZA_LIVE_VH, SCROLL_BEATS, SECTION_VH, beatAt, beatByAnchor, beatMid, beatValues } from './story';
+import { BEATS, BEAT_VH, FEATURED, FILM_HEIGHT_VH, FIRST_CASE, JOURNEY_END, JOURNEY_MARKS, JOURNEY_VH, CLOUDS_CLEAR_VH, SCROLL_BEATS, SECTION_VH, beatAt, beatByAnchor, beatMid, beatValues } from './story';
 
 describe('the film story (spec §8i: the ink world, from the hanging scroll to the plaza)', () => {
   // The journey's beats (the hanging scroll and the push into its painting, the short climb, the cloud sea,
@@ -49,11 +49,11 @@ describe('the film story (spec §8i: the ink world, from the hanging scroll to t
     expect(1 - JOURNEY_MARKS.cut).toBeCloseTo(0.235, 2);
     // in px at 1440 × 900 (it was ~2,870 px): about 900
     expect(descent * 900).toBeLessThan(1000);
-    // the plaza goes live 0.32 vh after the cut, as the clouds clear the stalls
-    expect(vh(JOURNEY_MARKS.plaza - JOURNEY_MARKS.cut)).toBeCloseTo(PLAZA_LIVE_VH, 9);
+    // the plaza beat starts 0.32 vh after the cut, as the clouds clear the stalls
+    expect(vh(JOURNEY_MARKS.plaza - JOURNEY_MARKS.cut)).toBeCloseTo(CLOUDS_CLEAR_VH, 9);
     const v = (from: number, to: number) => (to - from) * JOURNEY_VH;
     expect(BEAT_VH.climb).toBeCloseTo(v(JOURNEY_MARKS.swap, JOURNEY_MARKS.sea), 9);
-    expect(BEAT_VH.descent).toBeCloseTo(PLAZA_LIVE_VH, 9);
+    expect(BEAT_VH.descent).toBeCloseTo(CLOUDS_CLEAR_VH, 9);
     expect(BEAT_VH.hub - v(JOURNEY_MARKS.plaza, 1)).toBeGreaterThan(0);
     expect(BEAT_VH.hub - v(JOURNEY_MARKS.plaza, 1)).toBeLessThan(0.1);
     const run = FILM_HEIGHT_VH - 1;

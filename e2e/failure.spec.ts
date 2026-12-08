@@ -10,7 +10,7 @@ import { expect, test } from './fixtures';
 
 test.describe.configure({ timeout: 120_000 });
 const READY = { timeout: 60_000 };
-const MODES = ['data-pond', 'data-explore', 'data-hub', 'data-hub-rest', 'data-hub-hover', 'data-hub-drag', 'data-shop', 'data-live'];
+const MODES = ['data-pond', 'data-explore', 'data-hub', 'data-hub-hover', 'data-hub-drag', 'data-shop', 'data-live'];
 const fail = (page: Page) => page.evaluate(() => ((window as Window & { __filmThrow?: boolean }).__filmThrow = true));
 
 async function atPlaza(page: Page) {

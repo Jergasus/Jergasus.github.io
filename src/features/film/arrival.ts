@@ -4,7 +4,7 @@
  * view but the descent not quite done would be left just short of it, nothing usable. When the scroll stops there, the
  * film completes the last stretch by itself: after a short pause in input, an eased scroll to the end of the journey.
  *
- * - Only in the final stretch: from the plaza beat (the clouds cleared, story.ts PLAZA_LIVE_VH after the cut, so the
+ * - Only in the final stretch: from the plaza beat (the clouds cleared, story.ts CLOUDS_CLEAR_VH after the cut, so the
  *   hidden cut is never crossed by it) to the end of the scroll.
  * - Only after the visitor's own stop going down (their wheel, touch or keys: never a jump or a deep link), never against
  *   a scroll upward, never while a finger is down, once per stop.

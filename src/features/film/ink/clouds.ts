@@ -1,6 +1,6 @@
 import { Box3, Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { reseed, rnd } from './brushwork';
-import { PLAZA_LIVE_VH } from '@/content/story';
+import { CLOUDS_CLEAR_VH } from '@/content/story';
 import type { InkData } from './path';
 
 /*
@@ -178,12 +178,12 @@ export function climbClouds(data: InkData, shape: GateShape, boxes: readonly Box
  * - each form thins and slides away from the axis on its own long ramp tied to the scroll (never under PART_MIN_VH of
  *   it), the centre first, the outer ring last, so the sky empties gradually onto the plaza's middle;
  * - the camera's own fall through them does the rest (parallax by depth); no drift of their own;
- * - every form is out by PLAZA_CLEAR_VH after the cut, where the plaza goes live.
+ * - every form is out by PLAZA_CLEAR_VH after the cut, where the plaza beat starts (the plaza in view).
  * `plazaCloudAt` is the schedule; materials.ts `plazaCloudMaterial` draws the same on the GPU (keep them in step).
  */
 
-/** Every plaza cloud is out this far (vh of scroll) after the cut: where the plaza goes live. */
-export const PLAZA_CLEAR_VH = PLAZA_LIVE_VH;
+/** Every plaza cloud is out this far (vh of scroll) after the cut: where the plaza beat starts (story.ts CLOUDS_CLEAR_VH). */
+export const PLAZA_CLEAR_VH = CLOUDS_CLEAR_VH;
 /** The shortest a cloud's parting may be (vh of scroll): 150 px at 900 px tall. */
 export const PART_MIN_VH = 150 / 900;
 

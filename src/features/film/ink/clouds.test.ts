@@ -117,8 +117,8 @@ describe('the climb\'s clouds', () => {
  * Task 8, point 4 (owner: "cuando bajas por las nubes hay un momento antes de llegar a la plaza que las nubes aparecen
  * y desaparecen y se mueven de forma extraña"): the plaza's clouds part once, calmly. Each form thins and slides away
  * on its own long ramp of the scroll (never a pop), they lie across the whole view in several layers (never one
- * clump), they never turn with the camera (flat in the world, materials.ts), and every one is out where the plaza goes
- * live.
+ * clump), they never turn with the camera (flat in the world, materials.ts), and every one is out where the plaza beat
+ * starts.
  */
 describe('the plaza\'s clouds, parting over the descent', () => {
   const raw = JSON.parse(readFileSync(resolve(process.cwd(), 'public/film/ink/data.json'), 'utf8')) as InkData;
@@ -149,7 +149,7 @@ describe('the plaza\'s clouds, parting over the descent', () => {
     const floor = plazaCloudFloor(groundAt, sprites, data.camphor);
     sets = layouts.map(({ layout, w, h }) => ({ layout, w, h, clouds: plazaClouds(path.above(layout), path.pose(1, layout).target, floor) }));
   });
-  it('are dense at the cut (under the whole veil) and all out where the plaza goes live, and after', () => {
+  it('are dense at the cut (under the whole veil) and all out where the plaza beat starts, and after', () => {
     expect(PLAZA_CLEAR_VH).toBeCloseTo((JOURNEY_MARKS.plaza - CUT) * JOURNEY_VH, 9);
     expect(atmosphere(CUT).veil).toBe(1);
     for (const { clouds } of sets) {
@@ -183,7 +183,7 @@ describe('the plaza\'s clouds, parting over the descent', () => {
     for (const { clouds } of sets) {
       const shown = (d: number) => clouds.reduce((s, c) => s + plazaCloudAt(c, d).alpha, 0) / clouds.length;
       // never more than ~a quarter of the whole cloud gone in any 30 px of scroll (all of it must go within the ~280 px from
-      // the cut to the plaza going live, each form over 150 px or more: with the starts spread evenly and each form held
+      // the cut to the plaza beat, each form over 150 px or more: with the starts spread evenly and each form held
       // a little before it lets go, their overlap peaks at ~0.25)
       for (let d = 0; d < PLAZA_CLEAR_VH; d += PX) expect(shown(d) - shown(d + 30 * PX), `d ${d.toFixed(3)}`).toBeLessThan(0.3);
       const starts = new Set(clouds.map((c) => Math.round(c.from * 100)));

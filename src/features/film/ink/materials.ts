@@ -656,15 +656,15 @@ float mistField(vec2 p){
  * Clouds that live in the world (Task 5d): camera-facing cards, each a band of mist — a soft mass whose edge
  * is eroded by the noise (wet into the paper, never a drawn outline), paper-white, with only a faint grey wash
  * on its underside. Each card's own noise drifts slowly sideways. They fade as the camera comes within `near`
- * (nothing clips against the lens) and sink into the cloud sea with distance. `uPart` (0..1) parts them: each
- * drifts sideways, away from the middle of the view, thinning as it goes (the plaza's clouds, over the descent).
+ * (nothing clips against the lens) and sink into the cloud sea with distance. (The plaza's clouds have their own:
+ * plazaCloudMaterial.)
  */
 export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: { near?: [number, number]; drift?: number } = {}) {
   return new ShaderMaterial({
-    uniforms: { ...shared, uNoise: { value: noise }, uVis: { value: 1 }, uNear: { value: new Vector2(...near) }, uDrift: { value: drift }, uPart: { value: 0 } },
+    uniforms: { ...shared, uNoise: { value: noise }, uVis: { value: 1 }, uNear: { value: new Vector2(...near) }, uDrift: { value: drift } },
     vertexShader: /* glsl */ `
       attribute vec3 iPos; attribute vec2 iSize; attribute float iK, iSoft;
-      uniform float uTime, uDrift, uPart;
+      uniform float uTime, uDrift;
       varying vec2 vUv; varying float vK, vDist, vSoft, vAsp;
       void main(){
         // a slow drift, never further than uDrift (clouds.ts keeps that much more clear of the gates)
@@ -672,15 +672,12 @@ export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: 
         vec3 toCam = cameraPosition - c;
         vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
         vec3 up = normalize(cross(toCam, right));
-        // parting: sideways, away from the view's middle, further for the nearer and the lighter
-        float side = dot(c - cameraPosition, right) < 0.0 ? 1.0 : -1.0;
-        c -= right * side * uPart * uPart * (8.0 + 14.0 * iK) * (0.5 + 0.5 * iSize.x / 10.0);
         vec3 w = c + right * position.x * iSize.x + up * position.y * iSize.y;
         vUv = uv; vK = iK; vSoft = iSoft; vAsp = iSize.x / iSize.y; vDist = distance(w, cameraPosition);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uPaper; uniform vec3 uInk, uFogUp; uniform float uPaperPx, uVis, uPart, uTime; uniform vec2 uNear;
+      uniform sampler2D uPaper; uniform vec3 uInk, uFogUp; uniform float uPaperPx, uVis, uTime; uniform vec2 uNear;
       ${MIST_GLSL}
       varying vec2 vUv; varying float vK, vDist, vSoft, vAsp;
       void main(){
@@ -689,7 +686,7 @@ export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: 
         vec2 np = vec2(vUv.x * vAsp * 0.55, vUv.y) * 0.42 + vK * vec2(7.31, 3.17) + vec2(uTime * 0.006, 0.0);
         float n = mistField(np);
         float body = 1.0 - length(e);
-        float dens = body * 1.2 + (n - 0.48) * 1.35 - uPart * 0.55 - vSoft * 0.2;
+        float dens = body * 1.2 + (n - 0.48) * 1.35 - vSoft * 0.2;
         float a = smoothstep(0.0, 0.45, dens);
         // only the underside takes a faint grey wash
         float under = smoothstep(0.2, -0.75, e.y + (n - 0.5) * 0.7);
