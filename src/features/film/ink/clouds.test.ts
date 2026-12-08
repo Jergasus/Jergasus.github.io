@@ -7,8 +7,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { JOURNEY_MARKS, JOURNEY_VH } from '@/content/story';
 import { coverFov } from '../hub';
-import { heightField } from './grove';
-import { CLOUD_CLEAR, PART_MIN_VH, floorOf, PLAZA_CLEAR_VH, toriiKind, clearance, climbClouds, gateBoxes, measureGate, plazaCloudAt, plazaClouds, type Card, type GateShape, type PlazaCloud } from './clouds';
+import { flat } from './flat';
+import { camphorBlots, groveRows, heightField, sinkPond } from './grove';
+import { CLOUD_CLEAR, PART_MIN_VH, plazaCloudFloor, PLAZA_CLEAR_VH, toriiKind, clearance, climbClouds, gateBoxes, measureGate, plazaCloudAt, plazaClouds, type Card, type GateShape, type PlazaCloud } from './clouds';
 import { CUT, SEA, SWAP, atmosphere, createInkPath, toPlaza, type InkData } from './path';
 
 /*
@@ -125,14 +126,10 @@ describe('the plaza\'s clouds, parting over the descent', () => {
     { layout: 'desktop', w: 1440, h: 900 },
     { layout: 'mobile', w: 390, h: 844 },
   ] as const;
-  /** The ground and what stands on it (the trees' tops and crowns, the camphor's), as world.ts gives plazaClouds. */
-  const tops = (): [number, number, number, number][] => {
-    const out: [number, number, number, number][] = data.trees.map(([x, y, z, th, r, k]) => [x, z, y + th * 1.05, r * (k ? 1.25 : 0.8)]);
-    if (data.camphor) out.push([data.camphor.p[0], data.camphor.p[2], data.camphor.p[1] + data.camphor.h * 1.05, data.camphor.r * 1.15]);
-    return out;
-  };
   let sets: { layout: 'desktop' | 'mobile'; w: number; h: number; clouds: PlazaCloud[] }[] = [];
   let groundAt: (x: number, z: number) => number = () => 0;
+  /** What stands on the ground as world.ts draws it: every tree sprite (the grove's and the camphor's blots). */
+  let sprites: number[][] = [];
   /** One pixel of scroll at 1440 × 900 (900 px a viewport height), in vh. */
   const PX = 1 / 900;
   beforeAll(async () => {
@@ -142,13 +139,14 @@ describe('the plaza\'s clouds, parting over the descent', () => {
     glb.scene.traverse((o) => {
       if ((o as Mesh).isMesh && /^terrain/.test(o.parent?.name || o.name)) terrain = o as Mesh;
     });
-    terrain!.updateWorldMatrix(true, false);
-    const src = terrain!.geometry.attributes.position;
+    // the shipped ground, as world.ts builds it: the terrain in the plaza's coordinates, sunk under the pond
     const [ox, oy, oz] = raw.plazaCentre;
-    const v = new Vector3();
-    const pts = Array.from({ length: src.count }, (_, i) => v.fromBufferAttribute(src, i).applyMatrix4(terrain!.matrixWorld).toArray());
-    groundAt = heightField({ count: pts.length, getX: (i) => pts[i][0] - ox, getY: (i) => pts[i][1] - oy, getZ: (i) => pts[i][2] - oz });
-    const floor = floorOf(groundAt, tops());
+    const ground = flat(terrain!, [-ox, -oy, -oz]);
+    sinkPond(ground.attributes.position as BufferAttribute, data.pond.c);
+    groundAt = heightField(ground.attributes.position as BufferAttribute);
+    // what stands on it, and the clouds over it: the same calls, with the same inputs, as world.ts and FilmScene.tsx
+    sprites = [...groveRows(data.trees, groundAt).rows, ...(data.camphor ? camphorBlots(data.camphor) : [])];
+    const floor = plazaCloudFloor(groundAt, sprites, data.camphor);
     sets = layouts.map(({ layout, w, h }) => ({ layout, w, h, clouds: plazaClouds(path.above(layout), path.pose(1, layout).target, floor) }));
   });
   it('are dense at the cut (under the whole veil) and all out where the plaza goes live, and after', () => {
@@ -246,19 +244,26 @@ describe('the plaza\'s clouds, parting over the descent', () => {
 
 
 
-  it('float clear of the ground, the trees and the camphor wherever they slide (never cut by a hill or a roof)', () => {
-    const all = tops();
+  // (review 8, I1: world.ts built them with no floor at all, so 17 shipped forms on a wide view came within 4 m of the
+  // ground or a crown, as close as 0.34 m; this runs on exactly the shipped set)
+  it('float clear of the ground, the trees and the camphor wherever they slide (never cut by a hill or a crown)', () => {
+    /** Every drawn tree as a box (x, z, its top, its half-width), and the camphor's own body. */
+    const all = sprites.map(([x, y, z, h, r]) => [x, z, y + h, r]);
+    if (data.camphor) all.push([data.camphor.p[0], data.camphor.p[2], data.camphor.p[1] + data.camphor.h * 1.05, data.camphor.r * 1.15]);
     const lowest = (c: PlazaCloud, x: number, z: number) => {
       let top = -Infinity;
-      for (const [fx, fz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0, 0]]) top = Math.max(top, groundAt(x + fx * c.w, z + fz * c.d));
+      for (let fx = -0.5; fx <= 0.5; fx += 0.125) for (let fz = -0.5; fz <= 0.5; fz += 0.125) top = Math.max(top, groundAt(x + fx * c.w, z + fz * c.d));
       for (const [tx, tz, ty, r] of all) if (Math.abs(tx - x) < c.w / 2 + r && Math.abs(tz - z) < c.d / 2 + r) top = Math.max(top, ty);
       return c.y - top;
     };
-    for (const { clouds } of sets)
+    for (const { clouds } of sets) {
+      let least = Infinity;
       for (const c of clouds)
-        for (const d of [0, (c.from + c.to) / 2, c.to]) {
-          const s = plazaCloudAt(c, d);
-          expect(lowest(c, s.x, s.z), `cloud at ${c.x.toFixed(1)},${c.y.toFixed(1)},${c.z.toFixed(1)}`).toBeGreaterThan(3);
+        for (let k = 0; k <= 8; k++) {
+          const s = plazaCloudAt(c, c.from + ((c.to - c.from) * k) / 8);
+          least = Math.min(least, lowest(c, s.x, s.z));
         }
+      expect(least, 'the least clearance of any shipped form, anywhere on its slide (m)').toBeGreaterThan(3);
+    }
   });
 });

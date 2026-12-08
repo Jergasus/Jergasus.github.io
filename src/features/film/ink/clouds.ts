@@ -232,7 +232,7 @@ const CLEAR_ABOVE = 4;
  * from the middle out (the middle's under the veil, the edges' last), each sliding straight away from the axis; all
  * end by PLAZA_CLEAR_VH. Ordered by weight: a lighter tier may draw only the first ones. Deterministic.
  */
-export function plazaClouds(start: readonly number[], target: readonly number[], floor: (x: number, z: number) => number = () => -Infinity): PlazaCloud[] {
+export function plazaClouds(start: readonly number[], target: readonly number[], floor: (x: number, z: number) => number): PlazaCloud[] {
   reseed(83);
   const [sx, sy, sz] = start;
   const [tx, ty, tz] = target;
@@ -297,4 +297,15 @@ export function floorOf(groundAt: (x: number, z: number) => number, tops: readon
     for (const [tx, tz, top, r] of tops) if (top > h && Math.hypot(tx - x, tz - z) < r + 3) h = top;
     return h;
   };
+}
+
+/**
+ * The plaza clouds' floor as the world stands (review 8, I1: world.ts gave them none): the shipped ground, every tree
+ * sprite as drawn (x, y, z, its height and half-width: the grove's and the camphor's blots) and the camphor's own body.
+ * world.ts and the tests build the clouds over it with the same inputs. Pure.
+ */
+export function plazaCloudFloor(groundAt: (x: number, z: number) => number, sprites: readonly (readonly number[])[], camphor?: { p: readonly number[]; h: number; r: number }): (x: number, z: number) => number {
+  const tops: [number, number, number, number][] = sprites.map(([x, y, z, h, r]) => [x, z, y + h, r]);
+  if (camphor) tops.push([camphor.p[0], camphor.p[2], camphor.p[1] + camphor.h * 1.05, camphor.r * 1.15]);
+  return floorOf(groundAt, tops);
 }

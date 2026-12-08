@@ -236,3 +236,46 @@ export function balanceGrove(trees: readonly TreeRow[], keep: Keep, views: reado
   }
   return out;
 }
+
+/**
+ * The world's ground sunk under the pond (the hill remesh is flat at the plaza), in place: 2 m within 7.5 m of the
+ * pond's centre. world.ts draws it so; the grove and the plaza's clouds stand on it.
+ */
+export function sinkPond(p: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number; setY(i: number, y: number): unknown }, c: readonly number[]): void {
+  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - c[0], p.getZ(i) - c[2]) < 7.5) p.setY(i, p.getY(i) - 2.0);
+}
+
+/**
+ * The trees as world.ts draws them, from the export's rows on the shipped ground: each with its export variant, the
+ * foot cleared (clearFoot), the plaza's grove balanced (balanceGrove). `grove` is that list; `rows` the sprites drawn
+ * from it: x, y, z, the drawn height and half-width, kind, variant (-1: drawn at random), then its two tones near the
+ * plaza (desktop's, phone's) or its set tone. Pure.
+ */
+export function groveRows(trees: readonly (readonly number[])[], groundAt: (x: number, z: number) => number): { grove: TreeRow[]; rows: number[][] } {
+  const views = [groveView('desktop'), groveView('mobile')];
+  // each exported tree keeps the brush variant the approved painting and climb drew it with (exportVariants)
+  const variants = exportVariants(trees.length);
+  const exported = trees.map(([x, y, z, h, r, kind], i): TreeRow => [x, y, z, h, r, kind, variants[i]]);
+  // the foot of the climb cleared right of the big gate (Task 8, clearFoot): one hero cedar, one paler behind it
+  const grove = balanceGrove(clearFoot(exported, groundAt), GROVE_KEEP, views, groundAt);
+  // (review 5e, I2 and M5: the tone by depth is the plaza's only, one for each view, the phone's from the phone's;
+  // the climb's trees keep their 5d tone)
+  const rows = grove.map(([x, y, z, h, r, kind, variant, tone]): number[] => {
+    const t: TreeRow = [x, y, z, h, r, kind];
+    const row = [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind, variant ?? -1];
+    return nearPlaza(t) ? [...row, groveTone(t, views[0]), groveTone(t, views[1])] : tone !== undefined ? [...row, tone, tone] : row;
+  });
+  return { grove, rows };
+}
+
+/** The sacred camphor's canopy: nine broadleaf blots (sprite rows, kind 2) round its trunk. Deterministic. */
+export function camphorBlots(c: { p: readonly number[]; h: number; r: number }): number[][] {
+  reseed(23);
+  const blots: number[][] = [];
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2 + rnd() * 0.5;
+    const d = (k === 0 ? 0 : 0.45 + rnd() * 0.35) * c.r * 1.1;
+    blots.push([c.p[0] + Math.cos(a) * d, c.p[1] + c.h * (0.3 + rnd() * 0.1), c.p[2] + Math.sin(a) * d * 0.7 + 1.5, c.h * (0.42 + rnd() * 0.1), c.r * (0.85 + rnd() * 0.3), 2]);
+  }
+  return blots;
+}

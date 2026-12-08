@@ -48,9 +48,10 @@ import { NOISE2_GLSL } from './noise';
 import { INK_SIZES, loadShare, type InkFile } from './sizes';
 import { weld } from './weld';
 import { drawShown, glowShown } from '../wake';
-import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, plazaClouds as plazaCloudCards, toriiKind, toriiMatrix, type PlazaCloud } from './clouds';
+import { CLOUD_DRIFT, climbClouds as climbCloudCards, gateBoxes, measureGate, plazaCloudFloor, plazaClouds as plazaCloudCards, toriiKind, toriiMatrix, type PlazaCloud } from './clouds';
 import { toPlaza, type Atmosphere, type InkData, type V3 } from './path';
-import { GROVE_KEEP, balanceGrove, clearFoot, exportVariants, groveTone, groveView, heightField, nearPlaza, type TreeRow } from './grove';
+import { camphorBlots, groveRows, heightField, sinkPond, type TreeRow } from './grove';
+import { flat } from './flat';
 import { TREE_ATLAS } from './brushwork';
 import { brush, mistNoise, reseed, rnd, splat, treeAtlas } from './textures';
 
@@ -60,23 +61,6 @@ export const INK_BASE = '/film/ink';
 const VERMILION: V3 = [0.83, 0.25, 0.13];
 const BLACK_LACQUER = 0.78;
 
-/** A world-space float copy of a (possibly quantised) glTF mesh geometry, moved by `shift` (the plaza's coordinates). */
-function flat(mesh: Mesh, shift: V3 = [0, 0, 0]) {
-  mesh.updateWorldMatrix(true, false);
-  const g = new BufferGeometry();
-  const src = mesh.geometry;
-  for (const name of ['position', 'normal', 'uv']) {
-    const a = src.attributes[name];
-    if (!a) continue;
-    const arr = new Float32Array(a.count * a.itemSize);
-    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) arr[i * a.itemSize + k] = a.getComponent(i, k);
-    g.setAttribute(name, new BufferAttribute(arr, a.itemSize));
-  }
-  if (src.index) g.setIndex(Array.from(src.index.array as ArrayLike<number>));
-  g.applyMatrix4(mesh.matrixWorld);
-  g.translate(...shift);
-  return g;
-}
 
 /** Smooth normals on welded positions: the hull swells as one skin, with no gaps at hard edges. */
 function hullGeometry(g: BufferGeometry) {
@@ -300,12 +284,8 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   const hull = hullMaterial({ px: 2.4, lift: true }); // the stalls' contour: it lifts with a woken stall (Task 5e)
   const hullThin = hullMaterial({ px: 1.4, dark: 0.8 });
   const terrain = flat(byName.terrain, shift);
-  {
-    // the hill remesh is flat at the plaza: sink it under the pond
-    const C = data.pond.c;
-    const tp = terrain.attributes.position;
-    for (let i = 0; i < tp.count; i++) if (Math.hypot(tp.getX(i) - C[0], tp.getZ(i) - C[2]) < 7.5) tp.setY(i, tp.getY(i) - 2.0);
-  }
+  // the hill remesh is flat at the plaza: sink it under the pond
+  sinkPond(terrain.attributes.position as BufferAttribute, data.pond.c);
   both(g, terrain, inkMaterial({ tone: 0.02, shade: 0.3, hole: true, ground: true }), null);
   await idle();
   both(g, flat(byName.stairs, shift), inkMaterial({ tone: 0.0, shade: 0.15, stone: true }), hullThin); // stones: line and a light wash (Task 5d)
@@ -419,20 +399,8 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
   // the grove (Task 5e, grove.ts): the export's trees, balanced on both sides of the plaza's view and kept out of
   // what must stay in view, each toned by depth (near wet black, a mid row, a far pale wash)
   const groundAt = heightField(terrain.attributes.position as BufferAttribute);
-  const views = [groveView('desktop'), groveView('mobile')];
-  // each exported tree keeps the brush variant the approved painting and climb drew it with (exportVariants)
-  const variants = exportVariants(data.trees.length);
-  const exported = (data.trees as TreeRow[]).map(([x, y, z, h, r, kind], i): TreeRow => [x, y, z, h, r, kind, variants[i]]);
-  // the foot of the climb cleared right of the big gate (Task 8, grove.ts clearFoot): one hero cedar, one paler behind it
-  const grove = balanceGrove(clearFoot(exported, groundAt), GROVE_KEEP, views, groundAt);
-  // (review 5e, I2 and M5: the tone by depth is the plaza's only, one for each view, the phone's from the phone's;
-  // the climb's trees keep their 5d tone)
-  // (a row: x, y, z, height, radius, kind, variant (-1: drawn at random), then its two tones near the plaza)
-  const treeRows = grove.map(([x, y, z, h, r, kind, variant, tone]): number[] => {
-    const t: TreeRow = [x, y, z, h, r, kind];
-    const row = [x, y, z, h * (kind ? 1.0 : 1.05), r * (kind ? 1.25 : 0.8), kind, variant ?? -1];
-    return nearPlaza(t) ? [...row, groveTone(t, views[0]), groveTone(t, views[1])] : tone !== undefined ? [...row, tone, tone] : row;
-  });
+  // (each with its export variant, the foot cleared right of the big gate, the plaza's grove balanced: grove.ts groveRows)
+  const { grove, rows: treeRows } = groveRows(data.trees, groundAt);
   // the ground's canopy shade under them (soft, filtered: no texels), and the noise its dapples break into
   const canopy = canopyShade(grove);
   shared.uCanopy.value = canopy.texture;
@@ -450,15 +418,11 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       inkMaterial({ tone: 0.05, shade: 0.35 }),
     );
     g.add(rope);
-    reseed(23);
-    const blots: number[][] = [];
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2 + rnd() * 0.5;
-      const d = (k === 0 ? 0 : 0.45 + rnd() * 0.35) * c.r * 1.1;
-      blots.push([c.p[0] + Math.cos(a) * d, c.p[1] + c.h * (0.3 + rnd() * 0.1), c.p[2] + Math.sin(a) * d * 0.7 + 1.5, c.h * (0.42 + rnd() * 0.1), c.r * (0.85 + rnd() * 0.3), 2]);
-    }
-    g.add(treeSprites(blots, atlas));
+    g.add(treeSprites(camphorBlots(c), atlas));
   }
+  // the plaza clouds' floor: the ground and everything drawn standing on it (review 8, I1; clouds.test builds the
+  // clouds over the same floor, from the same calls)
+  const cloudFloor = plazaCloudFloor(groundAt, [...treeRows, ...(data.camphor ? camphorBlots(data.camphor) : [])], data.camphor);
   // the brush strokes
   const strokes = new Mesh(strokeGeometry(data.lines), strokeMaterial(brush(), { px: 4.2 }));
   strokes.frustumCulled = false;
@@ -608,7 +572,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
     },
     addPlazaClouds(start, target) {
       if (plazaClouds) return;
-      const cards = plazaCloudCards(start, target);
+      const cards = plazaCloudCards(start, target, cloudFloor);
       plazaCloudCount = cards.length;
       plazaClouds = plazaCloudSheets(cards, cloudTex);
       if (lite) (plazaClouds.geometry as InstancedBufferGeometry).instanceCount = Math.ceil(plazaCloudCount * 0.6);
