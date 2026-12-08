@@ -203,20 +203,24 @@ export function rollerBox() {
   };
 }
 
-/** The arrival's settle (s): the scroll sways a hair about its nail once unrolled, still well before this. */
+/** The arrival's settle (s): the scroll sways a hair about its nail once unrolled, still from this on. */
 export const SWAY_S = 1.1;
 
 /**
  * The hanging scroll's sway about its nail (rad) t s after it finished unrolling: a barely perceptible swing (the
- * roller's ~3 px at 1440 px) dying out in about a second, exactly 0 from SWAY_S on, under reduced motion, and as soon
- * as the push into the painting starts (the painting's registration with the world is exact). Pure.
+ * roller's ~3 px at 1440 px) dying out in about a second, exactly 0 from SWAY_S on and under reduced motion. It is over
+ * by time before any push (the film is ready only once the scroll hangs still: hangsStill), and exactly 0 at any push
+ * (the painting's registration with the world is exact). Pure.
  */
 export function swayAt(t: number, push: number, reduced: boolean): number {
-  if (reduced || t <= 0 || t >= SWAY_S || push >= 0.02) return 0;
-  const k = push / 0.02;
-  const fade = 1 - k * k * (3 - 2 * k);
+  if (reduced || t <= 0 || t >= SWAY_S || push > 0) return 0;
   const end = 1 - (t / SWAY_S) ** 2;
-  return 0.0042 * Math.exp(-t / 0.34) * Math.sin((2 * Math.PI * t) / 0.82) * end * end * fade;
+  return 0.0042 * Math.exp(-t / 0.34) * Math.sin((2 * Math.PI * t) / 0.82) * end * end;
+}
+
+/** Whether the scroll hangs still: fully open, its arrival's sway over (at once under reduced motion). Pure. */
+export function hangsStill(open: number, hung: number, reduced: boolean): boolean {
+  return open === 1 && (reduced || hung >= SWAY_S);
 }
 
 /** The wall's plaster: a soft mottle and faint trowel sweeps (value noise, 0..1). */
@@ -281,6 +285,13 @@ export class Opening {
   private readonly hang = new Group();
   /** How long the scroll has hung fully open (s): the sway's clock. */
   private hung = 0;
+  private stilled: () => void = () => undefined;
+  /** Resolves once the scroll hangs still (hangsStill): the film reports ready no sooner, so no push meets its sway. */
+  readonly still = new Promise<void>((done) => (this.stilled = done));
+  /** The scroll's sway about its nail now (rad). */
+  get sway() {
+    return this.hang.rotation.z;
+  }
   private readonly owned: { dispose(): void }[] = [];
   /** The painting as the scroll samples it (mipmapped, kept), and the copy pass from the multisampled one. */
   private readonly painting = new WebGLRenderTarget(PAINT_W, PAINT_H, {
@@ -749,9 +760,10 @@ export class Opening {
     if (this.painted) this.inkIn = Math.min(1, this.reduced ? 1 : this.inkIn + dt / INK_IN_S);
     this.u.uInkIn.value = this.inkIn;
     this.roller.position.set(0, TOP - this.open * MH - ROLL.drop, ROLL.z);
-    // on arrival, a hair of sway about the nail, dying out; none once the push starts (swayAt)
+    // on arrival, a hair of sway about the nail, dying out, over before the film is ready (swayAt, hangsStill)
     this.hung = this.open === 1 ? this.hung + dt : 0;
     this.hang.rotation.z = swayAt(this.hung, push, this.reduced);
+    if (hangsStill(this.open, this.hung, this.reduced)) this.stilled();
     // the push: from the whole scroll to the target rect filling the screen (pushCamera)
     const pc = pushCamera(push, endRate, this.view(), this.cam.fov);
     this.cam.position.set(0, pc.cy, pc.z);

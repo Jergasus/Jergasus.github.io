@@ -251,6 +251,9 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // and once every object of the world has been drawn once, while the scroll still hangs (warmUp)
       await warmUp();
       if (disposed) return;
+      // and once the scroll hangs still: its arrival's sway over before the visitor can push in (review 8, m2)
+      await opening.still;
+      if (disposed) return;
       ready = true;
       filmState.opening.paintedAt = performance.now();
       filmState.loaded.plaza = true;
@@ -955,6 +958,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       }
       filmState.onScroll = onScroll;
       filmState.opening.open = opening.open;
+      filmState.opening.sway = opening.sway;
       filmState.opening.load = opening.load;
 
       filmState.frames++;

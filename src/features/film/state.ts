@@ -65,7 +65,8 @@ export const filmState = {
    * when the world was in and the scroll got its painting (ms, performance.now; -1 before).
    */
   /** (`way`: how the scroll's painting went, every way tried: Opening.trail, the black painting.) */
-  opening: { open: 0, load: 0, paintedAt: -1, way: '' },
+  /** (`sway`: the scroll's sway about its nail now, rad: 0 by the time the film is ready.) */
+  opening: { open: 0, load: 0, paintedAt: -1, way: '', sway: 0 },
   /**
    * For checks (E2E): what of the ink world is drawn (the climb's clouds, the torii) and a held shader clock
    * (s; -1 runs), so two frames can be compared pixel for pixel.
@@ -207,7 +208,7 @@ export function resetFilmState(): void {
   filmState.glShown = false;
   filmState.plazaAt = -1;
   filmState.onScroll = true;
-  Object.assign(filmState.opening, { open: 0, load: 0, paintedAt: -1, way: '' });
+  Object.assign(filmState.opening, { open: 0, load: 0, paintedAt: -1, way: '', sway: 0 });
   Object.assign(filmState.inkCheck, { clouds: true, gates: true, time: -1 });
   Object.assign(filmState.pond, { open: false, t: 0, clock: 0, waterline: false, pts: [], school: { feeding: 0, x: 0, z: 0, fish: [] }, bubbles: { burst: 0, drops: 0 }, ripple: 0 });
   filmState.hub.target.x = filmState.hub.target.z = 0;

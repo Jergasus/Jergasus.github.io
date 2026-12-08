@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { INK_IN_S, SWAY_S, pushEase, rollerBox, swayAt, unrollStep, wallCss } from './opening';
+import { INK_IN_S, SWAY_S, hangsStill, pushEase, rollerBox, swayAt, unrollStep, wallCss } from './opening';
 
 /*
  * The opening is the loader (spec §8i): the hanging scroll unrolls only as the world loads, never ahead of
@@ -108,13 +108,26 @@ describe('the scroll settling on its nail', () => {
     expect(Math.abs(swayAt(SWAY_S - 1 / 60, 0, false))).toBeLessThan(peak * 0.01);
   });
 
-  it('never sways under reduced motion, nor once the push has started', () => {
-    for (let t = 0; t < SWAY_S; t += 0.05) {
-      expect(swayAt(t, 0, true)).toBe(0);
-      expect(swayAt(t, 0.02, false)).toBe(0);
-      expect(swayAt(t, 1, false)).toBe(0);
-      expect(Math.abs(swayAt(t, 0.01, false))).toBeLessThanOrEqual(Math.abs(swayAt(t, 0, false)));
-    }
+  // (review 8, m2: it was 0 only from push 0.02, ~17 px of scroll, fading over them)
+  it('never sways under reduced motion, nor once the push has started at all', () => {
+    for (let t = 0; t < SWAY_S; t += 0.05)
+      for (const push of [1e-9, 1e-4, 0.01, 0.02, 0.5, 1]) {
+        expect(swayAt(t, 0, true)).toBe(0);
+        expect(swayAt(t, push, false), `t ${t}, push ${push}`).toBe(0);
+      }
+  });
+
+  // The film reports ready (the scroll is released, the push can start) only once the scroll hangs still: so the sway
+  // is over by time before any push, and the push never cuts it short.
+  it('hangs still only once fully open and its sway is over (at once under reduced motion)', () => {
+    expect(hangsStill(0.99, 5, false)).toBe(false);
+    expect(hangsStill(1, 0, false)).toBe(false);
+    expect(hangsStill(1, SWAY_S - 1e-6, false)).toBe(false);
+    expect(hangsStill(1, SWAY_S, false)).toBe(true);
+    expect(hangsStill(1, 0, true)).toBe(true);
+    expect(hangsStill(0.5, 0, true)).toBe(false);
+    // still means no sway, whatever the clock after it
+    for (let t = 0; t < 3; t += 1 / 120) if (hangsStill(1, t, false)) expect(swayAt(t, 0, false)).toBe(0);
   });
 });
 

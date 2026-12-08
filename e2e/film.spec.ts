@@ -241,6 +241,35 @@ for (const [width, height, visible] of [[390, 844, 660], [375, 667, 667], [360, 
     if (visible === height) expect(cue.y).toBeGreaterThan(roller.bottom);
   });
 
+// Review 8, m2: the scroll's arrival sway is over by time before the film is ready (the scroll released, the push
+// possible): still and flat from the moment the visitor can push in.
+test('the scroll hangs still by the time the film is ready', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    const w = window as Window & { __swayAtReady?: number[]; __swayBefore?: number };
+    w.__swayAtReady = [];
+    w.__swayBefore = 0;
+    const tick = () => {
+      const f = w.__film;
+      if (f) {
+        if (document.documentElement.dataset.stage === 'ready') w.__swayAtReady!.push(f.opening.sway);
+        else w.__swayBefore = Math.max(w.__swayBefore!, Math.abs(f.opening.sway));
+      }
+      if (w.__swayAtReady!.length < 30) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goto('/');
+  await waitReady(page);
+  await expect.poll(() => page.evaluate(() => (window as Window & { __swayAtReady?: number[] }).__swayAtReady!.length), READY).toBeGreaterThanOrEqual(30);
+  const { at, before } = await page.evaluate(() => {
+    const w = window as Window & { __swayAtReady?: number[]; __swayBefore?: number };
+    return { at: w.__swayAtReady!, before: w.__swayBefore! };
+  });
+  test.info().annotations.push({ type: 'sway', description: `peak before ready ${before.toExponential(2)} rad; from ready ${Math.max(...at.map(Math.abs))}` });
+  expect(at.every((s) => s === 0)).toBe(true);
+});
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
