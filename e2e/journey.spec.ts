@@ -395,6 +395,46 @@ test.describe('the climb\'s clouds', () => {
     expect(onGates / gatePx).toBeLessThan(0.001);
     expect(outside / n).toBeGreaterThan(0.85);
   });
+
+  // Review 8, I2 (owner: the clouds over the plaza showed as dark smudges): over the descent a plaza cloud only ever
+  // lightens what is behind it. The same frame with and without the clouds: no pixel darker, and the dark things under
+  // them (the pond, the roofs, the trees) lifted toward paper.
+  for (const [width, height] of [[1440, 900], [390, 844]] as const)
+    test(`the plaza's clouds lighten what they cover, never darken it (${width} × ${height})`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      await waitReady(page);
+      await page.addStyleTag({ content: '*{visibility:hidden!important} [data-film-canvas],[data-film-canvas] *{visibility:visible!important}' });
+      const notes: string[] = [];
+      // (down the journey as a visitor goes, across the cut, then into the descent as its veil has gone)
+      // (the steps the flat-frame walk takes: a single long jump can leave the damped p short of its target)
+      for (const u of [SWAP + tunedU(0.01), TUNNEL_IN, SEA, CUT - tunedU(0.004), CUT - tunedU(0.001), CUT + 0.0065 / JOURNEY_VH, CUT + 0.026 / JOURNEY_VH, CUT + 0.08 / JOURNEY_VH])
+        await settleAt(page, pAt(u));
+      for (const d of [0.16, 0.2]) {
+        await settleAt(page, pAt(CUT + d / JOURNEY_VH));
+        const a = await shot(page, { clouds: true, gates: true });
+        const b = await shot(page, { clouds: false, gates: true });
+        let darker = 0, lighter = 0, darkUnder = 0, darkLifted = 0;
+        for (let i = 0; i < a.length; i += 3) {
+          const dRgb = [a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]];
+          if (Math.min(...dRgb) < -2) darker++;
+          if (Math.max(...dRgb) > 4) lighter++;
+          // a dark thing behind (the pond, a roof, a trunk): under a cloud it comes out lighter
+          if (b[i] + b[i + 1] + b[i + 2] < 3 * 110 && Math.max(...dRgb) > 4) {
+            darkUnder++;
+            if (Math.min(...dRgb) >= 0) darkLifted++;
+          }
+        }
+        const n = a.length / 3;
+        notes.push(`d ${d}: darker ${((100 * darker) / n).toFixed(4)} %, lighter ${((100 * lighter) / n).toFixed(2)} %, dark things under cloud ${darkUnder} px, ${darkLifted} lifted`);
+        expect(darker / n, `d ${d}: pixels a cloud made darker`).toBeLessThan(0.0001);
+        expect(lighter / n, `d ${d}: the clouds show`).toBeGreaterThan(0.002);
+        expect(darkLifted, `d ${d}`).toBe(darkUnder);
+      }
+      test.info().annotations.push({ type: `plaza clouds ${width} × ${height}`, description: notes.join('; ') });
+      console.log(`plaza clouds ${width} × ${height}: ${notes.join('; ')}`);
+    });
 });
 
 /* ------------------------------------------------------------ never a flat frame */

@@ -22,7 +22,7 @@ import {
   Float32BufferAttribute,
   FrontSide,
   OneFactor,
-  OneMinusSrcAlphaFactor,
+  OneMinusSrcColorFactor,
   ShaderMaterial,
   ZeroFactor,
   Vector2,
@@ -714,9 +714,10 @@ export function cloudMaterial(noise: Texture, { near = [1.5, 8.0], drift = 0 }: 
  * slide x, z in m): thinning and sliding away from the view's axis as `uDescent` (vh after the cut) passes through it,
  * exactly as clouds.ts `plazaCloudAt` has it. They fade as the camera comes within `near` m (falling through a layer).
  *
- * A cloud only ever lightens what it covers toward paper: it is drawn premultiplied, its paper over what is behind, and
- * its faint grey modelling taken from what is behind (dst × (1 − a(1 + g))), so over the bright ground it shades a few
- * per cent, while over the dark pond, the roofs or the trees it veils them toward white, never darker.
+ * A cloud only ever lightens what it covers (review 8, I2; the owner saw the old grey modelling as dark smudges): it is
+ * screened, src + dst × (1 − src) with src its paper × its density, so every channel ends at or above what was behind
+ * it, whatever the shader writes (materials.test pins the blend). Over the dark pond, the roofs and the trees it veils
+ * them toward paper; over the paper ground it is a faint brighter mist. Its modelling is only ever less lightening.
  */
 export function plazaCloudMaterial(noise: Texture, near: [number, number] = [2.0, 9.0]) {
   return new ShaderMaterial({
@@ -746,21 +747,23 @@ export function plazaCloudMaterial(noise: Texture, near: [number, number] = [2.0
         float dens = body * 1.1 + (n - 0.5) * 1.8 - (1.0 - vLeft) * 0.3;
         // (and nothing at the sheet's own edge, whatever the noise: never a straight line)
         float a = smoothstep(0.0, 0.4, dens) * (1.0 - smoothstep(0.62, 0.98, length(e))) * vLeft * smoothstep(uNear.x, uNear.y, vDist) * uVis;
-        // its grey modelling, a share of what is behind: a pale mottle where the mist thins, and a wash along its edge
-        // (most on the side away from the light), so each form reads on the paper ground
+        // its modelling, only ever as less lightening: a pale mottle where the mist thins, and its edge (most on the
+        // side away from the light) lightening less than its body, so each form keeps a soft grey underside over the
+        // dark things it veils
         float thin = smoothstep(0.62, 0.3, n) * smoothstep(0.05, 0.5, dens);
         float rim = (1.0 - smoothstep(0.0, 0.6, dens)) * (0.6 + 0.4 * smoothstep(-0.6, 0.6, e.y));
-        float g = 0.05 + 0.1 * thin + 0.18 * rim;
-        a = min(a * 0.92, 1.0 / (1.0 + g));
+        float g = 0.12 * thin + 0.35 * rim;
+        a *= 0.92;
         if (a < 0.004) discard;
         vec3 P = texture2D(uPaper, gl_FragCoord.xy * uPaperPx).rgb;
-        gl_FragColor = vec4(P * 1.01 * a, a * (1.0 + g));
+        // screened (src + dst × (1 − src)): it lifts what is behind toward white by its paper's share, never darker
+        gl_FragColor = vec4(P * (1.0 - g) * a, a);
       }`,
     transparent: true,
     depthWrite: false,
     blending: CustomBlending,
     blendSrc: OneFactor,
-    blendDst: OneMinusSrcAlphaFactor,
+    blendDst: OneMinusSrcColorFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
   });
