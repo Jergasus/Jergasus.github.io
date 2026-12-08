@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { INK_IN_S, SWAY_S, pushEase, swayAt, unrollStep, wallCss } from './opening';
+import { INK_IN_S, SWAY_S, pushEase, rollerBox, swayAt, unrollStep, wallCss } from './opening';
 
 /*
  * The opening is the loader (spec §8i): the hanging scroll unrolls only as the world loads, never ahead of
@@ -144,7 +144,20 @@ describe('the stylesheet\'s wall and cue, in step with the scene', () => {
 
   it('puts the cue just under the roller, its size in the scene\'s units', () => {
     const cue = rule('.film-cue');
-    expect(cue).toContain(`top: calc(50lvh + var(--wall-unit) * ${w.cueTop});`);
+    expect(cue).toContain(`--cue-under: calc(50lvh + var(--wall-unit) * ${w.cueTop});`);
+    expect(cue).toContain(`--cue-above: calc(50lvh + var(--wall-unit) * ${w.cueAbove});`);
     expect(cue).toContain(`height: calc(var(--wall-unit) * ${w.cueH});`);
+  });
+
+  // Review 8, m11: a phone's toolbar hides the bottom of the large viewport the scroll is laid out in; with no room for
+  // the cue under the roller in what shows, it rises to the visible bottom, never onto the roller (at most to just above
+  // it, on the mount's bottom silk, under the painting: a portrait phone has no room beside the knobs).
+  it('has a place just above the roller, on the bottom silk: clear of the roller and its knobs, under the painting', () => {
+    const roller = rollerBox();
+    expect(w.cueTop).toBeGreaterThan(roller.bottom);
+    expect(w.cueAbove + w.cueH).toBeLessThan(roller.top);
+    expect(w.cueAbove).toBeGreaterThan(roller.paintingBottom);
+    // and beside the knobs there is no room on a portrait phone (the frame is the scroll's width there)
+    expect(roller.narrowHalf - roller.half).toBeLessThan((w.cueH * 5) / 7);
   });
 });

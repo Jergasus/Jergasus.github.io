@@ -180,6 +180,26 @@ export function wallCss() {
     /** The cue: its top under the view's middle and its height (units). */
     cueTop: r(FRAME.cy - (TOP - MH - ROLL.drop - ROLL.r - CUE.gap), 3),
     cueH: r(CUE.h, 3),
+    /** Its top when it must rise (no room under the roller in what shows): just above the knobs, on the bottom silk. */
+    cueAbove: r(rollerBox().top - 0.01 - CUE.h, 3),
+  };
+}
+
+/** The knobs' reach (world units): their turned profile's widest radius, and how far each stands out past the roller. */
+const KNOB = { r: 0.041 * (ROLL.r / 0.028), out: 0.07 * (ROLL.r / 0.028) };
+
+/**
+ * The bottom roller with its knobs as the opening frames it at rest (units below the view's middle: its top and bottom;
+ * its half-width), the painting's foot, and the half-width of a narrow view (framed by the scroll's width). Pure.
+ */
+export function rollerBox() {
+  const axis = TOP - MH - ROLL.drop;
+  return {
+    top: FRAME.cy - (axis + KNOB.r),
+    bottom: FRAME.cy - (axis - KNOB.r),
+    half: MW / 2 + 0.002 + KNOB.out,
+    paintingBottom: FRAME.cy - (TOP - MH + M.bottom),
+    narrowHalf: FRAME_W / 2,
   };
 }
 

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { BEATS, JOURNEY_END, beatMid, beatValues } from '@/content/story';
+import { rollerBox } from '@/features/film/ink/opening';
 import { expectChromeHidden, expectChromeShown } from './chrome';
 import { expect, test } from './fixtures';
 
@@ -208,6 +209,37 @@ test('a clear brushed scroll cue under the scroll, gone at the first scroll', as
   await page.mouse.wheel(0, 60);
   await expect.poll(() => cue.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0);
 });
+
+// Review 8, m11: the scroll is laid out in the large viewport (lvh); a phone's toolbar showing at first load hides its
+// bottom. The cue is inside what shows (a 390 × 844 phone showing 390 × 660: --view-visible stands in for 100svh,
+// which a desktop browser cannot shrink), and never on the roller and its knobs.
+for (const [width, height, visible] of [[390, 844, 660], [375, 667, 667], [360, 640, 640], [768, 1024, 1024], [1440, 900, 900]] as const)
+  test(`the cue shows at first load, clear of the roller (${width} × ${height}, ${visible} showing)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    if (visible !== height) await page.evaluate((v) => document.documentElement.style.setProperty('--view-visible', `${v}px`), visible);
+    const cue = (await page.locator('.film-cue').boundingBox())!;
+    const unit = await page.evaluate(() => {
+      const probe = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;width:var(--wall-unit)' }));
+      const u = probe.getBoundingClientRect().width;
+      probe.remove();
+      return u;
+    });
+    const r = rollerBox();
+    const roller = { top: height / 2 + r.top * unit, bottom: height / 2 + r.bottom * unit, left: width / 2 - r.half * unit, right: width / 2 + r.half * unit };
+    const note = `cue ${cue.x.toFixed(0)},${cue.y.toFixed(1)} ${cue.width.toFixed(0)}×${cue.height.toFixed(1)} (bottom ${(cue.y + cue.height).toFixed(1)}); roller ${roller.top.toFixed(1)}–${roller.bottom.toFixed(1)}`;
+    test.info().annotations.push({ type: `cue ${width} × ${height}`, description: note });
+    console.log(`cue ${width} × ${height} (${visible}): ${note}`);
+    expect(cue.height).toBeGreaterThan(20);
+    expect(cue.y).toBeGreaterThanOrEqual(0);
+    expect(cue.x).toBeGreaterThanOrEqual(0);
+    expect(cue.x + cue.width).toBeLessThanOrEqual(width);
+    expect(cue.y + cue.height, 'inside what shows').toBeLessThanOrEqual(visible + 0.5);
+    const overlaps = cue.x < roller.right && cue.x + cue.width > roller.left && cue.y < roller.bottom && cue.y + cue.height > roller.top;
+    expect(overlaps, 'on the roller').toBe(false);
+    // where there is room, under the roller
+    if (visible === height) expect(cue.y).toBeGreaterThan(roller.bottom);
+  });
 
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });

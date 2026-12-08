@@ -831,10 +831,19 @@
    * Fixed and small: never the largest paint, never a shift. Task 8: just under the roller (it was drawn over it), in
    * the scene's units as the canvas is laid out (top-anchored, 100lvh): ink/opening.ts wallCss, kept in step by a test.
    */
+  /*
+   * The cue sits under the roller (the scroll is laid out in the large viewport, lvh). When what shows is shorter (a
+   * phone's toolbar showing at first load: --view-visible, the small viewport) and has no room for it there, it rises
+   * to the visible bottom, never onto the roller: at most to just above it, on the mount's bottom silk (a portrait phone
+   * has no room beside the knobs). The step: 0 while it fits under the roller, 10000px as soon as it does not.
+   */
   .film-cue {
+    --cue-under: calc(50lvh + var(--wall-unit) * 1.511);
+    --cue-above: calc(50lvh + var(--wall-unit) * 1.162);
+    --cue-room: calc(var(--view-visible) - env(safe-area-inset-bottom, 0px) - var(--wall-unit) * 0.2);
     position: fixed;
     left: 50%;
-    top: calc(50lvh + var(--wall-unit) * 1.511);
+    top: min(var(--cue-under), var(--cue-room), calc(var(--cue-above) + 10000px - clamp(0px, (var(--cue-under) - var(--cue-room)) * 1000, 10000px)));
     z-index: 2;
     width: calc(var(--wall-unit) * 0.2 * 5 / 7);
     height: calc(var(--wall-unit) * 0.2);
@@ -876,6 +885,8 @@
    */
   :root {
     --wall-unit: min(28.72lvh, 61.7vw);
+    /* what shows of the viewport at first load (a phone's toolbar showing): the cue keeps inside it */
+    --view-visible: 100svh;
   }
 
   .film-canvas {
