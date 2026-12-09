@@ -54,6 +54,11 @@
   --hub-chip-ink: #fff1e2;
   --gutter: 1.25rem;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* a hand's stroke: a quick start, a long settling end (the bar's brush, Task 9) */
+  --ease-hand: cubic-bezier(0.3, 0.75, 0.25, 1);
+  --bar-stroke: 560ms;
+  /* the pill and the touch hint come in once the stroke is down (none under reduced motion: the bar only fades) */
+  --chrome-after-bar: calc(var(--bar-stroke) - 60ms);
   color-scheme: dark;
 }
 
@@ -949,7 +954,8 @@
     transition: opacity 100ms var(--ease-out);
   }
   html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock][data-shown] {
-    transition: opacity 200ms var(--ease-out);
+    /* (once the bar's stroke is down: Task 9) */
+    transition: opacity 200ms var(--ease-out) var(--chrome-after-bar, 0ms);
   }
   /* Before the film's script runs (JavaScript on, no stage yet: FirstPaint.tsx), the pill and the hub bar are not
    * shown and not in the tab order: they are the film's, and its script places them (Task 6d, item 2, N1: the pill
@@ -1456,6 +1462,8 @@
   .plaza-hint[data-shown] {
     opacity: 1;
     translate: -50% 0;
+    /* (once the bar's stroke is down: Task 9) */
+    transition-delay: var(--chrome-after-bar, 0ms);
   }
 
   .hub-name[data-shown] {
@@ -1477,48 +1485,163 @@
     position: fixed;
     inset: auto 0 0;
     z-index: calc(var(--z-dock) - 1);
+    /* (Task 6c fix round 1, I5: a composited layer, unseen while hidden (--chrome-unseen, not 0: the compositor
+     * skips rastering an opacity-0 layer), inert (chrome.ts), never out of the render tree: going live is a
+     * compositor change, with no first raster mid-motion) */
+    opacity: var(--chrome-unseen);
+    /* (the band takes the pointer once shown, .hub-bar__ink; the bar's own box, which runs up over the band's
+     * brushed edge, never does) */
+    pointer-events: none;
+    /* (Task 6d: unseen, it also waits just below the view, so its words are never the page's largest paint: at
+     * opacity 0.002 they counted, and took the LCP from the name. Still rastered there, so going live is still only
+     * a compositor change; it moves into place at once.) */
+    translate: 0 calc(100% + 1rem);
+    will-change: opacity, translate;
+    /* (the brush's head runs past the right edge as it lifts off: never a horizontal overflow) */
+    overflow-x: clip;
+    /* Leaving (Task 9): the ink dries away in ~150 ms, no brush in reverse; then it moves off. */
+    transition:
+      opacity 150ms var(--ease-out),
+      translate 0s linear 150ms;
+  }
+
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
+    opacity: 1;
+    translate: 0 0;
+    /* (in at once: the brush lays the band, below) */
+    transition:
+      opacity 40ms linear,
+      translate 0s;
+  }
+
+  /*
+   * The band is painted in (owner, Task 9: "como si un pincel pusiera esa línea con tinta"): one stroke from the left
+   * edge to the right in --bar-stroke, quick to start and settling at the end like a hand. Compositor only: the wipe
+   * is a clip (overflow) on a layer that slides in from the left while the band inside it slides the other way by
+   * the same amount, so the band and its words stand still as the clip uncovers them; the brush's head (its ragged,
+   * dry bristle front) rides the clip's edge, and lifts off once the band is laid. Nothing re-rasterises per frame:
+   * three translations and one opacity on layers rastered while unseen. Only on the live film (the calm page, no
+   * JavaScript: the band is simply there).
+   */
+  .hub-bar__wipe {
+    overflow: clip;
+    /* (room above the band for its brushed top edge, inside the clip; out of the bar's own height, which stays the
+     * band's: --hub-bar-h) */
+    margin-top: -0.6rem;
+    padding-top: 0.6rem;
+    will-change: translate;
+  }
+
+  .hub-bar__ink {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.25rem 1rem;
     min-height: var(--hub-bar-h);
     padding: 0.375rem max(0.75rem, env(safe-area-inset-right, 0px)) max(0.375rem, env(safe-area-inset-bottom, 0px)) max(0.75rem, env(safe-area-inset-left, 0px));
-    /* a sumi band under a brushed top edge (Task 6d, item 10; impeccable F5: a flat app strip over the painting) */
-    background: #15110e;
+    /* a sumi band under a brushed top edge (Task 6d, item 10; impeccable F5: a flat app strip over the painting); the
+     * ink a touch denser where the stroke starts, where the loaded brush pressed (Task 9) */
+    background:
+      radial-gradient(4.5rem 120% at 0 55%, #0a0806, transparent),
+      linear-gradient(90deg, #0d0a08, #15110e 9rem);
+    background-color: #15110e;
     color: var(--hub-chip-ink);
     font: 600 0.8125rem/1 var(--ff-text), system-ui, sans-serif;
-    /* (Task 6c fix round 1, I5: a composited layer, unseen while hidden (--chrome-unseen, not 0: the compositor
-     * skips rastering an opacity-0 layer), inert (chrome.ts), never out of the render tree: going live fades it in on
-     * the compositor, with no first raster mid-motion) */
-    opacity: var(--chrome-unseen);
-    pointer-events: none;
-    /* (Task 6d: unseen, it also waits just below the view, so its words are never the page's largest paint: at
-     * opacity 0.002 they counted, and took the LCP from the name. Still rastered there, so going live is still only
-     * a compositor change; it moves into place at once and fades in, and on the way out moves after its fade.) */
-    translate: 0 calc(100% + 1rem);
-    will-change: opacity, translate;
-    /* (out over ~100 ms as the camera leaves its rest on the plaza: Task 8, point 5) */
-    transition:
-      opacity 100ms var(--ease-out),
-      translate 0s linear 100ms;
+    will-change: translate;
   }
 
-  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
-    opacity: 1;
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown]:not([data-aside]) .hub-bar__ink {
     pointer-events: auto;
-    translate: 0 0;
-    transition:
-      opacity 200ms var(--ease-out),
-      translate 0s;
   }
 
   /* the band's brushed top edge: a dry sumi stroke along it, ragged against the washi (part of the band's one layer) */
-  .hub-bar::before {
+  .hub-bar__ink::before {
     content: "";
     position: absolute;
     inset: -0.55rem 0 auto;
     height: 0.6rem;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 12' preserveAspectRatio='none'%3E%3Cpath d='M0 12V7.4C60 5.9 140 7.8 230 6.1 330 4.3 410 6.6 520 5.2 640 3.6 720 5.8 830 4.4 940 3 1030 5.6 1110 4.1 1150 3.4 1180 4.6 1200 4.2V12Z' fill='%2315110e'/%3E%3C/svg%3E") no-repeat center bottom / 100% 100%;
     pointer-events: none;
+  }
+
+  /* the brush's head: a full-width layer whose right end carries the bristle front, kept on the clip's edge */
+  .hub-bar__brush {
+    /* (only on the live film, below: on the calm page and without JavaScript the band is simply there) */
+    display: none;
+    position: absolute;
+    /* (over the band and its brushed top edge) */
+    inset: -0.6rem 0 0;
+    pointer-events: none;
+    will-change: translate, opacity;
+  }
+  .hub-bar__brush::after {
+    content: "";
+    position: absolute;
+    inset: 0 -5rem 0 auto;
+    width: 7rem;
+    /* (the loaded body covers the clip's straight edge; the bristles, broken and drier toward the band's top and
+     * foot, run ahead of it, with a few flecks thrown forward) */
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 100' preserveAspectRatio='none'%3E%3Cpath d='M0 10C10 8 22 9 34 7 37 6.6 39 7 40 7.4V100H0Z' fill='%2315110e'/%3E%3Cpath d='M34.0 6.1L39.0 6.7Q44.0 7.5 39.0 8.3L34.0 8.9Z' fill='%2315110e' fill-opacity='0.52'/%3E%3Cpath d='M52.4 7.0L49.8 7.4Q54.8 8.1 49.8 8.7L52.4 9.1Z' fill='%2315110e' fill-opacity='0.364'/%3E%3Cpath d='M34.0 9.5L40.1 9.8Q45.1 10.3 40.1 10.8L34.0 11.2Z' fill='%2315110e' fill-opacity='0.46'/%3E%3Cpath d='M49.6 10.2L53.6 10.4Q58.6 10.8 53.6 11.2L49.6 11.4Z' fill='%2315110e' fill-opacity='0.322'/%3E%3Cpath d='M34.0 11.4L44.8 12.0Q49.8 13.0 44.8 13.9L34.0 14.5Z' fill='%2315110e' fill-opacity='0.54'/%3E%3Cpath d='M56.9 11.4L62.0 11.9Q67.0 12.6 62.0 13.3L56.9 13.8Z' fill='%2315110e' fill-opacity='0.378'/%3E%3Cpath d='M34.0 13.5L41.1 13.9Q46.1 14.6 41.1 15.3L34.0 15.8Z' fill='%2315110e' fill-opacity='0.58'/%3E%3Cpath d='M54.3 14.2L50.0 14.5Q55.0 15.0 50.0 15.5L54.3 15.9Z' fill='%2315110e' fill-opacity='0.40599999999999997'/%3E%3Cpath d='M34.0 17.0L42.5 17.3Q47.5 17.8 42.5 18.3L34.0 18.6Z' fill='%2315110e' fill-opacity='0.42'/%3E%3Cpath d='M54.0 16.4L60.1 16.6Q65.1 17.0 60.1 17.4L54.0 17.6Z' fill='%2315110e' fill-opacity='0.294'/%3E%3Cpath d='M34.0 17.6L46.6 17.9Q51.6 18.5 46.6 19.0L34.0 19.4Z' fill='%2315110e' fill-opacity='0.43'/%3E%3Cpath d='M57.1 18.1L56.0 18.3Q61.0 18.8 56.0 19.2L57.1 19.4Z' fill='%2315110e' fill-opacity='0.301'/%3E%3Cpath d='M34.0 18.0L41.4 18.7Q46.4 19.6 41.4 20.5L34.0 21.2Z' fill='%2315110e' fill-opacity='0.66'/%3E%3Cpath d='M53.0 18.6L52.4 19.0Q57.4 19.7 52.4 20.4L53.0 20.9Z' fill='%2315110e' fill-opacity='0.46199999999999997'/%3E%3Cpath d='M34.0 21.3L42.0 22.2Q47.0 23.4 42.0 24.7L34.0 25.5Z' fill='%2315110e' fill-opacity='0.69'/%3E%3Cpath d='M50.2 22.2L51.1 22.9Q56.1 23.8 51.1 24.7L50.2 25.4Z' fill='%2315110e' fill-opacity='0.48299999999999993'/%3E%3Cpath d='M34.0 25.9L46.7 26.6Q51.7 27.7 46.7 28.7L34.0 29.5Z' fill='%2315110e' fill-opacity='0.7'/%3E%3Cpath d='M34.0 28.9L47.3 29.7Q52.3 30.9 47.3 32.2L34.0 33.0Z' fill='%2315110e' fill-opacity='0.72'/%3E%3Cpath d='M56.6 29.2L62.7 29.9Q67.7 30.8 62.7 31.7L56.6 32.4Z' fill='%2315110e' fill-opacity='0.504'/%3E%3Cpath d='M34.0 33.0L52.5 33.7Q57.5 34.7 52.5 35.6L34.0 36.3Z' fill='%2315110e' fill-opacity='0.51'/%3E%3Cpath d='M34.0 35.5L50.5 36.2Q55.5 37.2 50.5 38.2L34.0 38.9Z' fill='%2315110e' fill-opacity='0.65'/%3E%3Cpath d='M60.9 36.5L60.8 37.0Q65.8 37.8 60.8 38.6L60.9 39.1Z' fill='%2315110e' fill-opacity='0.45499999999999996'/%3E%3Cpath d='M34.0 39.3L49.9 40.0Q54.9 41.0 49.9 42.0L34.0 42.7Z' fill='%2315110e' fill-opacity='0.62'/%3E%3Cpath d='M58.9 39.8L59.2 40.3Q64.2 41.0 59.2 41.8L58.9 42.3Z' fill='%2315110e' fill-opacity='0.434'/%3E%3Cpath d='M34.0 43.5L48.8 43.8Q53.8 44.3 48.8 44.8L34.0 45.1Z' fill='%2315110e' fill-opacity='0.69'/%3E%3Cpath d='M34.0 44.5L68.3 44.9Q73.3 45.4 68.3 46.0L34.0 46.4Z' fill='%2315110e' fill-opacity='0.6'/%3E%3Cpath d='M34.0 45.0L79.8 45.5Q84.8 46.3 79.8 47.2L34.0 47.7Z' fill='%2315110e' fill-opacity='0.71'/%3E%3Cpath d='M34.0 48.0L64.1 48.7Q69.1 49.8 64.1 50.9L34.0 51.6Z' fill='%2315110e' fill-opacity='0.63'/%3E%3Cpath d='M73.2 47.8L88.7 48.3Q93.7 49.1 88.7 49.9L73.2 50.5Z' fill='%2315110e' fill-opacity='0.44099999999999995'/%3E%3Cpath d='M34.0 52.2L48.9 52.7Q53.9 53.3 48.9 54.0L34.0 54.4Z' fill='%2315110e' fill-opacity='0.79'/%3E%3Cpath d='M34.0 53.9L76.2 54.4Q81.2 55.3 76.2 56.1L34.0 56.7Z' fill='%2315110e' fill-opacity='0.97'/%3E%3Cpath d='M89.5 54.2L96.2 54.6Q101.2 55.3 96.2 55.9L89.5 56.3Z' fill='%2315110e' fill-opacity='0.6789999999999999'/%3E%3Cpath d='M34.0 55.5L45.7 56.3Q50.7 57.5 45.7 58.7L34.0 59.5Z' fill='%2315110e' fill-opacity='0.79'/%3E%3Cpath d='M58.0 56.7L57.7 57.3Q62.7 58.2 57.7 59.1L58.0 59.7Z' fill='%2315110e' fill-opacity='0.5529999999999999'/%3E%3Cpath d='M34.0 60.6L59.1 61.2Q64.1 62.1 59.1 62.9L34.0 63.5Z' fill='%2315110e' fill-opacity='0.79'/%3E%3Cpath d='M68.5 60.9L73.4 61.3Q78.4 62.0 73.4 62.6L68.5 63.0Z' fill='%2315110e' fill-opacity='0.5529999999999999'/%3E%3Cpath d='M34.0 62.5L50.9 63.3Q55.9 64.4 50.9 65.6L34.0 66.4Z' fill='%2315110e' fill-opacity='0.77'/%3E%3Cpath d='M34.0 65.9L52.0 66.4Q57.0 67.0 52.0 67.6L34.0 68.0Z' fill='%2315110e' fill-opacity='0.56'/%3E%3Cpath d='M63.2 67.1L71.1 67.4Q76.1 67.9 71.1 68.4L63.2 68.7Z' fill='%2315110e' fill-opacity='0.392'/%3E%3Cpath d='M34.0 68.2L51.6 68.9Q56.6 70.0 51.6 71.1L34.0 71.8Z' fill='%2315110e' fill-opacity='0.72'/%3E%3Cpath d='M34.0 72.0L43.2 72.3Q48.2 72.9 43.2 73.5L34.0 73.8Z' fill='%2315110e' fill-opacity='0.74'/%3E%3Cpath d='M51.9 73.2L58.3 73.5Q63.3 73.9 58.3 74.3L51.9 74.6Z' fill='%2315110e' fill-opacity='0.518'/%3E%3Cpath d='M34.0 73.9L55.5 74.4Q60.5 75.2 55.5 76.0L34.0 76.5Z' fill='%2315110e' fill-opacity='0.65'/%3E%3Cpath d='M64.9 74.5L72.6 74.9Q77.6 75.5 72.6 76.1L64.9 76.5Z' fill='%2315110e' fill-opacity='0.45499999999999996'/%3E%3Cpath d='M34.0 75.7L71.9 76.3Q76.9 77.1 71.9 77.9L34.0 78.5Z' fill='%2315110e' fill-opacity='0.51'/%3E%3Cpath d='M34.0 78.6L46.6 79.4Q51.6 80.5 46.6 81.7L34.0 82.4Z' fill='%2315110e' fill-opacity='0.48'/%3E%3Cpath d='M59.4 78.9L65.4 79.4Q70.4 80.3 65.4 81.2L59.4 81.7Z' fill='%2315110e' fill-opacity='0.33599999999999997'/%3E%3Cpath d='M34.0 82.3L52.7 83.1Q57.7 84.3 52.7 85.5L34.0 86.3Z' fill='%2315110e' fill-opacity='0.7'/%3E%3Cpath d='M62.2 82.7L74.8 83.3Q79.8 84.2 74.8 85.1L62.2 85.7Z' fill='%2315110e' fill-opacity='0.48999999999999994'/%3E%3Cpath d='M34.0 85.8L43.5 86.6Q48.5 87.7 43.5 88.8L34.0 89.6Z' fill='%2315110e' fill-opacity='0.49'/%3E%3Cpath d='M54.9 86.0L55.1 86.5Q60.1 87.4 55.1 88.2L54.9 88.8Z' fill='%2315110e' fill-opacity='0.34299999999999997'/%3E%3Cpath d='M34.0 90.2L47.5 90.7Q52.5 91.4 47.5 92.1L34.0 92.6Z' fill='%2315110e' fill-opacity='0.44'/%3E%3Cpath d='M34.0 92.0L50.1 92.7Q55.1 93.6 50.1 94.6L34.0 95.2Z' fill='%2315110e' fill-opacity='0.52'/%3E%3Cpath d='M34.0 95.2L42.7 95.7Q47.7 96.3 42.7 97.0L34.0 97.4Z' fill='%2315110e' fill-opacity='0.37'/%3E%3Cpath d='M55.9 96.1L56.3 96.5Q61.3 96.9 56.3 97.4L55.9 97.7Z' fill='%2315110e' fill-opacity='0.259'/%3E%3Cpath d='M34.0 97.1L40.5 97.5Q45.5 98.0 40.5 98.6L34.0 99.0Z' fill='%2315110e' fill-opacity='0.46'/%3E%3Cpath d='M54.0 97.5L58.7 97.7Q63.7 98.2 58.7 98.6L54.0 98.9Z' fill='%2315110e' fill-opacity='0.322'/%3E%3Cellipse cx='74.0' cy='77.7' rx='2.9' ry='1.3' fill='%2315110e' fill-opacity='0.58'/%3E%3Cellipse cx='86.6' cy='82.2' rx='2.0' ry='0.9' fill='%2315110e' fill-opacity='0.40'/%3E%3Cellipse cx='99.0' cy='45.1' rx='1.6' ry='0.7' fill='%2315110e' fill-opacity='0.46'/%3E%3Cellipse cx='86.2' cy='32.8' rx='2.2' ry='1.0' fill='%2315110e' fill-opacity='0.65'/%3E%3Cellipse cx='94.0' cy='20.7' rx='2.3' ry='1.0' fill='%2315110e' fill-opacity='0.36'/%3E%3Cellipse cx='90.1' cy='80.6' rx='2.3' ry='1.0' fill='%2315110e' fill-opacity='0.67'/%3E%3Cellipse cx='101.7' cy='39.1' rx='1.4' ry='0.6' fill='%2315110e' fill-opacity='0.51'/%3E%3C/svg%3E") no-repeat 0 0 / 100% 100%;
+  }
+
+  /* Waiting (unseen): the stroke not yet laid, the brush at the left edge. Shown: laid, the brush lifted. Both reset
+   * at once only after the bar has faded out (the 150 ms of .hub-bar's leaving). */
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar {
+    & .hub-bar__wipe,
+    & .hub-bar__brush {
+      translate: -100% 0;
+      transition: translate 0s linear 150ms;
+    }
+    & .hub-bar__brush {
+      display: block;
+    }
+    & .hub-bar__ink {
+      translate: 100% 0;
+      transition: translate 0s linear 150ms;
+    }
+    & .hub-bar__brush {
+      transition:
+        translate 0s linear 150ms,
+        opacity 0s linear 150ms;
+    }
+  }
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
+    & .hub-bar__wipe,
+    & .hub-bar__brush,
+    & .hub-bar__ink {
+      translate: 0 0;
+      transition: translate var(--bar-stroke) var(--ease-hand);
+    }
+    & .hub-bar__brush {
+      opacity: 0;
+      transition:
+        translate var(--bar-stroke) var(--ease-hand),
+        opacity 160ms var(--ease-out) calc(var(--bar-stroke) - 90ms);
+    }
+  }
+  /* Reduced motion: a plain fade, no stroke. */
+  @media (prefers-reduced-motion: reduce) {
+    html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar {
+      & .hub-bar__wipe,
+      & .hub-bar__ink,
+      &[data-shown] .hub-bar__wipe,
+      &[data-shown] .hub-bar__ink {
+        translate: none;
+        transition: none;
+      }
+      & .hub-bar__brush,
+      &[data-shown] .hub-bar__brush {
+        display: none;
+      }
+    }
+    html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
+      transition:
+        opacity 200ms var(--ease-out),
+        translate 0s;
+    }
+    :root {
+      --chrome-after-bar: 0ms;
+    }
   }
 
   /* the groups' separators: a short vertical brush mark in washi */
@@ -1534,7 +1657,7 @@
 
   /* Stepped aside for the keyboard (a focus in the pond's bio, the contact block or the footer): unseen and out of the
    * pointer's way, still in the tab order (chrome.ts). */
-  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-aside] {
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-aside] .hub-bar__ink {
     pointer-events: none;
   }
 
@@ -1551,7 +1674,7 @@
 
   /* A phone's bar is tight: icons at 36 px targets (WCAG 2.5.8 asks 24), no gaps between them. */
   @media (max-width: 47.99rem) {
-    .hub-bar {
+    .hub-bar__ink {
       gap: 0;
       padding-inline: max(0.5rem, env(safe-area-inset-left, 0px)) max(0.5rem, env(safe-area-inset-right, 0px));
     }

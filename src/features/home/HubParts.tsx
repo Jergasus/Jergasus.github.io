@@ -99,36 +99,43 @@ export async function HubBar({ locale }: { locale: Locale }) {
   const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
   return (
     <nav data-hub-bar aria-label={t('bar')} className="hub-bar">
-      {/* In groups, each a 44 px target at least, brushed apart (Task 6d, item 10): the way back into the film (on a
-          phone a drag on the plaza is always a pan), the contact, the profiles, the work, the languages. */}
-      <a className="hub-bar__link hub-bar__link--top" href="#inicio" data-hub-top aria-label={t('top')}>
-        <ArrowUpIcon aria-hidden="true" size={20} weight="bold" />
-      </a>
-      <span className="hub-bar__sep" aria-hidden="true" />
-      {/* A phone keeps the icons; the handle and the address show from a tablet up (sr-only below it). */}
-      <a className="hub-bar__link" href={contact.instagram} {...external}>
-        <InstagramLogoIcon aria-hidden="true" size={20} />
-        <span className="sr-only md:not-sr-only">{contact.instagramHandle}</span>
-      </a>
-      <a className="hub-bar__link" href={mailtoHref()}>
-        <EnvelopeSimpleIcon aria-hidden="true" size={20} />
-        <span className="sr-only md:not-sr-only">{contact.email}</span>
-      </a>
-      {/* (on a phone the profiles are the pond's: they are under the water with the bio) */}
-      <span className="hub-bar__sep hub-bar__profile" aria-hidden="true" />
-      <a className="hub-bar__link hub-bar__profile" href={contact.linkedin} aria-label={t('linkedin')} {...external}>
-        <LinkedinLogoIcon aria-hidden="true" size={20} />
-      </a>
-      <a className="hub-bar__link hub-bar__profile" href={contact.github} aria-label={t('github')} {...external}>
-        <GithubLogoIcon aria-hidden="true" size={20} />
-      </a>
-      <span className="hub-bar__sep" aria-hidden="true" />
-      <a className="hub-bar__link hub-bar__link--work" href={worksPath(locale)}>
-        {t('work')}
-      </a>
-      <div className="hub-bar__langs">
-        <LanguageSwitcher currentLocale={locale} embedded />
+      {/* Painted in by one brush stroke as the plaza goes live (globals.css, Task 9): a clip that slides in, the band
+          sliding the other way inside it, and the brush's head on its edge. */}
+      <div className="hub-bar__wipe">
+        <div className="hub-bar__ink">
+          {/* In groups, each a 44 px target at least, brushed apart (Task 6d, item 10): the way back into the film (on a
+              phone a drag on the plaza is always a pan), the contact, the profiles, the work, the languages. */}
+          <a className="hub-bar__link hub-bar__link--top" href="#inicio" data-hub-top aria-label={t('top')}>
+            <ArrowUpIcon aria-hidden="true" size={20} weight="bold" />
+          </a>
+          <span className="hub-bar__sep" aria-hidden="true" />
+          {/* A phone keeps the icons; the handle and the address show from a tablet up (sr-only below it). */}
+          <a className="hub-bar__link" href={contact.instagram} {...external}>
+            <InstagramLogoIcon aria-hidden="true" size={20} />
+            <span className="sr-only md:not-sr-only">{contact.instagramHandle}</span>
+          </a>
+          <a className="hub-bar__link" href={mailtoHref()}>
+            <EnvelopeSimpleIcon aria-hidden="true" size={20} />
+            <span className="sr-only md:not-sr-only">{contact.email}</span>
+          </a>
+          {/* (on a phone the profiles are the pond's: they are under the water with the bio) */}
+          <span className="hub-bar__sep hub-bar__profile" aria-hidden="true" />
+          <a className="hub-bar__link hub-bar__profile" href={contact.linkedin} aria-label={t('linkedin')} {...external}>
+            <LinkedinLogoIcon aria-hidden="true" size={20} />
+          </a>
+          <a className="hub-bar__link hub-bar__profile" href={contact.github} aria-label={t('github')} {...external}>
+            <GithubLogoIcon aria-hidden="true" size={20} />
+          </a>
+          <span className="hub-bar__sep" aria-hidden="true" />
+          <a className="hub-bar__link hub-bar__link--work" href={worksPath(locale)}>
+            {t('work')}
+          </a>
+          <div className="hub-bar__langs">
+            <LanguageSwitcher currentLocale={locale} embedded />
+          </div>
+        </div>
       </div>
+      <span className="hub-bar__brush" aria-hidden="true" />
     </nav>
   );
 }

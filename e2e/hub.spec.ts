@@ -517,7 +517,7 @@ test('the overlay reads on a light backdrop as on a dark one: opaque chips, doub
       return (hi + 0.05) / (lo + 0.05);
     };
     const out: Record<string, number> = {};
-    for (const [name, selector] of [['name', '[data-hub-name]'], ['bar', '[data-hub-bar]']] as const) {
+    for (const [name, selector] of [['name', '[data-hub-name]'], ['bar', '[data-hub-bar] .hub-bar__ink']] as const) {
       const s = getComputedStyle(document.querySelector(selector)!);
       for (const [backdrop, colour] of [['light', [255, 255, 255]], ['dark', [0, 0, 0]]] as const) {
         const chip = over(rgb(s.backgroundColor), [...colour]);
@@ -970,7 +970,8 @@ test('the bar links LinkedIn and GitHub (labelled in the visitor\'s language) an
     await expect(bar).toBeVisible(READY);
     await expect(bar.locator(`a[href="${contact.linkedin}"]`)).toHaveAttribute('aria-label', copy.linkedin);
     await expect(bar.locator(`a[href="${contact.github}"]`)).toHaveAttribute('aria-label', copy.github);
-    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // (its content, the band: the brush's head runs past the right edge as it lifts off, clipped: Task 9)
+    expect(await bar.locator('.hub-bar__ink').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 });
@@ -1378,7 +1379,8 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
       expect(s.h, `${s.label}`).toBeGreaterThanOrEqual(44);
       expect(s.right, `${s.label}`).toBeLessThanOrEqual(viewport.width);
     }
-    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // (its content, the band: the brush's head runs past the right edge as it lifts off, clipped: Task 9)
+    expect(await bar.locator('.hub-bar__ink').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     // its height is the one the page stands the pill and the hint on (--hub-bar-h, Task 6d fix round 1, M2)
     const m = await page.evaluate(() => {
       const probe = document.createElement('div');
