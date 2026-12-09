@@ -233,15 +233,13 @@ export interface InkWorld {
   under(amount: number): void;
   /**
    * The pond dive's frame (Task 5f): the ripple from the struck point, how near the fall has come (the surface's
-   * reflection), the crossing (unused by the world since Task 9: Impact.ts draws it), the bubbles' burst and its forward
-   * clock, the rise's drops and their clock,
+   * reflection), the bubbles' burst and its forward clock, the rise's drops and their clock,
    * the shafts, the settle.
    */
   dive(d: {
     ripple: number;
     at: readonly [number, number];
     near: number;
-    cross: number;
     burst: number;
     burstT: number;
     drops: number;
@@ -503,7 +501,6 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       shared.uShafts.value = d.shafts;
       shared.uSettled.value = d.settled;
       const bu = (bubbles.material as ShaderMaterial).uniforms;
-      bu.uCross.value = d.cross;
       bu.uBurst.value = d.burst;
       bu.uBurstT.value = d.burstT;
       bu.uDrops.value = d.drops;
@@ -805,7 +802,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
   bub.setAttribute('iSeed', new InstancedBufferAttribute(seeds, 4));
   bub.instanceCount = NB + NBURST + NDROP;
   const bubbles = new Mesh(bub, new ShaderMaterial({
-    uniforms: { ...shared, uC: { value: C }, uCross: { value: 0 }, uBurst: { value: 0 }, uBurstT: { value: 0 }, uDrops: { value: 0 }, uDropsT: { value: 0 } },
+    uniforms: { ...shared, uC: { value: C }, uBurst: { value: 0 }, uBurstT: { value: 0 }, uDrops: { value: 0 }, uDropsT: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec4 iSeed; uniform float uTime, uBurst, uBurstT, uDrops, uDropsT; uniform vec3 uC;
       varying vec2 vUv; varying float vA, vK, vKind;
@@ -849,7 +846,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uUnder, uCross, uSettled; uniform vec2 uBuf; varying vec2 vUv; varying float vA, vK, vKind;
+      uniform float uUnder, uSettled; varying vec2 vUv; varying float vA, vK, vKind;
       void main(){
         vec2 q = vUv - 0.5;
         float ang = atan(q.y, q.x);

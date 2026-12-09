@@ -145,6 +145,8 @@ export interface DivePath {
   dTop: number;
   dSurface: number;
   dEnd: number;
+  /** Its speed straight over the struck point (TOP_SPEED, less after a short swoop) and through the surface (m/s). */
+  vTop: number;
   vSurface: number;
   /** When it is deepest (s): DIVE.deepest, later for a long way on under the water (so it never brakes harder). */
   tDeep: number;
@@ -157,58 +159,74 @@ export interface DivePath {
   strike: Vector3;
 }
 export const createDivePath = (): DivePath => ({
-  swoop: piece(), drop: piece(), under: piece(), dTop: 0, dSurface: 0, dEnd: 0, vSurface: 0, tDeep: DIVE.deepest,
+  swoop: piece(), drop: piece(), under: piece(), dTop: 0, dSurface: 0, dEnd: 0, vTop: TOP_SPEED, vSurface: 0, tDeep: DIVE.deepest,
   q0: new Quaternion(), qTip: new Quaternion(), qDown: new Quaternion(), qLevel: new Quaternion(), strike: new Vector3(),
 });
 
 /** How high over the struck point the drop starts (m): its timing carries it there at TOP_SPEED, at vSurface below. */
-const dropHeight = (vSurface: number) => ((TOP_SPEED + vSurface) / 2) * (DIVE.surface - DIVE.top);
+const dropHeight = (vTop: number, vSurface: number) => ((vTop + vSurface) / 2) * (DIVE.surface - DIVE.top);
 
 /**
  * Sets a dive: from the camera (where it looks), a swoop to straight over the struck point (on the water), arriving
  * heading straight down, the drop through the surface along its normal, then a curve on to the settled place under
  * the pond's centre, arriving from above (the overshoot sinks past it and floats back).
  */
-export function prepareDive(path: DivePath, from: V3, fromLook: V3, strike: V3, centre: V3): DivePath {
+export function prepareDive(path: DivePath, from: V3, fromLook: V3, strike: V3, centre: V3, fromQuat?: Quaternion): DivePath {
   path.strike.set(strike.x, strike.y, strike.z);
   // under the water first: its length sets the speed through the surface (slowing from it to rest by DIVE.deepest)
   const settled = { x: centre.x + DIVE_SETTLED[0], y: centre.y + DIVE_SETTLED[1], z: centre.z + DIVE_SETTLED[2] };
   const [u0, u1, u2, u3] = path.under.p;
   u0.set(strike.x, strike.y - DROP_UNDER, strike.z);
-  u1.set(strike.x, strike.y - DROP_UNDER - 0.55, strike.z);
-  u2.set(settled.x, settled.y + 0.6, settled.z);
+  // (a long first reach straight down: the turn toward its place is gentle at the speed it carries through the
+  // surface; a short one turned it at ~3,600 m/s² there: fix round 1)
+  u1.set(strike.x, strike.y - DROP_UNDER - 2.2, strike.z);
+  u2.set(settled.x, settled.y + 0.9, settled.z);
   u3.set(settled.x, settled.y, settled.z);
   tablePiece(path.under);
   const rest = DROP_UNDER + path.under.len + BUOY_M;
   path.vSurface = Math.min(SURFACE_SPEED.max, Math.max(SURFACE_SPEED.min, rest / (0.5 * (DIVE.deepest - DIVE.surface))));
   // (a slowing that covers its way at an even rate of braking: rest = v T / 2)
   path.tDeep = Math.min(DIVE.end - 0.3, DIVE.surface + Math.max(DIVE.deepest - DIVE.surface, rest / (0.5 * path.vSurface)));
-  const h = dropHeight(path.vSurface);
-  // the drop: straight down from h over the struck point to DROP_UNDER under it
-  const [d0, d1, d2, d3] = path.drop.p;
-  d0.set(strike.x, strike.y + h, strike.z);
-  d3.copy(u0);
-  d1.lerpVectors(d0, d3, 1 / 3);
-  d2.lerpVectors(d0, d3, 2 / 3);
-  tablePiece(path.drop);
-  // the swoop: from the camera, out toward the point, arriving over it heading straight down
-  const [s0, s1, s2, s3] = path.swoop.p;
-  s0.set(from.x, from.y, from.z);
-  s3.copy(d0);
-  const reach = s0.distanceTo(s3);
-  ta.set(s3.x - s0.x, 0, s3.z - s0.z);
-  if (ta.lengthSq() > 1e-9) ta.normalize();
-  s1.copy(s0).addScaledVector(ta, 0.3 * reach);
-  s2.copy(s3).addScaledVector(UP, Math.max(1.5, 0.3 * reach));
-  tablePiece(path.swoop);
+  // the drop and the swoop to its top: built twice when the swoop is short (a dive begun again just over the water):
+  // it then arrives slower, so it never runs back along its path to make up the speed (fix round 1)
+  path.vTop = TOP_SPEED;
+  let h = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    h = dropHeight(path.vTop, path.vSurface);
+    // the drop: straight down from h over the struck point to DROP_UNDER under it
+    const [d0, d1, d2, d3] = path.drop.p;
+    d0.set(strike.x, strike.y + h, strike.z);
+    d3.copy(u0);
+    d1.lerpVectors(d0, d3, 1 / 3);
+    d2.lerpVectors(d0, d3, 2 / 3);
+    tablePiece(path.drop);
+    // the swoop: from the camera, out toward the point, arriving over it heading straight down
+    const [s0, s1, s2, s3] = path.swoop.p;
+    s0.set(from.x, from.y, from.z);
+    s3.copy(d0);
+    const reach = s0.distanceTo(s3);
+    ta.set(s3.x - s0.x, 0, s3.z - s0.z);
+    if (ta.lengthSq() > 1e-9) ta.normalize();
+    s1.copy(s0).addScaledVector(ta, 0.3 * reach);
+    s2.copy(s3).addScaledVector(UP, Math.max(1.5, 0.3 * reach));
+    tablePiece(path.swoop);
+    const fits = (1.6 * path.swoop.len) / (DIVE.top - DIVE.start);
+    if (fits >= path.vTop) break;
+    path.vTop = fits;
+  }
   path.dTop = path.swoop.len;
   path.dSurface = path.dTop + h;
   path.dEnd = path.dTop + path.drop.len + path.under.len;
   // the orientations: the start (no roll), tipped forward, straight down with its top toward where it was looking,
   // and the settled level view
-  lookQuat(path.q0, from, fromLook);
+  // (a dive begun again mid-way back starts from the camera exactly as it is turned: fromQuat)
+  if (fromQuat) path.q0.copy(fromQuat);
+  else lookQuat(path.q0, from, fromLook);
   path.qTip.copy(path.q0).multiply(tq.setFromAxisAngle(ta.set(1, 0, 0), -GATHER_TIP));
-  tb.set(fromLook.x - from.x, 0, fromLook.z - from.z);
+  if (fromQuat) {
+    tb.set(0, 0, -1).applyQuaternion(fromQuat);
+    tb.y = 0;
+  } else tb.set(fromLook.x - from.x, 0, fromLook.z - from.z);
   if (tb.lengthSq() < 1e-9) tb.set(0, 0, -1);
   tb.normalize();
   const hf = new Vector3().copy(tb);
@@ -232,11 +250,11 @@ export function diveDistance(s: number, path: DivePath): number {
   if (s >= DIVE.end) return path.dEnd;
   if (s <= DIVE.top) {
     const T = DIVE.top - DIVE.start;
-    return quintic((s - DIVE.start) / T, 0, 0, path.dTop, TOP_SPEED * T);
+    return quintic((s - DIVE.start) / T, 0, 0, path.dTop, path.vTop * T);
   }
   if (s <= DIVE.surface) {
     const T = DIVE.surface - DIVE.top;
-    return quintic((s - DIVE.top) / T, path.dTop, TOP_SPEED * T, path.dSurface, path.vSurface * T);
+    return quintic((s - DIVE.top) / T, path.dTop, path.vTop * T, path.dSurface, path.vSurface * T);
   }
   if (s <= path.tDeep) {
     const T = path.tDeep - DIVE.surface;
@@ -306,6 +324,9 @@ export function diveAt(s: number, out?: DiveFrame): DiveFrame {
 }
 
 /** The bubbles streaming out past the lens, t s after the surface was broken (0..1; none before, gone by 0.8 s). */
+/** The crossing's impact (Impact.ts) is drawn from this long before the surface to this long after it (s). */
+export const IMPACT_SPAN = [-0.11, 0.45] as const;
+
 export function burstAt(t: number): number {
   return t <= 0 || t >= 0.8 ? 0 : Math.sin((Math.PI * t) / 0.8) ** 0.5;
 }
@@ -333,8 +354,11 @@ export function rippleAt(t: number): number {
 /** The swim up's share before it breaks the surface (of RISE_S), its speed there (m/s, up), and how far up it looks. */
 export const RISE_BREAK_AT = 0.42;
 export const RISE_UP_SPEED = 5.5;
-/** The most speed a dive turned round carries into its way back (m/s): a swoop at full speed is reined in. */
-export const RISE_CARRY = 20;
+/**
+ * A guard on the speed carried into the way back (m/s), far above any the dive reaches (its swoop peaks near 75 m/s):
+ * only an absurd value (a broken frame) is ever reined in. The real velocity is carried (fix round 1, I2).
+ */
+export const SPEED_GUARD = 400;
 /** How far up it looks through the water as it rises (the rise over 1 m ahead: ~31°), and how soon after breaking the
  * surface it is back at the plaza's view (a share of what is left: never gazing up into the plaza's tree). */
 export const RISE_LOOK_UP = 0.6;
@@ -368,7 +392,7 @@ export const createRise = (): RisePath => ({
 export function prepareRise(r: RisePath, at: V3, vel: V3, quat: Quaternion, surfaceY: number, breakAt: V3, end: V3, endQuat: Quaternion): RisePath {
   r.a.set(at.x, at.y, at.z);
   r.va.set(vel.x, vel.y, vel.z);
-  if (r.va.length() > RISE_CARRY) r.va.setLength(RISE_CARRY);
+  if (r.va.length() > SPEED_GUARD) r.va.setLength(SPEED_GUARD);
   r.c.set(end.x, end.y, end.z);
   r.qa.copy(quat);
   r.qEnd.copy(endQuat);

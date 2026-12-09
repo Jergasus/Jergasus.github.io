@@ -1,4 +1,5 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, type PerspectiveCamera } from 'three';
+import { IMPACT_SPAN } from '../diveTimeline';
 import { COLORSPACE } from './common';
 
 /*
@@ -63,8 +64,6 @@ export interface Impact {
   dispose(): void;
 }
 
-/** Shown from this long before the crossing to this long after it (s). */
-export const IMPACT_SPAN = [-0.11, 0.45] as const;
 
 export function createImpact(camera: PerspectiveCamera): Impact {
   const mat = material();

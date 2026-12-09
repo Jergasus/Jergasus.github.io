@@ -462,3 +462,71 @@ test('the dive goes in head first: straight down through the surface, the impact
   expect(rise.up).toBeGreaterThan(0.3);
   expect(await page.evaluate(() => window.__film!.pond.impact)).toBe(false);
 });
+
+// Task 9 fix round 1 ("interruptible at any moment"): closed at a chosen moment of the dive, on the scene's own fixed
+// clock (`__filmStep`), the close fired from inside a frame as the dive's clock reaches it; every drawn scene frame
+// sampled from the dive's state hooks.
+type Frame = { clock: number; y: number; impact: boolean; impactT: number; under: number; open: boolean };
+async function closeAt(page: Page, at: number): Promise<Frame[]> {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await atPlaza(page);
+  await page.evaluate((target) => {
+    window.__filmStep = 1 / 60;
+    const w = window as unknown as { __frames: Frame[] };
+    w.__frames = [];
+    let last = -1;
+    let closed = false;
+    const tick = () => {
+      const f = window.__film!;
+      if (f.frames !== last) {
+        last = f.frames;
+        const p = f.pond;
+        if (p.open || p.clock > 0) w.__frames.push({ clock: p.clock, y: f.eye[1], impact: p.impact, impactT: p.impactT, under: p.under, open: p.open });
+        if (!closed && p.open && p.clock >= target) {
+          closed = true;
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, at);
+  const c = await pondCentre(page);
+  await page.mouse.click(c.x, c.y);
+  await expect.poll(async () => (await state(page)).pond, READY).toBe('');
+  await page.waitForTimeout(300);
+  return page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
+}
+
+test('closed just before the surface, the dive is called off above the water: no underwater frame, nothing of the crossing', async ({ page }) => {
+  const frames = await closeAt(page, 1.0);
+  const surface = POND.centre[1];
+  expect(frames.length).toBeGreaterThan(30);
+  // it was closed before the point of no return (1.08 s), and it turned back
+  expect(Math.max(...frames.map((f) => f.clock))).toBeLessThan(1.12);
+  for (const f of frames) {
+    expect(f.y, `clock ${f.clock.toFixed(3)}`).toBeGreaterThan(surface + 0.3);
+    expect(f.impact).toBe(false);
+    expect(f.under).toBe(0);
+  }
+});
+
+test('closed just after the impact, the entry completes and swims up: no visible cut', async ({ page }) => {
+  const frames = await closeAt(page, 1.25);
+  const surface = POND.centre[1];
+  // it went in, and came back up through the surface
+  expect(frames.some((f) => f.y < surface - 0.3)).toBe(true);
+  expect(frames[frames.length - 1].y).toBeGreaterThan(surface);
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1], b = frames[i];
+    // the underwater shading eases (at most 1/0.08 s per second: 0.21 a frame at 60 Hz), never a cut
+    expect(Math.abs(b.under - a.under), `clock ${b.clock.toFixed(3)}`).toBeLessThanOrEqual(1 / 0.08 / 60 + 1e-6);
+    // an impact on the view never vanishes part way: it ends only past its span
+    if (a.impact && !b.impact) expect(a.impactT, `clock ${b.clock.toFixed(3)}`).toBeGreaterThan(0.4);
+    // and the camera never jumps (a frame of the fastest designed move at most)
+    expect(Math.abs(b.y - a.y)).toBeLessThan(2);
+  }
+  // both crossings showed their impact: going in, and coming up from below
+  const starts = frames.filter((f, i) => f.impact && (i === 0 || !frames[i - 1].impact)).length;
+  expect(starts).toBe(2);
+});

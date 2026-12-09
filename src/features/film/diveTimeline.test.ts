@@ -196,9 +196,10 @@ describe('the way back: a swim up', () => {
   it.each([0.05, 0.5, 0.9, 1.15, 1.3, 1.6, DIVE.end])('turned back at %s s: from the pose it had, no jump in place or gaze, no roll', (s) => {
     for (const layout of ['desktop', 'mobile'] as const) {
       const { out, vel } = turnBack(layout, s);
-      // the first step carries on at the speed it had (reined in to RISE_CARRY at most)
-      const step = out[1].p.distanceTo(out[0].p);
-      expect(step).toBeLessThan(Math.max(vel.length(), 1) * dt * 1.6 + 1e-6);
+      // the first step carries on at the very speed it had: no cap (fix round 1, I2: a cap at 20 m/s passed the old
+      // check, which compared against the uncapped speed with a 60 % allowance)
+      const step = out[1].p.distanceTo(out[0].p) / dt;
+      expect(Math.abs(step - vel.length()), `speed ${vel.length().toFixed(2)} -> ${step.toFixed(2)} m/s`).toBeLessThanOrEqual(0.05 * Math.max(vel.length(), 1));
       for (let i = 1; i < out.length; i++) {
         expect(deg(fwdOf(out[i].q), fwdOf(out[i - 1].q)), `sample ${i}`).toBeLessThan(2);
         expect(Math.abs(rightOf(out[i].q).y)).toBeLessThan(Math.sin((1.5 * Math.PI) / 180));
