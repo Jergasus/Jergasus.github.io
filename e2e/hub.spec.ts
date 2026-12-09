@@ -1394,3 +1394,60 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
     expect(m.pill).toBeLessThanOrEqual(m.top);
   });
 }
+
+// Task 9, point 4: the bar is laid by a brush stroke as the arrival completes, and the WhatsApp pill fades in only
+// once the stroke is down. Sampled on every drawn frame of a real arrival at a desktop and a phone width: the pill's
+// opacity (its own and its ancestors') never decreases, and it shows nothing until well after the stroke has started.
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`the pill fades in after the bar's stroke and never flickers on the way (${viewport.width})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await waitReady(page);
+    const to = (p: number) =>
+      page.evaluate((t) => {
+        window.__film!.hub.hinted = true;
+        const el = document.querySelector('[data-film]')!;
+        const r = el.getBoundingClientRect();
+        window.scrollTo({ top: r.top + window.scrollY + t * (r.height - window.innerHeight), behavior: 'instant' });
+      }, p);
+    await to(0.93);
+    await expect.poll(() => page.evaluate(() => window.__film!.p), READY).toBeGreaterThan(0.92);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const w = window as unknown as { __pill: [number, number, number][] };
+      w.__pill = [];
+      const dock = document.querySelector('[data-dock]')!;
+      const bar = document.querySelector('[data-hub-bar]')!;
+      const t0 = performance.now();
+      let last = -1;
+      const opacity = (e: Element) => {
+        let o = 1;
+        for (let n: Element | null = e; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+        return o;
+      };
+      const tick = () => {
+        const f = window.__film!.frames;
+        if (f !== last) {
+          last = f;
+          w.__pill.push([performance.now() - t0, opacity(dock), bar.hasAttribute('data-shown') ? 1 : 0]);
+        }
+        if (performance.now() - t0 < 3500) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await to(1);
+    await expect(page.locator('[data-hub-bar]')).toHaveAttribute('data-shown', '', READY);
+    await page.waitForTimeout(3600);
+    const s = await page.evaluate(() => (window as unknown as { __pill: [number, number, number][] }).__pill);
+    let peak = 0;
+    for (const [t, o] of s) {
+      expect(o, `at ${t.toFixed(0)} ms: ${o} after ${peak}`).toBeGreaterThanOrEqual(peak - 0.005);
+      peak = Math.max(peak, o);
+    }
+    expect(peak).toBeGreaterThan(0.99);
+    // nothing of the pill until the stroke is well on its way (it waits --chrome-after-bar, 500 ms)
+    const shown = s.find((x) => x[2] === 1)![0];
+    const visible = s.find((x) => x[1] > 0.05)![0];
+    expect(visible - shown).toBeGreaterThan(350);
+  });
+}
