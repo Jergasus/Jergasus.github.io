@@ -498,7 +498,7 @@ export class Opening {
           c *= 0.75 + 0.25 * smoothstep(0.0, 0.012, end);
           gl_FragColor = vec4(c * (1.0 - 0.35 * vCurl) * lit(vY) * folds(vX, vY, 1.0) + vec3(0.1, 0.09, 0.08) * sheen(vX, vY) * 0.7, 1.0);
         }`, 0.006, [-FUTAI.x, FUTAI.x]);
-    // the painting on washi: fibres, a hair of thickness at the edge (lit along the top, cut dark along the foot), the
+    // the painting on washi: its clouded tone, a hair of thickness at the edge (lit along the top, cut dark along the foot), the
     // ink soaking in; the light from above and the cloth's folds ease off as the push nears the view (the painting is
     // then the live view, colour for colour)
     strip(PW, PH, TOP - M.top, `uniform sampler2D uPaint, uWashi, uOverlay; uniform float uInkIn, uOverlayAmt;

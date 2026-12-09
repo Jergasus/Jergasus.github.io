@@ -12,13 +12,13 @@ import { COLORSPACE, own, type Owned } from './common';
  * the site (the same slices as beat 3) flop down into their slots like pasted
  * paper flaps. The print starts as ink on warm paper and comes alive as the
  * real site's colours once it settles. Clay and warm palette, no realism
- * overkill (3d-paper-material, kept to its cheap parts): a faint fibre tooth,
+ * overkill (3d-paper-material, kept to its cheap parts): a faint tooth,
  * a back that is blank paper, creases that shade with the fold. All of it is
  * the frame's (a function of p): the fold angles are computed here per frame
  * and the vertex shader folds the sheet.
  *
- * In ink (Task 5c, spec §8i) the sheet is washi: long kozo fibres in it,
- * deckled fibre edges, a little light through it (the print ghosts on its
+ * In ink (Task 5c, spec §8i) the sheet is washi: a soft clouded tone (no fibre
+ * strokes: Task 9), deckled edges, a little light through it (the print ghosts on its
  * back), and on the wrapping (the back, outside while it is folded) a few
  * brush marks and a vermilion seal. The ground behind it is a sumi wash.
  */
@@ -33,16 +33,9 @@ const STRIPS = MAX_FOLDS + 1;
 
 const NOISE = /* glsl */ `
   ${NOISE2_GLSL}
-  // Fibre: a stretched, slightly turned value noise (laid fibres), plus a fine tooth.
-  float fibre(vec2 p){
-    vec2 q = vec2(p.x * 0.8 + p.y * 0.3, p.y * 2.6 - p.x * 0.2);
-    return 0.6 * vnoise2(q * 34.0) + 0.4 * vnoise2(p * 140.0);
-  }
-  // Washi's long kozo fibres: thin bright strands laid in the sheet.
-  float kozo(vec2 p){
-    float a = smoothstep(0.88, 0.97, vnoise2(vec2(p.x * 7.0 + p.y * 2.5, p.y * 120.0 - p.x * 9.0)));
-    float b = smoothstep(0.9, 0.98, vnoise2(vec2(p.y * 6.0 - p.x * 3.0, p.x * 110.0 + p.y * 7.0)));
-    return max(a, b);
+  // The sheet's tone: a soft, low-frequency clouding plus a fine tooth, both isotropic (no fibre marks: owner, Task 9).
+  float tooth(vec2 p){
+    return 0.7 * vnoise2(p * 6.0) + 0.3 * vnoise2(p * 140.0);
   }
   // The deckle: a sheet's edge torn along its fibres (1 inside, 0 past the ragged edge).
   float deckle(vec2 uv, vec2 size){
@@ -59,18 +52,17 @@ const SHADE = /* glsl */ `
   vec3 shade(vec2 uv, bool hole){
     // Until the site's shot is in (a deep link straight to beat 5), the paper folds blank; then the print fades in.
     vec3 print = mix(vec3(1.0), texture2D(uMap, uv).rgb, uPrint);
-    float tooth = fibre(uv * vec2(3.0, 5.0));
-    float fibres = kozo(uv * vec2(3.0, 5.0));
+    float tone = tooth(uv * vec2(3.0, 5.0));
     // the mirrored print's derivatives taken here, in uniform control flow (the back's fetch is inside a branch)
     vec2 dux = dFdx(uv), duy = dFdy(uv);
     vec3 col;
     if (gl_FrontFacing) {
-      vec3 paper = uPaper * (0.955 + 0.07 * tooth) + vec3(0.035, 0.03, 0.022) * fibres;
+      vec3 paper = uPaper * (0.96 + 0.06 * tone);
       col = hole ? paper * 0.97 : mix(paper * mix(vec3(1.0), print, 0.88), print, uInk);
     } else {
       // the back (only where it faces the camera, review 5c m5): washi, a ghost of the print showing through it,
       // and the wrapping's brush marks and seal
-      vec3 back = uBack * (0.94 + 0.08 * tooth) + vec3(0.03, 0.026, 0.02) * fibres;
+      vec3 back = uBack * (0.95 + 0.07 * tone);
       back = mix(back, back * mix(vec3(1.0), textureGrad(uMap, vec2(1.0 - uv.x, uv.y), vec2(-dux.x, dux.y), vec2(-duy.x, duy.y)).rgb, uPrint), 0.12);
       float stroke = smoothstep(0.035, 0.0, abs(uv.y - 0.36 - (uv.x - 0.5) * 0.18 - (vnoise2(uv * 9.0) - 0.5) * 0.03))
         * smoothstep(0.12, 0.2, uv.x) * smoothstep(0.88, 0.8, uv.x) * (0.55 + 0.45 * step(0.3, vnoise2(vec2(uv.x * 300.0, uv.y * 20.0))));
@@ -157,7 +149,7 @@ const sheetMaterial = (map: Texture) =>
           vec4 h = uHoles[k];
           if (img.x > h.x && img.x < h.z && img.y > h.y && img.y < h.w) hole = true;
         }
-        // washi's deckled edge, the fibres showing where it thins
+        // washi's deckled edge, ragged where it thins
         float dk = deckle(vUv, uSize / max(uSize.x, uSize.y));
         if (dk < 0.02) discard;
         gl_FragColor = vec4(shade(vUv, hole), uOpacity * dk);

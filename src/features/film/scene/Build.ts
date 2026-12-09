@@ -89,7 +89,7 @@ const FLIGHTS: Record<Layout, Record<PieceName, Flight>> = {
 };
 
 /**
- * The washi the build stands on: paper with a fibre tooth and soft ink-wash clouds, a wet bloom of wash
+ * The washi the build stands on: paper with a fine tooth and soft ink-wash clouds, a wet bloom of wash
  * spreading from the landing point (the reveal), fading into the paper with distance. No grid, no lines.
  */
 const washiMaterial = (wall: boolean) =>

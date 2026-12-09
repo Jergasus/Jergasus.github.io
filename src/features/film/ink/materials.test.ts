@@ -65,7 +65,7 @@ function blended(m: Material, src: number, srcA: number, dst: number, dstA = 1):
 // paper itself only a faint wash (at most CLOUD_WASH darker) so its forms read on open ground.
 describe('the plaza\'s clouds', () => {
   const m = plazaCloudMaterial(new Texture());
-  /** The paper's channels (textures.ts PAPER) and the washi's brightest fibre over it. */
+  /** The paper's channels (textures.ts PAPER) and the washi's brightest tooth over it. */
   const papers = [...PAPER, 0.97];
 
   it('write what plazaCloudInk says: the paper, the wash capped at CLOUD_WASH, premultiplied by the coverage', () => {

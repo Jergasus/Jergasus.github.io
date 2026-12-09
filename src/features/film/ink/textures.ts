@@ -27,7 +27,10 @@ const tex = (c: HTMLCanvasElement, repeat = false) => {
 export const PAPER: [number, number, number] = [0.95, 0.915, 0.835];
 export const INK: [number, number, number] = [0.075, 0.068, 0.062];
 
-/** Washi, tileable: warm base, mottling, kozo fibres and a fine tooth. */
+/**
+ * Washi, tileable: a warm base, a quiet low-frequency clouding of the tone and a fine tooth you only notice up
+ * close. No fibre strokes (owner, Task 9: at viewing distance any line-like mark reads as a scratch on the screen).
+ */
 export function washi(size = 512, s = 3): [CanvasTexture, HTMLCanvasElement] {
   reseed(s);
   const [c, g] = canvas(size, size);
@@ -48,23 +51,7 @@ export function washi(size = 512, s = 3): [CanvasTexture, HTMLCanvasElement] {
       g.restore();
     }
   }
-  // fibres: long, thin, curved, slightly darker or lighter than the sheet
-  for (let i = 0; i < 900; i++) {
-    let x = rnd() * size, y = rnd() * size, a = rnd() * Math.PI;
-    const len = 10 + rnd() * 60, curl = (rnd() - 0.5) * 0.08;
-    g.strokeStyle = rnd() < 0.6 ? `rgba(110,90,60,${0.05 + rnd() * 0.08})` : `rgba(255,252,245,${0.1 + rnd() * 0.15})`;
-    g.lineWidth = 0.4 + rnd() * 0.7;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let k = 0; k < len; k += 2) {
-      a += curl;
-      x += Math.cos(a) * 2;
-      y += Math.sin(a) * 2;
-      g.lineTo(x, y);
-    }
-    g.stroke();
-  }
-  // tooth
+  // tooth: a hair of grain, per texel
   const img = g.getImageData(0, 0, size, size);
   for (let i = 0; i < img.data.length; i += 4) {
     const n = (rnd() - 0.5) * 9;

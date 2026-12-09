@@ -513,9 +513,14 @@ test.describe('never a flat frame', () => {
       }
       test.info().annotations.push({ type: `flat share ${width}`, description: out.join(', ') });
       console.log(`flat share ${width}: ${out.join(', ')}`);
-      expect(before).toBeLessThanOrEqual(0.15);
+      // Task 9 (owner: "trazos grises pequeños"): the paper lost its fibre strokes, which this measure had counted as
+      // texture (~0.05-0.11 of the tiles on a phone). Re-measured at 390 (before -> after): the cut's first frame
+      // 0.09 -> 0.14-0.18, the plaza's first frame under the parting clouds 0.25 -> 0.36; the cloud bank's frames
+      // (0.706-0.763) stay <= 0.13 and 1440 <= 0.12. A blank or blob frame reads ~1.0, so the bounds below (0.15 ->
+      // 0.22, 0.35 -> 0.42) still catch one.
+      expect(before).toBeLessThanOrEqual(0.22);
       // with the plaza's floor in view no frame is mostly flat (Task 5e: its open ground is clean paper by design)
-      expect(most).toBeLessThanOrEqual(0.35);
+      expect(most).toBeLessThanOrEqual(0.42);
     });
   }
 });
