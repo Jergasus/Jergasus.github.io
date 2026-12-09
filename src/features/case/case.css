@@ -326,6 +326,13 @@ body:has([data-case]) [data-language-switcher] a:active {
   height: auto;
 }
 
+/* Every frame hugs its capture (Task 9, point 6): a grid cell never stretches a frame past its picture, so no frame
+ * shows its ground under or around a screen (a phone set lower in a row stretched its neighbour's frame by as much;
+ * a desktop view stretched to the phone's height beside it). */
+.cw-shot {
+  align-self: start;
+}
+
 .cw-caption {
   grid-column: 1 / -1;
   margin-top: 1.25rem;
@@ -537,13 +544,13 @@ body:has([data-case]) [data-language-switcher] a:active {
 }
 
 /* on a phone: the board and its three quests lead, big enough to read; a quest is taped over its corner */
-[data-world="questday"] .cw-hero .cw-shot--desktop {
+[data-world="questday"] .cw-hero .cw-shot--back {
   grid-column: 1 / span 10;
   grid-row: 1;
   rotate: -2deg;
 }
 
-[data-world="questday"] .cw-hero .cw-shot--phone {
+[data-world="questday"] .cw-hero .cw-shot--front {
   grid-column: 7 / span 6;
   grid-row: 1;
   z-index: 1;
@@ -632,11 +639,11 @@ body:has([data-case]) [data-language-switcher] a:active {
 }
 
 @media (min-width: 64rem) {
-  [data-world="questday"] .cw-hero .cw-shot--desktop {
+  [data-world="questday"] .cw-hero .cw-shot--back {
     grid-column: 1 / span 8;
     rotate: -1.5deg;
   }
-  [data-world="questday"] .cw-hero .cw-shot--phone {
+  [data-world="questday"] .cw-hero .cw-shot--front {
     grid-column: 8 / span 5;
     margin-bottom: -2.5rem;
   }
@@ -758,25 +765,23 @@ body:has([data-case]) [data-language-switcher] a:active {
     0 0 60px -20px rgb(184 84 117 / 0.35);
 }
 
-[data-world="sakurai"] .cw-hero .cw-shot--desktop {
-  grid-column: 1 / -1;
+/*
+ * The hero (Task 9, point 6; owner: "hay igual mucho hueco"): one block of two real captures from the landing's own
+ * demo. In front, the subject: the widget answering in its corner of a sample shop, large enough to read. Behind,
+ * what it answers from: the dashboard's knowledge card, its sources ticked; the widget laps only over the blurred
+ * dashboard at the card's right, never over the card. On a phone the widget leads, the card under it.
+ */
+[data-world="sakurai"] .cw-hero .cw-shot--front {
+  grid-column: 1 / span 11;
   grid-row: 1;
+  z-index: 2;
 }
 
-[data-world="sakurai"] .cw-hero .cw-shot--phone {
-  grid-column: 2 / span 10;
+[data-world="sakurai"] .cw-hero .cw-shot--back {
+  grid-column: 2 / span 11;
   grid-row: 2;
-  margin-top: -8%;
-  border-radius: 1.75rem;
-  box-shadow:
-    0 0 0 1px var(--cw-line),
-    0 0 0 6px var(--cw-bezel),
-    0 0 0 7px var(--cw-line),
-    0 30px 80px -24px rgb(0 0 0 / 0.9);
-}
-
-[data-world="sakurai"] .cw-caption {
-  margin-top: 1.5rem;
+  z-index: 1;
+  margin-top: -4%;
 }
 
 /* a sakura glyph before each heading, as on the landing's sections */
@@ -794,6 +799,17 @@ body:has([data-case]) [data-language-switcher] a:active {
 
 [data-world="sakurai"] .cw-body-shots .cw-shot {
   border-radius: 1.375rem;
+}
+
+/* the body's one capture: the same demo on a phone, at a phone's size */
+[data-world="sakurai"] .cw-body-shots--1 .cw-shot--phone {
+  width: min(100%, 20rem);
+  border-radius: 1.75rem;
+  box-shadow:
+    0 0 0 1px var(--cw-line),
+    0 0 0 6px var(--cw-bezel),
+    0 0 0 7px var(--cw-line),
+    0 30px 80px -24px rgb(0 0 0 / 0.9);
 }
 
 /* the decisions as the landing's numbered points: an outlined serif numeral in sakura, a card under a hairline */
@@ -854,27 +870,34 @@ body:has([data-case]) [data-language-switcher] a:active {
     var(--cw-sakura);
 }
 
-/* wider: the shop's window first, the phone over its lower right corner */
+/* wider: side by side in one row, the card behind at the left, the widget in front at the right over the card's
+ * blurred dashboard (its last quarter), each centred on the other */
 @media (min-width: 40rem) {
-  [data-world="sakurai"] .cw-hero .cw-shot--desktop {
-    grid-column: 1 / span 11;
+  [data-world="sakurai"] .cw-hero .cw-shot--back {
+    grid-column: 1 / span 8;
+    grid-row: 1;
+    align-self: center;
+    margin-top: 0;
   }
-  [data-world="sakurai"] .cw-hero .cw-shot--phone {
-    grid-column: 8 / span 5;
-    margin-top: -22%;
+  [data-world="sakurai"] .cw-hero .cw-shot--front {
+    grid-column: 7 / span 6;
+    grid-row: 1;
   }
 }
 
 @media (min-width: 64rem) {
   [data-world="sakurai"] .cw-hero {
-    grid-template-columns: minmax(0, 4.5fr) minmax(0, 7.5fr);
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+  /* the widget as large as the card, and as high as the words beside it */
+  [data-world="sakurai"] .cw-hero .cw-shot--back {
+    grid-column: 1 / span 7;
+  }
+  [data-world="sakurai"] .cw-hero .cw-shot--front {
+    grid-column: 6 / span 7;
   }
   [data-world="sakurai"] .cw-title {
     font-size: clamp(4rem, 1rem + 6.5vw, 7.5rem);
-  }
-  [data-world="sakurai"] .cw-hero .cw-shot--phone {
-    grid-column: 9 / span 4;
-    margin-top: -30%;
   }
 }
 
@@ -1014,12 +1037,12 @@ body:has([data-case]) [data-language-switcher] a:active {
     0 30px 70px -24px rgb(0 0 0 / 0.9);
 }
 
-[data-world="rally-voley"] .cw-hero .cw-shot--desktop {
+[data-world="rally-voley"] .cw-hero .cw-shot--back {
   grid-column: 1 / span 10;
   grid-row: 1;
 }
 
-[data-world="rally-voley"] .cw-hero .cw-shot--phone {
+[data-world="rally-voley"] .cw-hero .cw-shot--front {
   grid-column: 5 / span 8;
   grid-row: 1;
   margin-top: 38%;
@@ -1093,10 +1116,10 @@ body:has([data-case]) [data-language-switcher] a:active {
     padding-top: 1rem;
     padding-bottom: 4rem;
   }
-  [data-world="rally-voley"] .cw-hero .cw-shot--desktop {
+  [data-world="rally-voley"] .cw-hero .cw-shot--back {
     grid-column: 1 / span 9;
   }
-  [data-world="rally-voley"] .cw-hero .cw-shot--phone {
+  [data-world="rally-voley"] .cw-hero .cw-shot--front {
     grid-column: 8 / span 5;
     margin-top: 24%;
   }

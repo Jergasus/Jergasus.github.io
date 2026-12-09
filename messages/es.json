@@ -201,11 +201,10 @@
         }
       ],
       "stackNote": "NestJS con MongoDB (Mongoose) y Google Gemini para el chat, los embeddings y las herramientas. El panel y el widget son Angular. La API corre en Railway, el panel y la landing en Vercel, y GitHub Actions compila y prueba las dos partes en cada cambio que llega a main.",
-      "caption": "La demo de su landing, getsakurai.com: el widget respondiendo en una tienda de ejemplo.",
       "shots": {
-        "demo-desktop": "La demo de getsakurai.com en escritorio: la ventana de una tienda de ejemplo con el widget de SakurAI abierto, «Respuestas automáticas»: un saludo, la pregunta de un cliente sobre la tienda y la respuesta del widget.",
-        "widget-phone": "La misma demo en un móvil: el panel del widget con la pregunta del cliente y su respuesta; debajo, el comienzo de la sección de la landing sobre el panel: su título y su frase.",
-        "panel-desktop": "La sección de getsakurai.com que enseña el panel: la tarjeta Conocimiento, con los documentos y la web de una tienda de ejemplo como fuentes, cada una marcada, y el asistente entrenado y listo."
+        "chat-desktop": "La demo de getsakurai.com en escritorio: en la esquina de la web de una tienda de ejemplo, el widget de SakurAI abierto, «Respuestas automáticas»: un saludo, la pregunta de un cliente sobre la política de devoluciones y la respuesta del widget.",
+        "panel-card": "El panel de SakurAI en la demo de getsakurai.com: la tarjeta Conocimiento, con los documentos y la web de una tienda de ejemplo como fuentes, cada una marcada, y el asistente entrenado y listo.",
+        "widget-phone": "La misma demo en un móvil: el panel del widget con la pregunta del cliente y su respuesta; debajo, el comienzo de la sección de la landing sobre el panel: su título y su frase."
       }
     },
     "rallyVoley": {
@@ -234,7 +233,7 @@
       "stackNote": "Next.js 16 en exportación estática, Dexie sobre IndexedDB en el móvil y un Worker de Cloudflare con D1 para sincronizar. GSAP para el movimiento, que respeta la preferencia de movimiento reducido, y Vitest y Playwright para las pruebas.",
       "caption": "Capturas de la app con su partido de ejemplo.",
       "shots": {
-        "report-desktop": "El informe de Rally Voley en escritorio, con el partido de ejemplo de la app: «Partido terminado», Equipo de ejemplo 3, Rival de ejemplo 2, los cinco sets (24–26, 25–23, 25–22, 19–25 y 15–13) y lo primero que decidió el partido: muchos puntos regalados, un 34 %, 37 de 109 puntos del rival son fallos propios.",
+        "report-desktop": "El informe de Rally Voley en escritorio, con el partido de ejemplo de la app: «Partido terminado», Equipo de ejemplo 3, Rival de ejemplo 2, los cinco sets (24–26, 25–23, 25–22, 19–25 y 15–13) y lo primero que decidió el partido: muchos puntos regalados, un 34 %, 37 de 109 puntos del rival son fallos propios; y lo segundo: con buena recepción, punto, un 67 %.",
         "court-phone": "La pista de Rally Voley en el móvil a mitad del primer set del partido de ejemplo: 13–10 en el marcador, la mitad del rival arriba y, bajo la red, las seis posiciones del equipo como botones grandes con su dorsal y su puesto (6 punta, 3 opuesto, 2 central, 10 líbero por el 5, 1 colocador y 4 al saque); abajo, «Remate del 2 · 13–10», Deshacer y la racha de puntos.",
         "rotations-phone": "La pestaña Rotaciones del informe de ejemplo: el balance de puntos a favor y en contra de cada rotación, de R1 a R6 (+7, +3, −3, −1, −12 y +5), con R5 resaltada, y su detalle: 15–27 y la pista con quién estaba en cada posición.",
         "points-phone": "La pestaña Puntos del informe de ejemplo: los cinco sets como pestañas, la gráfica de la diferencia de marcador del primer set (24–26), la mejor racha de cada equipo (5 y 4) y las rachas de tres puntos o más."

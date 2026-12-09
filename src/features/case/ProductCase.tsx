@@ -25,7 +25,7 @@ const rise = (i: number) => ({ '--i': i }) as CSSProperties;
 
 /**
  * A product's case page in the product's own world (Task 7): its ground, its type feel and its shapes (case.css,
- * `[data-world]`), a hero composed from a real desktop view and a real phone view, then the same four parts as every
+ * `[data-world]`), a hero composed from two real captures (one behind, one laid over it), then the same four parts as every
  * case (the problem, what was built with more real screens beside it, the decisions, the stack). The copy is the
  * case study's own; nothing is added to it.
  */
@@ -57,16 +57,17 @@ export function ProductCase({ slug, project, locale, copy }: { slug: ProductSlug
           )}
         </div>
         <figure className="cw-shots" style={rise(2)}>
-          {(['desktop', 'phone'] as const).map((device) => (
+          {(['back', 'front'] as const).map((role) => (
             <ShotPicture
-              key={device}
+              key={role}
               slug={slug}
-              shot={shots.hero[device]}
+              shot={shots.hero[role]}
               locale={locale}
-              alt={copy.shotAlt[shots.hero[device].id]}
-              sizes={HERO_SIZES[slug][device]}
+              alt={copy.shotAlt[shots.hero[role].id]}
+              sizes={HERO_SIZES[slug][role]}
               priority="high"
-              className={`cw-shot cw-shot--${device}`}
+              role={role}
+              className={`cw-shot cw-shot--${shots.hero[role].device} cw-shot--${role}`}
             />
           ))}
           {copy.caption && <figcaption className="cw-caption">{copy.caption}</figcaption>}

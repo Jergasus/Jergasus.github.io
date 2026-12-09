@@ -22,7 +22,7 @@
  *             report's summary, rotations and points tabs, and the court mid-set (the same sample match, its
  *             events cut after the first set's 23rd point, as the app shows it while you score).
  *
- * Viewports: phone 390 x 844 (touch, mobile), desktop 1440 x 900, both at deviceScaleFactor 2, reduced motion except
+ * Viewports: phone 390 x 844 (touch, mobile), desktop 1440 x 900, both at deviceScaleFactor 2 (SakurAI's desktop demo at 3), reduced motion except
  * where an animation has to finish (SakurAI's demo conversation plays, then is captured). Raw PNGs go to
  * assets/raw-cases/ (git-ignored); the published files to public/cases/<slug>/.
  *
@@ -108,7 +108,8 @@ async function sakurai(browser: Browser) {
     const url = locale === 'es' ? 'https://www.getsakurai.com/es/' : 'https://www.getsakurai.com/';
     for (const device of ['desktop', 'phone'] as const) {
       // motion on: the demo plays its conversation (question, then the answer); it is captured once it has finished
-      const ctx = await browser.newContext({ ...(device === 'phone' ? PHONE : DESKTOP), locale: locale === 'es' ? 'es-ES' : 'en-GB' });
+      // (the desktop demo at 3x: its hero crops, the widget's corner and the knowledge card, are shown large: Task 9)
+      const ctx = await browser.newContext({ ...(device === 'phone' ? PHONE : { ...DESKTOP, deviceScaleFactor: 3 }), locale: locale === 'es' ? 'es-ES' : 'en-GB' });
       const page = await ctx.newPage();
       await open(page, url);
       // the language hint toast, if any, is removed so it never sits over a capture
@@ -237,14 +238,21 @@ async function rallyVoley(browser: Browser) {
 // ── Optimise ───────────────────────────────────────────────────────────────────────────────────────────────────────
 async function optimize(slug: ProductSlug) {
   const { hero, body } = CASE_SHOTS[slug];
-  for (const shot of [hero.desktop, hero.phone, ...body] as CaseShot[]) {
+  for (const shot of [hero.back, hero.front, ...body] as CaseShot[]) {
     for (const locale of shot.localized ? (['es', 'en'] as const) : [null]) {
-      const src = rawPath(slug, shot.id, locale);
+      const src = rawPath(slug, shot.crop?.from ?? shot.id, locale);
       if (!existsSync(src)) throw new Error(`No raw capture at ${path.relative(process.cwd(), src)}`);
       await mkdir(path.join(PUB, 'cases', slug), { recursive: true });
+      // a crop of another capture: its region of the raw, in the raw's own pixels
+      let raw = sharp(src);
+      if (shot.crop) {
+        const { width: W = 0, height: H = 0 } = await sharp(src).metadata();
+        const c = shot.crop;
+        raw = sharp(await sharp(src).extract({ left: Math.round(c.x * W), top: Math.round(c.y * H), width: Math.min(W - Math.round(c.x * W), Math.round(c.w * W)), height: Math.min(H - Math.round(c.y * H), Math.round(c.h * H)) }).toBuffer());
+      }
       for (const width of shot.widths) {
         const height = Math.round((width * shot.height) / shot.width);
-        const resized = sharp(src).resize(width, height, { fit: 'cover', position: 'top' });
+        const resized = raw.clone().resize(width, height, { fit: 'cover', position: 'top' });
         const avif = path.join(PUB, shotSrc(slug, shot, locale, width, 'avif'));
         const webp = path.join(PUB, shotSrc(slug, shot, locale, width, 'webp'));
         await resized.clone().avif({ quality: 58, effort: 7 }).toFile(avif);

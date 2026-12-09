@@ -27,37 +27,54 @@ export interface CaseShot {
   widths: readonly number[];
   /** Captured once per language (es, en), or once in Spanish (the product is Spanish-only). */
   localized: boolean;
+  /**
+   * A crop of another capture (Task 9, point 6): the raw file `from` (its id), the region kept as shares of its
+   * width and height. A crop of a real screen, never a retouch: its ratio is `width` / `height`.
+   */
+  crop?: { from: string; x: number; y: number; w: number; h: number };
 }
 
 /** A phone screen, its top `height` px (the rest of a short screen is empty ground). */
 const phone = (id: string, localized: boolean, height = 844): CaseShot => ({ id, device: 'phone', width: 390, height, widths: [360, 720], localized });
 
-export const CASE_SHOTS: Record<ProductSlug, { hero: { desktop: CaseShot; phone: CaseShot }; body: readonly CaseShot[] }> = {
+/**
+ * A hero is two captures: `back`, the larger one behind, and `front`, laid over it (case.css composes them per
+ * world). Every frame takes its capture's own ratio, so no frame ever shows its ground around a screen.
+ */
+export const CASE_SHOTS: Record<ProductSlug, { hero: { back: CaseShot; front: CaseShot }; body: readonly CaseShot[] }> = {
   questday: {
     hero: {
       // the day's board: its three quest cards, the column the desktop site lives in
-      desktop: { id: 'board-desktop', device: 'desktop', width: 600, height: 712, widths: [600, 1200], localized: true },
+      back: { id: 'board-desktop', device: 'desktop', width: 600, height: 712, widths: [600, 1200], localized: true },
       // the quest down to its Guess button
-      phone: phone('percent-phone', true, 680),
+      front: phone('percent-phone', true, 680),
     },
     body: [phone('revela-phone', true), phone('emoji-phone', true)],
   },
   sakurai: {
     hero: {
-      // the landing's own demo: the widget answering on a shop's site
-      desktop: { id: 'demo-desktop', device: 'desktop', width: 947, height: 387, widths: [800, 1600], localized: true },
-      // down to the end of "how it works" (Task 9): the dashboard deck's first card started under it and was cut by
-      // the screen's foot, the widget's floating button over it. 620 px ends between the line (es 580, en 616) and
-      // that card's top edge (es 624, en 660).
-      phone: phone('widget-phone', true, 620),
+      // Task 9, point 6 (owner: "hay igual mucho hueco"): the dashboard's knowledge card (the business's own content,
+      // its sources ticked), and over it the widget answering from it, cropped round its corner of the sample shop
+      // (the shop's skeleton page was mostly empty). Both from the landing's own demo, captured at 3x.
+      back: {
+        // (the card and, at its right, the blurred dashboard behind it: the widget laps over that, never the card)
+        id: 'panel-card', device: 'desktop', width: 767, height: 440, widths: [800, 1600], localized: true,
+        crop: { from: 'panel-desktop', x: 180 / 947, y: 20 / 480, w: 767 / 947, h: 440 / 480 },
+      },
+      front: {
+        id: 'chat-desktop', device: 'desktop', width: 372, height: 387, widths: [480, 960], localized: true,
+        crop: { from: 'demo-desktop', x: 575 / 947, y: 0, w: 372 / 947, h: 1 },
+      },
     },
-    body: [{ id: 'panel-desktop', device: 'desktop', width: 947, height: 480, widths: [800, 1600], localized: true }],
+    // the same demo on a phone: down to the end of "how it works" (Task 9: the deck's first card started under it)
+    body: [phone('widget-phone', true, 620)],
   },
   'rally-voley': {
     hero: {
-      // the report's summary at desktop width: the column the app keeps on a big screen
-      desktop: { id: 'report-desktop', device: 'desktop', width: 640, height: 600, widths: [640, 1280], localized: false },
-      phone: phone('court-phone', false),
+      // the report's summary at desktop width, the column the app keeps on a big screen: down to the end of its
+      // second card (Task 9, point 6: at 600 px tall its frame was stretched to the phone's height, an empty page)
+      back: { id: 'report-desktop', device: 'desktop', width: 640, height: 788, widths: [640, 1280], localized: false },
+      front: phone('court-phone', false),
     },
     body: [phone('rotations-phone', false), phone('points-phone', false)],
   },
@@ -81,7 +98,7 @@ export function shotSrcSet(slug: ProductSlug, shot: CaseShot, locale: ShotLocale
 export function allShotFiles() {
   return PRODUCT_SLUGS.flatMap((slug) => {
     const { hero, body } = CASE_SHOTS[slug];
-    return [hero.desktop, hero.phone, ...body].flatMap((shot) =>
+    return [hero.back, hero.front, ...body].flatMap((shot) =>
       (shot.localized ? (['es', 'en'] as const) : [null]).flatMap((loc) =>
         shot.widths.flatMap((w) => (['avif', 'webp'] as const).map((ext) => ({ slug, shot, file: shotSrc(slug, shot, loc, w, ext), width: w }))),
       ),

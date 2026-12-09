@@ -13,6 +13,7 @@ export function ShotPicture({
   alt,
   sizes,
   priority = false,
+  role,
   className,
 }: {
   slug: ProductSlug;
@@ -21,11 +22,13 @@ export function ShotPicture({
   alt: string;
   sizes: string;
   priority?: 'high' | 'auto' | false;
+  /** In a hero: the capture behind, or the one laid over it. */
+  role?: 'back' | 'front';
   className?: string;
 }) {
   const lang = shotLocale(shot, locale);
   return (
-    <div data-shot-device={shot.device} className={className}>
+    <div data-shot-device={shot.device} data-shot-role={role} className={className}>
       <picture>
         <source type="image/avif" srcSet={shotSrcSet(slug, shot, lang, 'avif')} sizes={sizes} />
         <source type="image/webp" srcSet={shotSrcSet(slug, shot, lang, 'webp')} sizes={sizes} />
@@ -62,18 +65,19 @@ export function preloadHeroLead(slug: ProductSlug, locale: string) {
 }
 
 /** Which of a hero's two captures leads: the one with the most of it in a phone's first screen (measured). */
-export const HERO_LEAD: Record<ProductSlug, 'desktop' | 'phone'> = {
-  questday: 'desktop',
-  sakurai: 'phone',
-  'rally-voley': 'desktop',
+export const HERO_LEAD: Record<ProductSlug, 'back' | 'front'> = {
+  questday: 'back',
+  // (Task 9, point 6: the widget answering, the hero's subject, full width on a phone)
+  sakurai: 'front',
+  'rally-voley': 'back',
 };
 
 /**
  * The hero captures' rendered widths, per world's composition (src/features/case/case.css). From 64rem the hero's
  * content is at most 90rem wide, so the largest rendered width is known.
  */
-export const HERO_SIZES: Record<ProductSlug, { desktop: string; phone: string }> = {
-  questday: { desktop: '(min-width: 64rem) 34rem, 76vw', phone: '(min-width: 64rem) 21rem, 46vw' },
-  sakurai: { desktop: '(min-width: 64rem) 49rem, (min-width: 40rem) 84vw, 92vw', phone: '(min-width: 64rem) 18rem, (min-width: 40rem) 38vw, 76vw' },
-  'rally-voley': { desktop: '(min-width: 64rem) 37rem, 70vw', phone: '(min-width: 64rem) 21rem, 62vw' },
+export const HERO_SIZES: Record<ProductSlug, { back: string; front: string }> = {
+  questday: { back: '(min-width: 64rem) 34rem, 76vw', front: '(min-width: 64rem) 21rem, 46vw' },
+  sakurai: { back: '(min-width: 64rem) 35rem, (min-width: 40rem) 60vw, 84vw', front: '(min-width: 64rem) 35rem, (min-width: 40rem) 46vw, 92vw' },
+  'rally-voley': { back: '(min-width: 64rem) 37rem, 70vw', front: '(min-width: 64rem) 21rem, 62vw' },
 };

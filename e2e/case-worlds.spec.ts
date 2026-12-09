@@ -28,14 +28,14 @@ test('each product page is set in its own world', async ({ page }) => {
   for (const ground of grounds) expect(['rgb(241, 234, 219)', 'rgb(215, 214, 211)']).not.toContain(ground);
 });
 
-test('a product hero is composed from a real desktop view and a real phone view', async ({ page }) => {
+test('a product hero is composed from two real captures, one behind and one laid over it', async ({ page }) => {
   // Catalan pages show the Spanish UI (QuestDay and SakurAI exist in es and en only)
   for (const [prefix, lang] of [['', 'es'], ['/ca', 'es'], ['/en', 'en']] as const) {
     for (const slug of PRODUCTS) {
       await page.goto(`${prefix}/work/${slug}/`);
       const hero = page.locator('[data-world-hero]');
-      for (const device of ['desktop', 'phone']) {
-        const img = hero.locator(`[data-shot-device="${device}"] img`);
+      for (const device of ['back', 'front']) {
+        const img = hero.locator(`[data-shot-role="${device}"] img`);
         await expect(img, `${slug} ${device}`).toHaveCount(1);
         await expect(img).toHaveAttribute('width', /\d+/);
         await expect(img).toHaveAttribute('height', /\d+/);
@@ -175,5 +175,46 @@ test('one heading order on a product page: h1, then h2 sections, then h3 decisio
     const levels = await main(page).locator('h1, h2, h3, h4').evaluateAll((els) => els.map((el) => Number(el.tagName[1])));
     expect(levels[0], slug).toBe(1);
     for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1], `${slug} at ${i}`).toBeLessThanOrEqual(1);
+  }
+});
+
+// Task 9, point 6 (owner: "abajo aparece un hueco que no debería aparecer", "se ve un hueco gris"): no frame shows its
+// ground under or around its capture. Every shot on the three pages, at a phone, a tablet and a desktop width, in
+// every language: the picture fills its frame's inner box (within 1 px), and the hero has no visible caption left
+// for SakurAI (its fact is in the alt).
+for (const width of [375, 768, 1440]) {
+  test(`every capture fills its frame exactly, hero and body (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const prefix of ['', '/ca', '/en']) {
+      for (const slug of PRODUCTS) {
+        await page.goto(`${prefix}/work/${slug}/`);
+        const frames = page.locator('[data-shot-device]');
+        const n = await frames.count();
+        expect(n, slug).toBeGreaterThanOrEqual(3);
+        // the lazy ones in view, and every picture decoded at its size
+        for (let i = 0; i < n; i++) await frames.nth(i).scrollIntoViewIfNeeded();
+        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-shot-device] img')].every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+        const gaps = await frames.evaluateAll((els) =>
+          els.map((frame) => {
+            const img = frame.querySelector('img')!;
+            // untransformed layout boxes (the frames are tilted in some worlds): the frame's inner box against the picture
+            return { id: img.currentSrc.split('/').pop(), w: frame.clientWidth - img.offsetWidth, h: frame.clientHeight - img.offsetHeight, frameH: frame.clientHeight, imgH: img.offsetHeight };
+          }),
+        );
+        for (const g of gaps) {
+          expect(Math.abs(g.w), `${prefix}/work/${slug} ${g.id}: width gap`).toBeLessThanOrEqual(1);
+          expect(Math.abs(g.h), `${prefix}/work/${slug} ${g.id}: height gap (frame ${g.frameH}, picture ${g.imgH})`).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+}
+
+test('SakurAI\'s hero carries no visible caption; what it said is in the captures\' alts', async ({ page }) => {
+  for (const prefix of ['', '/ca', '/en']) {
+    await page.goto(`${prefix}/work/sakurai/`);
+    await expect(page.locator('[data-world-hero] figcaption')).toHaveCount(0);
+    const alt = (await page.locator('[data-world-hero] [data-shot-role="front"] img').getAttribute('alt'))!;
+    expect(alt).toContain('getsakurai.com');
   }
 });
