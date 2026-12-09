@@ -144,7 +144,7 @@ describe('the dive driver, interrupted at every moment', () => {
       }
     }
     expect(n).toBeGreaterThan(50);
-  });
+  }, 30_000);
 
   it.each(RATES_LIST)('closed after it, the entry completes (the impact runs its course) and turns into the swim up (%s Hz)', (rate) => {
     for (const close of CLOSES.filter((c) => c >= NO_RETURN - 0.04 && c <= DIVE.surface + 0.2)) {
@@ -163,7 +163,7 @@ describe('the dive driver, interrupted at every moment', () => {
         on = now;
       }
     }
-  });
+   }, 30_000);
 
   it.each(RATES_LIST)('every value drawn eases from where it is: none jumps in a frame (%s Hz)', (rate) => {
     for (const close of [...CLOSES, null]) {
@@ -176,7 +176,7 @@ describe('the dive driver, interrupted at every moment', () => {
         expect(Math.abs(r.near - q.near), at).toBeLessThanOrEqual(RATES.near * r.dt + 1e-9);
       }
     }
-  });
+   }, 30_000);
 
   it.each(RATES_LIST)('opened again on the way back at any moment (every 20 ms): it dives again from where it is, at once and smoothly (%s Hz)', (rate) => {
     const close = DIVE.end + 0.1;
@@ -194,7 +194,7 @@ describe('the dive driver, interrupted at every moment', () => {
       expect(recs.slice(i).some((r) => r.mode === 'idle'), at).toBe(false);
       expect(recs[recs.length - 1].content, at).toBe(true);
     }
-  });
+   }, 30_000);
 
   it('called off and opened again: the dive turns back toward the water at once', () => {
     const { recs } = drive(frames(60, 4), 0.6, 0.75);

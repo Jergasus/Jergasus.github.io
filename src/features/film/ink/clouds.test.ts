@@ -177,7 +177,8 @@ describe('the plaza\'s clouds, parting over the descent', () => {
           prev = now;
         }
       }
-  });
+    // (a dense sweep: 1-2 s alone, longer with every worker busy)
+  }, 20_000);
 
   it('empty the sky gradually: the forms part one after another, not all at once', () => {
     for (const { clouds } of sets) {

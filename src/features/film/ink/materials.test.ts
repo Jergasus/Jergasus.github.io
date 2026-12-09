@@ -94,7 +94,8 @@ describe('the plaza\'s clouds', () => {
           }
     expect(overPaper).toBeLessThanOrEqual(0);
     expect(darkening).toBeLessThanOrEqual(CLOUD_WASH + 1e-12);
-  });
+    // (a dense sweep: ~1.7 s alone, longer with every worker busy)
+  }, 20_000);
 
   it('lift the dark things under them (the pond, the roofs) toward paper, and keep what is behind them in its alpha', () => {
     const P = PAPER[1];
