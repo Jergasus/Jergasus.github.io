@@ -312,7 +312,7 @@ for (const viewport of [
     await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.97);
     await page.addStyleTag({ content: '[data-pond-panel] * { visibility: hidden !important; }' });
     const sharp = (await import('sharp')).default;
-    const { contrast, parseRgb } = await import('@/features/film/inkWords');
+    const { contrast, parseRgb } = await import('@/features/film/contrast');
     let worst = Infinity;
     let at = '';
     // the panel at its top, then scrolled to its end (the contact's right column under the surface's light: re-review

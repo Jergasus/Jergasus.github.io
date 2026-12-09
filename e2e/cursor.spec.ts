@@ -1,11 +1,9 @@
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
-import { contrast, parseRgb } from '@/features/film/inkWords';
 import { expect, test } from './fixtures';
 
 // The visible ink cursor (Task 4e, the owner's addition): a brush tip on a fine pointer, a drying ink-wash
-// trail (the finger leaves it too), and words that turn to wet ink near the cursor with their contrast only
-// ever rising.
+// trail (the finger leaves it too). Words near it stay as they are (Task 9).
 
 test.describe.configure({ timeout: 120_000 });
 const READY = { timeout: 60_000 };
@@ -99,26 +97,26 @@ test('the brush tip leans into a quick move, straightens at rest, and presses wi
   await expect(page.locator('.ink-tip')).toHaveCSS('scale', 'none');
 });
 
-test('words near the cursor turn to wet ink, and their contrast only ever rises', async ({ page }) => {
+// Owner, Task 9: "Tampoco me gusta lo de que al acercar el cursor las letras se iluminen": text is simply text. A
+// heading or a key word under the cursor keeps its colour and takes no glow, no attribute and no custom property.
+test('words near the cursor stay as they are: no wet ink, no glow, no attributes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const at of ['/', '/#plaza']) {
     await page.goto(at);
     await ready(page);
-    const words = page.locator('h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]').filter({ visible: true });
+    const words = page.locator('h1, h2, h3, strong, .film-name, .hub-name').filter({ visible: true });
     const n = Math.min(await words.count(), 4);
+    expect(n, at).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const w = words.nth(i);
       const b = await w.boundingBox();
       if (!b || b.width <= 1) continue;
+      const look = () => w.evaluate((e) => ({ color: getComputedStyle(e).color, shadow: getComputedStyle(e).textShadow, style: e.getAttribute('style') ?? '', data: Object.keys((e as HTMLElement).dataset).filter((k) => k.startsWith('ink')) }));
+      const before = await look();
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(w).toHaveAttribute('data-ink-lit', '', READY);
-      await page.waitForTimeout(100);
-      const s = await w.evaluate((e) => ({ base: e.style.getPropertyValue('--ink-base'), lit: getComputedStyle(e).color, ground: (e as HTMLElement).dataset.inkGround ?? '' }));
-      const ground = parseRgb(s.ground);
-      const before = contrast(parseRgb(s.base), ground);
-      const after = contrast(parseRgb(s.lit), ground);
-      test.info().annotations.push({ type: `contrast ${at} #${i}`, description: `${before.toFixed(2)} -> ${after.toFixed(2)} on ${s.ground}` });
-      expect(after, `${at} word ${i}: ${JSON.stringify(s)} tag ${await w.evaluate((e) => e.outerHTML.slice(0, 80))}`).toBeGreaterThanOrEqual(before - 0.01);
+      await page.waitForTimeout(150);
+      expect(await look(), `${at} word ${i}`).toEqual(before);
+      expect(before.data, `${at} word ${i}`).toEqual([]);
     }
   }
 });
@@ -126,7 +124,7 @@ test('words near the cursor turn to wet ink, and their contrast only ever rises'
 test.describe('with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
   // Task 5f: the brush tip only (it does not move on its own); no trail
-  test('no trail: the brush tip only, and a static highlight', async ({ page }) => {
+  test('no trail: the brush tip only', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-stage', 'static');
     await page.mouse.move(200, 200);

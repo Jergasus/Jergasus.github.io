@@ -499,7 +499,7 @@ test('the overlay reads on a light backdrop as on a dark one: opaque chips, doub
   await page.mouse.move(at.x, at.y);
   await expect(page.locator('[data-hub-name]')).toBeVisible();
   const ratios = await page.evaluate(() => {
-    // rgb()/rgba(), or color(srgb …) in 0..1 (a word lit as wet ink is a color-mix)
+    // rgb()/rgba(), or color(srgb …) in 0..1
     const rgb = (s: string) => {
       const n = (s.match(/[\d.]+/g) ?? []).map(Number);
       return s.startsWith('color(srgb') ? [n[0] * 255, n[1] * 255, n[2] * 255, ...n.slice(3)] : n;
@@ -1168,17 +1168,14 @@ test('the cursor in ink reveals nothing: a hover adds no content, every stall is
   const names = await page.locator('[data-hub-slot]').evaluateAll((els) => els.map((e) => e.textContent?.trim() ?? ''));
   expect(names.filter(Boolean)).toHaveLength(projects.length);
   const before = await page.locator('body').ariaSnapshot();
-  // Over a stall (it lights) and over a word (it brightens): the accessible page is the same.
+  // Over a stall (it lights) and over a word: the accessible page is the same.
   const c = await centreOf(page, TIGRE);
   await page.mouse.move(c.x, c.y);
   await expect.poll(async () => (await lit(page)).glow, READY).toBeGreaterThan(0.9);
   expect(await page.locator('body').ariaSnapshot()).toBe(before);
-  const word = page.locator('h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]').filter({ visible: true }).first();
+  const word = page.locator('h1, h2, h3, strong, .film-name, .hub-name').filter({ visible: true }).first();
   const b = (await word.boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await expect(word).toHaveAttribute('data-ink-lit', '', READY);
-  // wet ink: no filter (its contrast is checked in cursor.spec.ts: it only ever rises)
-  expect(await word.evaluate((e) => getComputedStyle(e).filter)).toBe('none');
   expect(await page.locator('body').ariaSnapshot()).toBe(before);
 });
 

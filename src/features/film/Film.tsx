@@ -7,8 +7,6 @@ import type { ProjectSlug } from '@/content/projects';
 import type { Locale } from '@/i18n/routing';
 import { SETTLE, afterInput, scrollKey, settleEase, settleMs, wantsSettle, type SettleInput } from './arrival';
 import { connectInkCursor } from './inkCursor';
-import { connectInkWords } from './inkWords';
-
 import { connectPlazaHint } from './plazaHint';
 import { viewH } from './viewH';
 import { POND_SURFACED, connectPond, dropPond, onPond, openPond } from './pond';
@@ -28,10 +26,6 @@ import { SHOP_PARAM, cleanShopUrl, connectShop, finishReturn, linkedShop, openLi
 import { SHOP_STORY, shopFrameAt } from './shopTimeline';
 import { exposeFilmDebug, filmState, resetFilmState } from './state';
 import { frameAt, layoutFor } from './timeline';
-
-/** The film's grounds behind words (sRGB): the opening's dark wall and the ink world's washi. */
-const INK_WALL = [30, 24, 20];
-const INK_PAPER = [242, 233, 213];
 
 const FilmScene = dynamic(() => import('./scene/FilmScene'), { ssr: false });
 
@@ -461,15 +455,6 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  // Headings and key words brighten like wet ink near the cursor or a finger (spec §8h, inkWords.ts).
-  useEffect(
-    () =>
-      connectInkWords({
-        // What the film draws behind a word with no ground of its own: the scroll's dark wall, else the washi.
-        backdrop: () => (!filmState.canvas ? null : filmState.onScroll ? INK_WALL : INK_PAPER),
-      }),
-    [],
-  );
   // The visible ink cursor: the brush tip and the drying trail (inkCursor.ts).
   useEffect(() => connectInkCursor(), []);
   // The koi pond dive's history, Esc and close (pond.ts).
@@ -486,7 +471,7 @@ export function Film({ hud, stories, children }: { locale: Locale; hud: HudStrin
       pointer.active = true;
     };
     const onPointer = (e: PointerEvent) => set(e.clientX, e.clientY);
-    // A lifted finger, or a cursor gone from the window, leaves no ink behind (the strokes, the words).
+    // A lifted finger, or a cursor gone from the window, leaves no ink behind.
     const onLeave = (e: PointerEvent) => {
       if (e.type === 'pointerout' && e.relatedTarget) return;
       if (e.type !== 'pointerout' && e.pointerType === 'mouse') return;

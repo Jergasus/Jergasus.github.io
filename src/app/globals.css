@@ -1786,36 +1786,6 @@ html:is([data-hub], [data-js]:has(.film):not([data-stage="static"]):not([data-st
 }
 
 /*
- * The cursor in ink on words (spec §8h, inkWords.ts): a heading or key word near the cursor or a finger turns
- * to wet ink. Its colour moves away from its ground toward --ink-to (darker on a light ground, paler on a dark
- * one: its contrast only ever rises), with a soft bleed of that ink and a thin vermilion glint. Decoration only.
- * Under reduced motion nothing tracks: a hovered or focused word takes the bleed and the glint, static.
- */
-[data-ink-lit] {
-  color: color-mix(in srgb, var(--ink-base, currentColor) calc(100% - var(--ink-a, 0) * 70%), var(--ink-to, currentColor));
-  /* the bleed: a soft, feathered halo of the wet ink, and a tight one at the glyphs' edge */
-  text-shadow:
-    0 0 calc(var(--ink-a, 0) * 0.45em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 50%), transparent),
-    0 0 calc(var(--ink-a, 0) * 0.08em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 70%), transparent);
-}
-
-/* the nearest word also catches a thin vermilion glint (wet lacquer catching the light) */
-[data-ink-lit][data-ink-nearest] {
-  text-shadow:
-    0 0 calc(var(--ink-a, 0) * 0.45em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 50%), transparent),
-    0 0 calc(var(--ink-a, 0) * 0.08em) color-mix(in srgb, var(--ink-to, currentColor) calc(var(--ink-a, 0) * 70%), transparent),
-    calc(var(--ink-a, 0) * 0.035em) calc(var(--ink-a, 0) * 0.05em) 0 color-mix(in srgb, #d6402a calc(var(--ink-a, 0) * 65%), transparent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :is(h1, h2, h3, strong, .film-name, .hub-name, [data-ink-word]):is(:hover, :focus-visible) {
-    text-shadow:
-      0 0 0.4em color-mix(in srgb, currentColor 45%, transparent),
-      0.035em 0.05em 0 color-mix(in srgb, #d6402a 60%, transparent);
-  }
-}
-
-/*
  * Under the koi pond (Task 5b, PondPanel.tsx): the close shows only in the dive (the bio, out of sight while the
  * film plays, is the page's otherwise). While diving (html[data-pond="diving"]) the camera sinks after the ink drop;
  * once under the water ("open") the panel rises over the underwater view: a veil, darker behind the text, through
