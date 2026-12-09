@@ -101,7 +101,9 @@ export function connectInkCursor(): () => void {
   let pools: Dab[] = [];
   let drops: (Droplet & { x: number; y: number; t: number })[] = [];
   let frame = 0;
-  const now = () => performance.now() / 1000;
+  // (E2E only, inlined away in the deploy build: `window.__inkNow` holds the trail's clock, s, so a check can measure the
+  // ink it laid without it drying under a loaded machine: fix round 2)
+  const now = () => (process.env.NEXT_PUBLIC_E2E === '1' && typeof window.__inkNow === 'number' ? window.__inkNow : performance.now() / 1000);
   /** What the last frame drew on (CSS px), cleared before the next: never the whole layer. */
   let dirty: { x0: number; y0: number; x1: number; y1: number } | null = null;
   const grow = (x: number, y: number, pad: number) => {

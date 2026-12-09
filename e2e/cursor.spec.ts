@@ -8,6 +8,36 @@ import { expect, test } from './fixtures';
 test.describe.configure({ timeout: 120_000 });
 const READY = { timeout: 60_000 };
 const ready = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-stage', 'ready', READY);
+/**
+ * A stroke fired from the page itself, one sample per animation frame (a pointer gives one or more per frame), then the
+ * trail's clock held (`__inkNow`), so what it laid stays to be measured, whatever the machine's load (fix round 2:
+ * real-time moves under load reached the trail late, or dried before the count).
+ */
+async function strokeByFrames(page: Page, pts: readonly (readonly [number, number])[], pointerType: 'mouse' | 'touch') {
+  await page.evaluate(
+    ({ pts, pointerType }) =>
+      new Promise<void>((done) => {
+        delete window.__inkNow;
+        const buttons = pointerType === 'touch' ? 1 : 0;
+        const fire = (type: string, x: number, y: number) =>
+          document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: pointerType === 'touch' ? 3 : 1, pointerType, buttons, clientX: x, clientY: y }));
+        let i = 0;
+        const tick = () => {
+          const [x, y] = pts[i];
+          fire(i === 0 && pointerType === 'touch' ? 'pointerdown' : 'pointermove', x, y);
+          if (++i < pts.length) requestAnimationFrame(tick);
+          // (two frames more: the last samples drawn; then the clock held)
+          else requestAnimationFrame(() => requestAnimationFrame(() => {
+            window.__inkNow = performance.now() / 1000;
+            done();
+          }));
+        };
+        requestAnimationFrame(tick);
+      }),
+    { pts, pointerType },
+  );
+}
+
 /** The trail canvas: how many dabs are still wet, and how much ink is on it (the sum of its alpha). */
 const trail = (page: Page) =>
   page.evaluate(() => {
@@ -37,14 +67,12 @@ test('a finger dragging leaves the trail too', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await ready(page);
-  await page.evaluate(() => {
-    const fire = (type: string, x: number, y: number, buttons: number) =>
-      document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 3, pointerType: 'touch', buttons, clientX: x, clientY: y }));
-    fire('pointerdown', 100, 300, 1);
-    for (let i = 1; i <= 12; i++) fire('pointermove', 100 + i * 15, 300 + i * 10, 1);
-  });
+  // (fix round 2: the finger's samples one per frame, as a finger gives them, fired from the page; then the trail's
+  // clock held, so the ink laid is measured before it can dry, whatever the machine's load)
+  await strokeByFrames(page, Array.from({ length: 13 }, (_, i) => [100 + i * 15, 300 + i * 10] as const), 'touch');
   await expect.poll(async () => (await trail(page)).live).toBeGreaterThan(5);
-  expect((await trail(page)).ink).toBeGreaterThan(0);
+  await expect.poll(async () => (await trail(page)).ink).toBeGreaterThan(0);
+  await page.evaluate(() => delete window.__inkNow);
 });
 
 test('a brush tip on a fine pointer; links and buttons keep the native cursor', async ({ page }) => {
@@ -155,16 +183,11 @@ async function inkOver(page: Page, sel: string, show: (page: Page) => Promise<vo
   }, sel);
   expect(b.w * b.h, `${sel} in view`).toBeGreaterThan(30);
   expect(b.y + b.h, `${sel} in view`).toBeLessThanOrEqual(900);
-  // a slow stroke along the box's long middle line (thick, pooled ink), from just outside it to just past it
-  if (b.w >= b.h) {
-    const y = b.y + b.h / 2;
-    await page.mouse.move(Math.max(1, b.x - 60), y);
-    await page.mouse.move(Math.min(1439, b.x + b.w + 60), y, { steps: 30 });
-  } else {
-    const x = b.x + b.w / 2;
-    await page.mouse.move(x, Math.max(1, b.y - 30));
-    await page.mouse.move(x, Math.min(899, b.y + b.h + 30), { steps: 30 });
-  }
+  // a stroke along the box's long middle line, from just outside it to just past it, one sample a frame (fired from the
+  // page), then the trail's clock held while it is measured (fix round 2)
+  const from = b.w >= b.h ? [Math.max(1, b.x - 60), b.y + b.h / 2] : [b.x + b.w / 2, Math.max(1, b.y - 30)];
+  const to = b.w >= b.h ? [Math.min(1439, b.x + b.w + 60), b.y + b.h / 2] : [b.x + b.w / 2, Math.min(899, b.y + b.h + 30)];
+  await strokeByFrames(page, Array.from({ length: 31 }, (_, i) => [from[0] + ((to[0] - from[0]) * i) / 30, from[1] + ((to[1] - from[1]) * i) / 30] as const), 'mouse');
   const count = async () => {
     const { data, info } = await sharp(await page.screenshot({ clip: { x: b.x, y: b.y, width: Math.max(b.w, 1), height: Math.max(b.h, 1) } }))
       .removeAlpha()
@@ -188,6 +211,8 @@ async function inkOver(page: Page, sel: string, show: (page: Page) => Promise<vo
   await page.addStyleTag({ content: '[data-ink-trail] { opacity: 0 !important; }' });
   const hidden = await count();
   await page.addStyleTag({ content: '[data-ink-trail] { opacity: 1 !important; }' });
+  // (the trail's clock runs again: it dries)
+  await page.evaluate(() => delete window.__inkNow);
   return { shown, hidden, ink, area: Math.max(b.w, 1) * Math.max(b.h, 1) };
 }
 

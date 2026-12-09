@@ -265,6 +265,8 @@ declare global {
     __filmLoaderMax?: number;
     /** E2E only: the scene's clock runs in fixed steps of this many seconds a frame (deterministic under load). */
     __filmStep?: number;
+    /** E2E only: the ink trail's clock held at this time (s, performance.now's), so its ink stops drying. */
+    __inkNow?: number;
     /** E2E only: mounts the film's 3D scene anew (its old one unmounted first). */
     __filmRemount?: () => void;
     /** E2E only: draws issued on a torn-down renderer (FilmScene.tsx). */

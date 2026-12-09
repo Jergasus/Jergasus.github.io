@@ -781,13 +781,32 @@ test('new input during the settle stops it at once: the visitor leads', async ({
   await scrollInstant(page, pAtJourney(0.86));
   await expect.poll(async () => Math.abs((await film(page)).p - pAtJourney(0.86)), READY).toBeLessThan(0.0005);
   await page.mouse.move(720, 450);
+  // (fix round 2) the visitor's wheel up fired from the page on the very frame the settle is caught under way (past
+  // 0.9): the wheel event the settle listens to and the scroll it makes, together. From here, the settle moved on
+  // before a wheel sent from the test arrived, under load
+  await page.evaluate((at) => {
+    const w = window as Window & { __caught?: number };
+    w.__caught = -1;
+    const tick = () => {
+      const t = window.__film!.target;
+      if (t > at) {
+        w.__caught = t;
+        window.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true }));
+        window.scrollBy({ top: -200, behavior: 'instant' });
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, pAtJourney(0.9));
   await page.mouse.wheel(0, 120);
-  // the settle starts after the pause: catch it under way, then scroll up
-  await expect.poll(async () => (await film(page)).target, { timeout: 3000, intervals: [16] }).toBeGreaterThan(pAtJourney(0.9));
-  const caught = (await film(page)).target;
+  // the settle starts after the pause: caught under way, then scrolled up
+  await expect.poll(() => page.evaluate(() => (window as Window & { __caught?: number }).__caught!), READY).toBeGreaterThan(0);
+  const caught = await page.evaluate(() => (window as Window & { __caught?: number }).__caught!);
   expect(caught).toBeLessThan(0.999);
-  await page.mouse.wheel(0, -200);
-  await page.waitForTimeout(900);
+  // (on the scene's frames, not the wall clock: a good second of them)
+  const frames = await page.evaluate(() => window.__film!.frames);
+  await expect.poll(() => page.evaluate(() => window.__film!.frames), READY).toBeGreaterThan(frames + 60);
   const after = (await film(page)).target;
   // it never went on to the end: the visitor's scroll up stands, and no settle fights it
   expect(after).toBeLessThan(caught);

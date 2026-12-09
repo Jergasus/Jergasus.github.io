@@ -63,10 +63,30 @@ test('the pond surfacing', async ({ page }) => {
 
 test('mid-fly to a stall', async ({ page }) => {
   await atPlaza(page);
+  // (fix round 2: the scene's clock in fixed steps, so the fly lasts its frames whatever the machine's load (it lasts a
+  // second of the scene's time: a poll from here could miss it whole); the failure thrown from the page on the first
+  // scene frame the fly is under way)
+  await page.evaluate(() => {
+    const w = window as Window & { __filmThrow?: boolean; __flew?: boolean };
+    window.__filmStep = 1 / 60;
+    let last = -1;
+    const tick = () => {
+      const f = window.__film!;
+      if (f.frames !== last) {
+        last = f.frames;
+        if (f.shop.flying) {
+          w.__flew = true;
+          w.__filmThrow = true;
+          return;
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   // the keyboard's list chooses a stall: the camera flies to it
   await page.evaluate(() => document.querySelector<HTMLElement>('[data-hub-list] [data-hub-slot][role="button"]')!.click());
-  await expect.poll(() => page.evaluate(() => window.__film!.shop.flying), READY).toBe(true);
-  await fail(page);
+  await expect.poll(() => page.evaluate(() => (window as Window & { __flew?: boolean }).__flew === true), READY).toBe(true);
   await calmAndWhole(page);
 });
 
