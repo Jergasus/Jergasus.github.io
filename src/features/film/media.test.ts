@@ -12,7 +12,8 @@ describe('filmMedia', () => {
   it('a desktop builds from the 1440 shot', () => {
     const m = filmMedia('los-3-toboganes', 'desktop');
     expect(m.image).toBe('/film/shots/los-3-toboganes.1440.webp');
-    expect(m.size).toEqual({ width: 1440, height: 900 });
+    // (cropped to its hero's end, at the desktop's width: fix round 1, m6; the sheet takes its ratio, Paper.ts)
+    expect(m.size).toEqual({ width: 1440, height: 785 });
   });
 
   it('gives a slice per piece, from the data (the slices change with the layout)', () => {

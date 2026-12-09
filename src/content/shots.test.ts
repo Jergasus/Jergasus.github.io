@@ -29,8 +29,14 @@ describe.each(featured.map((p) => [p.slug, p] as const))('%s film media', (slug,
 
   it('has slice metadata for both shots', () => {
     expect(data, slug).toBeDefined();
-    expect(data['390']).toMatchObject({ width: 390, height: 844 });
-    expect(data['1440']).toMatchObject({ width: 1440, height: 900 });
+    // a first screen at the layout's width, no taller than the screen (cropped to its first section's end when that is
+    // shorter: fix round 1, m6)
+    expect(data['390'].width).toBe(390);
+    expect(data['390'].height).toBeLessThanOrEqual(844);
+    expect(data['390'].height).toBeGreaterThan(844 * 0.6);
+    expect(data['1440'].width).toBe(1440);
+    expect(data['1440'].height).toBeLessThanOrEqual(900);
+    expect(data['1440'].height).toBeGreaterThan(900 * 0.6);
   });
 
   it.each([
