@@ -55,6 +55,21 @@ interface Rec {
   content: boolean;
 }
 
+/** Drives the driver with any open/closed schedule (`isOpen(t)` at each frame's start). */
+function driveBy(dts: number[], isOpen: (t: number) => boolean, layout: 'desktop' | 'mobile' = 'desktop', strike = { x: -1.6, z: -0.9 }) {
+  const cam = plaza(layout);
+  const d = createDiveDriver(geometry);
+  const recs: Rec[] = [];
+  let t = 0;
+  for (const dt of dts) {
+    const open = isOpen(t);
+    t += dt;
+    const o = d.step(dt, { open, camera: cam, strike });
+    recs.push({ t, dt, open, mode: o.mode, p: o.active ? o.pos.clone() : cam.position.clone(), q: o.active ? o.quat.clone() : cam.quaternion.clone(), under: o.under, settled: o.settled, burst: o.burst, near: o.near, impactT: o.impactT, clock: o.clock, content: o.content });
+  }
+  return { recs, home: cam };
+}
+
 /** Drives the driver: open from t = 0, closed at `close`, opened again at `reopen` (s of wall clock). */
 function drive(dts: number[], close: number | null, reopen: number | null = null, layout: 'desktop' | 'mobile' = 'desktop', strike = { x: -1.6, z: -0.9 }) {
   const cam = plaza(layout);
@@ -96,6 +111,12 @@ const REF = (() => {
 })();
 /** The bounds an interrupted run is held to: no harsher than the designed moves (a margin for coarse frames). */
 const BOUND = { v: REF.v * 1.05, a: REF.a * 1.15, w: REF.w * 1.15 };
+/**
+ * Any sequence of opens and closes: a dive begun again from mid-air carries the camera's speed into its own swoop, so
+ * speed may add up (up to ~1.6× the designed peak); what may never happen is a step. Speed, acceleration and turn are
+ * held to fixed ceilings well under a step's (the N1 pop was 4-5 m in a frame: 250-320 m/s and ~8,000 m/s² at 60 Hz).
+ */
+const TOGGLE = { v: REF.v * 1.7, a: REF.a * 1.6, w: REF.w * 1.3 };
 
 const RATES_LIST = [30, 60, 120, 'irregular'] as const;
 const CLOSES = Array.from({ length: Math.round(DIVE.end / 0.02) + 1 }, (_, i) => +(i * 0.02).toFixed(2));
@@ -235,4 +256,52 @@ describe('the dive driver, interrupted at every moment', () => {
       expect(Math.abs(v(i + 1) - v(i - 1)), `closed at ${close}`).toBeLessThanOrEqual(BOUND.a * (2 / 120));
     }
   });
+
+  // Fix round 2, N1: a dive opened again during the swim up and closed again soon after popped the camera 4-5 m in a
+  // frame (its carried speed dropped). Swept over the whole way back and every second close after it.
+  it.each([60, 120] as const)('closed, opened again on the way back and closed again at any moments: no step (%s Hz)', (rate) => {
+    const close = DIVE.end + 0.1;
+    for (let k = 0; k * 0.04 < RISE_S; k++) {
+      const reopen = close + 0.01 + k * 0.04;
+      for (const after of [0.02, 0.06, 0.1, 0.16, 0.22, 0.28, 0.4, 0.6, 0.9]) {
+        const close2 = reopen + after;
+        const { recs } = driveBy(frames(rate, close2 + 3.5), (t) => t < close - 1e-9 || (t >= reopen - 1e-9 && t < close2 - 1e-9));
+        const w = worst(recs);
+        const at = `opened again ${(reopen - close).toFixed(2)} s into the way back, closed ${after} s later`;
+        expect(w.v, at).toBeLessThanOrEqual(TOGGLE.v);
+        expect(w.a, at).toBeLessThanOrEqual(TOGGLE.a);
+        expect(w.w, at).toBeLessThanOrEqual(TOGGLE.w);
+        expect(recs[recs.length - 1].mode, at).toBe('idle');
+      }
+    }
+  }, 60_000);
+
+  // Toggling is what keeps finding seams: thousands of seeded open/close sequences at random moments, each held to
+  // bounds on every frame's change of place, speed, gaze and every drawn value, and never idle while open.
+  it.each([[60, 2000], [120, 1000]] as const)('any sequence of opens and closes (%s Hz, %s seeded runs): bounded on every frame', (rate, runs) => {
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let n = 0; n < runs; n++) {
+      // toggles over 3 s at random gaps (20 ms to 1.2 s), then closed until it is home
+      const toggles: number[] = [];
+      for (let t = 0.02 + rnd() * 0.5; t < 3; t += 0.02 + rnd() * 1.18) toggles.push(t);
+      const isOpen = (t: number) => (t >= 3 ? false : toggles.filter((x) => x <= t + 1e-9).length % 2 === 0);
+      const { recs } = driveBy(frames(rate, 7), isOpen, n % 2 ? 'mobile' : 'desktop', { x: (rnd() - 0.5) * 6, z: (rnd() - 0.5) * 5 });
+      const w = worst(recs);
+      const at = `run ${n}: toggles ${toggles.map((x) => x.toFixed(2)).join(', ')}`;
+      expect(w.v, at).toBeLessThanOrEqual(TOGGLE.v);
+      expect(w.a, at).toBeLessThanOrEqual(TOGGLE.a);
+      expect(w.w, at).toBeLessThanOrEqual(TOGGLE.w);
+      expect(w.roll, at).toBeLessThan(2);
+      for (let i = 1; i < recs.length; i++) {
+        const r = recs[i], q = recs[i - 1];
+        expect(Math.abs(r.under - q.under), at).toBeLessThanOrEqual(RATES.under * r.dt + 1e-9);
+        expect(Math.abs(r.settled - q.settled), at).toBeLessThanOrEqual(RATES.settled * r.dt + 1e-9);
+        expect(Math.abs(r.burst - q.burst), at).toBeLessThanOrEqual(RATES.burst * r.dt + 1e-9);
+        // never an idle frame while the pond is open
+        if (r.open && i > 1) expect(r.mode, `${at}, t ${r.t.toFixed(3)}`).not.toBe('idle');
+      }
+      expect(recs[recs.length - 1].mode, at).toBe('idle');
+    }
+  }, 120_000);
 });

@@ -207,7 +207,9 @@ export function prepareDive(path: DivePath, from: V3, fromLook: V3, strike: V3, 
     const reach = s0.distanceTo(s3);
     ta.set(s3.x - s0.x, 0, s3.z - s0.z);
     if (ta.lengthSq() > 1e-9) ta.normalize();
-    s1.copy(s0).addScaledVector(ta, 0.3 * reach);
+    // (from below the top, a dive begun again just over the water climbs first, so it turns over the top on a broad arc,
+    // never a tight hook: fix round 2)
+    s1.copy(s0).addScaledVector(ta, 0.3 * reach).addScaledVector(UP, Math.max(0, s3.y + 1.5 - s0.y));
     s2.copy(s3).addScaledVector(UP, Math.max(1.5, 0.3 * reach));
     tablePiece(path.swoop);
     const fits = (1.6 * path.swoop.len) / (DIVE.top - DIVE.start);

@@ -184,12 +184,22 @@ export function createDiveDriver(pond: PondGeometry) {
     mode = 'rise';
   }
 
-  /** From the dive at clock c to the swim up: its pose and its exact velocity there (the clock running at 1). */
-  function handOver(c: number) {
+  /**
+   * From the dive at clock c (its clock running at `r`) to the swim up, at the pose and velocity actually drawn there:
+   * the path's, plus a carried-over speed still blending out (it is handed on, never dropped: fix round 2, N1). `dt`
+   * is the frame's time up to that moment.
+   */
+  function handOver(c: number, r: number, dt: number) {
     s = c;
     diveAt(c, out.pos, out.quat);
     diveAt(c - 1e-3, tmp, tq);
-    velocity.subVectors(out.pos, tmp).divideScalar(1e-3);
+    velocity.subVectors(out.pos, tmp).divideScalar(1e-3).multiplyScalar(r);
+    if (Number.isFinite(carry.t)) {
+      const t = carry.t + dt, k = Math.exp(-t / carry.tau);
+      out.pos.addScaledVector(carry.v, t * k);
+      velocity.addScaledVector(carry.v, k * (1 - t / carry.tau));
+      carry.t = Infinity;
+    }
     startRise();
   }
 
@@ -231,7 +241,7 @@ export function createDiveDriver(pond: PondGeometry) {
         const hand = Math.min(HANDOFF, DIVE.end);
         if (!input.open && committed && s >= hand) {
           // closed past the handoff (settled, or on the way there): the swim up starts here, now
-          handOver(s);
+          handOver(s, rate, 0);
           riseR = dt;
         } else {
           const want = input.open || committed ? 1 : -BACK_RATE;
@@ -253,16 +263,19 @@ export function createDiveDriver(pond: PondGeometry) {
           if (!input.open && committed && s >= hand) {
             // the entry done: the swim up, from exactly the handoff, the rest of the frame spent in it
             const over = s - hand;
-            handOver(hand);
+            handOver(hand, 1, dt - over);
             riseR = over;
           } else if (s <= 0 && rate <= 0) {
-            // called off and back: the plaza's view again (a dive begun mid-way back returns there straight)
             s = 0;
-            if (fromHome) mode = 'idle';
+            if (input.open) {
+              // opened again as it got back: it stays a dive, its clock turning forward from here (never an idle frame
+              // while the pond is open: fix round 2)
+            } else if (fromHome) mode = 'idle';
             else {
-              diveAt(0, out.pos, out.quat);
-              velocity.set(0, 0, 0);
-              startRise();
+              // a dive begun mid-way back, called off and back to where it began: straight on to the plaza, from the
+              // pose and velocity drawn (its carried speed with it; fix round 2, N1)
+              handOver(0, rate, dt);
+              riseFrom = Math.max(riseFrom, 1e-3);
             }
           }
         }
