@@ -23,6 +23,9 @@ const OUT = path.resolve(process.cwd(), 'assets/raw-previews');
 await mkdir(OUT, { recursive: true });
 
 const VIEWPORT = { width: 1440, height: 900 };
+/** ONLY=los-3-toboganes,questday captures just those (the others' raw files stay as they are). */
+const ONLY = process.env.ONLY?.split(',');
+const want = (slug: string) => !ONLY || ONLY.includes(slug);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -47,8 +50,8 @@ const browser = await chromium.launch({ headless: true });
 
 // ── 0. Le Tigre Cakes ─────────────────────────────────────────────────────────
 
-console.log('Capturing Le Tigre Cakes…');
-{
+if (want('le-tigre-cakes')) {
+  console.log('Capturing Le Tigre Cakes…');
   const ctx = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
 
@@ -65,13 +68,18 @@ console.log('Capturing Le Tigre Cakes…');
 
 // ── 0b. Los Tres Toboganes ────────────────────────────────────────────────────
 
-console.log('Capturing Los Tres Toboganes…');
-{
-  const ctx = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce' });
+if (want('los-3-toboganes')) {
+  console.log('Capturing Los Tres Toboganes…');
+  const ctx = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce', timezoneId: 'Europe/Madrid' });
   const page = await ctx.newPage();
+  // as capture-shots.ts: Tuesday 2026-12-01 at 20:00 Madrid, inside its hours, so the live badge reads open
+  await page.clock.install({ time: new Date('2026-12-01T20:00:00+01:00') });
 
   await page.goto('https://los-3-toboganes.vercel.app/es', { waitUntil: 'networkidle', timeout: 60_000 });
   await page.waitForTimeout(2_000);
+  // Task 9: the hero ends at ~785 px, so the screen ended on the next section's heading (cut by the bottom edge).
+  // The sections after the hero are hidden: the preview ends where the hero does, on the site's own paper.
+  await page.addStyleTag({ content: 'main > section { visibility: hidden !important; }' });
 
   const buf = await page.screenshot({ type: 'png', fullPage: false, clip: { x: 0, y: 0, width: 1440, height: 900 } });
   await writeFile(path.join(OUT, 'los-3-toboganes.png'), buf);
@@ -81,8 +89,8 @@ console.log('Capturing Los Tres Toboganes…');
 
 // ── 1. QuestDay ───────────────────────────────────────────────────────────────
 
-console.log('Capturing QuestDay…');
-{
+if (want('questday')) {
+  console.log('Capturing QuestDay…');
   const ctx = await browser.newContext({ viewport: VIEWPORT });
   const page = await ctx.newPage();
 
@@ -104,8 +112,8 @@ console.log('Capturing QuestDay…');
 
 // ── 2. SakurAI ────────────────────────────────────────────────────────────────
 
-console.log('Capturing SakurAI…');
-{
+if (want('sakurai')) {
+  console.log('Capturing SakurAI…');
   const ctx = await browser.newContext({ viewport: VIEWPORT });
   const page = await ctx.newPage();
 

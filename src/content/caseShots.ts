@@ -46,7 +46,10 @@ export const CASE_SHOTS: Record<ProductSlug, { hero: { desktop: CaseShot; phone:
     hero: {
       // the landing's own demo: the widget answering on a shop's site
       desktop: { id: 'demo-desktop', device: 'desktop', width: 947, height: 387, widths: [800, 1600], localized: true },
-      phone: phone('widget-phone', true),
+      // down to the end of "how it works" (Task 9): the dashboard deck's first card started under it and was cut by
+      // the screen's foot, the widget's floating button over it. 620 px ends between the line (es 580, en 616) and
+      // that card's top edge (es 624, en 660).
+      phone: phone('widget-phone', true, 620),
     },
     body: [{ id: 'panel-desktop', device: 'desktop', width: 947, height: 480, widths: [800, 1600], localized: true }],
   },

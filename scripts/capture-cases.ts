@@ -181,7 +181,8 @@ async function rallyVoley(browser: Browser) {
 
     const desk = await browser.newContext({ ...DESKTOP, ...settings });
     const report = await openSample(desk);
-    await save(report, 'rally-voley', 'report-desktop', null, { x: 400, y: 0, width: 640, height: 600 });
+    // (the raw runs taller than the published shot: CASE_SHOTS' height is where it ends, on a card's edge)
+    await save(report, 'rally-voley', 'report-desktop', null, { x: 400, y: 0, width: 640, height: 820 });
     await desk.close();
 
     const ctx = await browser.newContext({ ...PHONE, ...settings });

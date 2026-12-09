@@ -204,7 +204,7 @@
       "caption": "La demo de su landing, getsakurai.com: el widget respondiendo en una tienda de ejemplo.",
       "shots": {
         "demo-desktop": "La demo de getsakurai.com en escritorio: la ventana de una tienda de ejemplo con el widget de SakurAI abierto, «Respuestas automáticas»: un saludo, la pregunta de un cliente sobre la tienda y la respuesta del widget.",
-        "widget-phone": "La misma demo en un móvil: el panel del widget con la pregunta del cliente y su respuesta; debajo empieza la sección de la landing sobre el panel y, en la esquina, el botón con la flor que abre el chat.",
+        "widget-phone": "La misma demo en un móvil: el panel del widget con la pregunta del cliente y su respuesta; debajo, el comienzo de la sección de la landing sobre el panel: su título y su frase.",
         "panel-desktop": "La sección de getsakurai.com que enseña el panel: la tarjeta Conocimiento, con los documentos y la web de una tienda de ejemplo como fuentes, cada una marcada, y el asistente entrenado y listo."
       }
     },

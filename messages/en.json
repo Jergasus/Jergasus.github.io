@@ -204,7 +204,7 @@
       "caption": "The demo on its landing page, getsakurai.com: the widget answering on a sample shop.",
       "shots": {
         "demo-desktop": "The demo on getsakurai.com on desktop: a sample shop’s window with the SakurAI widget open, “Automatic replies”: a greeting, a customer’s question about the shop and the widget’s answer.",
-        "widget-phone": "The same demo on a phone: the widget’s panel with the customer’s question and its answer; below it the landing’s section on the dashboard begins and, in the corner, the flower button that opens the chat.",
+        "widget-phone": "The same demo on a phone: the widget’s panel with the customer’s question and its answer; below it, the start of the landing’s section on the dashboard: its heading and its line.",
         "panel-desktop": "The getsakurai.com section that shows the dashboard: the Knowledge card, with a sample shop’s documents and website as its sources, each ticked, and the assistant trained and ready."
       }
     },

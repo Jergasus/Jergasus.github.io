@@ -43,6 +43,11 @@ interface Site {
   afterReadyMs: number;
   /** Manual rectangles, per shot, for pieces the DOM cannot give (they win over `read`). */
   slices?: Partial<Record<SizeName, Partial<Record<Piece, Rect>>>>;
+  /**
+   * CSS for the shot only: hides what follows the first screen's own section, when the screen would otherwise end
+   * part-way into it (half a row of photos, half a heading). The site's own ground shows there instead.
+   */
+  endAtHero?: string;
   /** Reads each piece's rectangle in CSS px on the live page (DOM selectors). */
   read: (page: Page) => Promise<Record<Piece, { x: number; y: number; width: number; height: number }>>;
 }
@@ -108,6 +113,11 @@ const SITES: Site[] = [
       if (!rising.length) return false;
       return rising.every((el) => { const cs = getComputedStyle(el); return cs.opacity === '1' && (cs.transform === 'none' || cs.transform === 'matrix(1, 0, 0, 1, 0, 0)'); });
     })()`,
+    // Task 9 (owner: "como huevos en la parte de abajo"): its hero ends above the fold (at ~622 px of 844 on a
+    // phone, ~785 of 900 on a desktop), so the screen ended on the top of the next section's row of plates (the
+    // phone) or on its heading (the desktop). The sections after the hero are hidden for the shot: it ends where
+    // the hero does, on the site's own paper.
+    endAtHero: 'main > section { visibility: hidden !important; }',
     // Its hero (src/components/site/Hero.tsx in its repo): the sticky header, the big
     // title, the tagline and line under it (one text block), and the two call buttons.
     read: (page) =>
@@ -193,6 +203,7 @@ async function capture(browser: Browser, site: Site) {
     const now = (await page.evaluate('Date.now()')) as number;
     await page.clock.pauseAt(now + 500);
     await page.clock.runFor(site.afterReadyMs);
+    if (site.endAtHero) await page.addStyleTag({ content: site.endAtHero });
     const boxes = await site.read(page);
     const { width: vw, height: vh } = size.viewport;
     const manual = site.slices?.[size.name] ?? {};

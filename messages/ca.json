@@ -204,7 +204,7 @@
       "caption": "La demo de la seva landing, getsakurai.com: el widget responent en una botiga d’exemple.",
       "shots": {
         "demo-desktop": "La demo de getsakurai.com a l’escriptori: la finestra d’una botiga d’exemple amb el widget de SakurAI obert, «Respuestas automáticas»: una salutació, la pregunta d’un client sobre la botiga i la resposta del widget.",
-        "widget-phone": "La mateixa demo en un mòbil: el panell del widget amb la pregunta del client i la resposta; a sota comença la secció de la landing sobre el panell i, a la cantonada, el botó amb la flor que obre el xat.",
+        "widget-phone": "La mateixa demo en un mòbil: el panell del widget amb la pregunta del client i la resposta; a sota, el començament de la secció de la landing sobre el panell: el títol i la frase.",
         "panel-desktop": "La secció de getsakurai.com que mostra el panell: la targeta Conocimiento, amb els documents i el web d’una botiga d’exemple com a fonts, cadascuna marcada, i l’assistent entrenat i a punt."
       }
     },
