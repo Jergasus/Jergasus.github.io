@@ -27,7 +27,7 @@ import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
 import { createWake, wakeStep } from '../wake';
 import { KOI_POND, createSchool, scatter, stepSchool } from '../school';
-import { DIVE, burstAt, createDivePath, createRise, diveAt, divePose, entryPoint, prepareDive, prepareRise, riseAt, risePose, rippleAt } from '../diveTimeline';
+import { DIVE, DIVE_LOOK, DIVE_SETTLED, burstAt, createDivePath, createRise, diveAt, divePose, entryPoint, prepareDive, prepareRise, riseAt, risePose, rippleAt } from '../diveTimeline';
 import { IMPACT_SPAN, createImpact } from './Impact';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
@@ -45,6 +45,9 @@ import { buildInkWorld, loadInkAssets, type InkWorld } from '../ink/world';
  * at p (or a story's). On the plaza it also damps the 2D pan (interaction state, never story state) and writes
  * each slot's front on screen (picking, the overlay).
  */
+
+/** The settled underwater view's pitch (rad): where the water's gradient sits as designed. */
+const SETTLED_PITCH = Math.atan2(DIVE_LOOK[1] - DIVE_SETTLED[1], Math.hypot(DIVE_LOOK[0] - DIVE_SETTLED[0], DIVE_LOOK[2] - DIVE_SETTLED[2]));
 
 /**
  * How fast p catches up with the scroll: a critically damped spring (Task 6c, motion audit 2), its steady lag the
@@ -790,6 +793,13 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
       // the camera's side of the surface (the switch hidden by the impact's skin)
       const under = diveMode !== 'idle' && camera.position.y < cy ? 1 : 0;
       ink?.under(under);
+      // the water's deep gradient follows the camera's pitch under the water (none at the settled view's own pitch:
+      // that view is unchanged), so looking straight down on the way in, the view is the deep, not a level horizon
+      if (under) {
+        camera.getWorldDirection(forward);
+        const pitch = Math.asin(Math.max(-1, Math.min(1, forward.y)));
+        shared.uWaterTilt.value = Math.max(-1.5, Math.min(1, (pitch - SETTLED_PITCH) / ((camera.fov * Math.PI) / 180)));
+      } else shared.uWaterTilt.value = 0;
       const rise = riseAt(sinceBreak);
       const rm = reducedMotion();
       // the ring: the strike's while diving; the break's once the way back came up through it; a dive closed before

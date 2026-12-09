@@ -904,7 +904,7 @@ function waterLight() {
   const m = new Mesh(
     new PlaneGeometry(2, 2),
     new ShaderMaterial({
-      uniforms: { uUnder: shared.uUnder, uShafts: shared.uShafts, uTime: shared.uTime, uBuf: shared.uBuf, uSettled: shared.uSettled },
+      uniforms: { uUnder: shared.uUnder, uShafts: shared.uShafts, uTime: shared.uTime, uBuf: shared.uBuf, uSettled: shared.uSettled, uWaterTilt: shared.uWaterTilt },
       vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float uUnder, uShafts, uTime, uSettled; uniform vec2 uBuf;
@@ -927,9 +927,11 @@ function waterLight() {
           float asp = uBuf.x / uBuf.y;
           vec2 p = vec2(vUv.x * asp, vUv.y);
           float t = uTime;
-          // the surface from below: bright rippling bands at the top of the view, compressed by distance
-          float top = smoothstep(0.74, 1.0, vUv.y);
-          float zz = 1.0 / (1.06 - vUv.y);
+          // the surface from below: bright rippling bands at the top of the view, compressed by distance (moved with
+          // the camera's pitch, uWaterTilt: looking down on the way in, the surface is out of view above it)
+          float vy = vUv.y + uWaterTilt;
+          float top = smoothstep(0.74, 1.0, vy);
+          float zz = 1.0 / (1.06 - min(vy, 1.0));
           float x = (vUv.x - 0.5) * asp * zz * 1.4;
           float a1 = 0.5 + 0.5 * sin(x * 5.0 + sin(zz * 1.9 + t * 0.6) * 1.6 + t * 0.7);
           float a2 = 0.5 + 0.5 * sin(zz * 4.2 - t * 0.8 + sin(x * 1.7 + t * 0.35) * 1.4);
@@ -938,9 +940,9 @@ function waterLight() {
           // (lite: none at all, nor the koi far off below: a uniform branch, so the work is skipped, not zeroed)
           bool rich = uShafts > 0.0;
           if (rich) {
-            float sx = p.x + (1.0 - vUv.y) * 0.38 + t * 0.012;
+            float sx = p.x + (1.0 - vy) * 0.38 + t * 0.012;
             float beams = pow(0.5 + 0.5 * sin(sx * 6.5 + sin(t * 0.13) * 0.9), 7.0) * 0.6 + pow(0.5 + 0.5 * sin(sx * 15.0 - t * 0.09 + 1.7), 12.0) * 0.4;
-            light += beams * smoothstep(0.05, 0.95, vUv.y) * (0.75 + 0.25 * sin(t * 0.31 + sx * 2.0)) * 0.27 * uShafts;
+            light += beams * smoothstep(0.05, 0.95, vy) * (0.75 + 0.25 * sin(t * 0.31 + sx * 2.0)) * 0.27 * uShafts;
           }
           // motes: a few specks drifting up, each its own size and shimmer
           vec2 g = p * 14.0 + vec2(0.0, -t * 0.12);

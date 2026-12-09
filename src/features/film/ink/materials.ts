@@ -76,6 +76,8 @@ export const shared = {
   uShafts: { value: 1 },
   // the dive settled under the water (0..1, Task 5f): the water's own view fills the screen behind its light
   uSettled: { value: 0 },
+  /** How far the camera looks below (−) or above (+) the settled underwater view, in view heights (FilmScene). */
+  uWaterTilt: { value: 0 },
   uLitSwing: { value: 0 },
   // the ground's canopy shade (Task 5e): a soft top-down map of the grove's shade over a box (x0, z0, w, d), and the mist's noise for its dapples
   uCanopy: { value: null as Texture | null },
@@ -94,8 +96,12 @@ export const shared = {
  */
 /** The water's own colour as seen from in it (Task 5f): a function only, for a shader of its own. */
 export const UNDER_WATER_GLSL = /* glsl */ `
-// a deep ink blue-green below, lighter toward the surface above, by the height on the view (0 bottom .. 1 top)
+// a deep ink blue-green below, lighter toward the surface above, by the height on the view (0 bottom .. 1 top),
+// moved by how far the camera looks below or above the settled view (uWaterTilt, in view heights: Task 9, the dive
+// looks straight down before it levels out, and there the whole view is the deep)
+uniform float uWaterTilt;
 vec3 waterDeep(float sy){
+  sy += uWaterTilt;
   vec3 c = mix(vec3(0.05, 0.095, 0.105), vec3(0.17, 0.25, 0.26), smoothstep(0.0, 1.0, sy));
   return c + vec3(0.08, 0.1, 0.095) * smoothstep(0.7, 1.0, sy);
 }`;
