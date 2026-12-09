@@ -501,26 +501,26 @@ test.describe('never a flat frame', () => {
       // ground under them is the paper it is by design, as from 0.16 vh on; before, their grey, then white, modelling
       // textured it.)
       const PLAZA_IN_VIEW = CUT + vh(0.07);
-      let before = 0;
-      let most = 0;
+      // Each frame against the bound of its class (Task 9 fix round 1, m3), each its measured worst (three runs at
+      // each width, after the paper lost its fibres) plus a margin of ~5 tiles, so a blob of that size in any class
+      // fails and none flakes:
+      //  - the climb and the tunnel: measured <= 0.09 -> 0.12
+      //  - the cloud bank, up to the cut: <= 0.13 -> 0.18
+      //  - the cut's first frames, the floor not yet in view (390: 0.14-0.19, 1440: <= 0.04): -> 0.26
+      //  - the plaza's floor in view (its open ground clean paper by design, Task 5e): <= 0.36 -> 0.42
+      // A blank frame reads ~1.0.
+      const BOUND = { climb: 0.12, bank: 0.18, cut: 0.26, plaza: 0.42 } as const;
+      const classOf = (u: number): keyof typeof BOUND => (u <= SEA + 1e-6 ? 'climb' : u < CUT ? 'bank' : u < PLAZA_IN_VIEW - 1e-6 ? 'cut' : 'plaza');
+      const over: string[] = [];
       for (const u of us) {
         await settleAt(page, pAt(u));
         const f = await flatShare(await page.screenshot(), width, height);
         out.push(`${u.toFixed(3)}: ${f.toFixed(2)}`);
-        most = Math.max(most, f);
-        // the climb, the tunnel, the bank and the cut: no plaza floor in them, strict (review 5e, I3)
-        if (u < PLAZA_IN_VIEW - 1e-6) before = Math.max(before, f);
+        if (f > BOUND[classOf(u)]) over.push(`${u.toFixed(3)} (${classOf(u)}): ${f.toFixed(2)} > ${BOUND[classOf(u)]}`);
       }
       test.info().annotations.push({ type: `flat share ${width}`, description: out.join(', ') });
       console.log(`flat share ${width}: ${out.join(', ')}`);
-      // Task 9 (owner: "trazos grises pequeños"): the paper lost its fibre strokes, which this measure had counted as
-      // texture (~0.05-0.11 of the tiles on a phone). Re-measured at 390 (before -> after): the cut's first frame
-      // 0.09 -> 0.14-0.18, the plaza's first frame under the parting clouds 0.25 -> 0.36; the cloud bank's frames
-      // (0.706-0.763) stay <= 0.13 and 1440 <= 0.12. A blank or blob frame reads ~1.0, so the bounds below (0.15 ->
-      // 0.22, 0.35 -> 0.42) still catch one.
-      expect(before).toBeLessThanOrEqual(0.22);
-      // with the plaza's floor in view no frame is mostly flat (Task 5e: its open ground is clean paper by design)
-      expect(most).toBeLessThanOrEqual(0.42);
+      expect(over).toEqual([]);
     });
   }
 });
