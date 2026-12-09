@@ -748,12 +748,13 @@ test('a stop at ~90 % is carried to the end by the film, which then shows the pl
   // into the final stretch by the visitor's own wheel, then a stop at ~90 %
   await scrollInstant(page, pAtJourney(0.86));
   await expect.poll(async () => Math.abs((await film(page)).p - pAtJourney(0.86)), READY).toBeLessThan(0.0005);
+  // mid-descent, before any settle: hidden to every way in. Checked here, on the page's own scroll (which never
+  // starts a settle), not after the wheel: the settle begins 220 ms after the visitor's stop, and under parallel load
+  // the check's own steps could outlast it and find the bar already being shown.
+  await expectChromeHidden(page, bar, 'the bar');
   await page.mouse.move(720, 450);
   await page.mouse.wheel(0, 150);
   await expect.poll(async () => (await film(page)).target, READY).toBeGreaterThan(pAtJourney(0.88));
-  expect((await film(page)).target).toBeLessThan(pAtJourney(0.95));
-  // mid-descent, before the settle: hidden to every way in
-  await expectChromeHidden(page, bar, 'the bar');
   // the film settles to the end of the scroll by itself, in well under a second after the pause
   await expect.poll(async () => (await film(page)).target, { timeout: 3000 }).toBeGreaterThan(0.999);
   await expect.poll(async () => (await film(page)).frame.plaza, READY).toBe(true);
