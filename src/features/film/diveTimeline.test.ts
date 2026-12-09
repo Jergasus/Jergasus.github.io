@@ -1,257 +1,178 @@
-import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { HANDOFF, POND } from './plaza';
-import { KOI_POND } from './school';
 import {
-  DIVE, DROPS_S, ENTRY_EDGE, ENTRY_STONE, GATHER_RISE, RISE_BREAK, RISE_S, createDivePath, createRise, diveAt, divePose, entryPoint, prepareDive,
-  prepareRise, riseAt, risePose, rippleAt, type V3,
+  DIVE, DIVE_SURFACE_AT, DIVE_TURN, DROPS_S, RISE_BREAK, createDivePath, diveAt, diveClock, divePose, prepareDive, riseAt, rippleAt, type V3,
 } from './diveTimeline';
 
 /*
- * Owner (Task 9): "Lo de meterse en el estanque me gustaría que fuera más como tirarse de cabeza, y entrar
- * perpendicularmente, no como ahora que se acerca y baja suavemente." The dive: a spring (a small rise and tip), the
- * camera pitching over to look straight down and dropping along the surface's normal, head first through it; under
- * the water the drag slows it and it levels out to the panel's view. The way back is a swim up. One continuous move,
- * no flip or roll, readable content within 2 s.
+ * Owner (Task 5f): "mejorar la animación de meterse dentro del agua". The dive, about 1.6-2.0 s from the click to
+ * readable content: a ripple and the koi scattering (~150 ms), the fall (ease in), the crossing (~300-400 ms, the
+ * waterline sweeping up), the settle (a buoyant overshoot), and only then the content. The way back is the same,
+ * reversed and quicker (~1.0-1.2 s).
  */
-const [cx, cy, cz] = POND.centre;
-const centre = { x: cx, y: cy, z: cz };
-const fwdOf = (q: Quaternion) => new Vector3(0, 0, -1).applyQuaternion(q);
-const rightOf = (q: Quaternion) => new Vector3(1, 0, 0).applyQuaternion(q);
-const deg = (a: Vector3, b: Vector3) => (Math.acos(Math.min(1, Math.max(-1, a.dot(b)))) * 180) / Math.PI;
-const HZ = 240;
-const dt = 1 / HZ;
+const S = (from: number, to: number, step = 0.01) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
 
-const strikes = [
-  entryPoint({ x: 0, z: 0 }, POND.ra, POND.rb, KOI_POND.stones),
-  entryPoint({ x: POND.ra * 0.5, z: -POND.rb * 0.3 }, POND.ra, POND.rb, KOI_POND.stones),
-  entryPoint({ x: -POND.ra * 0.45, z: POND.rb * 0.2 }, POND.ra, POND.rb, KOI_POND.stones),
-].map((e) => ({ x: cx + e.x, y: cy, z: cz + e.z }));
-const cases = (['desktop', 'mobile'] as const).flatMap((layout) => strikes.map((strike, i) => ({ layout, strike, i })));
-
-function start(layout: 'desktop' | 'mobile', strike: V3) {
-  const h = HANDOFF[layout];
-  const from = { x: h.position[0], y: h.position[1], z: h.position[2] };
-  const look = { x: h.target[0], y: h.target[1], z: h.target[2] };
-  return { from, look, path: prepareDive(createDivePath(), from, look, strike, centre) };
-}
-function sampleDive(layout: 'desktop' | 'mobile', strike: V3) {
-  const { from, path } = start(layout, strike);
-  const out: { s: number; p: Vector3; q: Quaternion }[] = [];
-  for (let i = 0; i <= Math.round(DIVE.end * HZ); i++) {
-    const p = new Vector3(), q = new Quaternion();
-    divePose(i * dt, path, p, q);
-    out.push({ s: i * dt, p, q });
-  }
-  return { out, from, path };
-}
-
-describe('the dive: head first into the pond', () => {
-  it('readable content within 2.0 s of the click: the content arrives as the levelling settles', () => {
-    expect(diveAt(DIVE.content - 0.01).content).toBe(false);
-    expect(diveAt(DIVE.content).content).toBe(true);
-    // the panel's first block fades in over 380 ms (globals.css): readable (~2/3 in) about 0.2 s after it arrives,
-    // its last (delayed 240 ms) by 0.5 s
-    expect(DIVE.content + 0.2).toBeLessThanOrEqual(2.0);
-    expect(DIVE.content + 0.5).toBeLessThanOrEqual(2.0);
+describe('the dive into the pond', () => {
+  it('takes 1.6-2.0 s from the click to readable content, the content only once the settle has begun', () => {
+    expect(DIVE.end).toBeGreaterThanOrEqual(1.6);
     expect(DIVE.end).toBeLessThanOrEqual(2.0);
-    // and it arrives as the camera levels out, not before
-    expect(DIVE.content).toBeGreaterThan(DIVE.level[0] + 0.5 * (DIVE.level[1] - DIVE.level[0]) - 0.1);
+    const first = S(0, DIVE.end).find((s) => diveAt(s).content)!;
+    expect(first).toBeGreaterThanOrEqual(DIVE.cross[1]);
+    expect(first).toBeLessThanOrEqual(DIVE.end);
+    expect(diveAt(DIVE.end).content).toBe(true);
   });
 
-  it('springs first: a small rise and tip forward, the ripple starting where the water was struck', () => {
-    const { from, path } = start('desktop', strikes[0]);
-    const p = new Vector3(), q = new Quaternion();
-    divePose(DIVE.gather, path, p, q);
-    expect(p.y - from.y).toBeGreaterThan(GATHER_RISE * 0.5);
-    expect(diveAt(0.05).ripple).toBeGreaterThan(0);
-    // tipped forward: looking further down than at the start
-    const q0 = new Quaternion();
-    divePose(0, path, new Vector3(), q0);
-    expect(fwdOf(q).y).toBeLessThan(fwdOf(q0).y - 0.05);
+  it('opens with ~150 ms of anticipation: the ripple spreads before the camera moves', () => {
+    expect(DIVE.fall[0]).toBeCloseTo(0.15, 2);
+    expect(diveAt(0.1).ripple).toBeGreaterThan(0);
+    expect(diveAt(0.1).fall).toBe(0);
   });
 
-  describe('sampled at 1/240 s from each layout\'s plaza, struck anywhere', () => {
+  it('crosses in ~300-400 ms: the waterline sweeps up the whole view, the burst of bubbles with it, then the view is under', () => {
+    const [a, b] = DIVE.cross;
+    expect(b - a).toBeGreaterThanOrEqual(0.3);
+    expect(b - a).toBeLessThanOrEqual(0.4);
+    expect(diveAt(a - 0.01).cross).toBe(0);
+    expect(diveAt(b + 0.01).cross).toBe(1);
+    expect(diveAt((a + b) / 2).burst).toBeGreaterThan(0.5);
+    expect(diveAt(a - 0.05).under).toBe(0);
+    expect(diveAt(b + 0.01).under).toBe(1);
+    // the line is still on the view while the scene changes beneath it: the switch is hidden
+    for (const s of S(a, b, 0.005)) if (diveAt(s).under > 0 && diveAt(s).under < 1) expect(diveAt(s).cross).toBeGreaterThan(0.8);
+  });
+
+  // Motion audit 1 (Task 6c): the fall braked from 9.9 to 1.46 m/s in one frame at the waterline, near-stopped over
+  // it, whipped the gaze ~109° in one frame (6542 °/s) and lurched on at 21 m/s; the way up did the same backwards.
+  // Now one curve through the surface on one C² timing; sampled at 240 Hz from each layout's plaza, struck anywhere.
+  describe('the camera\'s one move, sampled at 1/240 s', () => {
+    const [cx, cy, cz] = POND.centre;
+    const centre = { x: cx, y: cy, z: cz };
+    const strikes = [centre, { x: cx + POND.ra * 0.5, y: cy, z: cz - POND.rb * 0.3 }, { x: cx - POND.ra * 0.45, y: cy, z: cz + POND.rb * 0.2 }];
+    const cases = (['desktop', 'mobile'] as const).flatMap((layout) => strikes.map((strike, i) => ({ layout, strike, i })));
+    const run = (layout: 'desktop' | 'mobile', strike: V3) => {
+      const h = HANDOFF[layout];
+      const from = { x: h.position[0], y: h.position[1], z: h.position[2] };
+      const look = { x: h.target[0], y: h.target[1], z: h.target[2] };
+      const path = prepareDive(createDivePath(), from, look, strike, centre);
+      const dt = 1 / 240;
+      const pos = { x: 0, y: 0, z: 0 }, at = { x: 0, y: 0, z: 0 };
+      const out: { s: number; p: number[]; d: number[] }[] = [];
+      for (let s = 0; s <= DIVE.end + 1e-9; s += dt) {
+        divePose(s, path, pos, at);
+        const d = [at.x - pos.x, at.y - pos.y, at.z - pos.z];
+        const l = Math.hypot(...d);
+        out.push({ s, p: [pos.x, pos.y, pos.z], d: d.map((x) => x / l) });
+      }
+      return { out, dt, from };
+    };
     it.each(cases)('$layout, strike $i: no step in speed (each 1/240 s within 25% of it, or 0.25 m/s from rest)', ({ layout, strike }) => {
-      const { out } = sampleDive(layout, strike);
+      const { out, dt } = run(layout, strike);
       let pv = 0;
       for (let i = 1; i < out.length; i++) {
-        const v = out[i].p.distanceTo(out[i - 1].p) / dt;
+        const v = Math.hypot(...out[i].p.map((x, k) => x - out[i - 1].p[k])) / dt;
         expect(Math.abs(v - pv), `at s ${out[i].s.toFixed(3)}: ${pv.toFixed(2)} -> ${v.toFixed(2)} m/s`).toBeLessThan(0.25 * Math.max(v, pv, 1));
         pv = v;
       }
     });
-
-    it.each(cases)('$layout, strike $i: the gaze never jumps (under 2° a sample) and never rolls (its right stays level)', ({ layout, strike }) => {
-      const { out } = sampleDive(layout, strike);
-      let fastest = 0;
+    it.each(cases)('$layout, strike $i: the gaze never whips (under 4° a sample, under 120 °/s while the view shows)', ({ layout, strike }) => {
+      const { out, dt } = run(layout, strike);
       for (let i = 1; i < out.length; i++) {
-        const a = deg(fwdOf(out[i].q), fwdOf(out[i - 1].q));
-        expect(a, `at s ${out[i].s.toFixed(3)}`).toBeLessThan(2);
-        fastest = Math.max(fastest, a / dt);
-        // no roll: the camera's right vector stays horizontal, even looking straight down
-        expect(Math.abs(rightOf(out[i].q).y), `roll at s ${out[i].s.toFixed(3)}`).toBeLessThan(Math.sin((1.5 * Math.PI) / 180));
+        const dot = Math.min(1, out[i].d.reduce((a, x, k) => a + x * out[i - 1].d[k], 0));
+        const deg = (Math.acos(dot) * 180) / Math.PI;
+        expect(deg).toBeLessThan(4);
+        if (diveAt(out[i].s).cross < 0.9) expect(deg / dt, `at s ${out[i].s.toFixed(3)}`).toBeLessThan(120);
       }
-      // (the pitch back up under the water is the quickest turn: about 300 °/s at its peak)
-      expect(fastest).toBeLessThan(360);
     });
-
-    it.each(cases)('$layout, strike $i: enters perpendicular to the surface, head first, at speed, with no sideways drift', ({ layout, strike }) => {
-      const { out } = sampleDive(layout, strike);
-      const i = out.findIndex((o) => o.p.y < cy);
-      expect(out[i].s).toBeCloseTo(DIVE.surface, 1);
-      // looking straight down (within 5° of the surface's normal)
-      expect(deg(fwdOf(out[i].q), new Vector3(0, -1, 0))).toBeLessThan(5);
-      // moving straight down: its horizontal speed ~0, its vertical speed high
-      const v = out[i].p.clone().sub(out[i - 1].p).divideScalar(dt);
-      expect(Math.hypot(v.x, v.z)).toBeLessThan(0.05);
-      expect(-v.y).toBeGreaterThan(8);
-      // at the struck point
-      expect(Math.hypot(out[i].p.x - strike.x, out[i].p.z - strike.z)).toBeLessThan(0.01);
-      // accelerating down the drop: faster at the surface than over the point
-      const top = out[Math.round(DIVE.top * HZ)];
-      const vTop = top.p.distanceTo(out[Math.round(DIVE.top * HZ) - 1].p) / dt;
-      expect(-v.y).toBeGreaterThan(vTop);
-      // and looking straight down from over the point to the surface
-      for (let k = Math.round(DIVE.top * HZ); k <= i; k++) expect(deg(fwdOf(out[k].q), new Vector3(0, -1, 0))).toBeLessThan(0.5);
-    });
-
-    it.each(cases)('$layout, strike $i: slows under the water, sinks a hair past its place, floats back and levels out', ({ layout, strike }) => {
-      const { out, path } = sampleDive(layout, strike);
-      const end = out[out.length - 1];
-      const settled = new Vector3(cx, cy - 1.15, cz + 1.9);
-      expect(end.p.distanceTo(settled)).toBeLessThan(1e-3);
-      expect(Math.min(...out.map((o) => o.p.y))).toBeLessThan(settled.y - 0.05);
-      expect(end.p.distanceTo(out[out.length - 2].p) / dt).toBeLessThan(0.05);
-      // the settled view's orientation, and a slight overshoot of the pitch on the way
-      expect(deg(fwdOf(end.q), fwdOf(path.qLevel))).toBeLessThan(0.01);
-      const pitch = (q: Quaternion) => Math.asin(fwdOf(q).y);
-      const over = Math.max(...out.map((o) => pitch(o.q)));
-      expect(over).toBeGreaterThan(pitch(path.qLevel) + 0.02);
-      // decelerating from the surface on (the drag): never faster under the water than through the surface
-      const si = out.findIndex((o) => o.p.y < cy);
-      const vs = out[si].p.distanceTo(out[si - 1].p) / dt;
-      // (within 3%: the surface speed is capped, SURFACE_SPEED.max, so a long way on under the water swells it a hair)
-      for (let k = si + 1; k < out.length; k++) expect(out[k].p.distanceTo(out[k - 1].p) / dt).toBeLessThanOrEqual(vs * 1.03);
+    it.each(cases)('$layout, strike $i: still at first, through the surface at speed under the waterline, a buoyant overshoot, then still', ({ layout, strike }) => {
+      const { out, dt, from } = run(layout, strike);
+      // waits for the ripple, then moves from where it was
+      expect(out[Math.round(0.14 / dt)].p.map((x, k) => x - [from.x, from.y, from.z][k]).every((x) => Math.abs(x) < 1e-9)).toBe(true);
+      // only goes down until it is under, and goes under as the view turns under (behind the waterline)
+      const first = out.findIndex((o) => o.p[1] < cy);
+      expect(out[first].s).toBeCloseTo(DIVE_SURFACE_AT, 1);
+      expect(diveAt(out[first].s).cross).toBeGreaterThan(0.95);
+      for (let i = 1; i < first; i++) expect(out[i].p[1]).toBeLessThanOrEqual(out[i - 1].p[1] + 1e-9);
+      const v = Math.hypot(...out[first].p.map((x, k) => x - out[first - 1].p[k])) / dt;
+      expect(v).toBeGreaterThan(2);
+      // sinks past its settled place and floats back to it, at rest there
+      const end = out[out.length - 1].p;
+      const settled = [cx, cy - 1.15, cz + 1.9];
+      end.forEach((x, k) => expect(x).toBeCloseTo(settled[k], 3));
+      expect(Math.min(...out.map((o) => o.p[1]))).toBeLessThan(settled[1] - 0.05);
+      expect(Math.hypot(...end.map((x, k) => x - out[out.length - 2].p[k])) / dt).toBeLessThan(0.05);
     });
   });
 
-  it('keeps the entry inside the pond, clear of its rim and the stepping stones, wherever the click', () => {
-    for (let x = -POND.ra * 1.3; x <= POND.ra * 1.3; x += 0.37)
-      for (let z = -POND.rb * 1.3; z <= POND.rb * 1.3; z += 0.31) {
-        const e = entryPoint({ x, z }, POND.ra, POND.rb, KOI_POND.stones);
-        expect(Math.hypot(e.x / POND.ra, e.z / POND.rb)).toBeLessThanOrEqual(ENTRY_EDGE + 1e-9);
-        for (const [sx, sz, r] of KOI_POND.stones) expect(Math.hypot(e.x - sx, e.z - sz)).toBeGreaterThanOrEqual(r + ENTRY_STONE - 1e-9);
-      }
-    // a click already in such a place is where it goes in
-    const free = { x: -POND.ra * 0.4, z: -POND.rb * 0.3 };
-    expect(entryPoint(free, POND.ra, POND.rb, KOI_POND.stones)).toEqual(free);
-  });
-});
-
-describe('the way back: a swim up', () => {
-  const plaza = (layout: 'desktop' | 'mobile') => {
-    const { from, path } = start(layout, strikes[0]);
-    return { end: from, endQ: path.q0, path };
-  };
-  /** The dive run to clock s, then closed: the pose and velocity it had, and the way back from there sampled. */
-  function turnBack(layout: 'desktop' | 'mobile', s: number) {
-    const { end, endQ, path } = plaza(layout);
-    const p = new Vector3(), q = new Quaternion(), pb = new Vector3();
-    divePose(s, path, p, q);
-    divePose(Math.max(0, s - dt), path, pb, new Quaternion());
-    const vel = p.clone().sub(pb).divideScalar(dt);
-    const breakAt = { x: p.x, y: cy, z: p.z + 0.8 };
-    const r = prepareRise(createRise(), p, vel, q, cy, breakAt, end, endQ);
-    const out: { p: Vector3; q: Quaternion }[] = [{ p: p.clone(), q: q.clone() }];
-    for (let i = 1; i <= Math.round(r.T * HZ); i++) {
-      const rp = new Vector3(), rq = new Quaternion();
-      risePose(i * dt, r, rp, rq);
-      out.push({ p: rp, q: rq });
-    }
-    return { out, r, end, endQ, vel };
-  }
-
-  it('from the settled view: tilts up, breaks the surface going up, tips back to the plaza\'s view, in 1.0-1.2 s', () => {
-    for (const layout of ['desktop', 'mobile'] as const) {
-      const { out, r, end, endQ } = turnBack(layout, DIVE.end);
-      expect(r.T).toBe(RISE_S);
-      expect(RISE_S).toBeGreaterThanOrEqual(1.0);
-      expect(RISE_S).toBeLessThanOrEqual(1.2);
-      // it looks up as it rises
-      const k = Math.round(r.T1 * HZ);
-      expect(fwdOf(out[k].q).y).toBeGreaterThan(0.5);
-      // breaks the surface going up
-      const b = out.findIndex((o) => o.p.y >= cy);
-      expect(b).toBeGreaterThan(0);
-      expect(out[b].p.y - out[b - 1].p.y).toBeGreaterThan(0);
-      // back where it left, as it looked, at rest
-      const last = out[out.length - 1];
-      expect(last.p.distanceTo(new Vector3(end.x, end.y, end.z))).toBeLessThan(1e-6);
-      expect(deg(fwdOf(last.q), fwdOf(endQ))).toBeLessThan(0.01);
-      expect(last.p.distanceTo(out[out.length - 2].p) / dt).toBeLessThan(0.5);
-    }
-  });
-
-  it.each([0.05, 0.5, 0.9, 1.15, 1.3, 1.6, DIVE.end])('turned back at %s s: from the pose it had, no jump in place or gaze, no roll', (s) => {
-    for (const layout of ['desktop', 'mobile'] as const) {
-      const { out, vel } = turnBack(layout, s);
-      // the first step carries on at the very speed it had: no cap (fix round 1, I2: a cap at 20 m/s passed the old
-      // check, which compared against the uncapped speed with a 60 % allowance)
-      const step = out[1].p.distanceTo(out[0].p) / dt;
-      expect(Math.abs(step - vel.length()), `speed ${vel.length().toFixed(2)} -> ${step.toFixed(2)} m/s`).toBeLessThanOrEqual(0.05 * Math.max(vel.length(), 1));
-      for (let i = 1; i < out.length; i++) {
-        expect(deg(fwdOf(out[i].q), fwdOf(out[i - 1].q)), `sample ${i}`).toBeLessThan(2);
-        expect(Math.abs(rightOf(out[i].q).y)).toBeLessThan(Math.sin((1.5 * Math.PI) / 180));
-      }
-    }
-  });
-
-  it('a dive closed before going under comes straight back and breaks no surface', () => {
-    const { r } = turnBack('desktop', 0.5);
-    expect(r.under).toBe(false);
-    expect(RISE_BREAK).toBe(DIVE.surface);
-  });
-
-  it('runs the same at 30, 60 and 120 Hz (its clocks are sums of the frames\' time)', () => {
-    const run = (hz: number) => {
-      const { end, endQ, path } = plaza('desktop');
-      let s = 0;
-      const p = new Vector3(), q = new Quaternion();
-      for (let i = 0; i < hz * 1.5; i++) s += 1 / hz;
-      divePose(s, path, p, q);
-      const r = prepareRise(createRise(), p, { x: 0, y: 0, z: 0 }, q, cy, { x: p.x, y: cy, z: p.z }, end, endQ);
-      let t = 0;
-      for (let i = 0; i < hz * 0.6; i++) t += 1 / hz;
-      risePose(t, r, p, q);
-      return p;
-    };
-    expect(run(30).distanceTo(run(120))).toBeLessThan(1e-3);
-    expect(run(60).distanceTo(run(120))).toBeLessThan(1e-3);
-  });
-
-  it('breaking the surface throws a ripple spreading out and a few drops', () => {
+  it('on the way back breaks the surface with a ripple spreading out and a few drops, never a rewind', () => {
+    expect(RISE_BREAK).toBeGreaterThan(DIVE.cross[0]);
+    expect(RISE_BREAK).toBeLessThan(DIVE.cross[1]);
     expect(riseAt(-0.1)).toEqual({ ripple: 0, drops: 0 });
+    // the ring spreads outward as time goes on (it does not contract into the point)
     expect(riseAt(0.2).ripple).toBeGreaterThan(riseAt(0.05).ripple);
     expect(riseAt(0.3).drops).toBe(1);
     expect(riseAt(DROPS_S + 0.05).drops).toBe(0);
   });
-});
 
-describe('the water\'s marks', () => {
+  it('settles the underwater view with a buoyant overshoot: a little too far, floats back', () => {
+    const ys = S(DIVE.cross[1], DIVE.end, 0.01).map((s) => diveAt(s).sink);
+    expect(Math.max(...ys)).toBeGreaterThan(1.02);
+    expect(diveAt(DIVE.end).sink).toBeCloseTo(1, 5);
+  });
+
+  it('returns the same way reversed, in ~1.0-1.2 s', () => {
+    const c = { s: DIVE.end as number, rate: 0 };
+    let t = 0;
+    while (c.s > 0) {
+      diveClock(c, false, 1 / 60);
+      t += 1 / 60;
+    }
+    expect(t).toBeGreaterThanOrEqual(1.0);
+    expect(t).toBeLessThanOrEqual(1.2);
+    // and the dive itself, from the click to its end: within 2 s
+    const d = { s: 0, rate: 0 };
+    let u = 0;
+    while (d.s < DIVE.end) {
+      diveClock(d, true, 1 / 60);
+      u += 1 / 60;
+    }
+    expect(u).toBeLessThanOrEqual(2.0);
+  });
+
+  // Task 6c: interruptible from its current state. Turned round mid-way, the clock slows, stops and goes back: no
+  // jump in place and no step in its rate (the camera's speed) from one frame to the next.
+  it('turned round mid-way, the clock slows and goes back: no jump, no step in its rate', () => {
+    const c = { s: 0, rate: 0 };
+    for (let i = 0; i < 50; i++) diveClock(c, true, 1 / 60);
+    const at = c.s;
+    let prev = c.rate;
+    for (let i = 0; i < 20; i++) {
+      const s0 = c.s;
+      diveClock(c, false, 1 / 60);
+      expect(Math.abs(c.s - s0)).toBeLessThan(0.04);
+      expect(Math.abs(c.rate - prev)).toBeLessThanOrEqual(DIVE_TURN / 60 + 1e-9);
+      prev = c.rate;
+    }
+    expect(c.s).toBeLessThan(at);
+  });
+
+  it('runs the same at 30, 60 and 120 Hz', () => {
+    const at = (hz: number) => {
+      const c = { s: 0, rate: 0 };
+      for (let i = 0; i < hz * 0.9; i++) diveClock(c, true, 1 / hz);
+      for (let i = 0; i < hz * 0.3; i++) diveClock(c, false, 1 / hz);
+      return c.s;
+    };
+    expect(at(30)).toBeCloseTo(at(120), 3);
+    expect(at(60)).toBeCloseTo(at(120), 3);
+  });
+
+  // Task 6c, motion audit 16: the rings spread at a constant speed; a real ripple slows as it spreads.
   it('spreads its ripple fast at first, slowing as it goes, over 0.9 s', () => {
     expect(rippleAt(0)).toBe(0);
     expect(rippleAt(0.9)).toBe(1);
     expect(rippleAt(1.5)).toBe(1);
     expect(rippleAt(0.3) - rippleAt(0)).toBeGreaterThan(rippleAt(0.9) - rippleAt(0.6));
     expect(diveAt(0.3).ripple).toBe(rippleAt(0.3));
-  });
-
-  it('streams the bubbles out past the lens only after the crossing, for under a second', () => {
-    expect(diveAt(DIVE.surface - 0.05).burst).toBe(0);
-    expect(diveAt(DIVE.surface + 0.2).burst).toBeGreaterThan(0.5);
-    expect(diveAt(DIVE.surface + 0.85).burst).toBe(0);
-    expect(diveAt(DIVE.surface - 0.01).under).toBe(0);
-    expect(diveAt(DIVE.surface + 0.01).under).toBe(1);
+    expect(riseAt(0.3).ripple).toBe(rippleAt(0.3));
   });
 });

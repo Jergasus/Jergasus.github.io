@@ -233,13 +233,14 @@ export interface InkWorld {
   under(amount: number): void;
   /**
    * The pond dive's frame (Task 5f): the ripple from the struck point, how near the fall has come (the surface's
-   * reflection), the bubbles' burst and its forward clock, the rise's drops and their clock,
+   * reflection), the waterline's sweep, the bubbles' burst and its forward clock, the rise's drops and their clock,
    * the shafts, the settle.
    */
   dive(d: {
     ripple: number;
     at: readonly [number, number];
     near: number;
+    cross: number;
     burst: number;
     burstT: number;
     drops: number;
@@ -501,6 +502,7 @@ export async function buildInkWorld({ data: raw, world, torii, noren, trees: { a
       shared.uShafts.value = d.shafts;
       shared.uSettled.value = d.settled;
       const bu = (bubbles.material as ShaderMaterial).uniforms;
+      bu.uCross.value = d.cross;
       bu.uBurst.value = d.burst;
       bu.uBurstT.value = d.burstT;
       bu.uDrops.value = d.drops;
@@ -787,7 +789,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
   koi.renderOrder = 2;
   group.add(koi);
   // the bubbles (Task 5f), one draw call: a sparse few rising from the bed while under the water, and the crossing's
-  // burst (uBurst 0..1, its clock uBurstT s) streaming out past the lens as it goes in head first (Task 9). Ink, not rings: a soft,
+  // burst (uBurst 0..1, its clock uBurstT s) streaming up past the camera as it goes under. Ink, not rings: a soft,
   // uneven wash of pale ink, its light pooled at one edge, a glint, varied sizes, each rising with its own wobble.
   const ext = pond.outline.reduce((m, p) => Math.max(m, Math.hypot(p[0] - C.x, p[2] - C.z)), 0);
   const NB = 12, NBURST = 34, NDROP = 9;
@@ -802,7 +804,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
   bub.setAttribute('iSeed', new InstancedBufferAttribute(seeds, 4));
   bub.instanceCount = NB + NBURST + NDROP;
   const bubbles = new Mesh(bub, new ShaderMaterial({
-    uniforms: { ...shared, uC: { value: C }, uBurst: { value: 0 }, uBurstT: { value: 0 }, uDrops: { value: 0 }, uDropsT: { value: 0 } },
+    uniforms: { ...shared, uC: { value: C }, uCross: { value: 0 }, uBurst: { value: 0 }, uBurstT: { value: 0 }, uDrops: { value: 0 }, uDropsT: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec4 iSeed; uniform float uTime, uBurst, uBurstT, uDrops, uDropsT; uniform vec3 uC;
       varying vec2 vUv; varying float vA, vK, vKind;
@@ -824,15 +826,10 @@ function buildPond(group: Group, pond: InkData['pond']) {
           vA = uDrops * step(0.0, T) * (1.0 - smoothstep(0.3, 0.45, T));
           stretch = 1.5;
         } else if (vKind > 0.5) {
-          // Task 9: the camera goes in head first, so its bubbles trail behind it: each comes off near the middle of
-          // the view, ahead, and streams back toward the lens and out past its edge, growing as it comes (each on
-          // its own spoke, its own start and pace, with a little wobble)
-          float T = uBurstT * (0.9 + 0.7 * iSeed.z) - iSeed.y * 0.22;
-          float spoke = iSeed.z * 6.2832 + iSeed.x * 2.1;
-          float ahead = (0.55 + 0.8 * iSeed.y) - 2.4 * T;
-          float spread = (0.04 + 0.1 * abs(iSeed.x)) + 0.85 * T * T + 0.05 * sin(uBurstT * 9.0 + iSeed.z * 20.0);
-          c = cameraPosition + fwd * ahead + (rgt * cos(spoke) + cup * sin(spoke)) * spread;
-          vA = uBurst * step(0.0, T) * smoothstep(0.0, 0.06, T) * smoothstep(0.08, 0.3, ahead);
+          // in front of the camera, streaming up the view past it: fast first, slower as they rise
+          float rise = uBurstT * (1.6 + 1.4 * iSeed.z) - 1.4 + iSeed.z * 1.2;
+          c = cameraPosition + fwd * iSeed.y + rgt * (iSeed.x + 0.08 * sin(uBurstT * 9.0 + iSeed.z * 20.0)) + cup * rise * (0.3 + 0.25 * iSeed.y);
+          vA = uBurst * smoothstep(-1.6, -0.6, rise) * (1.0 - smoothstep(0.6, 1.4, rise));
         } else {
           float k = fract(uTime * (0.06 + 0.05 * iSeed.z) + iSeed.z);
           c = uC + vec3(iSeed.x + 0.07 * sin(uTime * 1.7 + iSeed.z * 9.0), -1.7 + 1.55 * k, iSeed.y + 0.05 * cos(uTime * 1.3 + iSeed.z * 5.0));
@@ -846,7 +843,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uUnder, uSettled; varying vec2 vUv; varying float vA, vK, vKind;
+      uniform float uUnder, uCross, uSettled; uniform vec2 uBuf; varying vec2 vUv; varying float vA, vK, vKind;
       void main(){
         vec2 q = vUv - 0.5;
         float ang = atan(q.y, q.x);
@@ -864,9 +861,10 @@ function buildPond(group: Group, pond: InkData['pond']) {
         // pools at a drop's rim, feathered out, and a small glint
         float wash = smoothstep(1.0, 0.62, r) * (0.12 + 0.24 * r * smoothstep(-0.5, 0.9, dot(q / max(length(q), 1e-4), vec2(-0.6, 0.8))));
         float glint = smoothstep(0.22, 0.0, length(vUv - vec2(0.38, 0.64))) * 0.26;
-        // the bed's bubbles under the water only; the crossing's from the moment the lens breaks the surface (they
-        // come after the impact's quad: over its broken skin)
-        float gate = vKind > 0.5 ? 1.0 : uUnder;
+        // the bed's bubbles under the water only; the crossing's burst below the waterline as it sweeps (review 5f,
+        // I2: they were gated by the underwater view, which comes only at the crossing's end)
+        float line = mix(-0.12, 1.12, uCross);
+        float gate = vKind > 0.5 ? 1.0 - smoothstep(line - 0.03, line, gl_FragCoord.y / uBuf.y) : uUnder;
         // the crossing's burst reads over the bright water of the sweep: fuller, paler, a darker rim on its shadow side;
         // settled, it is the water's pale ink like the rest (the panel's text reads over it)
         float burst = vKind > 0.5 ? 1.0 - uSettled : 0.0;
@@ -882,7 +880,7 @@ function buildPond(group: Group, pond: InkData['pond']) {
     depthTest: false,
   }));
   bubbles.frustumCulled = false;
-  // after the crossing's impact (999): the burst streams out over its broken skin
+  // after the crossing's waterline (999): the burst streams up over its water
   bubbles.renderOrder = 1000;
   bubbles.visible = false;
   group.add(bubbles);
@@ -901,7 +899,7 @@ function waterLight() {
   const m = new Mesh(
     new PlaneGeometry(2, 2),
     new ShaderMaterial({
-      uniforms: { uUnder: shared.uUnder, uShafts: shared.uShafts, uTime: shared.uTime, uBuf: shared.uBuf, uSettled: shared.uSettled, uWaterTilt: shared.uWaterTilt },
+      uniforms: { uUnder: shared.uUnder, uShafts: shared.uShafts, uTime: shared.uTime, uBuf: shared.uBuf, uSettled: shared.uSettled },
       vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float uUnder, uShafts, uTime, uSettled; uniform vec2 uBuf;
@@ -924,11 +922,9 @@ function waterLight() {
           float asp = uBuf.x / uBuf.y;
           vec2 p = vec2(vUv.x * asp, vUv.y);
           float t = uTime;
-          // the surface from below: bright rippling bands at the top of the view, compressed by distance (moved with
-          // the camera's pitch, uWaterTilt: looking down on the way in, the surface is out of view above it)
-          float vy = vUv.y + uWaterTilt;
-          float top = smoothstep(0.74, 1.0, vy);
-          float zz = 1.0 / (1.06 - min(vy, 1.0));
+          // the surface from below: bright rippling bands at the top of the view, compressed by distance
+          float top = smoothstep(0.74, 1.0, vUv.y);
+          float zz = 1.0 / (1.06 - vUv.y);
           float x = (vUv.x - 0.5) * asp * zz * 1.4;
           float a1 = 0.5 + 0.5 * sin(x * 5.0 + sin(zz * 1.9 + t * 0.6) * 1.6 + t * 0.7);
           float a2 = 0.5 + 0.5 * sin(zz * 4.2 - t * 0.8 + sin(x * 1.7 + t * 0.35) * 1.4);
@@ -937,9 +933,9 @@ function waterLight() {
           // (lite: none at all, nor the koi far off below: a uniform branch, so the work is skipped, not zeroed)
           bool rich = uShafts > 0.0;
           if (rich) {
-            float sx = p.x + (1.0 - vy) * 0.38 + t * 0.012;
+            float sx = p.x + (1.0 - vUv.y) * 0.38 + t * 0.012;
             float beams = pow(0.5 + 0.5 * sin(sx * 6.5 + sin(t * 0.13) * 0.9), 7.0) * 0.6 + pow(0.5 + 0.5 * sin(sx * 15.0 - t * 0.09 + 1.7), 12.0) * 0.4;
-            light += beams * smoothstep(0.05, 0.95, vy) * (0.75 + 0.25 * sin(t * 0.31 + sx * 2.0)) * 0.27 * uShafts;
+            light += beams * smoothstep(0.05, 0.95, vUv.y) * (0.75 + 0.25 * sin(t * 0.31 + sx * 2.0)) * 0.27 * uShafts;
           }
           // motes: a few specks drifting up, each its own size and shimmer
           vec2 g = p * 14.0 + vec2(0.0, -t * 0.12);

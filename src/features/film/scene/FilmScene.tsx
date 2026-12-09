@@ -27,9 +27,8 @@ import { createExplore } from './Explore';
 import { PAPER_BG, createPaper } from './Paper';
 import { createWake, wakeStep } from '../wake';
 import { KOI_POND, createSchool, scatter, stepSchool } from '../school';
-import { DIVE, IMPACT_SPAN } from '../diveTimeline';
-import { SETTLED_PITCH, createDiveDriver } from '../diveDriver';
-import { createImpact } from './Impact';
+import { DIVE, RISE_BREAK, createDivePath, diveAt, diveClock, divePose, prepareDive, riseAt, rippleAt } from '../diveTimeline';
+import { createWaterline } from './Waterline';
 import { applyCamera } from './Camera';
 import { createOutside } from './Outside';
 import { shared } from '../ink/materials';
@@ -143,7 +142,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
    */
   let build: Build | null = null;
   const dive = createDive(camera);
-  const impact = createImpact(camera);
+  const waterline = createWaterline(camera);
   const explore = createExplore(initial);
   const outside = createOutside();
   // The paper build (Task 3's), for the stories that unfold (their shot comes in as the story starts).
@@ -375,6 +374,10 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   };
   const flyTo = new Vector3();
   const flyLook = new Vector3();
+  /** The pond dive (Task 5f): where the camera left from, where the water was struck, its one move, its frame. */
+  const diveFrom = { position: new Vector3(), look: new Vector3() };
+  const diveAt3 = new Vector3();
+  const divePath = createDivePath();
   /** How long the lite tier's pixel ratio has waited for a still or veiled frame (s; -1 none due). */
   let dprDue = -1;
   /** The springs p, a story's q and the plaza's pan follow (progress.ts dampSpring), and whether the pan glides. */
@@ -384,8 +387,17 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
   const panSz = { x: 0, v: 0 };
   let panGlide = false;
   const panTo = { x: 0, z: 0 };
-  /** The pond dive and its way back, frame by frame (diveDriver.ts: interruptible at any moment). */
-  const pondDive = createDiveDriver({ centre: POND.centre, ra: POND.ra, rb: POND.rb, stones: KOI_POND.stones });
+  /** The dive's clock and its rate (it turns round gradually: diveTimeline.ts diveClock). */
+  const diveTick = { s: 0, rate: 0 };
+  const pondCentre = new Vector3(...POND.centre);
+  const diveFrame = diveAt(0);
+  /** The bubbles' clock (forward only), the rise's (s since the way back broke the surface, -1 none), the dive's state last frame. */
+  let burstT = 0;
+  let riseT = -1;
+  let wasOpen = false;
+  /** How deep into its timeline this dive went (s), and how long since its water was struck (s, forward only). */
+  let divePeak = 0;
+  let strikeT = 0;
   /** The koi (Task 5f, school.ts): their own minds, stepped every frame. */
   const school = createSchool(13);
   /** How long the pond has been open off the plaza (s). */
@@ -707,58 +719,91 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         offPlaza = 0;
         closePond();
       }
-      const [cx, , cz] = POND.centre;
+      const [cx, cy, cz] = POND.centre;
       // The pointer's point on the water (the koi's food; where a dive strikes it).
       let pointerOnPond: { x: number; z: number } | null = null;
       const pt = filmState.pointer;
-      if (pt.active && frame.hub > 0.5 && !story && (pond.clock === 0 || pondDive.mode === 'rise')) {
+      if (pt.active && frame.hub > 0.5 && !story && pond.clock === 0) {
         ray.setFromCamera(ndc.set(pt.x, pt.y), camera);
         if (ray.ray.intersectPlane(pondPlane, hit) && Math.hypot((hit.x - cx) / POND.ra, (hit.z - cz) / POND.rb) < 1.25) pointerOnPond = { x: hit.x, z: hit.z };
       }
-      // Task 9: the dive, head first, and its way back (diveDriver.ts): from the camera where it is, to where the water
-      // was struck (the pointer's point on it, else its middle; kept inside the pond, clear of the stones). A close at
-      // any moment continues from the camera's place, turn and speed; every value drawn eases from where it is.
-      const d = pondDive.step(dt, { open: diving, camera, strike: pointerOnPond ? { x: pointerOnPond.x - cx, z: pointerOnPond.z - cz } : null });
-      // the koi scatter from where it goes in
-      if (d.started) scatter(school, d.started, reducedMotion());
-      if (d.active) {
-        camera.position.copy(d.pos);
-        camera.quaternion.copy(d.quat);
-      }
-      pond.clock = d.clock;
-      pond.t = pond.clock / DIVE.end;
-      // Under the pond only in its dive (the climb's foot is far below the plaza's level too: never there)
-      const under = d.active ? d.under : 0;
-      ink?.under(under);
-      // the water's deep gradient follows the camera's pitch under the water (none at the settled view's own pitch:
-      // that view is unchanged), so looking straight down on the way in, the view is the deep, not a level horizon
-      if (under > 0) {
+      // Task 5f: the dive on its own clock (diveTimeline.ts), from the camera where it was, through where the water
+      // was struck (the pointer's point on it, else its middle); it turns round wherever it is.
+      if (diving && pond.clock === 0) {
+        diveFrom.position.copy(camera.position);
         camera.getWorldDirection(forward);
-        const pitch = Math.asin(Math.max(-1, Math.min(1, forward.y)));
-        shared.uWaterTilt.value = under * Math.max(-1.5, Math.min(1, (pitch - SETTLED_PITCH) / ((camera.fov * Math.PI) / 180)));
-      } else shared.uWaterTilt.value = 0;
+        diveFrom.look.copy(camera.position).addScaledVector(forward, Math.max(2, (camera.position.y - cy) / Math.max(0.2, -forward.y)));
+        // (kept well inside the pond: the fall never grazes its rim)
+        const at = pointerOnPond ?? { x: cx, z: cz };
+        const e = Math.hypot((at.x - cx) / POND.ra, (at.z - cz) / POND.rb);
+        const k = e > 0.5 ? 0.5 / e : 1;
+        diveAt3.set(cx + (at.x - cx) * k, cy, cz + (at.z - cz) * k);
+        // and clear of the stepping stones (the camera comes down close to the water there)
+        for (const [sx, sz, r] of KOI_POND.stones) {
+          const dx = diveAt3.x - (cx + sx), dz = diveAt3.z - (cz + sz);
+          const d = Math.hypot(dx, dz) || 1e-3;
+          if (d < r + 1.1) diveAt3.set(cx + sx + (dx / d) * (r + 1.1), cy, cz + sz + (dz / d) * (r + 1.1));
+        }
+        scatter(school, { x: at.x - cx, z: at.z - cz }, reducedMotion());
+        // its one move: a curve from here, over the struck point, through the surface to its settled place
+        prepareDive(divePath, diveFrom.position, diveFrom.look, diveAt3, pondCentre);
+      }
+      diveTick.s = pond.clock;
+      pond.clock = diveClock(diveTick, diving, dt).s;
+      pond.t = pond.clock / DIVE.end;
+      const dv = diveAt(pond.clock, diveFrame);
+      if (pond.clock > 0) {
+        // one continuous move through the surface on one timing curve, its gaze aimed past and under the struck point
+        // (diveTimeline.ts divePose: no stop, no step in speed, no whip of the head at the waterline)
+        divePose(pond.clock, divePath, camera.position, flyLook);
+        camera.lookAt(flyLook);
+      }
+      // Under the pond only in its dive (the climb's foot is far below the plaza's level too: never there).
+      const under = pond.clock > 0 ? dv.under : 0;
+      ink?.under(under);
+      // The bubbles' clock only runs forward (review 5f, m8): on the way back they still rise, a fresh stream from
+      // where the surfacing began. Breaking the surface on the way back: a ripple ring spreading from there, a few
+      // drops thrown up (diveTimeline.ts riseAt), on the rise's own forward clock.
+      if (pond.clock === 0 && !pond.open) divePeak = 0;
+      else divePeak = Math.max(divePeak, pond.clock);
+      strikeT = pond.clock > 0 ? strikeT + dt : 0;
+      if (pond.open) {
+        burstT = pond.clock - DIVE.cross[0];
+        riseT = -1;
+      } else if (pond.clock > 0) {
+        burstT = wasOpen ? 0 : burstT + dt;
+        // the way back breaks the surface only if the way in went under it (re-review 2, D1): a dive closed before
+        // that throws no drops and keeps its own ring
+        if (riseT < 0 && divePeak > RISE_BREAK && pond.clock <= RISE_BREAK) riseT = 0;
+      }
+      if (riseT >= 0) riseT += dt;
+      if (!pond.open && pond.clock === 0 && riseT > 1.2) riseT = -1;
+      wasOpen = pond.open;
+      const rise = riseAt(riseT);
       const rm = reducedMotion();
+      // the ring: the strike's while diving; the rise's once it broke the surface on the way back; a dive closed before
+      // going under keeps spreading the strike's own ring, forward (never restarting, never a rewind)
+      const ripple = riseT >= 0 ? rise.ripple : pond.open ? dv.ripple : pond.clock > 0 ? rippleAt(strikeT) : 0;
       ink?.dive({
-        ripple: d.ripple,
-        at: [d.ring.x, d.ring.z],
-        near: d.near,
-        burst: rm ? 0 : d.burst,
-        burstT: d.burstT,
-        drops: rm ? 0 : d.drops,
-        dropsT: d.dropsT,
+        ripple,
+        at: [diveAt3.x - cx, diveAt3.z - cz],
+        near: pond.clock > 0 ? Math.max(dv.fall, dv.cross) : 0,
+        cross: dv.cross,
+        burst: rm ? 0 : dv.burst,
+        burstT,
+        drops: rm ? 0 : rise.drops,
+        dropsT: Math.max(0, riseT),
         shafts: filmState.lite ? 0 : 1,
-        settled: d.settled,
+        settled: Math.min(1, Math.max(0, dv.sink)),
       });
-      // for checks: what the bubbles are drawn with, the ring
-      pond.bubbles.burst = rm ? 0 : d.burst;
-      pond.bubbles.drops = rm ? 0 : d.drops;
-      pond.ripple = d.ripple;
-      // the crossing seen head-on (Impact.ts): going in, and coming up from below, each on its own clock
-      impact.update(d.impactT, d.impactUp, time, camera);
-      // for checks: whether the crossing's impact is on the view
-      pond.impact = d.impactT > IMPACT_SPAN[0] && d.impactT < IMPACT_SPAN[1];
-      pond.under = under;
-      pond.impactT = Number.isFinite(d.impactT) ? d.impactT : -9;
+      // for checks: what the bubbles are drawn with (the crossing's burst shows while the waterline sweeps)
+      pond.bubbles.burst = rm ? 0 : dv.burst;
+      pond.bubbles.drops = rm ? 0 : rise.drops;
+      pond.ripple = ripple;
+      const lineFade = 1 - Math.min(1, Math.max(0, (pond.clock - DIVE.cross[1]) / 0.22));
+      waterline.update(dv.cross, lineFade, time, camera);
+      // for checks: whether the crossing's waterline is on the view
+      pond.waterline = dv.cross > 0 && lineFade > 0.01;
       // The koi (school.ts): their own minds; the food is the lit stall's side of the pond, else the pointer on it.
       const litStall = filmState.hub.lit >= 0 ? HUB.find((x) => x.index === filmState.hub.lit) : undefined;
       const aim = koiAim(POND_SHAPE, litStall && filmState.hub.glow > 0.3 ? litStall : null, pointerOnPond);
@@ -784,7 +829,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         pond.school.z = n ? fz / n : 0;
       }
       const html = document.documentElement;
-      const pondState = pond.open ? (d.content ? 'open' : 'diving') : d.active ? 'surfacing' : '';
+      const pondState = pond.open ? (dv.content ? 'open' : 'diving') : pond.clock > 0 ? 'surfacing' : '';
       if ((html.dataset.pond ?? '') !== pondState) {
         if (pondState) html.dataset.pond = pondState;
         else delete html.dataset.pond;
@@ -947,7 +992,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         build.dispose();
       }
       dive.dispose();
-      impact.dispose();
+      waterline.dispose();
       paper.dispose();
       explore.dispose();
       outside.dispose();

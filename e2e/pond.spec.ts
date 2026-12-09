@@ -388,145 +388,56 @@ test('a dive closed before going under throws no drops, and its ring never resta
   for (let i = 1; i < early.ripple.length; i++) expect(early.ripple[i], `frame ${i}`).toBeGreaterThanOrEqual(early.ripple[i - 1] - 1e-6);
 });
 
-// Task 9 (owner: "tirarse de cabeza, y entrar perpendicularmente"): the dive goes in head first. The camera breaks the
-// surface looking straight down at it, the impact (Impact.ts) on the view as it does, the bubbles streaming out past
-// the lens after it; the content arrives once it is under, within 2 s of the click. The way back breaks the surface
-// again, from below, throwing a few drops, and the plaza is back as it was.
-test('the dive goes in head first: straight down through the surface, the impact on the view, then the content; and back up through it', async ({ page }) => {
+// Task 5f: the dive's crossing: the waterline sweeps the view while the camera goes under, and is gone once it settles
+// (and again on the way back); the content arrives only after it.
+test('the dive crosses the water: the waterline on the view while it goes under, gone once it settles, and back up the same way', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await atPlaza(page);
-  const surface = POND.centre[1];
-  // per frame, on the page's own clock: the pond open, the eye's height, how far down it looks, the impact, the bubbles
+  // the page's own clock: when the waterline showed, when the content arrived
   await page.evaluate(() => {
-    const w = window as unknown as { __dive: { t: number; open: boolean; y: number; down: number; impact: boolean; burst: number; pond: string }[] };
-    w.__dive = [];
+    const w = window as unknown as { __cross: { line: number[]; open: number; burst: number[] } };
+    w.__cross = { line: [], open: -1, burst: [] };
     const t0 = performance.now();
-    let last = -1;
     const tick = () => {
-      const f = window.__film!;
-      if (f.frames !== last) {
-        last = f.frames;
-        const [x, y, z, q] = f.view.quaternion;
-        // the view's forward (0, 0, -1) turned by the camera's quaternion: its height (-1 straight down)
-        const down = 2 * (q * x - y * z);
-        w.__dive.push({ t: performance.now() - t0, open: f.pond.open, y: f.eye[1], down, impact: f.pond.impact, burst: f.pond.bubbles.burst, pond: document.documentElement.dataset.pond ?? '' });
+      const t = performance.now() - t0;
+      if (window.__film!.pond.waterline) {
+        w.__cross.line.push(t);
+        // the burst of bubbles as drawn, while the line sweeps (review 5f, I2)
+        w.__cross.burst.push(window.__film!.pond.bubbles.burst);
       }
-      if (performance.now() - t0 < 7000) requestAnimationFrame(tick);
+      if (w.__cross.open < 0 && document.documentElement.dataset.pond === 'open') w.__cross.open = t;
+      if (t < 6000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await dive(page);
   await expect.poll(async () => (await state(page)).t, READY).toBeGreaterThan(0.99);
   await page.waitForTimeout(300);
-  type F = { t: number; open: boolean; y: number; down: number; impact: boolean; burst: number; pond: string };
-  const d = await page.evaluate(() => (window as unknown as { __dive: F[] }).__dive);
-  const click = d.find((f) => f.open)!.t;
-  const under = d.findIndex((f) => f.y < surface);
-  expect(under).toBeGreaterThan(0);
-  // head first: looking straight down as it breaks the surface (the forward's height -1, within 8°)
-  expect(d[under].down).toBeLessThan(-Math.cos((8 * Math.PI) / 180));
-  expect(d[under - 1].down).toBeLessThan(-Math.cos((8 * Math.PI) / 180));
-  // the impact on the view around the crossing, the bubbles streaming out after it
-  expect(d.filter((f) => f.impact).length).toBeGreaterThan(2);
-  expect(d[under].impact || d[under - 1].impact).toBe(true);
-  expect(d.slice(under).some((f) => f.burst > 0.3)).toBe(true);
-  // the content once under, within 2 s of the click (2.3 s here: the e2e machine's frames are coarse)
-  const open = d.find((f) => f.pond === 'open')!.t;
-  expect(open).toBeGreaterThan(d[under].t);
-  expect(open - click).toBeLessThan(2300);
-  // settled: level again, the impact gone
-  expect(Math.abs(d[d.length - 1].down)).toBeLessThan(0.35);
-  expect(await page.evaluate(() => window.__film!.pond.impact)).toBe(false);
-  // and back up: through the surface from below (the impact again), a few drops thrown up, the plaza back
-  await page.evaluate((surf) => {
-    const w = window as unknown as { __rise: { impact: boolean; drops: boolean; up: number } };
-    w.__rise = { impact: false, drops: false, up: -2 };
+  const c = await page.evaluate(() => (window as unknown as { __cross: { line: number[]; open: number; burst: number[] } }).__cross);
+  expect(c.line.length).toBeGreaterThan(3);
+  // the bubbles stream up during the sweep (most of the line's frames), not only once it is over
+  expect(c.burst.filter((b) => b > 0.3).length).toBeGreaterThan(c.burst.length / 2);
+  // the content arrives once the line has crossed
+  expect(c.open).toBeGreaterThan(Math.min(...c.line));
+  expect(await page.evaluate(() => window.__film!.pond.waterline)).toBe(false);
+  // and back up: the line again on the way, gone on the plaza
+  // (and breaking the surface it throws a few drops: review 5f, m8)
+  await page.evaluate(() => {
+    const w = window as unknown as { __rise: { line: boolean; drops: boolean } };
+    w.__rise = { line: false, drops: false };
     const t0 = performance.now();
     const tick = () => {
-      const f = window.__film!;
-      if (f.pond.impact) w.__rise.impact = true;
-      if (f.pond.bubbles.drops > 0) w.__rise.drops = true;
-      const [x, y, z, q] = f.view.quaternion;
-      if (f.eye[1] < surf && f.pond.clock > 0) w.__rise.up = Math.max(w.__rise.up, 2 * (q * x - y * z));
+      if (window.__film!.pond.waterline) w.__rise.line = true;
+      if (window.__film!.pond.bubbles.drops > 0) w.__rise.drops = true;
       if (performance.now() - t0 < 3000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, surface);
+  });
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await state(page)).pond, READY).toBe('');
   await page.waitForTimeout(400);
-  const rise = await page.evaluate(() => (window as unknown as { __rise: { impact: boolean; drops: boolean; up: number } }).__rise);
-  expect(rise.impact).toBe(true);
+  const rise = await page.evaluate(() => (window as unknown as { __rise: { line: boolean; drops: boolean } }).__rise);
+  expect(rise.line).toBe(true);
   expect(rise.drops).toBe(true);
-  // swimming up, it looked up through the water
-  expect(rise.up).toBeGreaterThan(0.3);
-  expect(await page.evaluate(() => window.__film!.pond.impact)).toBe(false);
-});
-
-// Task 9 fix round 1 ("interruptible at any moment"): closed at a chosen moment of the dive, on the scene's own fixed
-// clock (`__filmStep`), the close fired from inside a frame as the dive's clock reaches it; every drawn scene frame
-// sampled from the dive's state hooks.
-type Frame = { clock: number; y: number; impact: boolean; impactT: number; under: number; open: boolean };
-async function closeAt(page: Page, at: number): Promise<Frame[]> {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await atPlaza(page);
-  await page.evaluate((target) => {
-    window.__filmStep = 1 / 60;
-    const w = window as unknown as { __frames: Frame[] };
-    w.__frames = [];
-    let last = -1;
-    let closed = false;
-    const tick = () => {
-      const f = window.__film!;
-      if (f.frames !== last) {
-        last = f.frames;
-        const p = f.pond;
-        if (p.open || p.clock > 0) w.__frames.push({ clock: p.clock, y: f.eye[1], impact: p.impact, impactT: p.impactT, under: p.under, open: p.open });
-        if (!closed && p.open && p.clock >= target) {
-          closed = true;
-          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        }
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }, at);
-  const c = await pondCentre(page);
-  await page.mouse.click(c.x, c.y);
-  await expect.poll(async () => (await state(page)).pond, READY).toBe('');
-  await page.waitForTimeout(300);
-  return page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
-}
-
-test('closed just before the surface, the dive is called off above the water: no underwater frame, nothing of the crossing', async ({ page }) => {
-  const frames = await closeAt(page, 1.0);
-  const surface = POND.centre[1];
-  expect(frames.length).toBeGreaterThan(30);
-  // it was closed before the point of no return (1.08 s), and it turned back
-  expect(Math.max(...frames.map((f) => f.clock))).toBeLessThan(1.12);
-  for (const f of frames) {
-    expect(f.y, `clock ${f.clock.toFixed(3)}`).toBeGreaterThan(surface + 0.3);
-    expect(f.impact).toBe(false);
-    expect(f.under).toBe(0);
-  }
-});
-
-test('closed just after the impact, the entry completes and swims up: no visible cut', async ({ page }) => {
-  const frames = await closeAt(page, 1.25);
-  const surface = POND.centre[1];
-  // it went in, and came back up through the surface
-  expect(frames.some((f) => f.y < surface - 0.3)).toBe(true);
-  expect(frames[frames.length - 1].y).toBeGreaterThan(surface);
-  for (let i = 1; i < frames.length; i++) {
-    const a = frames[i - 1], b = frames[i];
-    // the underwater shading eases (at most 1/0.08 s per second: 0.21 a frame at 60 Hz), never a cut
-    expect(Math.abs(b.under - a.under), `clock ${b.clock.toFixed(3)}`).toBeLessThanOrEqual(1 / 0.08 / 60 + 1e-6);
-    // an impact on the view never vanishes part way: it ends only past its span
-    if (a.impact && !b.impact) expect(a.impactT, `clock ${b.clock.toFixed(3)}`).toBeGreaterThan(0.4);
-    // and the camera never jumps (a frame of the fastest designed move at most)
-    expect(Math.abs(b.y - a.y)).toBeLessThan(2);
-  }
-  // both crossings showed their impact: going in, and coming up from below
-  const starts = frames.filter((f, i) => f.impact && (i === 0 || !frames[i - 1].impact)).length;
-  expect(starts).toBe(2);
+  expect(await page.evaluate(() => window.__film!.pond.waterline)).toBe(false);
 });
