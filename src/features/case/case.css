@@ -766,22 +766,26 @@ body:has([data-case]) [data-language-switcher] a:active {
 }
 
 /*
- * The hero (Task 9, point 6; owner: "hay igual mucho hueco"): one block of two real captures from the landing's own
- * demo. In front, the subject: the widget answering in its corner of a sample shop, large enough to read. Behind,
- * what it answers from: the dashboard's knowledge card, its sources ticked; the widget laps only over the blurred
- * dashboard at the card's right, never over the card. On a phone the widget leads, the card under it.
+ * The hero (the owner, 2026-12-09: "pon 2 imágenes del widget"): the product's own widget twice, captured live on its
+ * landing after a real question each. Behind, its dark theme; in front and a step lower, its light one, lapping over
+ * the first one's edge. Each frame takes the widget panel's own corners (12 px on 380 x 550). On a phone they stack,
+ * the second over the first one's empty foot.
  */
-[data-world="sakurai"] .cw-hero .cw-shot--front {
-  grid-column: 1 / span 11;
-  grid-row: 1;
-  z-index: 2;
+[data-world="sakurai"] .cw-hero .cw-shot {
+  border-radius: 3.6% / 2.5%;
 }
 
 [data-world="sakurai"] .cw-hero .cw-shot--back {
-  grid-column: 2 / span 11;
-  grid-row: 2;
+  grid-column: 1 / span 10;
+  grid-row: 1;
   z-index: 1;
-  margin-top: -4%;
+}
+
+[data-world="sakurai"] .cw-hero .cw-shot--front {
+  grid-column: 3 / span 10;
+  grid-row: 2;
+  z-index: 2;
+  margin-top: -24%;
 }
 
 /* a sakura glyph before each heading, as on the landing's sections */
@@ -797,22 +801,11 @@ body:has([data-case]) [data-language-switcher] a:active {
   --cw-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath id='p' d='M12 12c-1.6-2.1-4-4.4-3.7-7.3.2-2 1.6-3.2 2.9-2.7.5.2.7.7.8 1.2.1-.5.4-1 .8-1.2 1.3-.5 2.7.7 2.9 2.7.3 2.9-2.1 5.2-3.7 7.3Z'/%3E%3Cuse href='%23p' transform='rotate(72 12 12)'/%3E%3Cuse href='%23p' transform='rotate(144 12 12)'/%3E%3Cuse href='%23p' transform='rotate(216 12 12)'/%3E%3Cuse href='%23p' transform='rotate(288 12 12)'/%3E%3C/g%3E%3C/svg%3E");
 }
 
+/* the body's one capture: the dashboard tour's card, with the card's own corners (20 px on 560 x 392) */
 [data-world="sakurai"] .cw-body-shots .cw-shot {
-  border-radius: 1.375rem;
+  border-radius: 3.8% / 5.4%;
 }
 
-/* the body's one capture: the same demo on a phone, at a phone's size */
-[data-world="sakurai"] .cw-body-shots--1 .cw-shot--phone {
-  width: min(100%, 20rem);
-  border-radius: 1.75rem;
-  box-shadow:
-    0 0 0 1px var(--cw-line),
-    0 0 0 6px var(--cw-bezel),
-    0 0 0 7px var(--cw-line),
-    0 30px 80px -24px rgb(0 0 0 / 0.9);
-}
-
-/* the decisions as the landing's numbered points: an outlined serif numeral in sakura, a card under a hairline */
 [data-world="sakurai"] .cw-decisions {
   counter-reset: cw-decision;
 }
@@ -870,36 +863,23 @@ body:has([data-case]) [data-language-switcher] a:active {
     var(--cw-sakura);
 }
 
-/* wider: side by side in one row, the card behind at the left, the widget in front at the right over the card's
- * blurred dashboard (its last quarter), each centred on the other */
+/* wider: side by side, the second a step lower and over the first one's edge */
 @media (min-width: 40rem) {
   [data-world="sakurai"] .cw-hero .cw-shot--back {
-    grid-column: 1 / span 8;
+    grid-column: 1 / span 6;
     grid-row: 1;
-    align-self: center;
-    margin-top: 0;
   }
   [data-world="sakurai"] .cw-hero .cw-shot--front {
     grid-column: 7 / span 6;
     grid-row: 1;
-    /* (a touch narrower, flush right: its left edge clear of the card, which ends at 74.5 % of its capture) */
-    justify-self: end;
-    width: 94%;
+    margin-top: 18%;
+    margin-left: -7%;
   }
 }
 
 @media (min-width: 64rem) {
   [data-world="sakurai"] .cw-hero {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  }
-  /* the widget as large as the card, and as high as the words beside it */
-  [data-world="sakurai"] .cw-hero .cw-shot--back {
-    grid-column: 1 / span 7;
-  }
-  [data-world="sakurai"] .cw-hero .cw-shot--front {
-    grid-column: 6 / span 7;
-    justify-self: end;
-    width: 94%;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
   }
   [data-world="sakurai"] .cw-title {
     font-size: clamp(4rem, 1rem + 6.5vw, 7.5rem);

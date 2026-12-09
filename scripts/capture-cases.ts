@@ -15,15 +15,15 @@
  * Sources
  *   QuestDay  https://playquestday.com (/es and /), the day's board and its three quests, opened but never played
  *             (no guess is sent: the day's counters stay as they are). The how-to-play dialog is closed first.
- *   SakurAI   https://www.getsakurai.com (/es/ and /), the landing's own demo of the widget answering on a sample
- *             shop, at desktop and phone widths, and its "everything from one dashboard" deck.
+ *   SakurAI   https://www.getsakurai.com (/es/ and /): the product's own widget, live on the landing, after a real
+ *             question each (dark and light themes), and the "look" card of its tour of the dashboard.
  *   Rally Voley  the app's own static build (its `npm run build` output; pass its folder as RALLY_OUT), served
  *             locally. Its built-in sample ("Ver un partido de ejemplo": Equipo de ejemplo vs Rival de ejemplo): the
  *             report's summary, rotations and points tabs, and the court mid-set (the same sample match, its
  *             events cut after the first set's 23rd point, as the app shows it while you score).
  *
- * Viewports: phone 390 x 844 (touch, mobile), desktop 1440 x 900, both at deviceScaleFactor 2 (SakurAI's desktop demo at 3), reduced motion except
- * where an animation has to finish (SakurAI's demo conversation plays, then is captured). Raw PNGs go to
+ * Viewports: phone 390 x 844 (touch, mobile), desktop 1440 x 900, both at deviceScaleFactor 2 (SakurAI at 3), reduced
+ * motion except where the product has to answer or settle (SakurAI's widget and tour). Raw PNGs go to
  * assets/raw-cases/ (git-ignored); the published files to public/cases/<slug>/.
  *
  * Never imported by src/ and never run by npm test or CI (it needs the network and a local Rally Voley build).
@@ -101,45 +101,83 @@ async function questday(browser: Browser) {
 }
 
 // ── SakurAI ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * The owner's own widget, live on his landing (2026-12-09: "pon 2 imágenes del widget"): it is opened and asked two
+ * real questions (two of the ten a visitor of the landing may ask), and its panel is captured after each answer, the
+ * first in its dark theme, the second in its light one. Then the "look" card of the landing's tour of the dashboard.
+ * The answers are the product's own, so they change from one capture to the next: read them before trusting an alt.
+ * The conversation is captured once, in Spanish (on the English landing the agent answered an English question in
+ * Spanish, 2026-12-09: not a capture to show); the card in both languages.
+ */
+const SAKURAI_ASKS = ['¿Cómo se instala en mi web?', '¿En qué idiomas responde?'] as const;
+
 async function sakurai(browser: Browser) {
-  const dropToast = (page: Page) =>
-    page.evaluate(() => document.querySelectorAll('[class*=lang-hint], [class*=lang-toast], [class*=lang-banner]').forEach((el) => el.remove()));
   for (const locale of ['es', 'en'] as const) {
     const url = locale === 'es' ? 'https://www.getsakurai.com/es/' : 'https://www.getsakurai.com/';
-    for (const device of ['desktop', 'phone'] as const) {
-      // motion on: the demo plays its conversation (question, then the answer); it is captured once it has finished
-      // (the desktop demo at 3x: its hero crops, the widget's corner and the knowledge card, are shown large: Task 9)
-      const ctx = await browser.newContext({ ...(device === 'phone' ? PHONE : { ...DESKTOP, deviceScaleFactor: 3 }), locale: locale === 'es' ? 'es-ES' : 'en-GB' });
-      const page = await ctx.newPage();
-      await open(page, url);
-      // the language hint toast, if any, is removed so it never sits over a capture
-      await dropToast(page);
-      const demo = page.locator('#hero-browser-mock');
-      await demo.scrollIntoViewIfNeeded();
-      await page.waitForTimeout(9000);
-      if (device === 'desktop') {
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await demo.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(600);
-        await demo.screenshot({ path: rawPath('sakurai', 'demo-desktop', locale), animations: 'disabled' });
-        console.log(`  sakurai/demo-desktop.${locale}`);
-        const deck = page.locator('#deck-stage');
-        await deck.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(2500);
-        await deck.screenshot({ path: rawPath('sakurai', 'panel-desktop', locale), animations: 'disabled' });
-        console.log(`  sakurai/panel-desktop.${locale}`);
-      } else {
-        // the phone's screen with the widget's conversation near its top, the landing's next heading under it
-        await page.evaluate(() => {
-          const el = document.getElementById('hero-browser-mock')!;
-          window.scrollBy(0, el.getBoundingClientRect().top - 28);
-        });
-        await page.waitForTimeout(800);
-        await dropToast(page);
-        await save(page, 'sakurai', 'widget-phone', locale);
-      }
+    // at 3x: the widget's panel is 380 px wide and the card 560, and both are shown large
+    const ctx = await browser.newContext({ ...DESKTOP, deviceScaleFactor: 3, locale: locale === 'es' ? 'es-ES' : 'en-GB' });
+    const page = await ctx.newPage();
+    await open(page, url);
+    await page.waitForTimeout(2500);
+    // the language hint, if any, is removed so it never sits over a capture
+    await page.evaluate(() => document.querySelectorAll('#lang-nudge, [class*=lang-hint], [class*=lang-toast], [class*=lang-banner]').forEach((el) => el.remove()));
+
+    // the tour's second card, "look": the agent's name, colour, avatar and position, as the dashboard sets them
+    const deck = page.locator('#deck-stage');
+    await deck.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1500);
+    await page.locator('#deck-controls button').nth(1).click({ force: true });
+    await page.waitForTimeout(3500);
+    const card = await deck.locator('.deck-card').nth(1).boundingBox();
+    if (!card) throw new Error('SakurAI: the tour card is not there');
+    await save(page, 'sakurai', 'look-card', locale, { x: Math.round(card.x), y: Math.round(card.y), width: 560, height: 414 });
+    if (locale !== 'es') {
       await ctx.close();
+      continue;
     }
+
+    // the widget itself
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => document.querySelector('ai-chat-widget')!.shadowRoot!.querySelector<HTMLElement>('button.fab')!.click());
+    const panel = page.locator('ai-chat-widget .chat-panel');
+    await panel.waitFor();
+    await page.waitForTimeout(1200);
+    const ask = async (question: string, n: number) => {
+      await page.locator('ai-chat-widget input.chat-input').fill(question);
+      await page.locator('ai-chat-widget button.send-btn').click();
+      // the answer is in when the widget's own counter says so, and its text has stopped growing
+      await page.waitForFunction((count) => document.querySelector('ai-chat-widget')!.shadowRoot!.textContent!.includes(`${count}/10`), n, { timeout: 60_000 });
+      let last = '';
+      for (let same = 0; same < 4; ) {
+        await page.waitForTimeout(500);
+        const text = await page.evaluate(() => document.querySelector('ai-chat-widget')!.shadowRoot!.textContent!);
+        same = text === last ? same + 1 : 0;
+        last = text;
+      }
+      // the question at the top of the conversation, its answer under it
+      await page.evaluate((q) => {
+        const root = document.querySelector('ai-chat-widget')!.shadowRoot!;
+        const scroller = [...root.querySelectorAll<HTMLElement>('*')].find((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 4);
+        const asked = [...root.querySelectorAll<HTMLElement>('*')].filter((el) => el.children.length === 0 && el.textContent!.trim() === q).pop();
+        if (!scroller || !asked) return;
+        scroller.style.scrollBehavior = 'auto';
+        scroller.scrollTop += asked.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
+      }, question);
+      await page.waitForTimeout(500);
+    };
+    const shoot = async (id: string) => {
+      const box = await panel.boundingBox();
+      if (!box) throw new Error('SakurAI: the widget is not open');
+      await save(page, 'sakurai', id, null, { x: Math.round(box.x), y: Math.round(box.y), width: 380, height: 550 });
+    };
+    await ask(SAKURAI_ASKS[0], 1);
+    await shoot('widget-dark');
+    await ask(SAKURAI_ASKS[1], 2);
+    // (its own theme button, the first in its header)
+    await page.evaluate(() => document.querySelector('ai-chat-widget')!.shadowRoot!.querySelector<HTMLElement>('.header-btn')!.click());
+    await page.waitForTimeout(900);
+    await shoot('widget-light');
+    await ctx.close();
   }
 }
 

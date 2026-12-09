@@ -89,7 +89,7 @@ test('a case page sits on its colour block and keeps a way home and the WhatsApp
     await expect(page.getByRole('main'), slug).toHaveAttribute('data-world', slug);
   }
   await page.goto('/en/work/le-tigre-cakes/');
-  await expect(page.getByRole('main').getByRole('link', { name: 'Back to home' }).first()).toHaveAttribute('href', '/en/');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Back to the plaza' }).first()).toHaveAttribute('href', '/en/#plaza');
   await expect(page.locator('[data-whatsapp-pill]')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
 });
 

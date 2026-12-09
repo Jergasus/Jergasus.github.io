@@ -87,11 +87,12 @@
     "visit": "Visitar {site}",
     "newTab": "s’obre en una pestanya nova",
     "imageAlt": "Captura de pantalla de {project}",
+    "imageAltPhone": "Captura de {project} en un mòbil",
     "previous": "Anterior",
     "next": "Següent",
     "homeKicker": "Inici",
     "indexKicker": "Índex",
-    "backHome": "Tornar a l’inici",
+    "backPlaza": "Tornar a la plaça",
     "kindProduct": "Producte propi",
     "projectNav": "Altres projectes"
   },
@@ -202,9 +203,9 @@
       ],
       "stackNote": "NestJS amb MongoDB (Mongoose) i Google Gemini per al xat, els embeddings i les eines. El tauler i el widget són Angular. L’API funciona a Railway, el tauler i la landing a Vercel, i GitHub Actions compila i prova les dues parts a cada canvi que arriba a main.",
       "shots": {
-        "chat-desktop": "La demo de getsakurai.com a l’escriptori: a la cantonada del web d’una botiga d’exemple, el widget de SakurAI obert, «Respuestas automáticas»: una salutació, la pregunta d’un client sobre la política de devolucions i la resposta del widget.",
-        "panel-card": "El panell de SakurAI a la demo de getsakurai.com: la targeta Conocimiento, amb els documents i el web d’una botiga d’exemple com a fonts, cadascuna marcada, i l’assistent entrenat i a punt.",
-        "widget-phone": "La mateixa demo en un mòbil: el panell del widget amb la pregunta del client i la resposta; a sota, el començament de la secció de la landing sobre el panell: el títol i la frase."
+        "widget-dark": "El widget de SakurAI, obert a getsakurai.com amb el tema fosc, «Respuestas automáticas»: la pregunta «¿Cómo se instala en mi web?» i la resposta en tres passos numerats: pujar el contingut, personalitzar l’agent i incrustar-lo.",
+        "widget-light": "El mateix widget amb el tema clar: el final de la resposta anterior, la pregunta «¿En qué idiomas responde?» i la resposta: s’adapta a l’idioma en què li escriu cada visitant.",
+        "look-card": "La targeta Apariencia del recorregut pel panell a getsakurai.com: el nom de l’agent, «My Store AI», tres colors, tres avatars, la posició «Abajo a la derecha» i, a sota, un web d’exemple amb el botó del widget a la cantonada."
       }
     },
     "rallyVoley": {
@@ -241,11 +242,7 @@
     }
   },
   "home": {
-    "whatsappCta": "Escriu-me per WhatsApp",
-    "stillAlt": {
-      "le-tigre-cakes": "La botiga vestida per a Le Tigre Cakes: façana gairebé negra, rètol de neó rosa amb el text “LE TIGRE”, tenda rosa i negra i el web de la cafeteria reproduint-se a l’aparador.",
-      "los-3-toboganes": "La botiga vestida per a Los 3 Toboganes: façana crema, porta i tenda a ratlles burdeos, rètol amb el text “LOS TRES TOBOGANES” i el web del bar de tapes a l’aparador."
-    }
+    "whatsappCta": "Escriu-me per WhatsApp"
   },
   "showcase": {
     "hero": {

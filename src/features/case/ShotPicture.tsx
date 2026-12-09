@@ -67,8 +67,8 @@ export function preloadHeroLead(slug: ProductSlug, locale: string) {
 /** Which of a hero's two captures leads: the one with the most of it in a phone's first screen (measured). */
 export const HERO_LEAD: Record<ProductSlug, 'back' | 'front'> = {
   questday: 'back',
-  // (Task 9, point 6: the widget answering, the hero's subject, full width on a phone)
-  sakurai: 'front',
+  // (the first of its two widget panels, the one on top on a phone)
+  sakurai: 'back',
   'rally-voley': 'back',
 };
 
@@ -78,6 +78,6 @@ export const HERO_LEAD: Record<ProductSlug, 'back' | 'front'> = {
  */
 export const HERO_SIZES: Record<ProductSlug, { back: string; front: string }> = {
   questday: { back: '(min-width: 64rem) 34rem, 76vw', front: '(min-width: 64rem) 21rem, 46vw' },
-  sakurai: { back: '(min-width: 64rem) 35rem, (min-width: 40rem) 60vw, 84vw', front: '(min-width: 64rem) 35rem, (min-width: 40rem) 46vw, 92vw' },
+  sakurai: { back: '(min-width: 64rem) 23rem, (min-width: 40rem) 44vw, 78vw', front: '(min-width: 64rem) 23rem, (min-width: 40rem) 44vw, 78vw' },
   'rally-voley': { back: '(min-width: 64rem) 37rem, 70vw', front: '(min-width: 64rem) 21rem, 62vw' },
 };

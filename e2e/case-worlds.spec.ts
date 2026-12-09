@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { CASE_SHOTS } from '@/content/caseShots';
 import { HERO_LEAD } from '@/features/case/ShotPicture';
 import { expect, test } from './fixtures';
 
@@ -35,23 +36,29 @@ test('a product hero is composed from two real captures, one behind and one laid
     for (const slug of PRODUCTS) {
       await page.goto(`${prefix}/work/${slug}/`);
       const hero = page.locator('[data-world-hero]');
-      for (const device of ['back', 'front']) {
+      for (const device of ['back', 'front'] as const) {
         const img = hero.locator(`[data-shot-role="${device}"] img`);
         await expect(img, `${slug} ${device}`).toHaveCount(1);
         await expect(img).toHaveAttribute('width', /\d+/);
         await expect(img).toHaveAttribute('height', /\d+/);
         // the alt describes the screen (a sentence, not "screenshot of X")
         expect((await img.getAttribute('alt'))!.length, `${slug} ${device} alt`).toBeGreaterThan(40);
-        // localized products show their own language's UI; Rally Voley is Spanish-only
+        // a capture taken in both languages shows the page's; one taken once (Rally Voley's Spanish-only app,
+        // SakurAI's widget with the product's own Spanish answers) carries no language in its name
         const src = (await img.getAttribute('src'))!;
         expect(src).toMatch(new RegExp(`^/cases/${slug}/`));
-        if (slug !== 'rally-voley') expect(src, `${slug} ${lang}`).toContain(`.${lang}-`);
+        if (CASE_SHOTS[slug].hero[device].localized) expect(src, `${slug} ${lang}`).toContain(`.${lang}-`);
+        else expect(src, `${slug} ${device}`).not.toMatch(/\.(es|en)-/);
       }
       // the hero's pictures load at once; the body's wait for the scroll
       await expect(hero.locator('img[loading="lazy"]')).toHaveCount(0);
       const body = page.locator('[data-shot-body] img');
       expect(await body.count(), slug).toBeGreaterThan(0);
       for (const img of await body.all()) await expect(img).toHaveAttribute('loading', 'lazy');
+      // (a localized body capture follows the page's language too: SakurAI's dashboard card)
+      for (const [i, shot] of CASE_SHOTS[slug].body.entries()) {
+        if (shot.localized) expect(await body.nth(i).getAttribute('src'), `${slug} body ${i}`).toContain(`.${lang}-`);
+      }
     }
   }
 });
@@ -71,7 +78,7 @@ test('the five case pages share one ink frame', async ({ page }) => {
       const url = `${prefix}/work/${slug}/`;
       await page.goto(url);
       const back = page.locator('[data-frame="back"]');
-      await expect(back, url).toHaveAttribute('href', `${prefix}/`);
+      await expect(back, url).toHaveAttribute('href', `${prefix}/#plaza`);
       const foot = page.locator('[data-frame="foot"]');
       await expect(foot.locator('[data-seal]'), url).toHaveCount(1);
       await expect(foot.locator('[data-brush-rule]'), url).toHaveCount(1);
@@ -218,7 +225,7 @@ test('SakurAI\'s hero carries no visible caption; what it said is in the capture
   for (const prefix of ['', '/ca', '/en']) {
     await page.goto(`${prefix}/work/sakurai/`);
     await expect(page.locator('[data-world-hero] figcaption')).toHaveCount(0);
-    const alt = (await page.locator('[data-world-hero] [data-shot-role="front"] img').getAttribute('alt'))!;
+    const alt = (await page.locator('[data-world-hero] [data-shot-role="back"] img').getAttribute('alt'))!;
     expect(alt).toContain('getsakurai.com');
   }
 });

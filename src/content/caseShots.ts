@@ -53,23 +53,15 @@ export const CASE_SHOTS: Record<ProductSlug, { hero: { back: CaseShot; front: Ca
   },
   sakurai: {
     hero: {
-      // Task 9, point 6 (owner: "hay igual mucho hueco"): the dashboard's knowledge card (the business's own content,
-      // its sources ticked), and over it the widget answering from it, cropped round its corner of the sample shop
-      // (the shop's skeleton page was mostly empty). Both from the landing's own demo, captured at 3x.
-      back: {
-        // (the card and, at its right, the blurred dashboard behind it: the widget laps over that, never the card; from
-        // 4 px left of the card, clear of the dashboard's blurred words, to 7 px under it, clear of a falling petal:
-        // fix round 1, m6)
-        id: 'panel-card', device: 'desktop', width: 757, height: 432, widths: [800, 1600], localized: true,
-        crop: { from: 'panel-desktop', x: 190 / 947, y: 20 / 480, w: 757 / 947, h: 432 / 480 },
-      },
-      front: {
-        id: 'chat-desktop', device: 'desktop', width: 372, height: 387, widths: [480, 960], localized: true,
-        crop: { from: 'demo-desktop', x: 575 / 947, y: 0, w: 372 / 947, h: 1 },
-      },
+      // The owner, 2026-12-09: "pon 2 imágenes del widget". The product's own widget, live on its landing, after a
+      // real question each: its panel in the dark theme and in the light one (its header's own button), at 3x.
+      // (Spanish only: the conversation is the product's own answer, and it answered in Spanish)
+      back: { id: 'widget-dark', device: 'desktop', width: 380, height: 550, widths: [480, 960], localized: false },
+      front: { id: 'widget-light', device: 'desktop', width: 380, height: 550, widths: [480, 960], localized: false },
     },
-    // the same demo on a phone: down to the end of "how it works" (Task 9: the deck's first card started under it)
-    body: [phone('widget-phone', true, 620)],
+    // what its dashboard sets: the "look" card of the landing's tour (the agent's name, colour, avatar and position),
+    // down to the end of its content (the card's own foot is empty)
+    body: [{ id: 'look-card', device: 'desktop', width: 560, height: 392, widths: [800, 1600], localized: true }],
   },
   'rally-voley': {
     hero: {

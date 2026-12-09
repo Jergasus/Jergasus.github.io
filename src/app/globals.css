@@ -456,25 +456,44 @@
     height: auto;
   }
 
-  /* The shop still has empty space on its left: on a phone keep the shop in frame. */
-  .case-hero--still img {
-    aspect-ratio: 4 / 3;
-    object-fit: cover;
-    object-position: 72% 50%;
+  /*
+   * A client's site as it is: its first screen on a desktop, and the same screen on a phone standing in front of it,
+   * a little lower than the card. Two real captures (public/previews, public/film/shots), no render.
+   */
+  .case-pair {
+    position: relative;
+    margin-top: 2.5rem;
+    padding-bottom: clamp(1.25rem, 5vw, 3.5rem);
   }
 
-  .case-hero--site {
-    margin-top: 2rem;
-    border-radius: 14px;
+  .case-pair .case-hero {
+    margin-top: 0;
+  }
+
+  .case-pair__phone {
+    position: absolute;
+    right: clamp(0.6rem, 4%, 3rem);
+    bottom: 0;
+    width: clamp(5rem, 23%, 16.5rem);
+    overflow: hidden;
+    border: clamp(3px, 0.55vw, 7px) solid #17120f;
+    border-radius: clamp(0.85rem, 2.4vw, 1.9rem);
+    background: #17120f;
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--fg) 28%, transparent),
+      0 1.75rem 3rem -1.25rem rgb(0 0 0 / 0.55);
+  }
+
+  .case-pair__phone :is(picture, img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: clamp(0.55rem, 1.8vw, 1.4rem);
   }
 
   @media (min-width: 48rem) {
-    .case-hero {
+    .case-pair {
       margin-top: 3.5rem;
-    }
-    .case-hero--still img {
-      aspect-ratio: 16 / 9;
-      object-position: 70% 50%;
     }
   }
 
@@ -620,7 +639,7 @@
     .case-head > .statement,
     .case-head > .lede,
     .case-head > .case-head__actions,
-    .case-hero:first-of-type {
+    .case-pair {
       animation: hero-rise 700ms var(--ease-out) both;
       animation-delay: calc(var(--i, 0) * 80ms);
     }

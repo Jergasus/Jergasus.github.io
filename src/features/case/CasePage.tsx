@@ -5,6 +5,7 @@ import { PRODUCT_SLUGS, type ProductSlug } from '@/content/caseShots';
 import { caseStudySlugs, getProject, type ProjectSlug } from '@/content/projects';
 import { SITE_URL } from '@/content/site';
 import { caseBackdrop } from '@/content/showcase';
+import { SHOTS, type ShotSlug } from '@/content/shots';
 import { WhatsAppPill } from '@/features/home/WhatsAppPill';
 import { lastWordLit } from '@/features/home/rich';
 import { StructuredData } from '@/features/seo/StructuredData';
@@ -37,12 +38,11 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
   if (!project?.hasCaseStudy) throw new Error(`No case study for "${slug}"`);
   // next-intl's server APIs read the request locale; pages render apart from layouts.
   setRequestLocale(locale);
-  const [t, tStudy, tWork, tMeta, tStill, tShowcase, tWorks] = await Promise.all([
+  const [t, tStudy, tWork, tMeta, tShowcase, tWorks] = await Promise.all([
     getTranslations({ locale, namespace: 'casePage' }),
     getTranslations({ locale, namespace: `caseStudies.${projectMessageKey[slug]}` }),
     getTranslations({ locale, namespace: 'work' }),
     getTranslations({ locale, namespace: 'meta' }),
-    getTranslations({ locale, namespace: 'home.stillAlt' }),
     getTranslations({ locale, namespace: `showcase.${projectMessageKey[slug]}` }),
     getTranslations({ locale, namespace: 'works' }),
   ]);
@@ -52,7 +52,8 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
   // the pill is ringed in the page's ground: a product world's (globals.css --world-*), or a client's colour block
   const ring = product ? `var(--world-${slug})` : `var(--bd-${caseBackdrop(slug)})`;
 
-  const frameBack = <FrameBack href={home} label={t('backHome')} />;
+  // the way back lands on the plaza, where the visitor came in from (the owner, 2026-12-09), not at the film's start
+  const frameBack = <FrameBack href={`${home}#plaza`} label={t('backPlaza')} />;
   const frameFoot = (
     <FrameFoot
       slug={slug}
@@ -109,8 +110,8 @@ export async function CasePage({ locale, slug }: { locale: Locale; slug: Project
             built: tStudy('built'),
             decisions,
             stackNote: tStudy('stackNote'),
-            stillAlt: tStill(slug as 'le-tigre-cakes'),
             imageAlt: t('imageAlt', { project: project.name }),
+            phoneAlt: t('imageAltPhone', { project: project.name }),
             headings: { problem: t('problem'), built: t('built'), decisions: t('decisions'), stack: t('stack') },
             visit: project.liveUrl ? t('visit', { site: siteName(project.liveUrl) }) : null,
             newTab: t('newTab'),
@@ -141,8 +142,8 @@ type BusinessCopy = {
   built: string;
   decisions: Decision[];
   stackNote: string;
-  stillAlt: string;
   imageAlt: string;
+  phoneAlt: string;
   headings: { problem: string; built: string; decisions: string; stack: string };
   visit: string | null;
   newTab: string;
@@ -151,12 +152,15 @@ type BusinessCopy = {
 
 /**
  * A client's case as a calm editorial page on its colour block (the one the client's section has on the home):
- * kicker, statement, live link, the shop dressed as the client, then the problem, what was built (with the site's own
- * screenshot), the numbered decisions and the stack.
+ * kicker, statement, live link, the site itself (its real first screen on a desktop, and on a phone standing in front
+ * of it: the owner, 2026-12-09, did not want the 3D stall here), then the problem, what was built, the numbered
+ * decisions and the stack.
  */
 function BusinessCase({ slug, frameBack, frameFoot, copy }: { slug: ProjectSlug; frameBack: ReactNode; frameFoot: ReactNode; copy: BusinessCopy }) {
   const project = getProject(slug)!;
   const id = (part: string) => `${slug}-${part}`;
+  // the same first screen on a phone: the film's own capture of the site (scripts/capture-shots.ts)
+  const phone = slug in SHOTS ? SHOTS[slug as ShotSlug]['390'] : null;
   return (
     <main data-case data-backdrop={caseBackdrop(slug)} className="case-page">
       {frameBack}
@@ -182,13 +186,23 @@ function BusinessCase({ slug, frameBack, frameFoot, copy }: { slug: ProjectSlug;
         </div>
       </header>
 
-      <figure className="case-hero case-hero--still" style={rise(4)}>
-        <picture>
-          <source type="image/avif" srcSet={`/stage/stills/${slug}-600.avif 600w, /stage/stills/${slug}.avif 1200w`} sizes="(min-width: 72rem) 72rem, 100vw" />
-          <source type="image/webp" srcSet={`/stage/stills/${slug}-600.webp 600w, /stage/stills/${slug}.webp 1200w`} sizes="(min-width: 72rem) 72rem, 100vw" />
-          <img src={`/stage/stills/${slug}.webp`} alt={copy.stillAlt} width={1200} height={750} fetchPriority="high" decoding="async" />
-        </picture>
-      </figure>
+      {project.preview && (
+        <div className="case-pair" style={rise(4)}>
+          <figure className="case-hero case-pair__desk">
+            <picture>
+              <source type="image/avif" srcSet={project.preview.avif} />
+              <img src={project.preview.webp} alt={copy.imageAlt} width={1600} height={1000} fetchPriority="high" decoding="async" />
+            </picture>
+          </figure>
+          {phone && (
+            <figure className="case-pair__phone">
+              <picture>
+                <img src={phone.image} alt={copy.phoneAlt} width={phone.width} height={phone.height} decoding="async" />
+              </picture>
+            </figure>
+          )}
+        </div>
+      )}
 
       <CaseSection n={1} id={id('problem')} heading={copy.headings.problem}>
         <p className="case-prose">{copy.problem}</p>
@@ -196,14 +210,6 @@ function BusinessCase({ slug, frameBack, frameFoot, copy }: { slug: ProjectSlug;
 
       <CaseSection n={2} id={id('built')} heading={copy.headings.built}>
         <p className="case-prose">{copy.built}</p>
-        {project.preview && (
-          <figure className="case-hero case-hero--site">
-            <picture>
-              <source type="image/avif" srcSet={project.preview.avif} />
-              <img src={project.preview.webp} alt={copy.imageAlt} width={1600} height={1000} loading="lazy" decoding="async" />
-            </picture>
-          </figure>
-        )}
       </CaseSection>
 
       <CaseSection n={3} id={id('decisions')} heading={copy.headings.decisions}>

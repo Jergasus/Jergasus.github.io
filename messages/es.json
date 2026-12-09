@@ -87,11 +87,12 @@
     "visit": "Visitar {site}",
     "newTab": "se abre en otra pestaña",
     "imageAlt": "Captura de pantalla de {project}",
+    "imageAltPhone": "Captura de {project} en un móvil",
     "previous": "Anterior",
     "next": "Siguiente",
     "homeKicker": "Inicio",
     "indexKicker": "Índice",
-    "backHome": "Volver al inicio",
+    "backPlaza": "Volver a la plaza",
     "kindProduct": "Producto propio",
     "projectNav": "Otros proyectos"
   },
@@ -202,9 +203,9 @@
       ],
       "stackNote": "NestJS con MongoDB (Mongoose) y Google Gemini para el chat, los embeddings y las herramientas. El panel y el widget son Angular. La API corre en Railway, el panel y la landing en Vercel, y GitHub Actions compila y prueba las dos partes en cada cambio que llega a main.",
       "shots": {
-        "chat-desktop": "La demo de getsakurai.com en escritorio: en la esquina de la web de una tienda de ejemplo, el widget de SakurAI abierto, «Respuestas automáticas»: un saludo, la pregunta de un cliente sobre la política de devoluciones y la respuesta del widget.",
-        "panel-card": "El panel de SakurAI en la demo de getsakurai.com: la tarjeta Conocimiento, con los documentos y la web de una tienda de ejemplo como fuentes, cada una marcada, y el asistente entrenado y listo.",
-        "widget-phone": "La misma demo en un móvil: el panel del widget con la pregunta del cliente y su respuesta; debajo, el comienzo de la sección de la landing sobre el panel: su título y su frase."
+        "widget-dark": "El widget de SakurAI, abierto en getsakurai.com con su tema oscuro, «Respuestas automáticas»: la pregunta «¿Cómo se instala en mi web?» y su respuesta en tres pasos numerados: subir el contenido, personalizar el agente e incrustarlo.",
+        "widget-light": "El mismo widget con su tema claro: el final de la respuesta anterior, la pregunta «¿En qué idiomas responde?» y la respuesta: se adapta al idioma en que le escribe cada visitante.",
+        "look-card": "La tarjeta Apariencia del recorrido por el panel en getsakurai.com: el nombre del agente, «My Store AI», tres colores, tres avatares, la posición «Abajo a la derecha» y, debajo, una web de ejemplo con el botón del widget en su esquina."
       }
     },
     "rallyVoley": {
@@ -241,11 +242,7 @@
     }
   },
   "home": {
-    "whatsappCta": "Escríbeme por WhatsApp",
-    "stillAlt": {
-      "le-tigre-cakes": "La tienda vestida para Le Tigre Cakes: fachada casi negra, rótulo de neón rosa con el texto “LE TIGRE”, toldo rosa y negro y la web de la cafetería reproduciéndose en el escaparate.",
-      "los-3-toboganes": "La tienda vestida para Los 3 Toboganes: fachada crema, puerta y toldo a rayas burdeos, rótulo con el texto “LOS TRES TOBOGANES” y la web del bar de tapas en el escaparate."
-    }
+    "whatsappCta": "Escríbeme por WhatsApp"
   },
   "showcase": {
     "hero": {

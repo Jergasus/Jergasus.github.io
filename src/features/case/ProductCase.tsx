@@ -57,8 +57,7 @@ export function ProductCase({ slug, project, locale, copy }: { slug: ProductSlug
           )}
         </div>
         <figure className="cw-shots" style={rise(2)}>
-          {/* (in reading order: SakurAI's subject, the widget, is seen first; the others lead with the desktop view) */}
-          {(slug === 'sakurai' ? (['front', 'back'] as const) : (['back', 'front'] as const)).map((role) => (
+          {(['back', 'front'] as const).map((role) => (
             <ShotPicture
               key={role}
               slug={slug}

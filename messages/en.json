@@ -87,11 +87,12 @@
     "visit": "Visit {site}",
     "newTab": "opens in a new tab",
     "imageAlt": "Screenshot of {project}",
+    "imageAltPhone": "Screenshot of {project} on a phone",
     "previous": "Previous",
     "next": "Next",
     "homeKicker": "Home",
     "indexKicker": "Index",
-    "backHome": "Back to home",
+    "backPlaza": "Back to the plaza",
     "kindProduct": "Own product",
     "projectNav": "Other projects"
   },
@@ -202,9 +203,9 @@
       ],
       "stackNote": "NestJS with MongoDB (Mongoose), and Google Gemini for chat, embeddings and tool calling. The dashboard and the widget are Angular. The API runs on Railway, the dashboard and the landing page on Vercel, and GitHub Actions builds and tests both parts on every change to main.",
       "shots": {
-        "chat-desktop": "The demo on getsakurai.com on desktop: in the corner of a sample shop’s website, the SakurAI widget open, “Automatic replies”: a greeting, a customer’s question about the return policy and the widget’s answer.",
-        "panel-card": "SakurAI’s dashboard in the demo on getsakurai.com: the Knowledge card, with a sample shop’s documents and website as its sources, each ticked, and the assistant trained and ready.",
-        "widget-phone": "The same demo on a phone: the widget’s panel with the customer’s question and its answer; below it, the start of the landing’s section on the dashboard: its heading and its line."
+        "widget-dark": "The SakurAI widget, open on getsakurai.com in its dark theme, in Spanish: the question “How is it installed on my site?” and its answer in three numbered steps: upload the content, customise the agent and embed it.",
+        "widget-light": "The same widget in its light theme, in Spanish: the end of the previous answer, the question “Which languages does it answer in?” and the answer: it adapts to the language each visitor writes in.",
+        "look-card": "The Appearance card of the dashboard tour on getsakurai.com: the agent’s name, “My Store AI”, three colours, three avatars, the position “Bottom right” and, below, a sample site with the widget’s button in its corner."
       }
     },
     "rallyVoley": {
@@ -241,11 +242,7 @@
     }
   },
   "home": {
-    "whatsappCta": "Message me on WhatsApp",
-    "stillAlt": {
-      "le-tigre-cakes": "The shopfront dressed for Le Tigre Cakes: a near-black facade, a pink neon sign reading “LE TIGRE”, a pink and black awning and the café’s website playing in the window.",
-      "los-3-toboganes": "The shopfront dressed for Los 3 Toboganes: a cream facade, a burgundy door and striped awning, a sign reading “LOS TRES TOBOGANES” and the tapas bar’s website in the window."
-    }
+    "whatsappCta": "Message me on WhatsApp"
   },
   "showcase": {
     "hero": {
