@@ -70,18 +70,19 @@ if (want('le-tigre-cakes')) {
 
 if (want('los-3-toboganes')) {
   console.log('Capturing Los Tres Toboganes…');
-  const ctx = await browser.newContext({ viewport: VIEWPORT, reducedMotion: 'reduce', timezoneId: 'Europe/Madrid' });
+  // Fix round 1, m6: at 1440 x 900 its hero ends at 785 px, so the preview ended on the next section's heading (Task
+  // 9 first hid that section, leaving a quarter of blank paper). At 1152 x 720, a real 16:10 screen, the hero fills it
+  // to 697 px and the rest is the next section's own top margin: nothing cut, nothing hidden. Captured at 2x, so the
+  // 1600 x 1000 preview is a downscale.
+  const ctx = await browser.newContext({ viewport: { width: 1152, height: 720 }, deviceScaleFactor: 2, reducedMotion: 'reduce', timezoneId: 'Europe/Madrid' });
   const page = await ctx.newPage();
   // as capture-shots.ts: Tuesday 2026-12-01 at 20:00 Madrid, inside its hours, so the live badge reads open
   await page.clock.install({ time: new Date('2026-12-01T20:00:00+01:00') });
 
   await page.goto('https://los-3-toboganes.vercel.app/es', { waitUntil: 'networkidle', timeout: 60_000 });
-  await page.waitForTimeout(2_000);
-  // Task 9: the hero ends at ~785 px, so the screen ended on the next section's heading (cut by the bottom edge).
-  // The sections after the hero are hidden: the preview ends where the hero does, on the site's own paper.
-  await page.addStyleTag({ content: 'main > section { visibility: hidden !important; }' });
+  await page.waitForTimeout(4_000);
 
-  const buf = await page.screenshot({ type: 'png', fullPage: false, clip: { x: 0, y: 0, width: 1440, height: 900 } });
+  const buf = await page.screenshot({ type: 'png', fullPage: false });
   await writeFile(path.join(OUT, 'los-3-toboganes.png'), buf);
   await ctx.close();
   console.log('  saved los-3-toboganes.png');

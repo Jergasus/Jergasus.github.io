@@ -57,9 +57,11 @@ export const CASE_SHOTS: Record<ProductSlug, { hero: { back: CaseShot; front: Ca
       // its sources ticked), and over it the widget answering from it, cropped round its corner of the sample shop
       // (the shop's skeleton page was mostly empty). Both from the landing's own demo, captured at 3x.
       back: {
-        // (the card and, at its right, the blurred dashboard behind it: the widget laps over that, never the card)
-        id: 'panel-card', device: 'desktop', width: 767, height: 440, widths: [800, 1600], localized: true,
-        crop: { from: 'panel-desktop', x: 180 / 947, y: 20 / 480, w: 767 / 947, h: 440 / 480 },
+        // (the card and, at its right, the blurred dashboard behind it: the widget laps over that, never the card; from
+        // 4 px left of the card, clear of the dashboard's blurred words, to 7 px under it, clear of a falling petal:
+        // fix round 1, m6)
+        id: 'panel-card', device: 'desktop', width: 757, height: 432, widths: [800, 1600], localized: true,
+        crop: { from: 'panel-desktop', x: 190 / 947, y: 20 / 480, w: 757 / 947, h: 432 / 480 },
       },
       front: {
         id: 'chat-desktop', device: 'desktop', width: 372, height: 387, widths: [480, 960], localized: true,

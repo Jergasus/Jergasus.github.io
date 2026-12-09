@@ -882,6 +882,9 @@ body:has([data-case]) [data-language-switcher] a:active {
   [data-world="sakurai"] .cw-hero .cw-shot--front {
     grid-column: 7 / span 6;
     grid-row: 1;
+    /* (a touch narrower, flush right: its left edge clear of the card, which ends at 74.5 % of its capture) */
+    justify-self: end;
+    width: 94%;
   }
 }
 
@@ -895,6 +898,8 @@ body:has([data-case]) [data-language-switcher] a:active {
   }
   [data-world="sakurai"] .cw-hero .cw-shot--front {
     grid-column: 6 / span 7;
+    justify-self: end;
+    width: 94%;
   }
   [data-world="sakurai"] .cw-title {
     font-size: clamp(4rem, 1rem + 6.5vw, 7.5rem);

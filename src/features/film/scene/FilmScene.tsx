@@ -509,7 +509,11 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
         if (paperKey !== key) {
           paperKey = key;
           const l = storyLayout;
-          paper.setBlank(l, filmMedia(story.slug, l).slices);
+          // (the sheet as tall as its shot: a shot cropped to its page's content is a shorter sheet; fix round 1, m6)
+          const m = filmMedia(story.slug, l);
+          const ratio = m.size.height / m.size.width;
+          paper.setBlank(l, m.slices, ratio);
+          explore.setRatio(1, ratio);
           paper.showAll(true);
           gl.compileAsync(scene, camera).catch(() => undefined);
           paper.showAll(false);
@@ -517,7 +521,7 @@ function createWorld(initial: Layout, host: Host, hooks: WorldHooks): World {
             .then((s) => {
               if (paperKey !== key) return;
               gl.initTexture(s.texture);
-              paper.setShot(l, s);
+              paper.setShot(l, s, ratio);
               filmState.loaded.story = story.slug;
             })
             .catch(() => undefined);

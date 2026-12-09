@@ -44,10 +44,16 @@ interface Site {
   /** Manual rectangles, per shot, for pieces the DOM cannot give (they win over `read`). */
   slices?: Partial<Record<SizeName, Partial<Record<Piece, Rect>>>>;
   /**
-   * CSS for the shot only: hides what follows the first screen's own section, when the screen would otherwise end
-   * part-way into it (half a row of photos, half a heading). The site's own ground shows there instead.
+   * The first screen cropped to where this element ends (a selector), when the site's first section is shorter than
+   * the screen: the shot ends on the section's own edge, nothing of the next one cut by it, nothing hidden (fix
+   * round 1, m6). The film's sheet takes the shot's own proportions (Paper.ts).
    */
-  endAtHero?: string;
+  cropTo?: string;
+  /**
+   * Captured with reduced motion: the site then shows what its motion only draws part way at the top of the page
+   * (Los Tres Toboganes' slide, drawn with the scroll: at 0 it stopped in a flat cut; fix round 1, m6).
+   */
+  reducedMotion?: boolean;
   /** Reads each piece's rectangle in CSS px on the live page (DOM selectors). */
   read: (page: Page) => Promise<Record<Piece, { x: number; y: number; width: number; height: number }>>;
 }
@@ -102,8 +108,9 @@ const SITES: Site[] = [
     // As in record-screens.ts: Tuesday 2026-12-01 at 20:00 Europe/Madrid, inside its
     // Tue-Sun 10:00-24:00 hours, so the hero's live badge reads open.
     openAt: new Date('2026-12-01T20:00:00+01:00'),
-    // The slide drawing in the background finishes over a couple of seconds.
-    afterReadyMs: 4_000,
+    // The slide drawing in the background finishes over several seconds (at 4 s the desktop's was still cut flat
+    // part way: fix round 1, m6).
+    afterReadyMs: 12_000,
     // Ready: the fonts are in and every `animate-rise` block of the hero has finished rising.
     ready: `(() => {
       if (document.fonts.status !== 'loaded') return false;
@@ -115,9 +122,9 @@ const SITES: Site[] = [
     })()`,
     // Task 9 (owner: "como huevos en la parte de abajo"): its hero ends above the fold (at ~622 px of 844 on a
     // phone, ~785 of 900 on a desktop), so the screen ended on the top of the next section's row of plates (the
-    // phone) or on its heading (the desktop). The sections after the hero are hidden for the shot: it ends where
-    // the hero does, on the site's own paper.
-    endAtHero: 'main > section { visibility: hidden !important; }',
+    // phone) or on its heading (the desktop). The shot is cropped to the hero's own end.
+    cropTo: 'main > div',
+    reducedMotion: true,
     // Its hero (src/components/site/Hero.tsx in its repo): the sticky header, the big
     // title, the tagline and line under it (one text block), and the two call buttons.
     read: (page) =>
@@ -190,6 +197,7 @@ async function capture(browser: Browser, site: Site) {
       hasTouch: size.name === '390',
       locale: 'es-ES',
       timezoneId: 'Europe/Madrid',
+      reducedMotion: site.reducedMotion ? 'reduce' : 'no-preference',
     });
     const page = await context.newPage();
     await page.clock.install({ time: site.openAt });
@@ -203,14 +211,17 @@ async function capture(browser: Browser, site: Site) {
     const now = (await page.evaluate('Date.now()')) as number;
     await page.clock.pauseAt(now + 500);
     await page.clock.runFor(site.afterReadyMs);
-    if (site.endAtHero) await page.addStyleTag({ content: site.endAtHero });
     const boxes = await site.read(page);
-    const { width: vw, height: vh } = size.viewport;
+    const { width: vw } = size.viewport;
+    // (cropped to the first section's end when it is shorter than the screen)
+    const vh = site.cropTo
+      ? Math.min(size.viewport.height, Math.round((await page.evaluate(`document.querySelector(${JSON.stringify(site.cropTo)}).getBoundingClientRect().bottom`)) as number))
+      : size.viewport.height;
     const manual = site.slices?.[size.name] ?? {};
     const slices = Object.fromEntries(
       PIECES.map((k) => [k, manual[k] ?? share(`${site.id} ${size.name} ${k}`, boxes[k], vw, vh, PAD[k])]),
     ) as Record<Piece, Rect>;
-    const png = await page.screenshot({ type: 'png', fullPage: false });
+    const png = await page.screenshot({ type: 'png', fullPage: false, clip: { x: 0, y: 0, width: vw, height: vh } });
     const file = `${site.id}.${size.name}.webp`;
     await sharp(png).webp({ quality: 82 }).toFile(path.join(IMAGES, file));
     out[size.name] = { width: vw, height: vh, image: `/film/shots/${file}`, slices };

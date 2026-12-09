@@ -60,6 +60,8 @@ const glowMaterial = () =>
 export interface Explore {
   mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   setLayout(layout: Layout): void;
+  /** An explorable page's height over its width, from its shot (the unfolded sheet, 1: Paper.ts setBlank). */
+  setRatio(which: number, ratio: number): void;
   /** `disarm` (0..1, beat 4's layers parting) brightens the outline with the hover. */
   update(
     frame: FilmFrame,
@@ -86,6 +88,8 @@ export function createExplore(initial: Layout): Explore {
   const corner = new Vector3();
   const tmp: [number, number, number] = [0, 0, 0];
   const page = { w: 1, h: 1 };
+  /** Each explorable page's height over its width when its shot sets it (the unfolded sheet: Paper.ts), else the layout's. */
+  const ratios: (number | undefined)[] = [];
   let hoverMix = 0;
   let last = 0;
   let layoutNow: Layout = initial;
@@ -97,7 +101,7 @@ export function createExplore(initial: Layout): Explore {
     placed = which;
     const L = LAYOUTS[layout];
     page.w = L.page.w;
-    page.h = L.page.h;
+    page.h = ratios[which] ? L.page.w * ratios[which]! : L.page.h;
     if (which === 1) nextPageCentre(layout, tmp);
     else pageCentre(layout, tmp);
     centre.set(tmp[0], tmp[1], tmp[2] + Z);
@@ -137,6 +141,10 @@ export function createExplore(initial: Layout): Explore {
   return {
     mesh,
     setLayout: (layout) => place(layout, placed < 0 ? 0 : placed),
+    setRatio(which, ratio) {
+      ratios[which] = ratio;
+      if (placed === which) place(layoutNow, which);
+    },
     update(f, time, hover, disarm, camera, view, out) {
       if (f.exploreCase !== placed) place(layoutNow, f.exploreCase);
       camera.updateMatrixWorld();

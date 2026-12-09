@@ -227,10 +227,14 @@ interface Sheet {
 export interface Paper {
   group: Group;
   layout: Layout | null;
-  /** The page for a layout: blank paper folded from the slices alone, until `setShot` brings its print. */
-  setBlank(layout: Layout, slices: Shot['slices']): void;
+  /**
+   * The page for a layout: blank paper folded from the slices alone, until `setShot` brings its print. `ratio` is its
+   * shot's height over its width (fix round 1, m6: a shot cropped to its page's content makes a shorter sheet, at the
+   * layout's width and distance); the layout's own page when absent.
+   */
+  setBlank(layout: Layout, slices: Shot['slices'], ratio?: number): void;
   /** The site's shot: on the same layout's page, the print fades in (no rebuild). */
-  setShot(layout: Layout, shot: Shot): void;
+  setShot(layout: Layout, shot: Shot, ratio?: number): void;
   /** `disarm` 0..1: the visitor's hover over the explorable page lifts its flaps a little (interaction state). `time`: the scene's clock (the print's fade). */
   update(frame: FilmFrame, disarm: number, time: number): void;
   /** Shows everything once, so the renderer can compile it ahead of the dive. */
@@ -250,8 +254,13 @@ export function createPaper(): Paper {
   let page: Sheet | null = null;
   const centre: [number, number, number] = [0, 0, 0];
 
-  const make = (layout: Layout, shot: Shot): Sheet => {
-    const { w, h } = LAYOUTS[layout].page;
+  /** The sheet's height as built (its shot's ratio at the layout's width). */
+  let sheetH = 1;
+  let ratioKey = 0;
+  const make = (layout: Layout, shot: Shot, ratio?: number): Sheet => {
+    const { w } = LAYOUTS[layout].page;
+    const h = ratio ? w * ratio : LAYOUTS[layout].page.h;
+    sheetH = h;
     const strips = PAPER[layout].folds + 1;
     const pageOwned: Owned = [];
     const g = new Group();
@@ -288,12 +297,13 @@ export function createPaper(): Paper {
   let printFrom = -1;
   let slicesKey = '';
   const materials = (): ShaderMaterial[] => (page ? [page.sheet.material, ...page.pieces.map((p) => p.mesh.material)] : []);
-  const build = (layout: Layout, shot: Shot) => {
+  const build = (layout: Layout, shot: Shot, ratio?: number) => {
     if (page) {
       group.remove(page.group);
       for (const d of page.owned) d.dispose();
     }
-    page = make(layout, shot);
+    page = make(layout, shot, ratio);
+    ratioKey = ratio ?? 0;
     api.layout = layout;
     slicesKey = JSON.stringify(shot.slices);
     group.add(page.group);
@@ -306,13 +316,13 @@ export function createPaper(): Paper {
   const api: Paper = {
     group,
     layout: null,
-    setBlank(layout, slices) {
-      build(layout, { texture: blank, slices });
+    setBlank(layout, slices, ratio) {
+      build(layout, { texture: blank, slices }, ratio);
       printed = false;
       for (const m of materials()) m.uniforms.uPrint.value = 0;
     },
-    setShot(layout, shot) {
-      if (!page || api.layout !== layout || slicesKey !== JSON.stringify(shot.slices)) build(layout, shot);
+    setShot(layout, shot, ratio) {
+      if (!page || api.layout !== layout || slicesKey !== JSON.stringify(shot.slices) || ratioKey !== (ratio ?? 0)) build(layout, shot, ratio);
       else for (const m of materials()) m.uniforms.uMap.value = shot.texture;
       // A page shown blank fades its print in; one built straight from the shot is printed already.
       printFrom = printed || materials()[0].uniforms.uPrint.value === 1 ? -2 : -1;
@@ -328,7 +338,7 @@ export function createPaper(): Paper {
         for (const m of materials()) m.uniforms.uPrint.value = print;
         if (print >= 1) printFrom = -2;
       }
-      const { h } = LAYOUTS[api.layout].page;
+      const h = sheetH;
       const strips = PAPER[api.layout].folds + 1;
       const s = h / strips;
       const dim = 1 - 0.65 * f.placeholder;
