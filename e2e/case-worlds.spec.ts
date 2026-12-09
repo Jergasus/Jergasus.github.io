@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { HERO_LEAD } from '@/features/case/ShotPicture';
 import { expect, test } from './fixtures';
 
 /*
@@ -158,11 +159,14 @@ test('only SakurAI fetches the serif face', async ({ page }) => {
 });
 
 test('a product page preloads its hero lead in AVIF and rings the WhatsApp pill in its ground', async ({ page }) => {
-  for (const slug of PRODUCTS) {
-    await page.goto(`/work/${slug}/`);
+  for (const [prefix, slug] of PRODUCTS.flatMap((x) => ['', '/en'].map((p) => [p, x] as const))) {
+    await page.goto(`${prefix}/work/${slug}/`);
     const preload = page.locator('link[rel="preload"][as="image"][type="image/avif"]');
     await expect(preload, slug).toHaveCount(1);
-    expect(await preload.getAttribute('imagesrcset'), slug).toContain(`/cases/${slug}/`);
+    // the very image the hero renders first (its lead, HERO_LEAD): the same AVIF srcset and sizes (fix round 1, m7)
+    const lead = page.locator(`[data-world-hero] [data-shot-role="${HERO_LEAD[slug]}"] source[type="image/avif"]`);
+    expect(await preload.getAttribute('imagesrcset'), `${prefix} ${slug}`).toBe(await lead.getAttribute('srcset'));
+    expect(await preload.getAttribute('imagesizes'), `${prefix} ${slug}`).toBe(await lead.getAttribute('sizes'));
     const ring = await page.locator('[data-whatsapp-pill]').evaluate((el) => getComputedStyle(el).boxShadow);
     const ground = await main(page).evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(ring, slug).toContain(`${ground} 0px 0px 0px 4px`);

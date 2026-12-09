@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
@@ -44,6 +44,9 @@ describe('the product case captures', () => {
   it('the bottom 8 % of every capture is not a single flat colour', async () => {
     const largest = new Map<string, { file: string }>();
     for (const f of allShotFiles()) if (f.file.endsWith('.webp')) largest.set(f.file.replace(/-\d+\.webp$/, ''), { file: f.file });
+    // (and the film's shots and the work list's previews, where the owner's "eggs" were: fix round 1, m7)
+    for (const dir of ['film/shots', 'previews'])
+      for (const f of readdirSync(path.join(process.cwd(), 'public', dir))) if (f.endsWith('.webp')) largest.set(`${dir}/${f}`, { file: `/${dir}/${f}` });
     for (const { file } of largest.values()) {
       const img = sharp(pub(file));
       const { width = 0, height = 0 } = await img.metadata();
