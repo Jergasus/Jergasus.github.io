@@ -75,18 +75,21 @@ test('case pages are plain HTML: no canvas, no stage', async ({ page }) => {
   }
 });
 
+// A client's case sits on its colour block; a product's in its own world (case-worlds.spec.ts).
 test('a case page sits on its colour block and keeps a way home and the WhatsApp pill', async ({ page }) => {
   for (const [slug, backdrop] of [
     ['le-tigre-cakes', 'plum'],
     ['los-3-toboganes', 'terracotta'],
-    ['questday', 'cream'],
-    ['sakurai', 'mist'],
   ] as const) {
     await page.goto(`/work/${slug}/`);
     await expect(page.getByRole('main'), slug).toHaveAttribute('data-backdrop', backdrop);
   }
+  for (const slug of ['questday', 'sakurai', 'rally-voley']) {
+    await page.goto(`/work/${slug}/`);
+    await expect(page.getByRole('main'), slug).toHaveAttribute('data-world', slug);
+  }
   await page.goto('/en/work/le-tigre-cakes/');
-  await expect(page.getByRole('main').getByRole('link', { name: 'Back to home' }).first()).toHaveAttribute('href', '/en/');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Back to the plaza' }).first()).toHaveAttribute('href', '/en/#plaza');
   await expect(page.locator('[data-whatsapp-pill]')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
 });
 
@@ -97,8 +100,9 @@ test('a case page links to its neighbours', async ({ page }) => {
   await expect(more.locator('a[href="/work/sakurai/"]')).toHaveCount(1);
 });
 
-// The way home is named once: the top link goes home, the last card goes to the projects on the home.
-test('a case page names its way home once', async ({ page }) => {
+// The way home is named once: the top link goes home. The last card is "all projects", one place everywhere (Task 6d,
+// item 12): the work list, named as the plaza's bar names it.
+test('a case page names its way home once, and "all projects" is the work list', async ({ page }) => {
   for (const { prefix } of LOCALES) {
     await page.goto(`${prefix}/work/le-tigre-cakes/`);
     const back = page.getByRole('main').locator('a.case-back');
@@ -106,7 +110,30 @@ test('a case page names its way home once', async ({ page }) => {
     await expect(page.getByRole('link', { name: label, exact: true }), prefix).toHaveCount(1);
     await expect(page.getByText(label, { exact: true }), prefix).toHaveCount(1);
     const all = page.locator('.case-more__link').last();
-    await expect(all, prefix).toHaveAttribute('href', `${prefix}/#le-tigre-cakes`);
+    const works = { '': '/trabajos/', '/ca': '/ca/treballs/', '/en': '/en/work/' }[prefix]!;
+    await expect(all, prefix).toHaveAttribute('href', works);
+    const workName = { '': 'Trabajos', '/ca': 'Treballs', '/en': 'Work' }[prefix]!;
+    await expect(all.locator('.case-more__name'), prefix).toHaveText(workName);
+    await expect(all, prefix).toHaveAccessibleName(workName);
+  }
+});
+
+// Task 6d fix round 1 (item 12): "all projects" has one name everywhere it is linked: the plaza's bar and list, the
+// calm page's stalls, the footer, the case pages' foot. Every link to the work list is named as the list is titled.
+test('every link to the work list has one name, the list\'s own, in each locale', async ({ page }) => {
+  for (const { prefix } of LOCALES) {
+    const works = { '': '/trabajos/', '/ca': '/ca/treballs/', '/en': '/en/work/' }[prefix]!;
+    for (const path of [`${prefix}/`, `${prefix}/work/questday/`]) {
+      await page.goto(path);
+      const title = await page.request.get(works).then(async (r) => (/<h1[^>]*>([^<]+)</.exec(await r.text()) ?? [])[1]);
+      const names = await page.locator(`a[href="${works}"]`).evaluateAll((els) => els.map((e) => {
+        const c = e.cloneNode(true) as HTMLElement;
+        c.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+        return (e.getAttribute('aria-label') ?? c.textContent ?? '').replace(/\s+/g, ' ').trim();
+      }));
+      expect(names.length, path).toBeGreaterThan(0);
+      expect(new Set(names), path).toEqual(new Set([title]));
+    }
   }
 });
 
@@ -128,7 +155,7 @@ test('los tres toboganes tells its case in every language', async ({ page }) => 
     const main = study(page);
     await expect(main.getByRole('heading', { level: 3 })).toHaveCount(4);
     await expect(main.getByRole('link', { name: VISIT })).toHaveAttribute('href', 'https://los-3-toboganes.vercel.app');
-    // The shop in its dressing, and the site's own screenshot.
+    // The site's own first screen: on a desktop, and on a phone standing in front of it.
     await expect(main.getByRole('img')).toHaveCount(2);
   }
 });
@@ -182,10 +209,11 @@ test('case page shows problem, build, decisions and stack', async ({ page }) => 
     projects.find((p) => p.slug === 'questday')!.stack,
   );
 
-  // The project's own screenshot, with a real description.
-  const image = main.getByRole('img');
-  await expect(image).toHaveAttribute('src', '/previews/questday.webp');
+  // The product's own screens, each with a real description: the board leads the hero.
+  const image = main.locator('[data-world-hero] [data-shot-device="desktop"] img');
+  await expect(image).toHaveAttribute('src', '/cases/questday/board-desktop.es-600.webp');
   await expect(image).toHaveAttribute('alt', /QuestDay/);
+  await expect(main.getByRole('img')).toHaveCount(4);
 });
 
 test('case pages carry their own title, canonical and alternates', async ({ page, baseURL }) => {
@@ -246,5 +274,16 @@ test('a page ships no other case study copy', async ({ request }) => {
   const home = await (await request.get('/')).text();
   for (const { slug, copy } of studies) {
     expect(home, `home carries ${slug}`).not.toContain(copy.decisions[0].title);
+  }
+});
+
+// Task 6d, item 11: on all five case pages the way back (the paper tag) is the first stop of the keyboard, before
+// the languages (they sit at the top right, after the page in the tab order).
+test('the first Tab on every case page reaches the way back', async ({ page, browserName }) => {
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  for (const slug of ['le-tigre-cakes', 'los-3-toboganes', 'questday', 'sakurai', 'rally-voley']) {
+    await page.goto(`/work/${slug}/`);
+    await page.keyboard.press(tab);
+    await expect(page.locator('[data-frame="back"]'), slug).toBeFocused();
   }
 });

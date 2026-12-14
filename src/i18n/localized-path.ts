@@ -32,6 +32,18 @@ export function localizedPath(pathname: string, target: Locale): string {
   // survive the slice and become a protocol-relative open redirect.
   canonical = normalise(canonical);
 
+  // The work list's slug is localized: any of them is the same page.
+  if (WORKS_ANY.has(canonical)) return worksPath(target);
+
   if (target === 'es') return canonical;
   return `/${target}${canonical}`;
+}
+
+/** The work list (every project) per locale: its slug is localized. */
+const WORKS: Record<Locale, string> = { es: '/trabajos/', ca: '/ca/treballs/', en: '/en/work/' };
+/** Its unprefixed forms (es, ca, en): /work/ alone is the English list, never a case page. */
+const WORKS_ANY = new Set(['/trabajos/', '/treballs/', '/work/']);
+
+export function worksPath(locale: Locale): string {
+  return WORKS[locale];
 }

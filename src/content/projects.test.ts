@@ -72,4 +72,5 @@ describe('projects', () => {
   it('getProject returns undefined for unknown slug', () => {
     expect(getProject('unknown')).toBeUndefined();
   });
+
 });

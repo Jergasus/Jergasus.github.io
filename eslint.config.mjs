@@ -10,6 +10,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // three's Basis transcoder, vendored as is (scripts/plaza-assets.mjs)
+    "public/film/plaza/basis/**",
+    // local agent worktrees (other checkouts of this repo)
+    ".claude/**",
   ]),
 ]);
 

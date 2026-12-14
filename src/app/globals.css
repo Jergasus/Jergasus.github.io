@@ -44,8 +44,23 @@
    */
   --dock-pad: max(0.75rem, env(safe-area-inset-bottom, 0px));
   --dock-h: calc(3rem + var(--dock-pad));
+  /* The plaza's footer bar and the chips over the plaza: near-opaque ink, so they read on any scene. */
+  /* the plaza bar's height as drawn: its 44 px targets, the languages' 4 px ring and its padding (64 px; Task 6d fix
+   * round 1, M2: it said 56 while the bar measured 64) */
+  --hub-bar-h: calc(4rem + env(safe-area-inset-bottom, 0px));
+  /* the plaza's chrome while hidden: unseen, still rastered (chrome.ts CHROME_UNSEEN) */
+  --chrome-unseen: 0.002;
+  --hub-chip: rgb(14 12 19 / 0.9);
+  --hub-chip-ink: #fff1e2;
   --gutter: 1.25rem;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* a hand's stroke: a quick start, a long settling end (the bar's brush, Task 9) */
+  --ease-hand: cubic-bezier(0.3, 0.75, 0.25, 1);
+  --bar-stroke: 560ms;
+  /* the height of the band's brushed top edge, above the band */
+  --bar-edge: 0.95rem;
+  /* the pill and the touch hint come in once the stroke is down (none under reduced motion: the bar only fades) */
+  --chrome-after-bar: calc(var(--bar-stroke) - 60ms);
   color-scheme: dark;
 }
 
@@ -152,6 +167,15 @@
     color: var(--fg);
   }
 
+  /* the ink world's sumi (the work list, Task 6d item 5): washi text on the scroll's wall */
+  [data-backdrop="sumi"] {
+    --bd: #1e1814;
+    --fg: #f2e9d5;
+    --fg-soft: #cfc3ad;
+    --hi: #e8836f;
+    --focus: #f2e9d5;
+  }
+
   [data-backdrop="navy"] {
     --bd: var(--bd-navy);
     --fg: var(--paper);
@@ -202,13 +226,6 @@
     --fg: var(--paper);
     --fg-soft: #cdc3c4;
     --hi: var(--glow);
-  }
-
-  /* A section of the home: its own stacking context, so the still sits behind its copy. */
-  .stop {
-    position: relative;
-    isolation: isolate;
-    padding-inline: var(--gutter);
   }
 
   /*
@@ -282,25 +299,59 @@
     box-shadow: 0 12px 30px -14px rgb(37 211 102 / 0.7);
   }
 
-  .btn-glow {
-    background: var(--glow);
-    color: var(--ink);
-  }
-
   .btn-ink {
     background: var(--ink);
     color: var(--paper);
+  }
+
+  /*
+   * The contact form's choices, drawn in ink (Task 6d, item 4: the native controls took the root's dark scheme and
+   * painted every option as a filled dark shape, as if all were ticked). Unchosen: an empty sumi ring (a circle for
+   * one answer, a square for several) on the paper. Chosen (its label turns to ink): a paper ring holding a vermilion
+   * mark, a dot or a brushed tick. The label is the 44 px target and carries the focus ring.
+   */
+  .ink-choice {
+    appearance: none;
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--paper) center / 100% 100% no-repeat;
+    cursor: inherit;
+  }
+  .ink-choice--radio {
+    border-radius: 50%;
+  }
+  .ink-choice:checked {
+    border-color: var(--paper);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.2 10.6c1.3 1.1 2.4 2.4 3.3 3.9 2-4.1 4.6-7.2 8.3-9.6' fill='none' stroke='%23b8301b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .ink-choice--radio:checked {
+    background-image: radial-gradient(circle, #b8301b 0 42%, transparent 46%);
+  }
+  @media (forced-colors: active) {
+    .ink-choice {
+      appearance: auto;
+    }
+  }
+
+  /* A send button that cannot send yet: clearly "not yet" (a dashed ink outline, its label still readable, the hint
+   * under it saying why), never a washed-out button that looks broken (Task 6d, item 4). */
+  .btn[aria-disabled="true"] {
+    background: transparent;
+    color: var(--ink);
+    box-shadow: none;
+    outline: 2px dashed color-mix(in oklab, var(--ink) 55%, transparent);
+    outline-offset: -2px;
+    cursor: not-allowed;
   }
 
   /* A solid pill in the block's own text colour: "Visit the site" on a case. */
   .btn-solid {
     background: var(--fg);
     color: var(--bd);
-  }
-
-  .btn-outline {
-    color: var(--paper);
-    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--paper) 45%, transparent);
   }
 
   .link-quiet {
@@ -319,17 +370,11 @@
     .btn-wa:hover {
       background: color-mix(in oklab, var(--wa) 88%, white);
     }
-    .btn-glow:hover {
-      background: color-mix(in oklab, var(--glow) 85%, white);
-    }
     .btn-ink:hover {
       background: color-mix(in oklab, var(--ink) 85%, white);
     }
     .btn-solid:hover {
       background: color-mix(in oklab, var(--fg) 86%, var(--bd));
-    }
-    .btn-outline:hover {
-      background: color-mix(in oklab, var(--paper) 10%, transparent);
     }
     .link-quiet:hover {
       text-decoration-color: currentColor;
@@ -342,1042 +387,6 @@
     box-shadow: inset 0 0 0 1px var(--chrome-line);
     -webkit-backdrop-filter: blur(14px) saturate(140%);
     backdrop-filter: blur(14px) saturate(140%);
-  }
-
-  /*
-   * The stills (StageStill.tsx): the Blender renders standing in for the
-   * shop while the 3D is not running (static or failed tier; the picture is
-   * mounted only then, StagePicture.tsx). They fill the
-   * section's stage area and melt into its colour at the edges.
-   */
-  .stage-still {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    overflow: hidden;
-  }
-
-  .stage-still img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: var(--still-x, 50%) var(--still-y, 50%);
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
-  }
-
-  /* ---------- Hero ---------- */
-  .stop--hero {
-    display: grid;
-    min-height: 100svh;
-    padding-top: max(5.5rem, calc(env(safe-area-inset-top, 0px) + 4.5rem));
-    padding-bottom: calc(var(--dock-h) + 1.25rem);
-  }
-
-  .hero__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 1.1rem;
-    --statement-size: clamp(2.875rem, 1.2rem + 5vw, 5.75rem);
-  }
-
-  .hero__copy h1 {
-    display: grid;
-    gap: 1rem;
-  }
-
-  /* A phone: the CTA sits at the bottom, under the shop. From 48rem the shop fills the bottom, so it follows the lede. */
-  .hero__cta {
-    margin-top: auto;
-    align-self: flex-start;
-  }
-
-  @media (min-width: 48rem) {
-    .hero__cta {
-      margin-top: 0.75rem;
-    }
-  }
-
-  .stop--hero .stage-still {
-    --still-x: 50%;
-    --still-y: 100%;
-    --fade-top: 0%;
-  }
-
-  @media (min-width: 64rem) {
-    .stop--hero {
-      align-items: center;
-      padding-top: 6rem;
-    }
-    .hero__copy {
-      max-width: min(44vw, 42rem);
-      gap: 1.5rem;
-    }
-    .stop--hero .stage-still {
-      --still-x: 70%;
-      --still-y: 50%;
-    }
-  }
-
-  /* ---------- Opening ---------- */
-  .stop--opening {
-    display: grid;
-    min-height: 100svh;
-    padding-block: 6rem calc(var(--dock-h) + 2rem);
-  }
-
-  .opening__copy {
-    display: grid;
-    gap: 1.25rem;
-    align-content: start;
-    --statement-size: clamp(3rem, 1.4rem + 5vw, 5.75rem);
-  }
-
-  .stop--opening .stage-still {
-    --still-x: 74%;
-    --still-y: 50%;
-  }
-
-  @media (max-width: 63.99rem) {
-    .stop--opening .stage-still {
-      top: 34%;
-      --fade-top: 18%;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .stop--opening {
-      align-items: center;
-    }
-    .opening__copy {
-      max-width: min(42vw, 40rem);
-    }
-  }
-
-  /* ---------- Cases ---------- */
-  /*
-   * On a phone a case is ~180svh: the frame sticks while you read, with the
-   * shop above and the card pinned at the bottom (40svh at most). On a wide
-   * screen the card sits on the left, the shop on the right.
-   */
-  .stop--case {
-    min-height: 180svh;
-    padding-inline: 0;
-  }
-
-  .case__frame {
-    position: sticky;
-    top: 0;
-    height: 100svh;
-    isolation: isolate;
-  }
-
-  .case__ui {
-    position: absolute;
-    inset-inline: var(--gutter);
-    bottom: calc(var(--dock-h) + 0.75rem);
-  }
-
-  /* Pinned to the dock, it grows upward with its content (a two-line name), never down under the dock. */
-  .case-card {
-    display: grid;
-    gap: 0.7rem;
-    --statement-size: clamp(2.5rem, 1.4rem + 5.2vw, 6.25rem);
-  }
-
-  /* A short phone (iPhone SE class): a tighter card, so the shop above keeps its room. */
-  @media (max-width: 47.99rem) and (max-height: 45rem) {
-    .case-card {
-      gap: 0.5rem;
-      --statement-size: 2.25rem;
-    }
-    .case-card__actions {
-      row-gap: 0;
-      margin-top: 0.15rem;
-    }
-  }
-
-  .case-card__line {
-    color: var(--fg-soft);
-    max-width: 38ch;
-    line-height: 1.4;
-  }
-
-  .case-card__stack {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.15rem 0;
-    font-family: var(--ff-mono), ui-monospace, monospace;
-    font-size: 0.75rem;
-    letter-spacing: 0.04em;
-    color: var(--fg-soft);
-  }
-
-  .case-card__stack li + li::before {
-    content: "/";
-    margin-inline: 0.55rem;
-    opacity: 0.5;
-  }
-
-  .case-card__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1.5rem;
-    margin-top: 0.35rem;
-  }
-
-  .case-card__actions .link-quiet {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    font-weight: 700;
-  }
-
-  .stop--case .stage-still {
-    bottom: auto;
-    height: 64%;
-    --fade-top: 10%;
-    --fade-bottom: 22%;
-  }
-
-  #le-tigre-cakes .stage-still {
-    --still-x: 50%;
-    --still-y: 72%;
-  }
-
-  #los-3-toboganes .stage-still {
-    --still-x: 80%;
-    --still-y: 50%;
-  }
-
-  @media (max-width: 63.99rem) {
-    .case-card__stack {
-      display: none;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .stop--case {
-      min-height: 120svh;
-    }
-    .case__ui {
-      inset: 0 auto 0 var(--gutter);
-      display: flex;
-      align-items: center;
-      width: min(36vw, 34rem);
-    }
-    .case-card {
-      gap: 1rem;
-    }
-    .case-card__line {
-      font-size: 1.1875rem;
-    }
-    .stop--case .stage-still {
-      height: 100%;
-      --fade-top: 8%;
-      --fade-bottom: 12%;
-    }
-    #le-tigre-cakes .stage-still,
-    #los-3-toboganes .stage-still {
-      --still-x: 70%;
-      --still-y: 50%;
-    }
-  }
-
-  /* ---------- Process ---------- */
-  .stop--process {
-    display: grid;
-    gap: 1.5rem;
-    padding-block: 6rem calc(var(--dock-h) + 3rem);
-  }
-
-  .process__stage {
-    position: relative;
-    margin-inline: calc(-1 * var(--gutter));
-    aspect-ratio: 16 / 10;
-  }
-
-  .stop--process .stage-still {
-    z-index: 0;
-    --fade-top: 12%;
-    --fade-bottom: 12%;
-  }
-
-  .process__steps {
-    display: grid;
-    gap: 2rem;
-    counter-reset: step;
-  }
-
-  .process__step {
-    display: grid;
-    gap: 0.4rem;
-    padding-top: 1rem;
-    border-top: 1px solid color-mix(in oklab, var(--fg) 22%, transparent);
-    /* Scrolled to the bottom edge, a step stops above the fixed dock. */
-    scroll-margin-bottom: calc(var(--dock-h) + 1.5rem);
-  }
-
-  .process__num {
-    font-family: var(--ff-mono), ui-monospace, monospace;
-    font-size: 0.8125rem;
-    letter-spacing: 0.1em;
-    color: var(--hi);
-  }
-
-  .process__step h3 {
-    font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
-    letter-spacing: -0.025em;
-  }
-
-  .process__step p {
-    color: var(--fg-soft);
-    max-width: 34ch;
-  }
-
-  @media (min-width: 64rem) {
-    .stop--process {
-      min-height: 100svh;
-      grid-template-rows: auto 1fr;
-      padding-block: 6rem 2.5rem;
-    }
-    .process__stage {
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      margin: 0;
-      aspect-ratio: auto;
-    }
-    .stop--process .stage-still {
-      --still-x: 40%;
-      --still-y: 40%;
-    }
-    .process__steps {
-      align-self: end;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 3vw;
-      padding-right: 3rem;
-    }
-  }
-
-  /* ---------- Products ---------- */
-  .stop--products {
-    display: grid;
-    gap: 3rem;
-    padding-block: 7rem 6rem;
-    --statement-size: clamp(2.5rem, 1.5rem + 4.4vw, 5.5rem);
-  }
-
-  .products {
-    display: grid;
-    gap: 1.25rem;
-  }
-
-  .product {
-    display: grid;
-    grid-template-columns: 7.5rem minmax(0, 1fr);
-    align-items: center;
-    gap: 1rem;
-    text-decoration: none;
-    border-radius: 20px;
-  }
-
-  .product__shot {
-    display: block;
-    border-radius: 14px;
-    overflow: hidden;
-    aspect-ratio: 16 / 10;
-    background: color-mix(in oklab, var(--fg) 8%, var(--bd));
-    /* Shadows tinted from the block's own ink, not a fixed brown. */
-    box-shadow:
-      0 1px 2px color-mix(in oklab, var(--fg) 10%, transparent),
-      0 18px 36px -22px color-mix(in oklab, var(--fg) 50%, transparent);
-  }
-
-  .product__shot img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 500ms var(--ease-out);
-  }
-
-  .product__text {
-    display: grid;
-    gap: 0.25rem;
-  }
-
-  .product__name {
-    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
-    font-weight: 800;
-    font-size: 1.375rem;
-    line-height: 1.1;
-    letter-spacing: -0.025em;
-  }
-
-  .product__line {
-    color: var(--fg-soft);
-    line-height: 1.4;
-  }
-
-  .product__status {
-    font-family: var(--ff-mono), ui-monospace, monospace;
-    font-size: 0.75rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--fg-soft);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .product:hover .product__shot img {
-      transform: scale(1.03);
-    }
-    .product:hover .product__name {
-      text-decoration: underline;
-      text-decoration-thickness: 2px;
-      text-underline-offset: 0.15em;
-    }
-  }
-
-  @media (min-width: 48rem) {
-    .product {
-      grid-template-columns: 13rem minmax(0, 1fr);
-      gap: 1.75rem;
-    }
-    .product__name {
-      font-size: 1.75rem;
-    }
-  }
-
-  /* Wide: the statement on the left, the three products as a list beside it. */
-  @media (min-width: 64rem) {
-    .stop--products {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-      align-items: start;
-      gap: 6vw;
-      padding-block: 8rem;
-    }
-    .products {
-      gap: 2rem;
-      padding-right: 3rem;
-    }
-  }
-
-  /* ---------- Contact ---------- */
-  .stop--contact {
-    padding-inline: 0;
-    padding-bottom: 6rem;
-  }
-
-  .contact__frame {
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    min-height: 100svh;
-    padding: 6rem var(--gutter) calc(var(--dock-h) + 1.5rem);
-  }
-
-  .contact__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 1.1rem;
-    --statement-size: clamp(3rem, 1.4rem + 5.4vw, 6.5rem);
-  }
-
-  .contact__copy .btn {
-    margin-top: auto;
-    align-self: flex-start;
-  }
-
-  @media (min-width: 48rem) {
-    .contact__copy .btn {
-      margin-top: 0.75rem;
-    }
-  }
-
-  .stop--contact .stage-still {
-    --still-x: 50%;
-    --still-y: 100%;
-    --fade-top: 0%;
-    --fade-bottom: 18%;
-  }
-
-  .contact__body {
-    display: grid;
-    gap: 3rem;
-    padding-inline: var(--gutter);
-  }
-
-  /* Scrolled to the bottom edge, a field stops above the fixed dock. */
-  .contact__body :is(input, textarea, select, button, a, label) {
-    scroll-margin-bottom: calc(var(--dock-h) + 1.5rem);
-  }
-
-  .contact__direct h3 {
-    font-size: 1.5rem;
-    letter-spacing: -0.02em;
-    margin-bottom: 0.75rem;
-  }
-
-  @media (min-width: 64rem) {
-    .contact__frame {
-      align-items: center;
-    }
-    .contact__copy {
-      max-width: min(40vw, 38rem);
-    }
-    .stop--contact .stage-still {
-      --still-x: 70%;
-      --still-y: 50%;
-    }
-    .contact__body {
-      grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
-      gap: 6vw;
-      align-items: start;
-    }
-  }
-
-  /*
-   * A phone held sideways (director.ts LANDSCAPE_QUERY: short and wide, under
-   * 64rem). Laid out like a desktop: the copy keeps the left half and the shop
-   * stands on the right (the 'landscape' poses), the statements shrink to the
-   * height, and the index leaves the dock so it never covers an action (the
-   * WhatsApp pill stays). The stills follow the shop to the right.
-   */
-  @media (max-width: 63.99rem) and (orientation: landscape) and (max-height: 32rem) {
-    .hero__copy,
-    .opening__copy,
-    .case-card,
-    .contact__copy {
-      --statement-size: clamp(1.875rem, 10.5svh, 2.75rem);
-      max-width: 50vw;
-    }
-    .lede {
-      font-size: 1rem;
-    }
-    .stop--hero {
-      align-items: center;
-      padding-top: max(4.25rem, calc(env(safe-area-inset-top, 0px) + 3.5rem));
-      padding-bottom: 1.5rem;
-    }
-    .hero__copy,
-    .hero__copy h1 {
-      gap: 0.7rem;
-    }
-    .hero__cta,
-    .contact__copy .btn {
-      margin-top: 0.4rem;
-    }
-    .stop--opening {
-      align-items: center;
-      padding-block: 4rem 2rem;
-    }
-    .case__ui {
-      inset: 0 auto 0 var(--gutter);
-      display: flex;
-      align-items: center;
-      width: 50vw;
-    }
-    .contact__frame {
-      align-items: center;
-      padding-block: 4rem 1.5rem;
-    }
-    .process__stage {
-      aspect-ratio: auto;
-      height: 100svh;
-    }
-    /* The still keeps its own 16:10 at the full height, on the right, melting in from the left. */
-    .stop--hero .stage-still,
-    .stop--opening .stage-still,
-    .stop--contact .stage-still,
-    #le-tigre-cakes .stage-still,
-    #los-3-toboganes .stage-still {
-      inset: 0 0 0 auto;
-      width: min(100%, calc(100svh * 1.6));
-      height: 100%;
-      --still-x: 50%;
-      --still-y: 50%;
-      --fade-top: 6%;
-    }
-    :is(.stop--hero, .stop--opening, .stop--contact, #le-tigre-cakes, #los-3-toboganes) .stage-still img {
-      -webkit-mask-image:
-        linear-gradient(to right, transparent, #000 35%),
-        linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
-      -webkit-mask-composite: source-in;
-      mask-image:
-        linear-gradient(to right, transparent, #000 35%),
-        linear-gradient(to bottom, transparent, #000 var(--fade-top, 6%), #000 calc(100% - var(--fade-bottom, 14%)), transparent);
-      mask-composite: intersect;
-    }
-    .section-index {
-      display: none;
-    }
-  }
-
-  /*
-   * The section index (SectionIndex.tsx): seven dots in a glass pill. In the
-   * phone dock it runs left to right; on a wide screen it stands on the right
-   * edge and names each section on hover or focus.
-   */
-  .section-index ol {
-    display: flex;
-    align-items: center;
-    padding: 0 0.375rem;
-    border-radius: 999px;
-    height: 3rem;
-  }
-
-  .section-index a {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 1.75rem;
-    height: 2.75rem;
-    border-radius: 999px;
-  }
-
-  .section-index a::before {
-    content: "";
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 999px;
-    background: rgb(255 255 255 / 0.5);
-    transition:
-      background-color 200ms var(--ease-out),
-      height 240ms var(--ease-out),
-      width 240ms var(--ease-out);
-  }
-
-  .section-index a[aria-current="true"]::before {
-    background: #fff;
-    width: 1.25rem;
-  }
-
-  .section-index__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  @media (min-width: 64rem) {
-    .section-index {
-      position: fixed;
-      right: 1.25rem;
-      top: 50%;
-      transform: translateY(-50%);
-    }
-    .section-index ol {
-      flex-direction: column;
-      height: auto;
-      padding: 0.375rem 0;
-    }
-    .section-index a {
-      width: 2.5rem;
-      height: 1.75rem;
-    }
-    .section-index a[aria-current="true"]::before {
-      width: 0.5rem;
-      height: 1.25rem;
-    }
-    .section-index a:is(:hover, :focus-visible) .section-index__label {
-      right: calc(100% + 0.75rem);
-      width: auto;
-      height: auto;
-      overflow: visible;
-      clip-path: none;
-      padding: 0.35rem 0.75rem;
-      border-radius: 999px;
-      background: var(--chrome);
-      -webkit-backdrop-filter: blur(14px);
-      backdrop-filter: blur(14px);
-      color: #fff;
-      font-size: 0.875rem;
-      font-weight: 700;
-    }
-  }
-
-  /*
-   * While a case is inspected the page UI behind the veil (cards, dock) fades
-   * away, so nothing ghosts through on a phone. Opacity, not visibility: the
-   * card's button must still take the focus back on close.
-   */
-  html[data-inspect] :is([data-card], [data-dock]) {
-    opacity: 0;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    :is([data-card], [data-dock]) {
-      transition: opacity 200ms var(--ease-out);
-    }
-  }
-
-  /*
-   * Inspect a case (InspectDialog.tsx, spec §8.2). The dialog box is the
-   * whole view, so a click outside the panel lands on the dialog itself (the
-   * backdrop). The panel is the case's site pulled up close, in a thin dark
-   * frame, its name and actions under it.
-   */
-  .inspect {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    max-height: none;
-    margin: 0;
-    padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
-      max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
-    border: 0;
-    background: transparent;
-    color: var(--paper);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .inspect[open] {
-    display: grid;
-    place-items: center;
-  }
-
-  .inspect::backdrop {
-    background: radial-gradient(
-      ellipse 70% 65% at 50% 42%,
-      color-mix(in oklab, var(--bd-ember) 84%, transparent),
-      color-mix(in oklab, var(--bd-ember) 96%, transparent)
-    );
-  }
-
-  .inspect .inspect__actions .btn-outline {
-    background: var(--bd-ember);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .inspect .inspect__actions .btn-outline:hover {
-      background: color-mix(in oklab, var(--bd-ember) 80%, var(--paper));
-    }
-  }
-
-  .inspect__panel {
-    --frame: 6px;
-    display: grid;
-    gap: 1.25rem;
-    width: min(100%, 60rem, calc((100dvh - 10rem) * 5 / 3));
-  }
-
-  .inspect__screen {
-    position: relative;
-    padding: var(--frame);
-    border-radius: 14px;
-    background: #24212b;
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.08),
-      0 40px 70px -30px rgb(5 4 10 / 0.85);
-  }
-
-  .inspect__media {
-    display: block;
-    width: 100%;
-    aspect-ratio: 5 / 3;
-    object-fit: cover;
-    border-radius: 9px;
-    background: var(--ink);
-  }
-
-  .inspect__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem 1.5rem;
-  }
-
-  .inspect__title {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
-    font-size: clamp(1.625rem, 4vw, 2.25rem);
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 1;
-    color: var(--paper);
-  }
-
-  .inspect__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-
-  @media (max-width: 47.99rem) {
-    .inspect::backdrop {
-      background: color-mix(in oklab, var(--bd-ember) 95%, transparent);
-    }
-    .inspect__panel {
-      width: 100%;
-    }
-    .inspect__actions {
-      display: grid;
-      width: 100%;
-    }
-  }
-
-  @media (max-height: 30rem) and (orientation: landscape) {
-    .inspect__panel {
-      grid-template-columns: auto minmax(12rem, 1fr);
-      align-items: center;
-      width: 100%;
-    }
-    .inspect__screen {
-      width: calc((100dvh - 2rem - 2 * var(--frame)) * 5 / 3);
-    }
-    .inspect__actions {
-      display: grid;
-    }
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .inspect[open] .inspect__panel {
-      animation: inspect-in 280ms var(--ease-out);
-    }
-    .inspect[open]::backdrop {
-      animation: inspect-veil 320ms var(--ease-out);
-    }
-  }
-
-  @keyframes inspect-in {
-    from {
-      opacity: 0;
-      transform: scale(0.97);
-    }
-  }
-
-  @keyframes inspect-veil {
-    from {
-      opacity: 0;
-    }
-  }
-
-  /*
-   * The stage loader (SignLoader.tsx, spec §8.3): the shop's sign, its
-   * letters flickering on as the 3D loads. Shown only while the stage is
-   * pending, in the hero behind its copy (like the stills) where the shop
-   * will stand: below the copy on a phone, right of it on a wide screen. It
-   * fades out over 400 ms when the attribute leaves `pending`.
-   */
-  .sign-loader {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    display: grid;
-    place-items: end center;
-    padding: 0 var(--gutter) calc(var(--dock-h) + 5.5rem);
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 400ms var(--ease-out),
-      visibility 0s linear 400ms;
-  }
-
-  html[data-stage="pending"] .sign-loader {
-    opacity: 1;
-    visibility: visible;
-    transition:
-      opacity 300ms var(--ease-out),
-      visibility 0s;
-  }
-
-  /* Phones: about the shop's own size, and never taller than a third of the view. */
-  .sign-loader__frame {
-    width: min(100%, 20rem, calc(32svh * 400 / 290));
-  }
-
-  .sign-loader__svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-  }
-
-  .sign-loader__shop {
-    fill: none;
-    stroke: color-mix(in oklab, var(--paper-soft) 22%, transparent);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-
-  .sign-loader__board {
-    fill: color-mix(in oklab, var(--paper) 5%, transparent);
-    stroke: color-mix(in oklab, var(--paper-soft) 30%, transparent);
-    stroke-width: 1.5;
-  }
-
-  .sign-loader text {
-    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-  }
-
-  /* The neon tubes before they strike: a faint but readable outline. */
-  .sign-loader__tubes {
-    fill: none;
-    stroke: var(--paper-soft);
-    stroke-opacity: 0.5;
-    stroke-width: 1.1;
-  }
-
-  .sign-loader__lit {
-    fill: var(--glow);
-    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--glow) 70%, transparent));
-  }
-
-  /*
-   * A short landscape phone: the headline fills the top, so only the sign
-   * strip shows, small, right of the lede and above the floating buttons (clear of the h1).
-   */
-  @media (max-height: 30rem) and (orientation: landscape) {
-    .sign-loader {
-      place-items: end end;
-      padding: 0 var(--gutter) calc(var(--dock-h) + 3rem);
-    }
-    .sign-loader__frame {
-      width: min(36vw, 15rem);
-      aspect-ratio: 400 / 74;
-      overflow: hidden;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .sign-loader {
-      place-items: center end;
-      padding: 0 max(var(--gutter), 8vw) 0 0;
-    }
-    .sign-loader__frame {
-      width: clamp(22rem, 34vw, 32rem);
-    }
-  }
-
-  /* A fine pointer over a shop window with a site in it (scene/WindowPick.tsx): it opens the case. */
-  html.stage-hover {
-    cursor: pointer;
-  }
-
-  /*
-   * The live stage (Stage.tsx). Once the shop is on screen each section moves
-   * its colour from its own box to a ::before at z -20 and stops being a
-   * stacking context, so the fixed transparent canvas (-10) sits between
-   * every section's own colour and its copy. The colours keep their hard
-   * edges and scroll with their sections, exactly as on the static path: the
-   * copy is never on another section's colour. A ::after adds the studio
-   * sweep (a darker top, a soft vignette, a darker foot) and fades in with
-   * the canvas, so nothing changes in a single step. The lit floor under the
-   * shop is drawn with the shop (shopRig.ts), so it follows it. The pale
-   * blocks get a lighter sweep, which keeps their small text AA.
-   */
-  html[data-stage="ready"] [data-backdrop] {
-    --sweep: 1;
-    isolation: auto;
-    background-color: transparent;
-  }
-
-  html[data-stage="ready"] :is([data-backdrop="terracotta"], [data-backdrop="mist"], [data-backdrop="cream"]) {
-    --sweep: 0.55;
-  }
-
-  html[data-stage="ready"] [data-backdrop]::before,
-  html[data-stage="ready"] [data-backdrop]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -20;
-    pointer-events: none;
-  }
-
-  html[data-stage="ready"] [data-backdrop]::before {
-    background-color: var(--bd);
-  }
-
-  html[data-stage="ready"] [data-backdrop]::after {
-    background-image:
-      linear-gradient(to bottom, rgb(0 0 0 / calc(0.26 * var(--sweep))), rgb(0 0 0 / 0) min(45%, 55svh)),
-      linear-gradient(to top, rgb(0 0 0 / calc(0.14 * var(--sweep))), rgb(0 0 0 / 0) min(30%, 35svh)),
-      radial-gradient(130% 85% at 62% 58%, rgb(0 0 0 / 0) 55%, rgb(0 0 0 / calc(0.22 * var(--sweep))) 100%);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    html[data-stage="ready"] [data-backdrop]::after {
-      animation: stage-sweep-in 500ms var(--ease-out) both;
-    }
-  }
-
-  @keyframes stage-sweep-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  /* The form slides over the open shop like a curtain: its own colour, with a soft leading edge (no layout change). */
-  html[data-stage="ready"] .contact__body {
-    position: relative;
-    background-color: var(--bd);
-  }
-
-  html[data-stage="ready"] .contact__body::before {
-    content: "";
-    position: absolute;
-    inset: -5rem 0 100%;
-    background: linear-gradient(to bottom, transparent, var(--bd));
-    pointer-events: none;
-  }
-
-  /* Outline buttons have no fill of their own: over the stage they get one. */
-  html[data-stage="ready"] .btn-outline {
-    background: color-mix(in oklab, var(--bd-ember) 78%, transparent);
-  }
-}
-
-/*
- * Motion, CSS only. One orchestrated moment on load (the hero copy rises in),
- * then each section's copy rises once as it enters (SectionIndex.tsx marks
- * it). html[data-reveal] is set only by script, so without JavaScript, or
- * with reduced motion, everything is simply there.
- */
-@media (prefers-reduced-motion: no-preference) {
-  .hero-rise {
-    animation: hero-rise 900ms var(--ease-out) both;
-    animation-delay: calc(var(--i, 0) * 90ms + 60ms);
-  }
-
-  [data-rise] {
-    transition:
-      opacity 800ms var(--ease-out),
-      transform 800ms var(--ease-out);
-    transition-delay: calc(var(--i, 0) * 90ms);
-  }
-
-  html[data-reveal] [data-stage-stop]:not([data-inview]) [data-rise] {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-}
-
-/*
- * The hero copy rises from an already visible state (never from opacity 0):
- * the first paint is a real one, so the statement is the LCP at first paint.
- */
-@keyframes hero-rise {
-  from {
-    opacity: 0.25;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
@@ -1449,25 +458,44 @@
     height: auto;
   }
 
-  /* The shop still has empty space on its left: on a phone keep the shop in frame. */
-  .case-hero--still img {
-    aspect-ratio: 4 / 3;
-    object-fit: cover;
-    object-position: 72% 50%;
+  /*
+   * A client's site as it is: its first screen on a desktop, and the same screen on a phone standing in front of it,
+   * a little lower than the card. Two real captures (public/previews, public/film/shots), no render.
+   */
+  .case-pair {
+    position: relative;
+    margin-top: 2.5rem;
+    padding-bottom: clamp(1.25rem, 5vw, 3.5rem);
   }
 
-  .case-hero--site {
-    margin-top: 2rem;
-    border-radius: 14px;
+  .case-pair .case-hero {
+    margin-top: 0;
+  }
+
+  .case-pair__phone {
+    position: absolute;
+    right: clamp(0.6rem, 4%, 3rem);
+    bottom: 0;
+    width: clamp(5rem, 23%, 16.5rem);
+    overflow: hidden;
+    border: clamp(3px, 0.55vw, 7px) solid #17120f;
+    border-radius: clamp(0.85rem, 2.4vw, 1.9rem);
+    background: #17120f;
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--fg) 28%, transparent),
+      0 1.75rem 3rem -1.25rem rgb(0 0 0 / 0.55);
+  }
+
+  .case-pair__phone :is(picture, img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: clamp(0.55rem, 1.8vw, 1.4rem);
   }
 
   @media (min-width: 48rem) {
-    .case-hero {
+    .case-pair {
       margin-top: 3.5rem;
-    }
-    .case-hero--still img {
-      aspect-ratio: 16 / 9;
-      object-position: 70% 50%;
     }
   }
 
@@ -1613,9 +641,2123 @@
     .case-head > .statement,
     .case-head > .lede,
     .case-head > .case-head__actions,
-    .case-hero:first-of-type {
+    .case-pair {
       animation: hero-rise 700ms var(--ease-out) both;
       animation-delay: calc(var(--i, 0) * 80ms);
     }
+  }
+}
+
+/*
+ * Dentro del escaparate (spec §6): the home is one film. A tall wrapper
+ * (--film-vh viewport heights) gives the scroll its length; the 3D canvas is
+ * fixed behind it. Each beat is a section placed at the middle of its beat
+ * (--mid), so an anchor lands there; its text is visually hidden while the
+ * film plays (spec §8d) and becomes a calm vertical page on the static tier
+ * (reduced motion, no WebGL, a failure).
+ */
+@layer components {
+  html:has(.film) {
+    /* The film damps its own progress: native smooth scrolling would lag it twice. */
+    scroll-behavior: auto;
+  }
+
+  .film {
+    position: relative;
+    height: calc(var(--film-vh, 14) * 100lvh);
+    background: #0d0c0b;
+  }
+
+  .beat {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--mid, 0) * (100% - 100lvh));
+    height: 1px;
+  }
+
+  .beat__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .beat__title {
+    margin: 0;
+  }
+
+  /* Beat 1's one visible word: his name, small, top left (it fades as the camera dives). */
+  .film-name {
+    position: fixed;
+    top: max(1rem, env(safe-area-inset-top, 0px));
+    left: max(1.125rem, env(safe-area-inset-left, 0px));
+    z-index: 10;
+    font: 500 11px/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    color: #9a9286;
+    pointer-events: none;
+  }
+
+  /* Holding a finger on the film is an interaction (beat 4's disarm), never a text selection or a callout. */
+  html[data-stage="ready"] .film {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /*
+   * Beat 3's HUD (spec §8e item 3, in ink §8i; BuildHud.tsx, hud.ts): ink labels on washi chips with a
+   * brushed underline, an ink dot on the piece with a vermilion heart and a brush leader out to the label,
+   * and the page's size along its top edge. The scene
+   * places each one every frame (transform) and sets its strength (opacity) and --draw (the leader
+   * drawing in); a label flips to the side with room (data-side). Shown only while the film draws.
+   */
+  .film-hud {
+    --hud-ink: #15110e;
+    --washi-chip: rgb(246 240 228 / 0.92);
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: 3;
+    display: none;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+  }
+
+  html[data-stage="ready"] .film-hud {
+    display: block;
+  }
+
+  .film-hud__label,
+  .film-hud__size {
+    position: absolute;
+    top: 0;
+    left: 0;
+    color: var(--hud-ink);
+    font: 500 11px/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    will-change: transform, opacity;
+  }
+
+  .film-hud__dot {
+    position: absolute;
+    left: -3.5px;
+    top: -3.5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid var(--hud-ink);
+    background: #c23a1f;
+    /* washi inside and out: the sumi ring reads on a dark site as on a light one */
+    box-shadow:
+      0 0 0 2px var(--washi-chip),
+      inset 0 0 0 0.5px var(--washi-chip);
+  }
+
+  .film-hud__leader {
+    /* a thin washi halo under the sumi line: it stays visible where it crosses a dark site (review 5c, m8). On the
+     * <svg> itself, not its path: every engine paints a CSS filter on the element (halo.spec checks pixels in WebKit). */
+    filter: drop-shadow(0 0 1px var(--washi-chip)) drop-shadow(0 0 0.5px var(--washi-chip));
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 58px;
+    height: 16px;
+    overflow: visible;
+  }
+
+  .film-hud__leader path {
+    fill: none;
+    stroke: var(--hud-ink);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: calc(1 - var(--draw, 0));
+  }
+
+  .film-hud__text {
+    position: absolute;
+    left: 62px;
+    top: -14px;
+    translate: 0 -50%;
+    padding: 4px 6px 5px;
+    background:
+      linear-gradient(90deg, transparent 2%, rgb(21 17 14 / 0.9) 9%, rgb(21 17 14 / 0.75) 70%, transparent 98%) bottom 2px left 0 / 100% 2px no-repeat,
+      var(--washi-chip);
+    border-radius: 2px;
+  }
+
+  .film-hud__text:empty {
+    display: none;
+  }
+
+  .film-hud__label[data-side="left"] .film-hud__leader {
+    left: auto;
+    right: 0;
+    scale: -1 1;
+  }
+
+  .film-hud__label[data-side="left"] .film-hud__text {
+    left: auto;
+    right: 62px;
+  }
+
+  /* The size: a dimension line along the page's top edge, ticked at both ends, its number above. */
+  .film-hud__size {
+    transform-origin: 0 0;
+  }
+
+  .film-hud__rule {
+    position: absolute;
+    left: 0;
+    top: -12px;
+    width: var(--len, 0);
+    height: 1px;
+    background: var(--hud-ink);
+    box-shadow: 0 0 0 1px var(--washi-chip);
+    transform-origin: 0 50%;
+    scale: var(--draw, 0) 1;
+    opacity: 0.8;
+  }
+
+  .film-hud__rule::before,
+  .film-hud__rule::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 1px;
+    height: 9px;
+    background: var(--hud-ink);
+  }
+
+  .film-hud__rule::before {
+    left: 0;
+  }
+
+  .film-hud__rule::after {
+    right: 0;
+  }
+
+  .film-hud__size .film-hud__text {
+    left: calc(var(--len, 0) / 2);
+    top: -12px;
+    translate: -50% -115%;
+  }
+
+  /*
+   * The scroll cue (Task 6d, item 6; impeccable F2: it was a 1 px line at 0.45 alpha): a brushed downward stroke in
+   * washi under the hanging scroll, wordless, breathing gently (not under reduced motion: the calm page hides it).
+   * Fixed and small: never the largest paint, never a shift. Task 8: just under the roller (it was drawn over it), in
+   * the scene's units as the canvas is laid out (top-anchored, 100lvh): ink/opening.ts wallCss, kept in step by a test.
+   */
+  /*
+   * The cue sits under the roller (the scroll is laid out in the large viewport, lvh). When what shows is shorter (a
+   * phone's toolbar showing at first load: --view-visible, the small viewport) and has no room for it there, it rises
+   * to the visible bottom, never onto the roller: at most to just above it, on the mount's bottom silk (a portrait phone
+   * has no room beside the knobs). The step: 0 while it fits under the roller, 10000px as soon as it does not.
+   */
+  .film-cue {
+    --cue-under: calc(50lvh + var(--wall-unit) * 1.511);
+    --cue-above: calc(50lvh + var(--wall-unit) * 1.162);
+    --cue-room: calc(var(--view-visible) - env(safe-area-inset-bottom, 0px) - var(--wall-unit) * 0.2);
+    position: fixed;
+    left: 50%;
+    top: min(var(--cue-under), var(--cue-room), calc(var(--cue-above) + 10000px - clamp(0px, (var(--cue-under) - var(--cue-room)) * 1000, 10000px)));
+    z-index: 2;
+    width: calc(var(--wall-unit) * 0.2 * 5 / 7);
+    height: calc(var(--wall-unit) * 0.2);
+    translate: -50% 0;
+    color: rgb(242 233 213 / 0.86);
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
+    pointer-events: none;
+  }
+
+  .film-cue svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .film-cue svg {
+      animation: film-cue 2.6s ease-in-out infinite;
+    }
+  }
+
+  @keyframes film-cue {
+    0%,
+    100% {
+      opacity: 0.62;
+      translate: 0 -3px;
+    }
+    50% {
+      opacity: 1;
+      translate: 0 4px;
+    }
+  }
+
+  /*
+   * The real-time canvas (spec §8i): the film from its first picture, the hanging scroll on its wall.
+   * Until the scene's chunk runs, the wall is drawn here (the scroll's wall shader, ink/opening.ts wallCss: a warm
+   * pool of light falling from just above the scroll's top, in the scene's units, the view centred on the scroll's
+   * frame), so the loader's ground shows at once. --wall-unit is the root's: the cue is laid out in it too.
+   */
+  :root {
+    --wall-unit: min(28.72lvh, 61.7vw);
+    /* what shows of the viewport at first load (a phone's toolbar showing): the cue keeps inside it */
+    --view-visible: 100svh;
+  }
+
+  .film-canvas {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: 1;
+    pointer-events: none;
+    visibility: hidden;
+    background: radial-gradient(
+        calc(var(--wall-unit) * 3.01) calc(var(--wall-unit) * 5.21) at 50% calc(50% - var(--wall-unit) * 1.54),
+        rgb(90 70 52) 0%,
+        rgb(77 60 45) 25%,
+        rgb(53 42 32) 50%,
+        rgb(37 30 23) 75%,
+        rgb(31 25 21) 100%
+      ),
+      rgb(30 24 20);
+  }
+
+  html[data-stage="pending"] .film-canvas {
+    visibility: visible;
+  }
+
+  /* "↑" and Home: the veil the jump back to the film's start happens under (Film.tsx toStart), the scroll wall's colour */
+  .film-rewind {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    pointer-events: none;
+    background: rgb(30 24 20);
+    opacity: 0;
+  }
+
+  .film-canvas[data-shown] {
+    visibility: visible;
+  }
+
+  .film-fps {
+    position: fixed;
+    top: 0.625rem;
+    right: 0.625rem;
+    z-index: 40;
+    font: 500 11px/1 ui-monospace, monospace;
+    color: #7fb0ff;
+    pointer-events: none;
+  }
+
+  /*
+   * The floating WhatsApp pill stays out of the film (chrome.ts shows it from the contacto beat on,
+   * with `data-shown`). Hidden, it leaves the tab order; the static tier and a failure always show it.
+   */
+  /* (Task 6c fix round 1, I5: never taken out of the render tree while the film plays: it stays a composited layer at
+   * opacity 0 (chrome.ts fades it, inert while hidden), so showing it is a compositor change, never a first raster of
+   * the pill and its shadow mid-motion; pointer-free while hidden) */
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock] {
+    will-change: opacity;
+    /* (Task 8, point 5: it shows as the arrival completes, a step in the frame: the fade is the compositor's, in over
+     * ~200 ms, out over ~100 ms as the camera leaves its rest) */
+    transition: opacity 100ms var(--ease-out);
+  }
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock][data-shown] {
+    /* (once the bar's stroke is down: Task 9) */
+    transition: opacity 200ms var(--ease-out) var(--chrome-after-bar, 0ms);
+  }
+  /* Before the film's script runs (JavaScript on, no stage yet: FirstPaint.tsx), the pill and the hub bar are not
+   * shown and not in the tab order: they are the film's, and its script places them (Task 6d, item 2, N1: the pill
+   * showed over the opening until hydration, the bar's links were tabbable). Without JavaScript, or on the calm page,
+   * this never applies. */
+  html[data-js]:has(.film):not([data-stage]) :is([data-dock], .hub-bar) {
+    visibility: hidden;
+  }
+
+  /* While the world loads (the hanging scroll is the loader) the page holds at the top: a scroll then moved nothing on
+   * screen and cut hard, at ready, to wherever it had got to (Task 6d, item 14). A deep link still lands (a programmatic
+   * scroll); a failure or ready lets go. The gutter stays, so nothing shifts. */
+  html[data-stage="pending"]:has(.film) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]),
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) [data-dock]:not([data-shown]) * {
+    pointer-events: none;
+  }
+
+  /*
+   * Beat 4's explore cue (owner, 2026-12-01): the page itself is the way in. The client's name,
+   * tiny, top left (where his own name sat in beat 1); a small label under the page, "Toca para
+   * explorar" on touch and "Clic" with a mouse. Its strength is --explore (chrome.ts, a function
+   * of p); `data-shown` from half of it. The keyboard path (a real button and the case link)
+   * stays visually hidden until focused.
+   */
+  .film-explore {
+    --explore: 0;
+  }
+
+  .film-explore__name,
+  .film-explore__label {
+    position: fixed;
+    z-index: 10;
+    margin: 0;
+    font: 500 11px/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: var(--explore);
+    pointer-events: none;
+  }
+
+  .film-explore__name {
+    top: max(1rem, env(safe-area-inset-top, 0px));
+    left: max(1.125rem, env(safe-area-inset-left, 0px));
+    color: #15110e;
+    padding: 4px 6px;
+    background: rgb(246 240 228 / 0.92);
+    border-radius: 2px;
+  }
+
+  .film-explore__label {
+    left: 50%;
+    bottom: max(1.75rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem));
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    translate: -50% 0;
+    padding: 6px 10px 8px;
+    color: #15110e;
+    white-space: nowrap;
+    /* an ink-wash chip with a brushed underline (the "Toca para explorar" border in ink) */
+    background:
+      linear-gradient(90deg, transparent 3%, rgb(21 17 14 / 0.85) 10%, rgb(21 17 14 / 0.7) 72%, transparent 97%) bottom 3px left 0 / 100% 2px no-repeat,
+      rgb(246 240 228 / 0.94);
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgb(21 17 14 / 0.25), 0 2px 10px rgb(21 17 14 / 0.18);
+  }
+
+  /* A small warm dot that breathes with the outline. */
+  .film-explore__label::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #c23a1f;
+    box-shadow: 0 0 0 2px rgb(194 58 31 / 0.25);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .film-explore__label::before {
+      animation: explore-breathe 3s ease-in-out infinite;
+    }
+  }
+
+  @keyframes explore-breathe {
+    50% {
+      opacity: 0.45;
+      scale: 0.8;
+    }
+  }
+
+  .film-explore__mouse {
+    display: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .film-explore__touch {
+      display: none;
+    }
+    .film-explore__mouse {
+      display: inline;
+    }
+  }
+
+  /* The page under the mouse is a link to the real site. */
+  html[data-explore],
+  html[data-explore] body {
+    cursor: pointer;
+  }
+
+  .film-explore__keys {
+    position: fixed;
+    left: 50%;
+    bottom: max(0.75rem, calc(env(safe-area-inset-bottom, 0px) + 0.25rem));
+    z-index: 11;
+    display: flex;
+    gap: 0.375rem;
+    translate: -50% 0;
+  }
+
+  .film-explore__key {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 999px;
+    background: rgb(10 9 16 / 0.85);
+    box-shadow: inset 0 0 0 1px var(--chrome-line);
+    color: var(--paper);
+    font: 600 0.8125rem/1 var(--ff-text), system-ui, sans-serif;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  /*
+   * Visually hidden until focused, still read: the keyboard's way into the explorable page and to every
+   * stall on the plaza. One rule for every such key (the calm page shows them all, below).
+   */
+  :is(.film-explore__key, .hub-list__key):not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The real site is open over the film: its cue steps aside. */
+  html[data-live] .film-explore {
+    visibility: hidden;
+  }
+
+  /*
+   * The live site (LiveSite.tsx, spec §8d; owner, 2026-12-01, Igloo style). On a tablet or a
+   * desktop, a near full screen panel (livePlacement.ts: min(94vw, 1600px) × 90vh, --live-*) over
+   * the blurred film, rounded, with a soft shadow; the site lays out at the panel's size, in its own
+   * responsive layout. On a phone it is the whole screen: a compact bar, then the site. Cerrar sits
+   * at the top right in both.
+   */
+  .live {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--paper);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .live::backdrop {
+    background: rgb(3 5 11 / 0.35);
+  }
+
+  .live[data-mode="full"]::backdrop {
+    background: transparent;
+  }
+
+  .live__frame {
+    position: absolute;
+    left: var(--live-x);
+    top: var(--live-y);
+    width: var(--live-w);
+    height: var(--live-h);
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #0e0a15;
+    box-shadow:
+      0 0 0 1px rgb(255 228 196 / 0.08),
+      0 30px 80px -20px rgb(0 0 0 / 0.7),
+      0 12px 30px -12px rgb(0 0 0 / 0.5);
+  }
+
+  .live__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.5rem 0.625rem 0.5rem 1rem;
+    border-bottom: 1px solid var(--chrome-line);
+  }
+
+  /*
+   * The bar's two actions, icons only (owner, 2026-12-01): ✕ closes, ↗ opens the site in a new tab.
+   * A white icon on a translucent dark disc reads over any client site, and looks the same in every
+   * state (open, hover, touch): no border, no brackets. 44 px to hit. The focus ring shows only for
+   * the keyboard: after a tap or a click open, Cerrar takes the focus without one (`data-pointer`,
+   * LiveSite.tsx) until a key is pressed.
+   */
+  .live__icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(10 8 14 / 0.62);
+    color: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .live__icon--tab {
+    margin-left: auto;
+  }
+
+  .live__icon:focus-visible {
+    outline-offset: 2px;
+    border-radius: 50%;
+  }
+
+  .live[data-pointer] .live__icon:focus-visible {
+    outline: none;
+  }
+
+  .live__name,
+  .live__loading {
+    font: 500 11px/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #b3aa9d;
+    white-space: nowrap;
+  }
+
+  .live__loading:empty {
+    display: none;
+  }
+
+  .live__screen {
+    position: relative;
+    overflow: hidden;
+    background: #0e0a15;
+  }
+
+  /* The site at the panel's own size: its real responsive layout, no scaling. */
+  .live__site {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    opacity: 0;
+  }
+
+  .live__screen[data-loaded] .live__site {
+    opacity: 1;
+  }
+
+  /* The panel arrives out of the film's blur (LiveSite.tsx, liveTransition.ts); the dim fades with it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .live[open]::backdrop {
+      animation: live-dim 420ms var(--ease-out) 300ms backwards;
+    }
+    .live__site {
+      transition: opacity 280ms var(--ease-out);
+    }
+  }
+
+  @keyframes live-dim {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Full screen (a phone, upright or on its side): clear of the notch and the home bar on every side. */
+  .live[data-mode="full"] .live__frame {
+    inset: 0;
+    width: auto;
+    height: auto;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .live[data-mode="full"] .live__bar {
+    gap: 0.5rem;
+    padding: max(0.25rem, env(safe-area-inset-top, 0px)) 0.375rem 0.25rem 0.875rem;
+  }
+
+  /* A phone's bar: the name, then the two icons; the loading note makes room. */
+  @media (max-width: 30rem) {
+    .live[data-mode="full"] .live__loading {
+      display: none;
+    }
+  }
+
+  /* After the film: an opaque block over the canvas. */
+  .film-after {
+    position: relative;
+    z-index: 1;
+    background: #0e0a15;
+    padding: 6rem var(--gutter) 4rem;
+    color: var(--paper);
+  }
+
+  .film-after__statement {
+    font-size: clamp(2.25rem, 7vw, 4rem);
+    letter-spacing: -0.03em;
+  }
+
+  .film-after__statement em {
+    font-style: normal;
+    color: var(--glow);
+  }
+
+  footer {
+    z-index: 1;
+  }
+}
+
+/*
+ * The hub (spec §8f/§8g): the plaza is where the scroll ends, and while the film plays it is the end
+ * of the page. Its HTML parts: the keyboard's list of stalls (visually hidden until focused), the
+ * overlay the scene places over the plaza (hubOverlay.ts: the dark stall's breathing cue, the hover
+ * outline and name), and the compact footer bar. None of it assumes a dark backdrop (the plaza will
+ * be daytime, spec §8g): strokes are doubled, dark under light, and every label sits on its own
+ * near-opaque chip, so it reads over a bright scene as well as a night one.
+ */
+@layer components {
+  .hub-list ul {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--hub-bar-h) + var(--dock-h) + 0.5rem);
+    z-index: 11;
+    display: flex;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    translate: -50% 0;
+  }
+
+  .hub-list__key {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 999px;
+    background: var(--hub-chip);
+    box-shadow: inset 0 0 0 1px var(--chrome-line);
+    color: var(--hub-chip-ink);
+    font: 600 0.8125rem/1 var(--ff-text), system-ui, sans-serif;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .hub-overlay {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: 4;
+    pointer-events: none;
+    /* (Task 6c fix round 1, I5: faded, never taken out of the render tree while the film plays; not a layer of its
+     * own, it covers the view: only its tag is) */
+    opacity: 0;
+    transition: opacity 200ms var(--ease-out);
+  }
+
+  .hub-overlay[data-shown] {
+    opacity: 1;
+  }
+
+  .hub-overlay__svg {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+  }
+
+  .hub-edge {
+    fill: none;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* Under every light stroke, a dark one: it reads on a bright plaza and on a night one. */
+  .hub-edge--under {
+    stroke: rgb(12 10 16 / 0.72);
+    stroke-width: 5;
+  }
+
+  .hub-edge--hover {
+    stroke: #fff4e6;
+    stroke-width: 2;
+  }
+
+  .hub-chip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem 0.4rem;
+    border-radius: 999px;
+    background: var(--hub-chip);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+    color: var(--hub-chip-ink);
+    font: 600 11px/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /*
+   * The woken stall's name (Task 5e): a paper tag over its front, the name in sumi with a vermilion brush
+   * underline, bigger than a chip. Placed (and kept inside the view) by hubOverlay.ts.
+   */
+  .hub-name {
+    transform: translate(-50%, calc(-100% - 0.6rem));
+    /* (Task 6c, motion audit 10) it grows from the stall it names (its anchor, the box's 0 0 before the transform),
+     * in 160 ms; it leaves in 100 ms (quicker than it came), its text kept while it fades */
+    transform-origin: 0 0;
+    opacity: 0;
+    scale: 0.96;
+    /* (a small layer of its own, kept rastered while hidden: fix round 1, I5) */
+    will-change: opacity, scale;
+    transition:
+      opacity 100ms var(--ease-out),
+      scale 100ms var(--ease-out);
+    padding: 0.6rem 1.05rem 0.95rem;
+    border-radius: 3px;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.2C18 2.6 52 2.2 84 3.1 101 3.6 112 4.4 119 5.6 111 6.4 98 6.7 82 7 50 7.6 21 8.3 3 8.9 0.4 8.4 0 6.6 1 5.2Z' fill='%23b8301b'/%3E%3C/svg%3E")
+        no-repeat center bottom 0.42rem / calc(100% - 1.7rem) 0.34rem,
+      #f3ead8;
+    box-shadow:
+      0 0 0 1px rgb(60 44 28 / 0.18),
+      0 6px 18px rgb(28 20 12 / 0.24);
+    color: #15110e;
+    font: 700 15px/1 var(--ff-text), system-ui, sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: none;
+  }
+
+  /* The plaza's one-time touch hint (plazaHint.ts): a paper tag in the stall tags' style, above the bar, centred; it
+   * takes no pointer and fades in and out. Hidden: unseen and empty, but in the accessibility tree, so the live
+   * region is there before its words arrive and their polite announcement is heard (Task 6d fix round 1, I2). */
+  .plaza-hint {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--hub-bar-h) + var(--dock-h) + 1.25rem);
+    z-index: 5;
+    /* (its own width, not what is left right of the centre: it wrapped onto three lines on a phone) */
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--gutter));
+    margin: 0;
+    padding: 0.6rem 1.05rem 0.95rem;
+    border-radius: 3px;
+    background:
+      var(--calm-brush, none) no-repeat center bottom 0.42rem / calc(100% - 1.7rem) 0.34rem,
+      #f3ead8;
+    box-shadow:
+      0 0 0 1px rgb(60 44 28 / 0.18),
+      0 6px 18px rgb(28 20 12 / 0.24);
+    color: #15110e;
+    font: 700 15px/1.25 var(--ff-text), system-ui, sans-serif;
+    text-align: center;
+    translate: -50% 0.5rem;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 220ms var(--ease-out),
+      translate 220ms var(--ease-out);
+  }
+  .plaza-hint[data-shown] {
+    opacity: 1;
+    translate: -50% 0;
+    /* (once the bar's stroke is down: Task 9) */
+    transition-delay: var(--chrome-after-bar, 0ms);
+  }
+
+  .hub-name[data-shown] {
+    opacity: 1;
+    scale: 1;
+    transition:
+      opacity 160ms var(--ease-out),
+      scale 160ms var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hub-name,
+    .hub-name[data-shown] {
+      scale: none;
+    }
+  }
+
+  /* The plaza's compact footer bar: shown with the hub (chrome.ts), the pill above it. */
+  .hub-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: calc(var(--z-dock) - 1);
+    /* (Task 6c fix round 1, I5: a composited layer, unseen while hidden (--chrome-unseen, not 0: the compositor
+     * skips rastering an opacity-0 layer), inert (chrome.ts), never out of the render tree: going live is a
+     * compositor change, with no first raster mid-motion) */
+    opacity: var(--chrome-unseen);
+    /* (the band takes the pointer once shown, .hub-bar__ink; the bar's own box, which runs up over the band's
+     * brushed edge, never does) */
+    pointer-events: none;
+    /* (Task 6d: unseen, it also waits just below the view, so its words are never the page's largest paint: at
+     * opacity 0.002 they counted, and took the LCP from the name. Still rastered there, so going live is still only
+     * a compositor change; it moves into place at once.) */
+    translate: 0 calc(100% + 1rem);
+    will-change: opacity, translate;
+    /* (the brush's head runs past the right edge as it lifts off: never a horizontal overflow) */
+    overflow-x: clip;
+    /* Leaving (Task 9): the ink dries away in ~150 ms, no brush in reverse; then it moves off. */
+    transition:
+      opacity 150ms var(--ease-out),
+      translate 0s linear 150ms;
+  }
+
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
+    opacity: 1;
+    translate: 0 0;
+    /* (in at once: the brush lays the band, below) */
+    transition:
+      opacity 40ms linear,
+      translate 0s;
+  }
+
+  /*
+   * The band is painted in (owner, Task 9: "como si un pincel pusiera esa línea con tinta"): one stroke from the left
+   * edge to the right in --bar-stroke, quick to start and settling at the end like a hand. Compositor only: the wipe
+   * is a clip (overflow) on a layer that slides in from the left while the band inside it slides the other way by
+   * the same amount, so the band and its words stand still as the clip uncovers them; the brush's head (its ragged,
+   * dry bristle front) rides the clip's edge, and lifts off once the band is laid. Nothing re-rasterises per frame:
+   * three translations and one opacity on layers rastered while unseen. Only on the live film (the calm page, no
+   * JavaScript: the band is simply there).
+   */
+  .hub-bar__wipe {
+    overflow: clip;
+    /* (room above the band for its brushed top edge, inside the clip; out of the bar's own height, which stays the
+     * band's: --hub-bar-h) */
+    margin-top: calc(-1 * var(--bar-edge));
+    padding-top: var(--bar-edge);
+    will-change: translate;
+  }
+
+  .hub-bar__ink {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    min-height: var(--hub-bar-h);
+    padding: 0.375rem max(0.75rem, env(safe-area-inset-right, 0px)) max(0.375rem, env(safe-area-inset-bottom, 0px)) max(0.75rem, env(safe-area-inset-left, 0px));
+    /* A sumi band that looks brushed (the owner, 2026-12-09: "que también tenga textura de pincel, que se note que
+     * se pinta"): over the ink, the streaks the bristles leave along the stroke, paper showing through where they ran
+     * dry (mostly at the band's top and foot, more toward the stroke's end; the middle, under the words, stays
+     * loaded); the ink denser where the stroke starts, where the loaded brush pressed (Task 9). One static layer:
+     * rastered once while unseen, like the rest of the band. The marks are generated, seeded:
+     * scripts/generate-bar-brush.py. */
+    background:
+      /* brush:streaks */ url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 64' preserveAspectRatio='none'%3E%3Cpath d='M990.2 55.9q45.7 -1 152.4 0q-106.6 0.7 -152.4 0Z' fill='%23efe6d2' fill-opacity='0.25'/%3E%3Cpath d='M1131.4 5.8q28 -0.9 93.2 0q-65.2 0.6 -93.2 0Z' fill='%23efe6d2' fill-opacity='0.32'/%3E%3Cpath d='M1116.3 4.9q49.6 -1.1 165.4 0q-115.8 0.8 -165.4 0Z' fill='%23efe6d2' fill-opacity='0.35'/%3E%3Cpath d='M625.9 9.7q34.4 -0.9 114.5 0q-80.2 0.6 -114.5 0Z' fill='%23efe6d2' fill-opacity='0.20'/%3E%3Cpath d='M740.9 10.4q36.9 -1.2 122.8 0q-86 0.8 -122.8 0Z' fill='%23efe6d2' fill-opacity='0.19'/%3E%3Cpath d='M319.9 6.9q57.4 -1.3 191.4 0q-134 0.9 -191.4 0Z' fill='%23efe6d2' fill-opacity='0.22'/%3E%3Cpath d='M863.4 60.6q74.4 -1.1 247.9 0q-173.5 0.8 -247.9 0Z' fill='%23efe6d2' fill-opacity='0.36'/%3E%3Cpath d='M960.1 8.3q27.5 -1.4 91.7 0q-64.2 1 -91.7 0Z' fill='%23efe6d2' fill-opacity='0.25'/%3E%3Cpath d='M233.5 2.3q50.7 -0.5 169 0q-118.3 0.4 -169 0Z' fill='%23efe6d2' fill-opacity='0.29'/%3E%3Cpath d='M788.1 5.7q62.8 -1.4 209.3 0q-146.5 1 -209.3 0Z' fill='%23efe6d2' fill-opacity='0.29'/%3E%3Cpath d='M951 55.7q85.1 -1.5 283.7 0q-198.6 1 -283.7 0Z' fill='%23efe6d2' fill-opacity='0.25'/%3E%3Cpath d='M321.5 63q44.7 -1.5 149.1 0q-104.4 1 -149.1 0Z' fill='%23efe6d2' fill-opacity='0.33'/%3E%3Cpath d='M1071.9 12.1q31 -0.6 103.5 0q-72.4 0.4 -103.5 0Z' fill='%23efe6d2' fill-opacity='0.18'/%3E%3Cpath d='M1008.9 48.6q47.6 -0.5 158.7 0q-111.1 0.4 -158.7 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M917.4 8.4q109.1 -1 363.7 0q-254.6 0.7 -363.7 0Z' fill='%23efe6d2' fill-opacity='0.26'/%3E%3Cpath d='M618.3 2.8q40.1 -0.5 133.8 0q-93.7 0.3 -133.8 0Z' fill='%23efe6d2' fill-opacity='0.33'/%3E%3Cpath d='M234.8 6.8q28.8 -0.6 96.1 0q-67.3 0.4 -96.1 0Z' fill='%23efe6d2' fill-opacity='0.21'/%3E%3Cpath d='M1022.4 10.3q37.4 -1.1 124.6 0q-87.2 0.8 -124.6 0Z' fill='%23efe6d2' fill-opacity='0.21'/%3E%3Cpath d='M465.1 23.5q54.7 -0.5 182.2 0q-127.5 0.4 -182.2 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M394.8 58.5q83.8 -1.3 279.3 0q-195.5 0.9 -279.3 0Z' fill='%23efe6d2' fill-opacity='0.26'/%3E%3Cpath d='M337.9 4.6q103.1 -0.8 343.6 0q-240.6 0.5 -343.6 0Z' fill='%23efe6d2' fill-opacity='0.27'/%3E%3Cpath d='M497.7 57q66 -1.4 220 0q-154 1 -220 0Z' fill='%23efe6d2' fill-opacity='0.23'/%3E%3Cpath d='M233.5 56.4q51.1 -0.9 170.2 0q-119.2 0.7 -170.2 0Z' fill='%23efe6d2' fill-opacity='0.20'/%3E%3Cpath d='M365.9 63.4q108.2 -1.4 360.8 0q-252.6 1 -360.8 0Z' fill='%23efe6d2' fill-opacity='0.36'/%3E%3Cpath d='M256.8 3.4q106.4 -0.6 354.8 0q-248.4 0.4 -354.8 0Z' fill='%23efe6d2' fill-opacity='0.28'/%3E%3Cpath d='M308.1 59.4q21 -1.1 70 0q-49 0.8 -70 0Z' fill='%23efe6d2' fill-opacity='0.25'/%3E%3Cpath d='M1071.7 7.4q62.5 -0.8 208.4 0q-145.9 0.5 -208.4 0Z' fill='%23efe6d2' fill-opacity='0.29'/%3E%3Cpath d='M492 4.3q29.2 -1.2 97.5 0q-68.2 0.8 -97.5 0Z' fill='%23efe6d2' fill-opacity='0.28'/%3E%3Cpath d='M181.2 60.2q42 -1.4 140.1 0q-98.1 1 -140.1 0Z' fill='%23efe6d2' fill-opacity='0.26'/%3E%3Cpath d='M975.9 5.2q40 -0.7 133.2 0q-93.3 0.5 -133.2 0Z' fill='%23efe6d2' fill-opacity='0.32'/%3E%3Cpath d='M466.7 54.9q55.6 -0.8 185.3 0q-129.7 0.5 -185.3 0Z' fill='%23efe6d2' fill-opacity='0.19'/%3E%3Cpath d='M804.4 60.4q112.1 -0.5 373.7 0q-261.6 0.4 -373.7 0Z' fill='%23efe6d2' fill-opacity='0.35'/%3E%3Cpath d='M873 12.8q91 -0.7 303.3 0q-212.3 0.5 -303.3 0Z' fill='%23efe6d2' fill-opacity='0.15'/%3E%3Cpath d='M958.4 4q90 -0.8 300.2 0q-210.1 0.6 -300.2 0Z' fill='%23efe6d2' fill-opacity='0.36'/%3E%3Cpath d='M453.3 60.4q28.2 -1.3 94 0q-65.8 0.9 -94 0Z' fill='%23efe6d2' fill-opacity='0.29'/%3E%3Cpath d='M886 61.2q53.1 -1.1 176.9 0q-123.9 0.8 -176.9 0Z' fill='%23efe6d2' fill-opacity='0.37'/%3E%3Cpath d='M136.7 11.8q84.9 -0.8 282.9 0q-198 0.6 -282.9 0Z' fill='%23efe6d2' fill-opacity='0.13'/%3E%3Cpath d='M328 43.1q15.7 -0.4 52.3 0q-36.6 0.3 -52.3 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M337.7 60q38.4 -0.9 127.9 0q-89.5 0.6 -127.9 0Z' fill='%23efe6d2' fill-opacity='0.27'/%3E%3Cpath d='M2.3 59q99 -0.7 329.8 0q-230.9 0.5 -329.8 0Z' fill='%23efe6d2' fill-opacity='0.23'/%3E%3Cpath d='M343 55.6q101.6 -0.7 338.6 0q-237 0.5 -338.6 0Z' fill='%23efe6d2' fill-opacity='0.20'/%3E%3Cpath d='M906.6 62q87 -0.7 289.9 0q-202.9 0.5 -289.9 0Z' fill='%23efe6d2' fill-opacity='0.40'/%3E%3Cpath d='M368.7 57.4q92.1 -1.2 307.1 0q-214.9 0.8 -307.1 0Z' fill='%23efe6d2' fill-opacity='0.23'/%3E%3Cpath d='M263.5 29.9q27.2 -0.5 90.7 0q-63.5 0.4 -90.7 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M777.1 56.5q24.6 -0.5 82 0q-57.4 0.4 -82 0Z' fill='%23efe6d2' fill-opacity='0.24'/%3E%3Cpath d='M814.1 18.9q28.5 -0.4 94.9 0q-66.4 0.2 -94.9 0Z' fill='%23efe6d2' fill-opacity='0.06'/%3E%3Cpath d='M260.7 26.1q35.7 -0.3 119.1 0q-83.4 0.2 -119.1 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M306.8 6.9q18.2 -1.5 60.8 0q-42.5 1 -60.8 0Z' fill='%23efe6d2' fill-opacity='0.21'/%3E%3Cpath d='M843.2 60q93.5 -1.1 311.8 0q-218.2 0.8 -311.8 0Z' fill='%23efe6d2' fill-opacity='0.35'/%3E%3Cpath d='M98.4 55.6q87.7 -1.2 292.4 0q-204.7 0.9 -292.4 0Z' fill='%23efe6d2' fill-opacity='0.17'/%3E%3Cpath d='M79.2 59.4q80.1 -0.5 267 0q-186.9 0.4 -267 0Z' fill='%23efe6d2' fill-opacity='0.24'/%3E%3Cpath d='M407.8 15.3q39 -0.6 130 0q-91 0.4 -130 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M315.8 9.6q50.2 -0.8 167.3 0q-117.1 0.6 -167.3 0Z' fill='%23efe6d2' fill-opacity='0.18'/%3E%3Cpath d='M468.8 54.4q45 -0.7 149.8 0q-104.9 0.5 -149.8 0Z' fill='%23efe6d2' fill-opacity='0.17'/%3E%3Cpath d='M288.7 5.4q42.8 -0.6 142.7 0q-99.9 0.4 -142.7 0Z' fill='%23efe6d2' fill-opacity='0.24'/%3E%3Cpath d='M336.3 59.9q60.9 -1.1 203 0q-142.1 0.8 -203 0Z' fill='%23efe6d2' fill-opacity='0.28'/%3E%3Cpath d='M163 48.8q57.5 -0.5 191.7 0q-134.2 0.4 -191.7 0Z' fill='%23efe6d2' fill-opacity='0.03'/%3E%3Cpath d='M417.3 6.8q48 -0.9 159.8 0q-111.9 0.6 -159.8 0Z' fill='%23efe6d2' fill-opacity='0.23'/%3E%3Cpath d='M18.2 58.2q58.8 -0.7 195.9 0q-137.1 0.5 -195.9 0Z' fill='%23efe6d2' fill-opacity='0.21'/%3E%3Cpath d='M238.3 20q30.9 -0.4 103.1 0q-72.2 0.3 -103.1 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M697.5 12.1q89 -0.7 296.6 0q-207.6 0.5 -296.6 0Z' fill='%23efe6d2' fill-opacity='0.16'/%3E%3Cpath d='M874.2 54.5q70 -0.7 233.2 0q-163.2 0.5 -233.2 0Z' fill='%23efe6d2' fill-opacity='0.21'/%3E%3Cpath d='M91.7 0.8q74.7 -1.5 248.9 0q-174.2 1 -248.9 0Z' fill='%23efe6d2' fill-opacity='0.30'/%3E%3Cpath d='M498.4 26.6q44.2 -0.4 147.3 0q-103.1 0.3 -147.3 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M1074.4 5.3q45.5 -1.2 151.8 0q-106.2 0.8 -151.8 0Z' fill='%23efe6d2' fill-opacity='0.33'/%3E%3Cpath d='M870.1 6.8q111.3 -1 370.9 0q-259.6 0.7 -370.9 0Z' fill='%23efe6d2' fill-opacity='0.29'/%3E%3Cpath d='M493.8 24.4q30.7 -0.4 102.3 0q-71.6 0.3 -102.3 0Z' fill='%23efe6d2' fill-opacity='0.06'/%3E%3Cpath d='M821.6 11.2q76.7 -1 255.7 0q-179 0.7 -255.7 0Z' fill='%23efe6d2' fill-opacity='0.19'/%3E%3Cpath d='M1089.3 15.9q31.6 -0.4 105.2 0q-73.6 0.3 -105.2 0Z' fill='%23efe6d2' fill-opacity='0.04'/%3E%3Cpath d='M986.4 52.3q40 -1.5 133.4 0q-93.4 1 -133.4 0Z' fill='%23efe6d2' fill-opacity='0.16'/%3E%3Cpath d='M59.5 63.2q50.7 -1.5 169 0q-118.3 1 -169 0Z' fill='%23efe6d2' fill-opacity='0.30'/%3E%3Cpath d='M477.7 4.4q64 -1.2 213.2 0q-149.2 0.8 -213.2 0Z' fill='%23efe6d2' fill-opacity='0.29'/%3E%3Cpath d='M465.8 5.1q54 -1.2 180.1 0q-126.1 0.8 -180.1 0Z' fill='%23efe6d2' fill-opacity='0.27'/%3E%3Cpath d='M394 34.3q58.5 -0.4 195.1 0q-136.5 0.3 -195.1 0Z' fill='%23efe6d2' fill-opacity='0.05'/%3E%3Cpath d='M774.6 32.5q68.1 -0.9 227 0q-158.9 0.6 -227 0Z' fill='%23000' fill-opacity='0.32'/%3E%3Cpath d='M653.9 57.2q130.3 -0.9 434.4 0q-304.1 0.6 -434.4 0Z' fill='%23000' fill-opacity='0.34'/%3E%3Cpath d='M650.9 30q66.8 -0.9 222.5 0q-155.8 0.6 -222.5 0Z' fill='%23000' fill-opacity='0.42'/%3E%3Cpath d='M645 22.8q55.5 -0.9 185.1 0q-129.5 0.6 -185.1 0Z' fill='%23000' fill-opacity='0.39'/%3E%3Cpath d='M-53 46.9q46.5 -0.9 155 0q-108.5 0.6 -155 0Z' fill='%23000' fill-opacity='0.43'/%3E%3Cpath d='M-136.9 7.4q128.8 -0.9 429.3 0q-300.5 0.6 -429.3 0Z' fill='%23000' fill-opacity='0.38'/%3E%3Cpath d='M372 18.1q111.5 -0.9 371.6 0q-260.2 0.6 -371.6 0Z' fill='%23000' fill-opacity='0.28'/%3E%3Cpath d='M918 46.9q115.9 -0.9 386.3 0q-270.4 0.6 -386.3 0Z' fill='%23000' fill-opacity='0.45'/%3E%3Cpath d='M1091.1 52.9q43.5 -0.9 144.9 0q-101.4 0.6 -144.9 0Z' fill='%23000' fill-opacity='0.32'/%3E%3Cpath d='M-60.6 27.8q124 -0.9 413.5 0q-289.4 0.6 -413.5 0Z' fill='%23000' fill-opacity='0.42'/%3E%3Cpath d='M601.7 22.5q47.7 -0.9 158.8 0q-111.2 0.6 -158.8 0Z' fill='%23000' fill-opacity='0.38'/%3E%3Cpath d='M303.3 27.6q45.4 -0.9 151.2 0q-105.9 0.6 -151.2 0Z' fill='%23000' fill-opacity='0.42'/%3E%3Cpath d='M39.4 15.6q85.7 -0.9 285.7 0q-200 0.6 -285.7 0Z' fill='%23000' fill-opacity='0.28'/%3E%3Cpath d='M311 53.5q91.6 -0.9 305.2 0q-213.6 0.6 -305.2 0Z' fill='%23000' fill-opacity='0.25'/%3E%3Cpath d='M397.4 43.2q129.3 -0.9 431 0q-301.7 0.6 -431 0Z' fill='%23000' fill-opacity='0.38'/%3E%3Cpath d='M1028.2 45.6q95.9 -0.9 319.7 0q-223.8 0.6 -319.7 0Z' fill='%23000' fill-opacity='0.40'/%3E%3C/svg%3E") no-repeat 0 0 / 100% 100%,
+      radial-gradient(4.5rem 120% at 0 55%, #0a0806, transparent),
+      linear-gradient(90deg, #0d0a08, #15110e 9rem);
+    background-color: #15110e;
+    color: var(--hub-chip-ink);
+    font: 600 0.8125rem/1 var(--ff-text), system-ui, sans-serif;
+    will-change: translate;
+  }
+
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown]:not([data-aside]) .hub-bar__ink {
+    pointer-events: auto;
+  }
+
+  /* the band's top edge, as a dry stroke leaves it: long flat runs at different heights, nicks where the paper shows
+   * between two bristles, and the outer bristles' slivers above (part of the band's one layer) */
+  .hub-bar__ink::before {
+    content: "";
+    position: absolute;
+    inset: calc(1px - var(--bar-edge)) 0 auto;
+    height: var(--bar-edge);
+    background: /* brush:edge */ url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 16' preserveAspectRatio='none'%3E%3Cpath d='M0 16V10.7Q0 10.7 42 11.5Q83.9 12.3 122 11.6Q160.1 10.9 203.2 10.4Q246.3 9.8 286.2 10.6Q326.2 11.3 377.7 10.4Q429.3 9.5 460.7 9.5Q492.1 9.5 544.3 10.5Q596.5 11.6 617.2 12Q638 12.5 696.5 12Q755.1 11.4 799.3 10.6Q843.5 9.7 863.2 10.4Q882.8 11 904.2 10.4Q925.7 9.8 954.6 9.6Q983.5 9.3 1021.5 10Q1059.5 10.7 1113.1 10.8Q1166.6 11 1183.3 10.9L1200 10.7V16Z' fill='%2315110e'/%3E%3Cpath d='M1162.5 6.2q32.8 -1.4 109.2 0q-76.4 1 -109.2 0Z' fill='%2315110e' fill-opacity='0.64'/%3E%3Cpath d='M214.7 3.9q30.1 -0.7 100.2 0q-70.1 0.5 -100.2 0Z' fill='%2315110e' fill-opacity='0.50'/%3E%3Cpath d='M943.3 11.7q51.9 -1.2 173 0q-121.1 0.8 -173 0Z' fill='%2315110e' fill-opacity='0.94'/%3E%3Cpath d='M219.7 2.2q12.2 -1 40.7 0q-28.5 0.7 -40.7 0Z' fill='%2315110e' fill-opacity='0.39'/%3E%3Cpath d='M-4.4 9q45 -1.2 150 0q-105 0.9 -150 0Z' fill='%2315110e' fill-opacity='0.77'/%3E%3Cpath d='M360 4.4q19.4 -1.2 64.7 0q-45.3 0.9 -64.7 0Z' fill='%2315110e' fill-opacity='0.55'/%3E%3Cpath d='M57.6 4.5q28.6 -0.5 95.3 0q-66.7 0.4 -95.3 0Z' fill='%2315110e' fill-opacity='0.56'/%3E%3Cpath d='M460.8 4q44.4 -0.6 148 0q-103.6 0.4 -148 0Z' fill='%2315110e' fill-opacity='0.53'/%3E%3Cpath d='M38.2 4.9q51.8 -0.8 172.5 0q-120.8 0.6 -172.5 0Z' fill='%2315110e' fill-opacity='0.59'/%3E%3Cpath d='M821.1 10.5q93.1 -1 310.2 0q-217.2 0.7 -310.2 0Z' fill='%2315110e' fill-opacity='0.90'/%3E%3Cpath d='M985.1 2.8q32.6 -0.9 108.7 0q-76.1 0.6 -108.7 0Z' fill='%2315110e' fill-opacity='0.46'/%3E%3Cpath d='M238.3 11.8q37.2 -1.6 124 0q-86.8 1.1 -124 0Z' fill='%2315110e' fill-opacity='0.93'/%3E%3Cpath d='M50.6 9.6q24.7 -1.3 82.3 0q-57.6 0.9 -82.3 0Z' fill='%2315110e' fill-opacity='0.85'/%3E%3Cpath d='M462.6 10.6q47.7 -1.8 158.8 0q-111.2 1.2 -158.8 0Z' fill='%2315110e' fill-opacity='0.89'/%3E%3Cpath d='M79.8 8.4q76.1 -0.7 253.7 0q-177.6 0.5 -253.7 0Z' fill='%2315110e' fill-opacity='0.76'/%3E%3Cpath d='M173.9 3q24.8 -0.9 82.8 0q-58 0.6 -82.8 0Z' fill='%2315110e' fill-opacity='0.44'/%3E%3Cpath d='M980.1 1.9q56.3 -0.8 187.7 0q-131.4 0.5 -187.7 0Z' fill='%2315110e' fill-opacity='0.41'/%3E%3Cpath d='M1138.2 8.6q21.3 -0.9 71 0q-49.7 0.6 -71 0Z' fill='%2315110e' fill-opacity='0.80'/%3E%3Cpath d='M614 5.4q63.3 -0.8 211.1 0q-147.8 0.5 -211.1 0Z' fill='%2315110e' fill-opacity='0.61'/%3E%3Cpath d='M220.5 11.2q25.6 -1.3 85.4 0q-59.8 0.9 -85.4 0Z' fill='%2315110e' fill-opacity='0.91'/%3E%3Cpath d='M1071 3.7q27.9 -0.6 93.1 0q-65.1 0.4 -93.1 0Z' fill='%2315110e' fill-opacity='0.49'/%3E%3Cpath d='M-37.9 11.4q55.7 -0.9 185.8 0q-130 0.6 -185.8 0Z' fill='%2315110e' fill-opacity='0.95'/%3E%3Cpath d='M381.7 9.6q28.4 -1.6 94.7 0q-66.3 1.1 -94.7 0Z' fill='%2315110e' fill-opacity='0.83'/%3E%3Cpath d='M634.3 1.7q42.2 -0.4 140.8 0q-98.6 0.3 -140.8 0Z' fill='%2315110e' fill-opacity='0.37'/%3E%3Cpath d='M696.2 11.1q91.8 -1.9 306 0q-214.2 1.3 -306 0Z' fill='%2315110e' fill-opacity='0.95'/%3E%3Cpath d='M788.2 11.7q58.6 -1.1 195.2 0q-136.6 0.8 -195.2 0Z' fill='%2315110e' fill-opacity='0.95'/%3E%3Cpath d='M835.5 0.8q35 -0.9 116.7 0q-81.7 0.6 -116.7 0Z' fill='%2315110e' fill-opacity='0.35'/%3E%3Cpath d='M1014.6 5.4q60 -0.8 199.9 0q-140 0.5 -199.9 0Z' fill='%2315110e' fill-opacity='0.58'/%3E%3Cpath d='M385.5 6.3q67.1 -1.2 223.6 0q-156.5 0.8 -223.6 0Z' fill='%2315110e' fill-opacity='0.62'/%3E%3Cpath d='M379.2 3.4q44.9 -0.8 149.8 0q-104.8 0.6 -149.8 0Z' fill='%2315110e' fill-opacity='0.48'/%3E%3Cpath d='M1117.6 6.5q56.5 -1.4 188.2 0q-131.7 1 -188.2 0Z' fill='%2315110e' fill-opacity='0.68'/%3E%3Cpath d='M605.2 5.2q57.1 -0.9 190.4 0q-133.3 0.6 -190.4 0Z' fill='%2315110e' fill-opacity='0.59'/%3E%3Cpath d='M-70.6 3.3q52.5 -0.9 175.1 0q-122.6 0.6 -175.1 0Z' fill='%2315110e' fill-opacity='0.50'/%3E%3Cpath d='M488.4 8.1q64.9 -1.2 216.5 0q-151.5 0.9 -216.5 0Z' fill='%2315110e' fill-opacity='0.76'/%3E%3Cpath d='M331.2 2.2q13.3 -0.9 44.2 0q-30.9 0.6 -44.2 0Z' fill='%2315110e' fill-opacity='0.42'/%3E%3Cpath d='M651 10.5q88.4 -1.2 294.8 0q-206.4 0.8 -294.8 0Z' fill='%2315110e' fill-opacity='0.90'/%3E%3Cpath d='M150.1 2.8q45.6 -0.7 152.1 0q-106.4 0.5 -152.1 0Z' fill='%2315110e' fill-opacity='0.45'/%3E%3Cpath d='M354.9 4.6q61.1 -0.9 203.6 0q-142.5 0.6 -203.6 0Z' fill='%2315110e' fill-opacity='0.53'/%3E%3Cpath d='M925.6 9.6q55.5 -1.6 184.9 0q-129.4 1.1 -184.9 0Z' fill='%2315110e' fill-opacity='0.85'/%3E%3Cpath d='M137.3 6q31.5 -0.9 104.9 0q-73.5 0.6 -104.9 0Z' fill='%2315110e' fill-opacity='0.60'/%3E%3Cpath d='M672.2 10q50.2 -1.2 167.5 0q-117.2 0.8 -167.5 0Z' fill='%2315110e' fill-opacity='0.87'/%3E%3Cpath d='M390 10.3q90.7 -0.7 302.2 0q-211.6 0.5 -302.2 0Z' fill='%2315110e' fill-opacity='0.86'/%3E%3Cpath d='M818.4 11.9q24.2 -1.4 80.6 0q-56.5 1 -80.6 0Z' fill='%2315110e' fill-opacity='0.95'/%3E%3Cpath d='M113.6 10.3q20.9 -1.2 69.8 0q-48.9 0.8 -69.8 0Z' fill='%2315110e' fill-opacity='0.86'/%3E%3Cpath d='M88.9 11.9q39.5 -0.8 131.6 0q-92.1 0.5 -131.6 0Z' fill='%2315110e' fill-opacity='0.95'/%3E%3Cpath d='M700.4 6.6q55.1 -1.3 183.7 0q-128.6 0.9 -183.7 0Z' fill='%2315110e' fill-opacity='0.66'/%3E%3Cpath d='M533.9 2.1q21.2 -0.5 70.6 0q-49.4 0.3 -70.6 0Z' fill='%2315110e' fill-opacity='0.39'/%3E%3Cpath d='M74.3 11.6q76.7 -1 255.6 0q-178.9 0.7 -255.6 0Z' fill='%2315110e' fill-opacity='0.95'/%3E%3Cpath d='M647.7 9.9q56.5 -1.5 188.4 0q-131.9 1 -188.4 0Z' fill='%2315110e' fill-opacity='0.84'/%3E%3Cpath d='M-49.2 9.6q82.4 -1.6 274.7 0q-192.3 1.1 -274.7 0Z' fill='%2315110e' fill-opacity='0.82'/%3E%3Cpath d='M686.8 5q41.3 -1.3 137.7 0q-96.4 0.9 -137.7 0Z' fill='%2315110e' fill-opacity='0.59'/%3E%3Cpath d='M832.8 9.5q81.1 -1.6 270.4 0q-189.3 1.1 -270.4 0Z' fill='%2315110e' fill-opacity='0.82'/%3E%3Cpath d='M821.7 8.7q32.1 -1.4 107.1 0q-74.9 1 -107.1 0Z' fill='%2315110e' fill-opacity='0.77'/%3E%3Cpath d='M1047.1 6.7q29.3 -1.4 97.7 0q-68.4 1 -97.7 0Z' fill='%2315110e' fill-opacity='0.66'/%3E%3Cpath d='M299.3 1.6q46.8 -0.9 156 0q-109.2 0.6 -156 0Z' fill='%2315110e' fill-opacity='0.37'/%3E%3Cpath d='M497 3.3q17.8 -0.8 59.4 0q-41.6 0.6 -59.4 0Z' fill='%2315110e' fill-opacity='0.48'/%3E%3Cpath d='M956.1 4.8q16.4 -0.5 54.5 0q-38.2 0.4 -54.5 0Z' fill='%2315110e' fill-opacity='0.56'/%3E%3Cpath d='M903.2 4q32.3 -0.6 107.6 0q-75.4 0.4 -107.6 0Z' fill='%2315110e' fill-opacity='0.53'/%3E%3Cpath d='M895.3 11.1q75.8 -1.5 252.6 0q-176.8 1 -252.6 0Z' fill='%2315110e' fill-opacity='0.92'/%3E%3Cpath d='M-6.5 2.1q55.9 -0.5 186.4 0q-130.5 0.4 -186.4 0Z' fill='%2315110e' fill-opacity='0.40'/%3E%3Cpath d='M663.4 7.7q65.3 -1.1 217.6 0q-152.3 0.8 -217.6 0Z' fill='%2315110e' fill-opacity='0.73'/%3E%3Cpath d='M403.1 3.7q29.8 -1.1 99.3 0q-69.5 0.7 -99.3 0Z' fill='%2315110e' fill-opacity='0.49'/%3E%3Cpath d='M1090.7 2.5q54.1 -0.8 180.4 0q-126.3 0.5 -180.4 0Z' fill='%2315110e' fill-opacity='0.44'/%3E%3Cpath d='M518.6 7q51.2 -1.1 170.7 0q-119.5 0.8 -170.7 0Z' fill='%2315110e' fill-opacity='0.70'/%3E%3C/svg%3E") no-repeat center bottom / 100% 100%;
+    pointer-events: none;
+  }
+
+  /* the brush's head: a full-width layer whose right end carries the bristle front, kept on the clip's edge */
+  .hub-bar__brush {
+    /* (only on the live film, below: on the calm page and without JavaScript the band is simply there) */
+    display: none;
+    position: absolute;
+    /* (over the band and its brushed top edge) */
+    inset: calc(-1 * var(--bar-edge)) 0 0;
+    pointer-events: none;
+    will-change: translate, opacity;
+  }
+  .hub-bar__brush::after {
+    content: "";
+    position: absolute;
+    inset: 0 -5rem 0 auto;
+    width: 7rem;
+    /* (the loaded body covers the clip's straight edge; the bristles, broken and drier toward the band's top and
+     * foot, run ahead of it, with a few flecks thrown forward) */
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 100' preserveAspectRatio='none'%3E%3Cpath d='M0 10C10 8 22 9 34 7 37 6.6 39 7 40 7.4V100H0Z' fill='%2315110e'/%3E%3Cpath d='M34.0 6.1L39.0 6.7Q44.0 7.5 39.0 8.3L34.0 8.9Z' fill='%2315110e' fill-opacity='0.52'/%3E%3Cpath d='M52.4 7.0L49.8 7.4Q54.8 8.1 49.8 8.7L52.4 9.1Z' fill='%2315110e' fill-opacity='0.364'/%3E%3Cpath d='M34.0 9.5L40.1 9.8Q45.1 10.3 40.1 10.8L34.0 11.2Z' fill='%2315110e' fill-opacity='0.46'/%3E%3Cpath d='M49.6 10.2L53.6 10.4Q58.6 10.8 53.6 11.2L49.6 11.4Z' fill='%2315110e' fill-opacity='0.322'/%3E%3Cpath d='M34.0 11.4L44.8 12.0Q49.8 13.0 44.8 13.9L34.0 14.5Z' fill='%2315110e' fill-opacity='0.54'/%3E%3Cpath d='M56.9 11.4L62.0 11.9Q67.0 12.6 62.0 13.3L56.9 13.8Z' fill='%2315110e' fill-opacity='0.378'/%3E%3Cpath d='M34.0 13.5L41.1 13.9Q46.1 14.6 41.1 15.3L34.0 15.8Z' fill='%2315110e' fill-opacity='0.58'/%3E%3Cpath d='M54.3 14.2L50.0 14.5Q55.0 15.0 50.0 15.5L54.3 15.9Z' fill='%2315110e' fill-opacity='0.40599999999999997'/%3E%3Cpath d='M34.0 17.0L42.5 17.3Q47.5 17.8 42.5 18.3L34.0 18.6Z' fill='%2315110e' fill-opacity='0.42'/%3E%3Cpath d='M54.0 16.4L60.1 16.6Q65.1 17.0 60.1 17.4L54.0 17.6Z' fill='%2315110e' fill-opacity='0.294'/%3E%3Cpath d='M34.0 17.6L46.6 17.9Q51.6 18.5 46.6 19.0L34.0 19.4Z' fill='%2315110e' fill-opacity='0.43'/%3E%3Cpath d='M57.1 18.1L56.0 18.3Q61.0 18.8 56.0 19.2L57.1 19.4Z' fill='%2315110e' fill-opacity='0.301'/%3E%3Cpath d='M34.0 18.0L41.4 18.7Q46.4 19.6 41.4 20.5L34.0 21.2Z' fill='%2315110e' fill-opacity='0.66'/%3E%3Cpath d='M53.0 18.6L52.4 19.0Q57.4 19.7 52.4 20.4L53.0 20.9Z' fill='%2315110e' fill-opacity='0.46199999999999997'/%3E%3Cpath d='M34.0 21.3L42.0 22.2Q47.0 23.4 42.0 24.7L34.0 25.5Z' fill='%2315110e' fill-opacity='0.69'/%3E%3Cpath d='M50.2 22.2L51.1 22.9Q56.1 23.8 51.1 24.7L50.2 25.4Z' fill='%2315110e' fill-opacity='0.48299999999999993'/%3E%3Cpath d='M34.0 25.9L46.7 26.6Q51.7 27.7 46.7 28.7L34.0 29.5Z' fill='%2315110e' fill-opacity='0.7'/%3E%3Cpath d='M34.0 28.9L47.3 29.7Q52.3 30.9 47.3 32.2L34.0 33.0Z' fill='%2315110e' fill-opacity='0.72'/%3E%3Cpath d='M56.6 29.2L62.7 29.9Q67.7 30.8 62.7 31.7L56.6 32.4Z' fill='%2315110e' fill-opacity='0.504'/%3E%3Cpath d='M34.0 33.0L52.5 33.7Q57.5 34.7 52.5 35.6L34.0 36.3Z' fill='%2315110e' fill-opacity='0.51'/%3E%3Cpath d='M34.0 35.5L50.5 36.2Q55.5 37.2 50.5 38.2L34.0 38.9Z' fill='%2315110e' fill-opacity='0.65'/%3E%3Cpath d='M60.9 36.5L60.8 37.0Q65.8 37.8 60.8 38.6L60.9 39.1Z' fill='%2315110e' fill-opacity='0.45499999999999996'/%3E%3Cpath d='M34.0 39.3L49.9 40.0Q54.9 41.0 49.9 42.0L34.0 42.7Z' fill='%2315110e' fill-opacity='0.62'/%3E%3Cpath d='M58.9 39.8L59.2 40.3Q64.2 41.0 59.2 41.8L58.9 42.3Z' fill='%2315110e' fill-opacity='0.434'/%3E%3Cpath d='M34.0 43.5L48.8 43.8Q53.8 44.3 48.8 44.8L34.0 45.1Z' fill='%2315110e' fill-opacity='0.69'/%3E%3Cpath d='M34.0 44.5L68.3 44.9Q73.3 45.4 68.3 46.0L34.0 46.4Z' fill='%2315110e' fill-opacity='0.6'/%3E%3Cpath d='M34.0 45.0L79.8 45.5Q84.8 46.3 79.8 47.2L34.0 47.7Z' fill='%2315110e' fill-opacity='0.71'/%3E%3Cpath d='M34.0 48.0L64.1 48.7Q69.1 49.8 64.1 50.9L34.0 51.6Z' fill='%2315110e' fill-opacity='0.63'/%3E%3Cpath d='M73.2 47.8L88.7 48.3Q93.7 49.1 88.7 49.9L73.2 50.5Z' fill='%2315110e' fill-opacity='0.44099999999999995'/%3E%3Cpath d='M34.0 52.2L48.9 52.7Q53.9 53.3 48.9 54.0L34.0 54.4Z' fill='%2315110e' fill-opacity='0.79'/%3E%3Cpath d='M34.0 53.9L76.2 54.4Q81.2 55.3 76.2 56.1L34.0 56.7Z' fill='%2315110e' fill-opacity='0.97'/%3E%3Cpath d='M89.5 54.2L96.2 54.6Q101.2 55.3 96.2 55.9L89.5 56.3Z' fill='%2315110e' fill-opacity='0.6789999999999999'/%3E%3Cpath d='M34.0 55.5L45.7 56.3Q50.7 57.5 45.7 58.7L34.0 59.5Z' fill='%2315110e' fill-opacity='0.79'/%3E%3Cpath d='M58.0 56.7L57.7 57.3Q62.7 58.2 57.7 59.1L58.0 59.7Z' fill='%2315110e' fill-opacity='0.5529999999999999'/%3E%3Cpath d='M34.0 60.6L59.1 61.2Q64.1 62.1 59.1 62.9L34.0 63.5Z' fill='%2315110e' fill-opacity='0.79'/%3E%3Cpath d='M68.5 60.9L73.4 61.3Q78.4 62.0 73.4 62.6L68.5 63.0Z' fill='%2315110e' fill-opacity='0.5529999999999999'/%3E%3Cpath d='M34.0 62.5L50.9 63.3Q55.9 64.4 50.9 65.6L34.0 66.4Z' fill='%2315110e' fill-opacity='0.77'/%3E%3Cpath d='M34.0 65.9L52.0 66.4Q57.0 67.0 52.0 67.6L34.0 68.0Z' fill='%2315110e' fill-opacity='0.56'/%3E%3Cpath d='M63.2 67.1L71.1 67.4Q76.1 67.9 71.1 68.4L63.2 68.7Z' fill='%2315110e' fill-opacity='0.392'/%3E%3Cpath d='M34.0 68.2L51.6 68.9Q56.6 70.0 51.6 71.1L34.0 71.8Z' fill='%2315110e' fill-opacity='0.72'/%3E%3Cpath d='M34.0 72.0L43.2 72.3Q48.2 72.9 43.2 73.5L34.0 73.8Z' fill='%2315110e' fill-opacity='0.74'/%3E%3Cpath d='M51.9 73.2L58.3 73.5Q63.3 73.9 58.3 74.3L51.9 74.6Z' fill='%2315110e' fill-opacity='0.518'/%3E%3Cpath d='M34.0 73.9L55.5 74.4Q60.5 75.2 55.5 76.0L34.0 76.5Z' fill='%2315110e' fill-opacity='0.65'/%3E%3Cpath d='M64.9 74.5L72.6 74.9Q77.6 75.5 72.6 76.1L64.9 76.5Z' fill='%2315110e' fill-opacity='0.45499999999999996'/%3E%3Cpath d='M34.0 75.7L71.9 76.3Q76.9 77.1 71.9 77.9L34.0 78.5Z' fill='%2315110e' fill-opacity='0.51'/%3E%3Cpath d='M34.0 78.6L46.6 79.4Q51.6 80.5 46.6 81.7L34.0 82.4Z' fill='%2315110e' fill-opacity='0.48'/%3E%3Cpath d='M59.4 78.9L65.4 79.4Q70.4 80.3 65.4 81.2L59.4 81.7Z' fill='%2315110e' fill-opacity='0.33599999999999997'/%3E%3Cpath d='M34.0 82.3L52.7 83.1Q57.7 84.3 52.7 85.5L34.0 86.3Z' fill='%2315110e' fill-opacity='0.7'/%3E%3Cpath d='M62.2 82.7L74.8 83.3Q79.8 84.2 74.8 85.1L62.2 85.7Z' fill='%2315110e' fill-opacity='0.48999999999999994'/%3E%3Cpath d='M34.0 85.8L43.5 86.6Q48.5 87.7 43.5 88.8L34.0 89.6Z' fill='%2315110e' fill-opacity='0.49'/%3E%3Cpath d='M54.9 86.0L55.1 86.5Q60.1 87.4 55.1 88.2L54.9 88.8Z' fill='%2315110e' fill-opacity='0.34299999999999997'/%3E%3Cpath d='M34.0 90.2L47.5 90.7Q52.5 91.4 47.5 92.1L34.0 92.6Z' fill='%2315110e' fill-opacity='0.44'/%3E%3Cpath d='M34.0 92.0L50.1 92.7Q55.1 93.6 50.1 94.6L34.0 95.2Z' fill='%2315110e' fill-opacity='0.52'/%3E%3Cpath d='M34.0 95.2L42.7 95.7Q47.7 96.3 42.7 97.0L34.0 97.4Z' fill='%2315110e' fill-opacity='0.37'/%3E%3Cpath d='M55.9 96.1L56.3 96.5Q61.3 96.9 56.3 97.4L55.9 97.7Z' fill='%2315110e' fill-opacity='0.259'/%3E%3Cpath d='M34.0 97.1L40.5 97.5Q45.5 98.0 40.5 98.6L34.0 99.0Z' fill='%2315110e' fill-opacity='0.46'/%3E%3Cpath d='M54.0 97.5L58.7 97.7Q63.7 98.2 58.7 98.6L54.0 98.9Z' fill='%2315110e' fill-opacity='0.322'/%3E%3Cellipse cx='74.0' cy='77.7' rx='2.9' ry='1.3' fill='%2315110e' fill-opacity='0.58'/%3E%3Cellipse cx='86.6' cy='82.2' rx='2.0' ry='0.9' fill='%2315110e' fill-opacity='0.40'/%3E%3Cellipse cx='99.0' cy='45.1' rx='1.6' ry='0.7' fill='%2315110e' fill-opacity='0.46'/%3E%3Cellipse cx='86.2' cy='32.8' rx='2.2' ry='1.0' fill='%2315110e' fill-opacity='0.65'/%3E%3Cellipse cx='94.0' cy='20.7' rx='2.3' ry='1.0' fill='%2315110e' fill-opacity='0.36'/%3E%3Cellipse cx='90.1' cy='80.6' rx='2.3' ry='1.0' fill='%2315110e' fill-opacity='0.67'/%3E%3Cellipse cx='101.7' cy='39.1' rx='1.4' ry='0.6' fill='%2315110e' fill-opacity='0.51'/%3E%3C/svg%3E") no-repeat 0 0 / 100% 100%;
+  }
+
+  /* Waiting (unseen): the stroke not yet laid, the brush at the left edge. Shown: laid, the brush lifted. Both reset
+   * at once only after the bar has faded out (the 150 ms of .hub-bar's leaving). */
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar {
+    & .hub-bar__wipe,
+    & .hub-bar__brush {
+      translate: -100% 0;
+      transition: translate 0s linear 150ms;
+    }
+    & .hub-bar__brush {
+      display: block;
+    }
+    & .hub-bar__ink {
+      translate: 100% 0;
+      transition: translate 0s linear 150ms;
+    }
+    & .hub-bar__brush {
+      transition:
+        translate 0s linear 150ms,
+        opacity 0s linear 150ms;
+    }
+  }
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
+    & .hub-bar__wipe,
+    & .hub-bar__brush,
+    & .hub-bar__ink {
+      translate: 0 0;
+      transition: translate var(--bar-stroke) var(--ease-hand);
+    }
+    & .hub-bar__brush {
+      opacity: 0;
+      transition:
+        translate var(--bar-stroke) var(--ease-hand),
+        opacity 160ms var(--ease-out) calc(var(--bar-stroke) - 90ms);
+    }
+  }
+  /* Reduced motion: a plain fade, no stroke. */
+  @media (prefers-reduced-motion: reduce) {
+    html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar {
+      & .hub-bar__wipe,
+      & .hub-bar__ink,
+      &[data-shown] .hub-bar__wipe,
+      &[data-shown] .hub-bar__ink {
+        translate: none;
+        transition: none;
+      }
+      & .hub-bar__brush,
+      &[data-shown] .hub-bar__brush {
+        display: none;
+      }
+    }
+    html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-shown] {
+      transition:
+        opacity 200ms var(--ease-out),
+        translate 0s;
+    }
+    :root {
+      --chrome-after-bar: 0ms;
+    }
+  }
+
+  /* the groups' separators: a short vertical brush mark in washi */
+  .hub-bar__sep {
+    flex: none;
+    width: 2px;
+    height: 1.25rem;
+    margin-inline: 0.15rem;
+    border-radius: 1px;
+    background: color-mix(in oklab, var(--hub-chip-ink) 38%, transparent);
+    rotate: 6deg;
+  }
+
+  /* Stepped aside for the keyboard (a focus in the pond's bio, the contact block or the footer): unseen and out of the
+   * pointer's way, still in the tab order (chrome.ts). */
+  html[data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"]) .hub-bar[data-aside] .hub-bar__ink {
+    pointer-events: none;
+  }
+
+  .hub-bar__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    justify-content: center;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* A phone's bar is tight: icons at 36 px targets (WCAG 2.5.8 asks 24), no gaps between them. */
+  @media (max-width: 47.99rem) {
+    .hub-bar__ink {
+      gap: 0;
+      padding-inline: max(0.5rem, env(safe-area-inset-left, 0px)) max(0.5rem, env(safe-area-inset-right, 0px));
+    }
+    /* every target stays 44 px (Task 6d, item 10): the profiles live in the pond on a phone, and the bar offers only
+     * the other two languages (the page's own is no way anywhere) */
+    .hub-bar__profile,
+    .hub-bar__langs li:has([aria-current="page"]) {
+      display: none;
+    }
+  }
+
+  .hub-bar__link--work {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    text-underline-offset: 0.25em;
+  }
+
+  .hub-bar__langs {
+    margin-left: auto;
+  }
+
+  /* The plaza live (only at rest, the arrival complete: timeline.ts) takes one-finger drags (Film.tsx pans it): pinch
+   * still zooms. Before it, a finger scrolls the page. */
+  html[data-hub] body,
+  html[data-hub] .film-canvas {
+    touch-action: pinch-zoom;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    html[data-hub] body {
+      cursor: grab;
+    }
+    html[data-hub][data-hub-hover] body {
+      cursor: pointer;
+    }
+    html[data-hub][data-hub-drag] body {
+      cursor: grabbing;
+    }
+  }
+
+  html[data-live] .hub-overlay {
+    opacity: 0;
+  }
+}
+
+/*
+ * A stall's story (spec §8f/§8g, shopStore.ts): while it plays, the film's wrapper steps out of the
+ * document and the story's own takes its place, so the page scrolls the story (its length is
+ * --story-vh viewport heights). Its text is visually hidden like the beats'; the way back to the plaza
+ * is a small icon button, top left, on its own near-opaque chip (it reads on the washi sketch, the paper
+ * and the plaza alike). The story's explore cue moves its name aside for it.
+ */
+@layer components {
+  html[data-shop] .film {
+    display: none;
+  }
+
+  .shop-story__run {
+    position: relative;
+    height: calc(var(--story-vh, 8) * 100lvh);
+  }
+
+  html[data-stage="ready"] .shop-story__run {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .shop-back {
+    position: fixed;
+    top: max(0.625rem, env(safe-area-inset-top, 0px));
+    left: max(0.625rem, env(safe-area-inset-left, 0px));
+    z-index: 12;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--hub-chip);
+    box-shadow:
+      inset 0 0 0 1px var(--chrome-line),
+      0 2px 10px rgb(0 0 0 / 0.25);
+    color: var(--hub-chip-ink);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: scale 120ms var(--ease-out);
+  }
+
+  .shop-back:active {
+    scale: 0.94;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .shop-back:hover {
+      background: rgb(30 26 38 / 0.95);
+    }
+  }
+
+  .shop-back:focus-visible {
+    outline: 2px solid var(--glow);
+    outline-offset: 2px;
+  }
+
+  /* The story's name sits beside the back button, on its line. */
+  .shop-story .film-explore__name {
+    top: calc(max(0.625rem, env(safe-area-inset-top, 0px)) + 1.375rem - 5.5px);
+    left: calc(max(0.625rem, env(safe-area-inset-left, 0px)) + 3.5rem);
+  }
+
+  html[data-live] .shop-back {
+    visibility: hidden;
+  }
+}
+
+/* The work list (TrabajosPage.tsx): every project as a card, one column on a phone. */
+@layer components {
+  .works-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    gap: 2.5rem 1.5rem;
+    margin-top: 3rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .works-card {
+    display: grid;
+    align-content: start;
+    gap: 0.6rem;
+  }
+
+  .works-card__shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 14px;
+    margin-bottom: 0.4rem;
+  }
+
+  .works-card__name {
+    font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    font-weight: 800;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+  }
+
+  .works-card__line {
+    color: var(--fg-soft);
+    max-width: 44ch;
+  }
+
+  .works-card__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+  }
+
+  .works-card__links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.75rem;
+    font-weight: 700;
+  }
+}
+
+/*
+ * The film's first paint needs one face for its text, the mono name (and the text face of the languages): the display
+ * face only sets text out of sight while the film plays (the beats' clipped titles, the pond's bio, the contact and
+ * the footer after the film, visually hidden), so it is not fetched before that paint (task 6a fix round 1, the LCP):
+ * that text takes the text face until it shows (a dive, a keyboard in it), by then the display face is in (Film.tsx
+ * loads it once the film is ready). Only with JavaScript (html[data-js], FirstPaint.tsx): without it that text is the
+ * page itself; and never on the calm page, set static before its first paint under reduced motion.
+ */
+html[data-js]:not([data-stage="static"]):not([data-stage="failed"]) .beat__sr,
+html[data-js]:not([data-stage="static"]):not([data-stage="failed"]):not([data-pond]) :is(.pond-panel, [data-site-footer]):not(:focus-within) :is(h2, h3, legend, p, em) {
+  font-family: var(--ff-text), system-ui, sans-serif;
+}
+
+/*
+ * While the film plays, the plaza is the end of the page: the pond's bio (until a dive shows it), the contact
+ * block and the footer stay in the document (for screen readers, search, and a keyboard that tabs into them,
+ * which shows them) but out of sight. Unlayered, so it wins over the footer's own utilities.
+ */
+html[data-stage="ready"] :is(.film-after, [data-site-footer]):not(:focus-within),
+html[data-stage="ready"]:not([data-pond]) .pond-about:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A keyboard in the pond's bio while the film plays shows it as the contact block shows: over the canvas, on its own
+ * ground, the plaza's chrome stepping aside (Film.tsx away). Re-review 6a-1, I1: it was focusable under the canvas. */
+html[data-stage="ready"]:not([data-pond]) .pond-about:focus-within {
+  position: relative;
+  z-index: 1;
+  max-width: none;
+  margin: 0;
+  padding: 6rem var(--gutter) 2rem;
+  background: #0e0a15;
+  color: var(--paper);
+}
+
+/* On the plaza the pill stands above its footer bar (unlayered: the dock's own utilities pin it to the bottom). While
+ * the film plays it only ever shows there, so it stands there from the start: going live moves nothing. */
+html:is([data-hub], [data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-dock] {
+  bottom: var(--hub-bar-h);
+}
+
+/*
+ * On the plaza a sideways swipe is the plaza's, even at its edge: never the browser's back or forward
+ * (Film.tsx also cancels sideways wheels there). The pill gets a dark ring, so it reads on a bright,
+ * daytime plaza (spec §8g) as on a night one.
+ */
+html[data-hub] {
+  overscroll-behavior-x: none;
+}
+
+html:is([data-hub], [data-js]:has(.film):not([data-stage="static"]):not([data-stage="failed"])) [data-whatsapp-pill] {
+  box-shadow:
+    0 0 0 2px var(--wa-ink),
+    0 12px 30px -14px rgb(37 211 102 / 0.7);
+}
+
+/*
+ * Under the koi pond (Task 5b, PondPanel.tsx): the close shows only in the dive (the bio, out of sight while the
+ * film plays, is the page's otherwise). While diving (html[data-pond="diving"]) the camera sinks after the ink drop;
+ * once under the water ("open") the panel rises over the underwater view: a veil, darker behind the text, through
+ * which the scene shows (the contact block in it shown: it is out of sight otherwise while the film plays). With no
+ * 3D (the calm page) there is no dive: the bio and the contact are in the page itself (pond.ts opens only with the
+ * scene).
+ * Unlayered, after the rule that hides the contact block, so it wins.
+ */
+.pond-close {
+  display: none;
+}
+
+html[data-pond] .pond-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(1.25rem, env(safe-area-inset-top)) var(--gutter) 3rem;
+  color: var(--paper);
+  /* (the scene shows through it once ready, below: until then a plain veil) */
+  background: rgb(8 13 15 / 0.8);
+  opacity: 0;
+  visibility: hidden;
+  /* leaving, the panel goes quicker than it came (Task 6c, motion audit 17: the exit is the answer to a click; it
+   * faded over 600 ms while the camera was already rising) */
+  transition:
+    opacity 240ms var(--ease-out),
+    visibility 0s linear 240ms;
+}
+
+/* With the scene: the underwater view shows through, veiled so that the panel's softest text keeps 7:1 even where the
+ * light layer peaks (the surface band, a shaft and a mote at once: light 0.86, world.ts waterLight, needs ≥ 0.74),
+ * wherever the panel's text is scrolled to, the right column included (task 6a fix rounds 1 and 2). */
+html[data-stage="ready"][data-pond] .pond-panel {
+  background: linear-gradient(90deg, rgb(8 13 15 / 0.8) 0%, rgb(8 13 15 / 0.76) 55%, rgb(8 13 15 / 0.74) 100%);
+}
+
+/* A phone's text runs the whole width, under the surface's light at the top: veiled evenly, a touch more up there
+ * (the body text keeps 7:1 at the light's peak). */
+@media (max-width: 47.99rem) {
+  html[data-stage="ready"][data-pond] .pond-panel {
+    background: linear-gradient(180deg, rgb(8 13 15 / 0.8) 0%, rgb(8 13 15 / 0.76) 40%, rgb(8 13 15 / 0.74) 100%);
+  }
+}
+
+html[data-pond="open"] .pond-panel {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 600ms var(--ease-out);
+}
+
+/* Into the dive the panel is out at once (Task 5f): while the film plays it showed as the page's contact block, and
+ * a fade out from there would flash it over the plaza at the click. It fades in when the dive settles ("open"). */
+html[data-pond="diving"] .pond-panel {
+  transition: none;
+}
+
+/* Task 5f: with the scene, the content arrives once the dive settles: its blocks rise and fade in, a short stagger. */
+html[data-stage="ready"][data-pond] :is(.pond-about > *, .pond-panel > .film-after) {
+  opacity: 0;
+  translate: 0 14px;
+  transition:
+    opacity 200ms var(--ease-out),
+    translate 200ms var(--ease-out);
+}
+
+html[data-stage="ready"][data-pond="open"] :is(.pond-about > *, .pond-panel > .film-after) {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 380ms var(--ease-out),
+    translate 520ms var(--ease-out);
+}
+
+html[data-stage="ready"][data-pond="open"] .pond-about > :nth-child(2) { transition-delay: 60ms; }
+html[data-stage="ready"][data-pond="open"] .pond-about > :nth-child(3) { transition-delay: 120ms; }
+html[data-stage="ready"][data-pond="open"] .pond-about > :nth-child(4) { transition-delay: 180ms; }
+html[data-stage="ready"][data-pond="open"] .pond-panel > .film-after { transition-delay: 240ms; }
+
+/* Reduced motion: no dive anywhere; the panel only cross-fades (300 ms, opacity alone). */
+@media (prefers-reduced-motion: reduce) {
+  html[data-pond] .pond-panel {
+    transition:
+      opacity 300ms linear,
+      visibility 0s linear 300ms;
+  }
+  html[data-pond="open"] .pond-panel {
+    transition: opacity 300ms linear;
+  }
+  html[data-pond] :is(.pond-about > *, .pond-panel > .film-after) {
+    translate: none !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* While the pond is open the page beneath never scrolls (a scroll would take the film off the plaza, under an
+ * inert page); the gutter is kept so nothing shifts. */
+html[data-pond] {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* Under the water the plaza's bar and the pill stay up on the plaza (they are inert behind the panel too). */
+html[data-pond] :is([data-dock], .hub-bar, .hub-overlay) {
+  opacity: var(--chrome-unseen) !important;
+}
+
+html[data-pond] .pond-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  position: sticky;
+  top: 0;
+  margin-left: auto;
+  min-height: 2.75rem;
+  padding: 0 1.1rem 0 0.9rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: var(--paper);
+  font: 700 0.9375rem/1 var(--ff-text), system-ui, sans-serif;
+  z-index: 1;
+}
+
+/* (the panel is a column: the close keeps its own width, at the right) */
+html[data-pond] .pond-panel > .pond-close {
+  display: flex;
+  width: max-content;
+}
+
+html[data-pond] .pond-about {
+  display: block;
+  max-width: 72rem;
+  margin: 1rem auto 0;
+}
+
+.pond-about__name {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 7vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.pond-about__bio {
+  margin-top: 1rem;
+  max-width: 58ch;
+  color: var(--paper-soft);
+}
+
+.pond-about__building {
+  margin-top: 1.25rem;
+}
+
+.pond-about__links {
+  margin-top: 1rem;
+}
+
+html[data-pond] .pond-panel .film-after,
+html[data-stage="ready"][data-pond] .pond-panel .film-after {
+  position: relative;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 3rem 0 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  background: transparent;
+}
+
+
+/*
+ * The visible ink cursor (inkCursor.ts): the trail's one canvas, on the paper under the words, and the brush tip. On a fine pointer the tip replaces the native arrow; links, buttons, fields
+ * and a hovered stall keep their native cursor (the tip steps aside there).
+ */
+.ink-trail {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  /* inside the film's canvas host (z 1): over the 3D canvas, under everything else on the page (the hub bar included) */
+  z-index: 1;
+  pointer-events: none;
+  /* Task 5f: drawn opaque from the paper's white toward ink, multiplied onto the page: ink on paper */
+  mix-blend-mode: multiply;
+}
+
+/* Nothing wet, no layer: no full-screen blend over the 3D canvas each frame (phones above all; review 5f, m9). */
+.ink-trail[data-live="0"] {
+  visibility: hidden;
+}
+
+/*
+ * Under the pond's dark water the strokes show inverted and screened (light ink on the dark scene between the panel's
+ * blocks). Ruling (review 5f, I4): the n2 rule wins over the brief's "light ink over dark areas": the trail stays
+ * beneath every piece of the page, the hub bar and the underwater panel's blocks included; it never paints over UI.
+ */
+html[data-pond] .ink-trail {
+  filter: invert(1);
+  mix-blend-mode: screen;
+}
+
+.ink-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 70;
+  width: 30px;
+  height: 30px;
+  margin: -1px 0 0 -1px;
+  pointer-events: none;
+  opacity: 0;
+  /* it leans (inkCursor.ts) and presses (the scale: held down, a touch larger, eased) about its point */
+  transform-origin: 1px 1px;
+  transition:
+    opacity 120ms linear,
+    scale 120ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
+  html[data-ink-tip] .ink-tip {
+    opacity: 1;
+  }
+  html[data-ink-press] .ink-tip {
+    scale: 1.14;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ink-tip {
+      transition: opacity 120ms linear;
+    }
+  }
+  /* The tip replaces the plain arrow only: links, buttons and fields keep their own cursor (the UA's wins over an
+   * inherited one), prose keeps its text cursor, and a visitor's enlarged or high-contrast cursor is never hidden
+   * (the media query). Not while the plaza or the built page asks for its own. */
+  html[data-ink-tip]:not([data-hub-hover], [data-hub-drag], [data-explore]) body {
+    cursor: none;
+  }
+  html[data-ink-tip] body :is(p, li) {
+    cursor: auto;
+  }
+  html:is([data-hub-hover], [data-hub-drag], [data-explore]) .ink-tip {
+    opacity: 0;
+  }
+}
+
+/*
+ * The calm page (spec §2, §8i; Task 6): reduced motion, no WebGL, or a film that failed. The same document as the
+ * film, read as a vertical page in the ink world's own language: the scroll on its dark wall to open (the film's
+ * first frame, the name and the pitch as its label), then one still of the film per beat on washi with its line,
+ * the plaza's stalls (each under its noren's dye), the call to action, and the pond's bio and contact back on the
+ * dark wall. No motion: hover and focus states only. Unlayered, after the film's rules, so it wins over them.
+ */
+.calm-still,
+[data-calm-stalls] {
+  display: none;
+}
+
+:root {
+  --calm-washi: #f2e9d5;
+  --calm-washi-light: #f8f2e4;
+  --calm-sumi: #15110e;
+  --calm-sumi-soft: #4b4036;
+  --calm-vermilion: #b8301b;
+  --calm-wall: #1e1814;
+  --calm-rule: rgb(60 44 28 / 0.2);
+  /* a brushed vermilion stroke (the plaza's woken-stall tag, .hub-name) */
+  --calm-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.2C18 2.6 52 2.2 84 3.1 101 3.6 112 4.4 119 5.6 111 6.4 98 6.7 82 7 50 7.6 21 8.3 3 8.9 0.4 8.4 0 6.6 1 5.2Z' fill='%23b8301b'/%3E%3C/svg%3E");
+}
+
+html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) {
+  --focus: var(--calm-sumi);
+  background: var(--calm-washi);
+  color: var(--calm-sumi);
+
+  & .film {
+    height: auto;
+    background: var(--calm-washi);
+    counter-reset: calm-beat;
+  }
+
+  & .beat {
+    position: relative;
+    top: auto;
+    height: auto;
+  }
+
+  & .beat__sr {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
+  & :is(.film-cue, .film-hud, .film-fps, .hub-overlay, .hub-bar, .hub-list, .shop-story, .film-explore) {
+    display: none;
+  }
+
+  & :is(.calm-still, [data-calm-stalls]) {
+    display: block;
+  }
+
+  /* The WhatsApp pill is always there on the calm page (the film's fade of it never applies: none from its unseen
+   * state either, after a failure: Task 8, point 5). */
+  & [data-dock] {
+    opacity: 1 !important;
+    transition: none;
+    visibility: visible;
+  }
+
+  & .calm-still img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* --- the opening: the scroll on its wall, the name and the pitch as its label ---------------------------- */
+  & .beat[data-beat="foot"] {
+    --focus: var(--glow);
+    height: 100lvh;
+    overflow: hidden;
+    color: var(--calm-washi);
+    /* the scroll's wall (as .film-canvas draws it before the film's first frame), under the still as it loads */
+    background:
+      radial-gradient(90vmax 150vmax at 50% 20%, rgb(90 70 52) 0%, rgb(53 42 32) 50%, rgb(31 25 21) 100%),
+      rgb(30 24 20);
+  }
+
+  & .calm-still--cover {
+    position: absolute;
+    inset: 0;
+    /* the whole first screen (never the largest paint: the LCP stays the name) */
+    height: 100lvh;
+  }
+
+  & .beat[data-beat="foot"] .beat__text {
+    position: absolute;
+    z-index: 1;
+    top: max(1rem, env(safe-area-inset-top, 0px));
+    left: max(1.125rem, env(safe-area-inset-left, 0px));
+    /* clear of the languages, top right */
+    right: 10.5rem;
+  }
+
+  & .beat[data-beat="foot"] .beat__title {
+    font: inherit;
+    text-wrap: initial;
+  }
+
+  & .film-name {
+    position: static;
+    display: block;
+    font: 500 11px/1.3 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #b8ab95;
+    opacity: 1 !important;
+  }
+
+  & .beat__comma {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  & .beat__pitch {
+    display: block;
+    max-width: 14em;
+    margin-top: 0.5rem;
+    font: 800 clamp(1.125rem, 4.8vw, 1.625rem) / 1.08 var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    color: var(--calm-washi);
+  }
+
+  & .beat__pitch::first-letter {
+    text-transform: uppercase;
+  }
+
+  /* the opening's own line tells the film's unrolling: the calm page has none (the still's alt describes it) */
+  & .beat[data-beat="foot"] .beat__body {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* --- a beat: its still and its line ---------------------------------------------------------------------- */
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+    counter-increment: calm-beat;
+    display: grid;
+    gap: 1.5rem;
+    /* the same column as the pond's and the contact's below (72rem) */
+    max-width: calc(72rem + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: 4.5rem var(--gutter) 0;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .calm-still {
+    aspect-ratio: 3 / 5;
+    overflow: hidden;
+    border-radius: 2px;
+    background: #e6dcc6;
+    box-shadow:
+      0 0 0 1px var(--calm-rule),
+      0 18px 40px -24px rgb(40 28 16 / 0.45);
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title {
+    font-size: clamp(2rem, 7vw, 3rem);
+    letter-spacing: -0.025em;
+    line-height: 1;
+  }
+
+  /* the beat's number, a vermilion seal beside it, then its title over a brushed stroke */
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text::before {
+    content: counter(calm-beat, decimal-leading-zero);
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-bottom: 1rem;
+    font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.16em;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title::after {
+    content: "";
+    display: block;
+    width: 4.5rem;
+    height: 0.45rem;
+    margin-top: 0.875rem;
+    background: var(--calm-brush) no-repeat center / 100% 100%;
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__body {
+    max-width: 36ch;
+    margin-top: 1.25rem;
+    font-size: 1.125rem;
+    line-height: 1.6;
+    color: var(--calm-sumi-soft);
+  }
+
+  @media (min-width: 48rem) {
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .calm-still {
+      aspect-ratio: 16 / 10;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+      align-items: end;
+      column-gap: clamp(2.5rem, 5vw, 5rem);
+      padding-top: 7rem;
+    }
+
+    /* every other beat turns the page: the still on the right */
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    }
+
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) :is(.calm-still, .beat__text) {
+      grid-row: 1;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .calm-still {
+      grid-column: 2;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__text {
+      grid-column: 1;
+    }
+
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text {
+      padding-bottom: 0.5rem;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__text {
+      text-align: right;
+      justify-self: end;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__body {
+      margin-left: auto;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__text::before {
+      justify-content: flex-end;
+    }
+
+    & .beat:is([data-beat="clouds"], [data-beat="hub"]) .beat__title::after {
+      margin-left: auto;
+      scale: -1 1;
+    }
+  }
+
+  /* --- the plaza's stalls ---------------------------------------------------------------------------------- */
+  & .calm-stalls {
+    grid-column: 1 / -1;
+    margin-top: 2.5rem;
+  }
+
+  & .calm-stalls__grid {
+    display: grid;
+    gap: 1rem;
+  }
+
+  @media (min-width: 40rem) {
+    & .calm-stalls__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* the plaza's two wings: the clients' two stalls, then the products' three */
+  @media (min-width: 64rem) {
+    & .calm-stalls__grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    & .calm-stall[data-kind="business"] {
+      grid-column: span 3;
+    }
+
+    & .calm-stall[data-kind="product"] {
+      grid-column: span 2;
+    }
+  }
+
+  & .calm-stall {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 2.25rem 1.25rem 1rem;
+    border-radius: 2px;
+    background: var(--calm-washi-light);
+    box-shadow: 0 0 0 1px var(--calm-rule);
+  }
+
+  /* its noren: the stall's own dye, in three panels (two slits), as it hangs over the stall's front */
+  & .calm-stall::before {
+    content: "";
+    position: absolute;
+    inset: 0 0.75rem auto;
+    height: 1.125rem;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(90deg, var(--noren) 0 32.5%, transparent 32.5% 33.75%, var(--noren) 33.75% 66.25%, transparent 66.25% 67.5%, var(--noren) 67.5%);
+  }
+
+  & .calm-tag {
+    font: 500 0.6875rem/1.4 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .calm-stall__name {
+    margin-top: 0.5rem;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+  }
+
+  & .calm-stall__line {
+    margin-top: 0.5rem;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .calm-stall__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+  }
+
+  /* the washi block ends with the stalls: room before the dark wall below */
+  & .beat[data-beat="hub"] {
+    padding-bottom: clamp(4rem, 9vw, 7rem);
+  }
+
+  & .calm-stalls__more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
+    margin-top: 1.25rem;
+  }
+
+  /* --- "Let's talk": the pond's bio and contact below are its call to action, so its own words stay for screen
+   * readers (and its anchor, #contacto, lands where the dark block begins) ----------------------------------- */
+  & .beat[data-beat="finale"] .beat__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* --- the pond's bio and contact, back on the scroll's dark wall ------------------------------------------ */
+  & .pond-panel {
+    --focus: var(--glow);
+    background: var(--calm-wall);
+    color: var(--paper);
+    padding: 0 var(--gutter);
+  }
+
+  & .pond-about {
+    display: block;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding-top: 6rem;
+  }
+
+  & .pond-close {
+    display: none;
+  }
+
+  & .film-after {
+    padding-inline: 0;
+    background: transparent;
+  }
+
+  & [data-site-footer] {
+    --focus: var(--glow);
+    background: var(--calm-wall);
+    box-shadow: 0 -1px 0 rgb(255 255 255 / 0.08);
+  }
+
+}
+
+/* A calm page's link: sumi, a vermilion underline; on hover and focus the ink runs vermilion. */
+.calm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--calm-vermilion) 70%, transparent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .calm-link:hover {
+    color: var(--calm-vermilion);
+    text-decoration-color: currentColor;
+  }
+}
+
+/* A wide view: the label sits on the wall beside the scroll, the name over the pitch, set large. */
+@media (orientation: landscape) and (min-width: 48rem) {
+  html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) .beat[data-beat="foot"] .beat__text {
+    top: 50%;
+    right: auto;
+    left: var(--gutter);
+    translate: 0 -50%;
+    /* the wall left of the scroll: the still covers max(100vw, 160lvh) wide, the scroll its middle 24 % */
+    max-width: calc(50vw - 0.12 * max(100vw, 160lvh) - var(--gutter) - 2rem);
+  }
+
+  html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) .beat__pitch {
+    max-width: 11em;
+    margin-top: 1rem;
+    font-size: clamp(1.75rem, 3.4vw, 3.25rem);
+    line-height: 1.02;
+  }
+
+  html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) .film-name {
+    font-size: 12px;
+  }
+}
+
+/*
+ * Task 7: each card of the work list (/trabajos/) wears its case page's accent, so the list and the pages agree: the
+ * client's own colour for a business, the product world's for a product (src/features/case/case.css). A ring round
+ * the screenshot and the case link's underline; every accent is 3.7:1 or more on the list's navy.
+ *
+ * The product worlds' grounds and accents are named here once: case.css builds each world on them, the case page
+ * rings its WhatsApp pill in the ground, and the list takes the accent.
+ */
+:root {
+  --world-questday: #ffe14d;
+  --world-sakurai: #1b1917;
+  --world-sakurai-accent: #e48aa8;
+  --world-rally-voley: #121110;
+  --world-rally-voley-accent: #63c2b8;
+  /* Le Tigre's neon pink: the plum block's own --hi (scoped to [data-backdrop="plum"] above) */
+  --world-le-tigre-cakes-accent: #ff63c6;
+}
+
+[data-works] [data-work] {
+  --work-accent: var(--fg-soft);
+}
+[data-works] [data-work="le-tigre-cakes"] { --work-accent: var(--world-le-tigre-cakes-accent); }
+[data-works] [data-work="los-3-toboganes"] { --work-accent: var(--bd-terracotta); }
+[data-works] [data-work="questday"] { --work-accent: var(--world-questday); }
+[data-works] [data-work="sakurai"] { --work-accent: var(--world-sakurai-accent); }
+[data-works] [data-work="rally-voley"] { --work-accent: var(--world-rally-voley-accent); }
+
+[data-works] .works-card__shot img {
+  box-shadow: 0 0 0 3px var(--work-accent);
+}
+
+[data-works] .works-card__links a[href*="/work/"] {
+  text-decoration-color: var(--work-accent);
+  text-decoration-thickness: 2px;
+}
+
+/*
+ * The calm page puts the work first (Task 6d, item 13; impeccable C2: the stalls came after four chapters about
+ * camera moves). The stalls follow the opening (HomePage.tsx); the film's four chapters follow them as a compact
+ * strip: a small still beside its number, its title and one line.
+ */
+html:is([data-stage="static"], [data-stage="failed"], :not([data-js]):has(.film)) {
+  & .calm-stalls {
+    max-width: calc(72rem + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 3.5rem var(--gutter) 1rem;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+    grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1.25rem;
+    padding-top: 1.5rem;
+  }
+
+  & .beat:is([data-beat="climb"]) {
+    padding-top: 3rem;
+  }
+
+  & .calm-stalls__title {
+    margin: 0 0 1.25rem;
+    font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--calm-sumi-soft);
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) :is(.calm-still, .beat__text) {
+    grid-row: 1;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .calm-still {
+    grid-column: 1;
+    aspect-ratio: 4 / 3;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text {
+    grid-column: 2;
+    padding: 0;
+    text-align: left;
+    justify-self: start;
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title {
+    font-size: clamp(1.25rem, 3.5vw, 1.625rem);
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__title::after {
+    width: 3rem;
+    height: 0.35rem;
+    margin-top: 0.5rem;
+    margin-left: 0;
+    scale: 1 1;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text::before {
+    justify-content: flex-start;
+    margin-bottom: 0.5rem;
+  }
+
+  & .beat:not([data-beat="foot"]) .beat__body {
+    max-width: 60ch;
+    margin: 0.6rem 0 0;
+    font-size: 1rem;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  @media (min-width: 64rem) {
+    & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+      grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+      column-gap: 2rem;
+      padding-top: 1.75rem;
+    }
+  }
+}
+
+/* Without JavaScript the calm page has no stills (CalmStill draws them on the client only): no empty boxes, the
+ * chapters' lines take the column (Task 6d, item 17). */
+html:not([data-js]):has(.film) {
+  & .calm-still {
+    display: none;
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  & .beat:is([data-beat="climb"], [data-beat="clouds"], [data-beat="descent"], [data-beat="hub"]) .beat__text {
+    grid-column: 1;
   }
 }

@@ -1,15 +1,16 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/content/site';
 import { caseStudySlugs } from '@/content/projects';
-import { localizedPath } from '@/i18n/localized-path';
+import { localizedPath, worksPath } from '@/i18n/localized-path';
 
 export const dynamic = 'force-static';
 
 const LOCALES = ['es', 'ca', 'en'] as const;
 
 /**
- * Generates /sitemap.xml: 3 home pages (es, ca, en) plus every case page in
- * the 3 locales, so caseStudySlugs.length × 3 + 3 URLs.
+ * Generates /sitemap.xml: 3 home pages (es, ca, en), the work list in the 3
+ * locales (its slug is localized) and every case page in the 3 locales, so
+ * caseStudySlugs.length × 3 + 6 URLs.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const homeUrls: MetadataRoute.Sitemap = LOCALES.map((locale) => ({
@@ -26,5 +27,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })),
   );
 
-  return [...homeUrls, ...caseUrls];
+  const worksUrls: MetadataRoute.Sitemap = LOCALES.map((locale) => ({
+    url: `${SITE_URL}${worksPath(locale)}`,
+    changeFrequency: 'monthly' as const,
+    priority: 0.9,
+  }));
+
+  return [...homeUrls, ...worksUrls, ...caseUrls];
 }

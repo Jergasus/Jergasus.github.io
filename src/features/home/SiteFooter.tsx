@@ -1,113 +1,49 @@
-import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
-import {
-  EnvelopeSimpleIcon,
-  GithubLogoIcon,
-  InstagramLogoIcon,
-  LinkedinLogoIcon,
-  WhatsappLogoIcon,
-} from '@phosphor-icons/react/ssr';
 import { SITE_NAME } from '@/content/site';
-import { contact, mailtoHref, whatsappHref } from '@/content/contact';
 import type { Locale } from '@/i18n/routing';
-import { status } from '@/lib/status';
+import { worksPath } from '@/i18n/localized-path';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
-/** Who runs the studio, every way to reach him, and what he is building now. */
+/**
+ * The page's end: his portrait and name, the work list, the way back to the start and the languages. The bio,
+ * the channels and what he is building now are the pond's (PondPanel.tsx), just above: never twice on the page.
+ */
 export async function SiteFooter({ locale }: { locale: Locale }) {
-  const [t, tAbout, tContact] = await Promise.all([
+  const [t, tAbout, tWorks] = await Promise.all([
     getTranslations({ locale, namespace: 'footer' }),
     getTranslations({ locale, namespace: 'about' }),
-    getTranslations({ locale, namespace: 'contact' }),
+    getTranslations({ locale, namespace: 'works' }),
   ]);
-  const external = { target: '_blank', rel: 'noopener noreferrer' } as const;
-  const building = status.currentlyBuilding[locale].trim();
 
   return (
-    <footer className="relative bg-[#0e0a15] px-[var(--gutter)] pt-16 pb-[calc(var(--dock-h)+3rem)] text-paper">
-      <div className="mx-auto grid max-w-[72rem] gap-12 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-16">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          <picture className="shrink-0">
-            <source type="image/avif" srcSet="/about/jesus-garcia.avif" />
-            <img
-              src="/about/jesus-garcia.webp"
-              alt={tAbout('photoAlt')}
-              width={800}
-              height={1000}
-              loading="lazy"
-              decoding="async"
-              className="w-24 rounded-[14px]"
-            />
-          </picture>
-          <div>
-            <p className="font-display text-[1.75rem] leading-none font-extrabold tracking-[-0.03em]">{SITE_NAME}</p>
-            <p className="mt-3 max-w-[58ch] text-paper-soft">{tAbout('bio')}</p>
-          </div>
-        </div>
-
-        <div className="grid gap-8">
-          <nav aria-label={t('channels')}>
-            <ul className="grid gap-1">
-              <Channel href={mailtoHref()} icon={<EnvelopeSimpleIcon aria-hidden="true" size={20} />}>
-                {contact.email}
-              </Channel>
-              <Channel
-                href={whatsappHref(tContact('whatsappMessage'))}
-                icon={<WhatsappLogoIcon aria-hidden="true" size={20} />}
-              >
-                {contact.whatsappDisplay}
-              </Channel>
-              <Channel href={contact.instagram} icon={<InstagramLogoIcon aria-hidden="true" size={20} />} {...external}>
-                {contact.instagramHandle}
-              </Channel>
-              <Channel href={contact.github} icon={<GithubLogoIcon aria-hidden="true" size={20} />} {...external}>
-                GitHub
-              </Channel>
-              <Channel href={contact.linkedin} icon={<LinkedinLogoIcon aria-hidden="true" size={20} />} {...external}>
-                LinkedIn
-              </Channel>
-            </ul>
-          </nav>
-          {building && (
-            <p className="border-l-2 border-glow pl-4">
-              <span className="block font-mono text-[0.75rem] tracking-[0.14em] text-paper-soft uppercase">{t('building')}</span>
-              <span>{building}</span>
-            </p>
-          )}
-        </div>
+    <footer data-site-footer className="relative bg-[#0e0a15] px-[var(--gutter)] pt-16 pb-[calc(var(--dock-h)+3rem)] text-paper">
+      {/* A signature: who he is, every way to reach him and what he is building are the pond's, just above. */}
+      <div className="mx-auto flex max-w-[72rem] items-center gap-4">
+        <picture className="shrink-0">
+          <source type="image/avif" srcSet="/about/jesus-garcia.avif" />
+          <img
+            src="/about/jesus-garcia.webp"
+            alt={tAbout('photoAlt')}
+            width={800}
+            height={1000}
+            loading="lazy"
+            decoding="async"
+            className="w-14 rounded-[10px]"
+          />
+        </picture>
+        <p className="font-display text-[1.375rem] leading-none font-extrabold tracking-[-0.03em]">{SITE_NAME}</p>
       </div>
-      <p className="mx-auto mt-12 max-w-[72rem]">
-        <a className="link-quiet text-paper-soft underline" href="#hero">
+      <p className="mx-auto mt-8 flex max-w-[72rem] flex-wrap gap-x-6 gap-y-2">
+        <a className="link-quiet text-paper-soft underline" href={worksPath(locale)}>
+          {tWorks('title')}
+        </a>
+        <a className="link-quiet text-paper-soft underline" href="#inicio">
           {t('back')}
         </a>
       </p>
+      <nav aria-label={t('switcher')} className="mx-auto mt-6 max-w-[72rem]">
+        <LanguageSwitcher currentLocale={locale} embedded />
+      </nav>
     </footer>
-  );
-}
-
-function Channel({
-  href,
-  icon,
-  children,
-  target,
-  rel,
-}: {
-  href: string;
-  icon: ReactNode;
-  children: ReactNode;
-  target?: '_blank';
-  rel?: string;
-}) {
-  return (
-    <li>
-      <a
-        href={href}
-        target={target}
-        rel={rel}
-        className="group flex min-h-11 w-fit items-center gap-3 text-[1.0625rem] no-underline"
-      >
-        <span className="text-glow">{icon}</span>
-        <span className="underline decoration-paper/30 underline-offset-[0.25em] group-hover:decoration-paper">{children}</span>
-      </a>
-    </li>
   );
 }

@@ -1,0 +1,1117 @@
+/*
+ * Case pages (Task 7). Loaded by CasePage.tsx only, unlayered, so it wins over the older layered `.case-*` rules in
+ * globals.css (which still set the two client pages' bodies and the work list).
+ *
+ * 1. The frame, the same on all five pages, in the home's ink language (the calm page's washi, sumi, vermilion and
+ *    brush tokens from globals.css): the paper tag back home, the languages on a washi chip, and the washi band at the
+ *    end under a sumi brush rule, signed with the red seal.
+ * 2. The product worlds, one per product, each from the product's own palette, type feel and shapes:
+ *    QuestDay (Arcade Pop stickers on yellow), SakurAI (night, sakura and a serif), Rally Voley (the court at night).
+ */
+
+/* ── 1. The frame ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+[data-case] {
+  --frame-edge: max(1rem, env(safe-area-inset-top, 0px));
+  --frame-tag-shadow: 0 0 0 1px rgb(60 44 28 / 0.18), 0 6px 18px rgb(28 20 12 / 0.24);
+  /* the plaza's tag stroke, in sumi: the rule over the washi band */
+  --frame-sumi-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 24' preserveAspectRatio='none'%3E%3Cpath d='M0 13.6C90 9.2 210 7.4 352 8.3 470 9 560 6.2 690 6.9 830 7.7 960 9.8 1080 9.4 1140 9.2 1180 8.1 1200 8.6V15.2C1160 16.4 1110 15.9 1040 16.6 900 18 780 15.8 640 16.9 520 17.8 400 18.9 280 17.5 170 16.2 80 18.4 0 17.8Z' fill='%2315110e'/%3E%3C/svg%3E");
+  position: relative;
+}
+
+/* the way back: a paper tag, its label over a vermilion brush stroke */
+[data-case] .frame-back {
+  position: absolute;
+  z-index: 6;
+  top: var(--frame-edge);
+  left: max(1rem, env(safe-area-inset-left, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.55rem 1rem 0.75rem 0.85rem;
+  border-radius: 3px;
+  background: var(--calm-washi);
+  box-shadow: var(--frame-tag-shadow);
+  color: var(--calm-sumi);
+  font: 700 0.9375rem/1 var(--ff-text), system-ui, sans-serif;
+  text-decoration: none;
+  transition: transform 140ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+[data-case] .frame-back__label {
+  padding-bottom: 0.45rem;
+  background: var(--calm-brush) no-repeat center bottom / 100% 0.32rem;
+}
+
+[data-case] .frame-back:active {
+  transform: translateY(1px);
+}
+
+@media (min-width: 48rem) {
+  [data-case] .frame-back {
+    top: max(1.5rem, env(safe-area-inset-top, 0px));
+    left: max(1.5rem, env(safe-area-inset-left, 0px));
+  }
+}
+
+/* the languages, on a washi chip: the current one underlined with the brush */
+body:has([data-case]) [data-language-switcher] ul {
+  gap: 0;
+  padding: 0 0.25rem;
+  border-radius: 3px;
+  background: var(--calm-washi);
+  box-shadow: var(--frame-tag-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body:has([data-case]) [data-language-switcher] a {
+  height: 2.75rem;
+  min-width: 2.75rem;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--calm-sumi-soft);
+  font-family: var(--ff-mono), ui-monospace, monospace;
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+}
+
+body:has([data-case]) [data-language-switcher] a[aria-current="page"] {
+  color: var(--calm-sumi);
+  background: var(--calm-brush) no-repeat center bottom 0.55rem / 1.6rem 0.28rem;
+}
+
+/* focus inside the paper tags, in sumi: it reads on every world's ground because the paper is always behind it */
+[data-case] .frame-back:focus-visible,
+body:has([data-case]) [data-language-switcher] a:focus-visible {
+  outline: 2px solid var(--calm-sumi);
+  outline-offset: -5px;
+  border-radius: 3px;
+}
+
+/* the band's links sit on the paper already: their ring frames the link, clear of its words */
+[data-case] .frame-foot a:focus-visible {
+  outline: 2px solid var(--calm-sumi);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+body:has([data-case]) [data-language-switcher] a:active {
+  color: var(--calm-vermilion);
+}
+
+@media (hover: hover) {
+  [data-case] .frame-back:hover,
+  body:has([data-case]) [data-language-switcher] a:hover {
+    color: var(--calm-vermilion);
+  }
+}
+
+/* the washi band at the end: a sumi brush rule along its top edge, the neighbours, the seal */
+[data-case] .frame-foot {
+  position: relative;
+  max-width: none;
+  margin: clamp(5rem, 11vw, 9rem) 0 0;
+  padding: clamp(4rem, 7vw, 5.5rem) var(--gutter) calc(var(--dock-h) + 2.5rem);
+  background: var(--calm-washi);
+  color: var(--calm-sumi);
+}
+
+/* the client pages keep their padded column: the band reaches the page's edges and its bottom */
+[data-case]:not([data-world]) {
+  padding-bottom: 0;
+}
+
+/* (their head used to start under the way back; it keeps that room now the tag sits in the frame) */
+[data-case]:not([data-world]) > .case-head {
+  padding-top: 1.75rem;
+}
+
+[data-case]:not([data-world]) > .frame-foot {
+  margin-inline: calc(-1 * var(--gutter));
+}
+
+/* the rule is brushed on the paper, so it reads the same under every world */
+[data-case] .frame-foot__rule {
+  position: absolute;
+  top: 1.5rem;
+  left: max(var(--gutter), calc(50% - 36rem));
+  right: max(var(--gutter), calc(50% - 36rem));
+  height: 0.9rem;
+  background: var(--frame-sumi-brush) no-repeat center / 100% 100%;
+}
+
+[data-case] .frame-foot__inner {
+  display: grid;
+  gap: 2rem;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+[data-case] .frame-foot__nav {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 0;
+}
+
+[data-case] .frame-foot .case-more__link {
+  display: grid;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  /* inline room for the focus ring; the negative margin keeps the words on the column's edge */
+  margin-inline: -0.6rem;
+  padding: 1.1rem 0.6rem;
+  border-bottom: 1px solid var(--calm-rule);
+  color: var(--calm-sumi);
+  text-decoration: none;
+}
+
+[data-case] .frame-foot__kicker {
+  font: 500 0.6875rem/1.4 var(--ff-mono), ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--calm-sumi-soft);
+}
+
+[data-case] .frame-foot .case-more__name {
+  font-family: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+  font-weight: 800;
+  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.375rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--calm-sumi);
+  transition: color 160ms var(--ease-out);
+}
+
+[data-case] .frame-foot .case-more__link:active .case-more__name {
+  color: var(--calm-vermilion);
+}
+
+@media (hover: hover) {
+  [data-case] .frame-foot .case-more__link:hover .case-more__name {
+    color: var(--calm-vermilion);
+  }
+}
+
+[data-case] .frame-seal {
+  justify-self: end;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--calm-vermilion);
+  rotate: -4deg;
+}
+
+@media (min-width: 48rem) {
+  [data-case] .frame-foot__inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: 3rem;
+  }
+  [data-case] .frame-foot__nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+  [data-case] .frame-foot .case-more__link {
+    border-bottom: 0;
+    padding-block: 0.5rem;
+  }
+  [data-case] .frame-seal {
+    width: 3rem;
+    height: 3rem;
+  }
+}
+
+/* ── 2. The product worlds: the common skeleton ───────────────────────────────────────────────────────────────── */
+
+.case-world {
+  padding: 0;
+  min-height: 100svh;
+  background: var(--cw-ground);
+  color: var(--cw-ink);
+  font-family: var(--cw-text-font);
+  --focus: var(--cw-focus);
+  --cw-text-font: var(--ff-text), system-ui, sans-serif;
+  --cw-display-font: var(--ff-display), "Helvetica Neue", Arial, sans-serif;
+}
+
+.case-world > * {
+  max-width: none;
+}
+
+.case-world :focus-visible {
+  outline: 3px solid var(--cw-focus);
+  outline-offset: 3px;
+}
+
+.cw-hero {
+  position: relative;
+  display: grid;
+  gap: 2.75rem;
+  padding: calc(var(--frame-edge) + 5rem) max(var(--gutter), calc(50% - 45rem)) 3rem;
+  background: var(--cw-ground);
+  overflow: clip;
+}
+
+.cw-hero__text {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 1.15rem;
+  justify-items: start;
+  align-content: start;
+}
+
+.cw-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.cw-title {
+  margin: 0;
+  font-family: var(--cw-display-font);
+  font-size: clamp(3.5rem, 1.9rem + 7vw, 8rem);
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.cw-lede {
+  /* em, not ch: the measure stays put when the text face arrives after the fallback (no reflow, no shift) */
+  max-width: 19em;
+  margin: 0;
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+  line-height: 1.45;
+}
+
+.cw-actions {
+  margin: 0.4rem 0 0;
+}
+
+.cw-visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3rem;
+  padding: 0 1.35rem;
+  font-weight: 700;
+  font-size: 1.0625rem;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+.cw-shots {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  margin: 0;
+}
+
+.cw-shot :is(picture, img) {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Every frame hugs its capture (Task 9, point 6): a grid cell never stretches a frame past its picture, so no frame
+ * shows its ground under or around a screen (a phone set lower in a row stretched its neighbour's frame by as much;
+ * a desktop view stretched to the phone's height beside it). */
+.cw-shot {
+  align-self: start;
+}
+
+.cw-caption {
+  grid-column: 1 / -1;
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.cw-body {
+  max-width: calc(72rem + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: 0 var(--gutter);
+}
+
+.cw-section {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: clamp(4.5rem, 9vw, 7.5rem);
+}
+
+.cw-heading {
+  margin: 0;
+  font-family: var(--cw-display-font);
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.cw-prose {
+  max-width: 34em;
+  margin: 0;
+  font-size: clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem);
+  line-height: 1.6;
+}
+
+.cw-body-shots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1rem, 4vw, 2.5rem);
+  margin-top: 1rem;
+}
+
+.cw-body-shots--1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cw-decisions {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cw-decision h3 {
+  margin: 0;
+  font-family: var(--cw-display-font);
+  font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.625rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.cw-decision p {
+  margin: 0.75rem 0 0;
+  line-height: 1.55;
+}
+
+.cw-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 40rem) {
+  .cw-decisions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .cw-hero {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    column-gap: clamp(2rem, 5vw, 5rem);
+    min-height: min(60rem, 100svh);
+    padding-top: calc(var(--frame-edge) + 6rem);
+    padding-bottom: 5rem;
+  }
+  .cw-section {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    column-gap: clamp(2rem, 5vw, 5rem);
+    align-items: start;
+  }
+}
+
+/* the one entrance: the hero's words rise, its screens settle; nothing else moves (and nothing under reduced motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .cw-hero :is(.cw-tags, .cw-lede, .cw-actions, .cw-shots) {
+    animation: cw-rise 460ms var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+  @keyframes cw-rise {
+    from {
+      opacity: 0;
+      translate: 0 14px;
+    }
+  }
+}
+
+/* ── QuestDay: Arcade Pop ─────────────────────────────────────────────────────────────────────────────────────── */
+/*
+ * From the product (QuestDay's own stylesheet, "Arcade Pop"): a yellow ground; sticker surfaces, a solid face
+ * with a 3 px ink rim and a 5 px hard ink drop (2 px and 3 px on small stickers), tilted a little and taped on; the
+ * three quest colours, pink, cyan and lime. Its chunky grotesque is set here in Schibsted Grotesk 800, its text face
+ * is the same Atkinson Hyperlegible, its mono labels Geist Mono.
+ */
+[data-world="questday"] {
+  --cw-ground: var(--world-questday);
+  --cw-ink: #121212;
+  --cw-soft: #4d4632;
+  --cw-face: #fffefa;
+  --cw-pink: #ff4d8d;
+  --cw-cyan: #00d1ff;
+  --cw-lime: #a6ff00;
+  --cw-focus: var(--cw-ink);
+  --rim: 3px solid var(--cw-ink);
+  --drop: 5px 5px 0 0 var(--cw-ink);
+  /* the translucent tape that holds a sticker to the page */
+  --tape: linear-gradient(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.4));
+}
+
+[data-world="questday"] .cw-title {
+  letter-spacing: -0.055em;
+}
+
+[data-world="questday"] .cw-lede {
+  color: var(--cw-soft);
+}
+
+/* the kind and the state as small stickers, like the board's "DAY 341" badge */
+[data-world="questday"] .cw-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 0.8rem;
+  border: 2px solid var(--cw-ink);
+  border-radius: 0.625rem;
+  background: var(--cw-face);
+  box-shadow: 3px 3px 0 0 var(--cw-ink);
+  font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  rotate: -2deg;
+}
+
+[data-world="questday"] .cw-tag--status {
+  background: var(--cw-lime);
+  rotate: 1.5deg;
+}
+
+/* the "Play" button: a white sticker that moves into its drop when pressed */
+[data-world="questday"] .cw-visit {
+  border: var(--rim);
+  border-radius: 999px;
+  background: var(--cw-face);
+  color: var(--cw-ink);
+  box-shadow: var(--drop);
+}
+
+[data-world="questday"] .cw-visit:active {
+  transform: translate(5px, 5px);
+  box-shadow: 0 0 0 0 var(--cw-ink);
+}
+
+@media (hover: hover) {
+  [data-world="questday"] .cw-visit:hover {
+    transform: translate(2px, 2px);
+    box-shadow: 3px 3px 0 0 var(--cw-ink);
+  }
+}
+
+/* a capture as a sticker taped to the page */
+[data-world="questday"] .cw-shot {
+  position: relative;
+  border: var(--rim);
+  border-radius: 1.125rem;
+  background: var(--cw-face);
+  box-shadow: var(--drop);
+}
+
+[data-world="questday"] .cw-shot :is(picture, img) {
+  border-radius: calc(1.125rem - 3px);
+}
+
+[data-world="questday"] .cw-shot::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -0.7rem;
+  left: 50%;
+  width: 4.5rem;
+  height: 1.3rem;
+  translate: -50% 0;
+  rotate: -3deg;
+  background: var(--tape);
+  box-shadow: 0 0 0 1px rgb(18 18 18 / 0.08);
+}
+
+/* on a phone: the board and its three quests lead, big enough to read; a quest is taped over its corner */
+[data-world="questday"] .cw-hero .cw-shot--back {
+  grid-column: 1 / span 10;
+  grid-row: 1;
+  rotate: -2deg;
+}
+
+[data-world="questday"] .cw-hero .cw-shot--front {
+  grid-column: 7 / span 6;
+  grid-row: 1;
+  z-index: 1;
+  align-self: end;
+  margin-bottom: -22%;
+  rotate: 3deg;
+}
+
+[data-world="questday"] .cw-hero {
+  padding-bottom: clamp(5rem, 20vw, 7rem);
+}
+
+[data-world="questday"] .cw-title {
+  font-size: clamp(3.5rem, 1.6rem + 7vw, 6.75rem);
+}
+
+[data-world="questday"] [data-part="problem"] .cw-prose,
+[data-world="questday"] [data-part="built"] .cw-prose,
+[data-world="questday"] [data-part="stack"] .cw-prose {
+  color: var(--cw-ink);
+}
+
+/* the decisions as the board's quest cards: a solid colour, an ink rule under the title, each a little askew */
+[data-world="questday"] .cw-decision {
+  padding: 1.25rem 1.25rem 1.4rem;
+  border: var(--rim);
+  border-radius: 1.125rem;
+  background: var(--cw-face);
+  box-shadow: var(--drop);
+}
+
+[data-world="questday"] .cw-decision h3 {
+  padding-bottom: 0.9rem;
+  border-bottom: 3px solid var(--cw-ink);
+}
+
+[data-world="questday"] .cw-decision:nth-child(4n + 1) {
+  background: var(--cw-pink);
+  rotate: -1deg;
+}
+
+[data-world="questday"] .cw-decision:nth-child(4n + 2) {
+  background: var(--cw-cyan);
+  rotate: 0.8deg;
+}
+
+[data-world="questday"] .cw-decision:nth-child(4n + 3) {
+  background: var(--cw-lime);
+  rotate: 0.6deg;
+}
+
+[data-world="questday"] .cw-decision:nth-child(4n + 4) {
+  rotate: -0.7deg;
+}
+
+/* the body's quests: two phones taped beside the text, tilted the board's way */
+[data-world="questday"] .cw-body-shots .cw-shot:nth-child(1) {
+  rotate: -2.5deg;
+}
+
+[data-world="questday"] .cw-body-shots .cw-shot:nth-child(2) {
+  rotate: 2deg;
+  margin-top: 2.5rem;
+}
+
+/* the stack as small stickers */
+[data-world="questday"] .cw-stack li {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.85rem;
+  border: 2px solid var(--cw-ink);
+  border-radius: 999px;
+  background: var(--cw-face);
+  box-shadow: 3px 3px 0 0 var(--cw-ink);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+[data-world="questday"] .cw-stack li:nth-child(3n + 2) {
+  rotate: -1.5deg;
+}
+
+[data-world="questday"] .cw-stack li:nth-child(3n) {
+  rotate: 1.2deg;
+}
+
+@media (min-width: 64rem) {
+  [data-world="questday"] .cw-hero .cw-shot--back {
+    grid-column: 1 / span 8;
+    rotate: -1.5deg;
+  }
+  [data-world="questday"] .cw-hero .cw-shot--front {
+    grid-column: 8 / span 5;
+    margin-bottom: -2.5rem;
+  }
+  [data-world="questday"] .cw-body-shots {
+    max-width: 44rem;
+    margin-top: 2.5rem;
+  }
+}
+
+/* ── SakurAI: night, sakura and a serif ───────────────────────────────────────────────────────────────────────── */
+/*
+ * From the product (getsakurai.com's :root): ink #1B1917 as the ground, bone #FEFCF9 type, the sakura pink #B85475
+ * on the buttons and the widget's own bubbles, cards #201E1C under a 7 % white hairline, radii 8 to 22 px, Cormorant
+ * Garamond 600 for the display (self-hosted here for this page), DM Sans for the text (Atkinson here). The pink on the
+ * ground is 3.8:1, so small pink type uses a lighter sakura (7.1:1); the pink itself only fills and draws.
+ */
+[data-world="sakurai"] {
+  --cw-ground: var(--world-sakurai);
+  --cw-ink: #fefcf9;
+  --cw-soft: rgb(254 252 249 / 0.7);
+  --cw-card: #201e1c;
+  --cw-line: rgb(255 255 255 / 0.08);
+  --cw-sakura: #b85475;
+  --cw-sakura-light: var(--world-sakurai-accent);
+  --cw-sakura-deep: #a94a6a;
+  --cw-live: #4ade80;
+  /* the phone's black bezel */
+  --cw-bezel: #121110;
+  --cw-focus: var(--cw-sakura-light);
+  --cw-display-font: var(--ff-serif), Georgia, "Times New Roman", serif;
+}
+
+[data-world="sakurai"] .cw-title,
+[data-world="sakurai"] .cw-heading,
+[data-world="sakurai"] .cw-decision h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+[data-world="sakurai"] .cw-title {
+  font-size: clamp(4rem, 2rem + 8.5vw, 9rem);
+  line-height: 0.9;
+}
+
+[data-world="sakurai"] .cw-lede,
+[data-world="sakurai"] .cw-prose,
+[data-world="sakurai"] .cw-decision p,
+[data-world="sakurai"] .cw-caption {
+  color: var(--cw-soft);
+}
+
+[data-world="sakurai"] .cw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.875rem;
+  padding: 0 0.8rem;
+  border: 1px solid rgb(184 84 117 / 0.45);
+  border-radius: 999px;
+  color: var(--cw-sakura-light);
+  font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+  letter-spacing: 0.06em;
+}
+
+[data-world="sakurai"] .cw-tag--status::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--cw-live);
+}
+
+[data-world="sakurai"] .cw-visit {
+  border-radius: 0.75rem;
+  background: var(--cw-sakura);
+  color: #fff;
+  box-shadow: 0 10px 30px -12px rgb(184 84 117 / 0.7);
+}
+
+[data-world="sakurai"] .cw-visit:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  [data-world="sakurai"] .cw-visit:hover {
+    background: var(--cw-sakura-deep);
+  }
+}
+
+/* the flower behind the screens, as on its landing */
+[data-world="sakurai"] .cw-bloom {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  right: -12%;
+  width: min(48rem, 120vw);
+  translate: 0 -50%;
+  color: var(--cw-sakura);
+  opacity: 0.55;
+  filter: drop-shadow(0 0 12px rgb(184 84 117 / 0.55));
+  pointer-events: none;
+}
+
+[data-world="sakurai"] .cw-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 50% at 70% 55%, rgb(184 84 117 / 0.16), transparent 70%);
+  pointer-events: none;
+}
+
+[data-world="sakurai"] .cw-shot {
+  overflow: hidden;
+  border-radius: 1.375rem;
+  background: var(--cw-card);
+  box-shadow:
+    0 0 0 1px var(--cw-line),
+    0 30px 80px -30px rgb(0 0 0 / 0.8),
+    0 0 60px -20px rgb(184 84 117 / 0.35);
+}
+
+/*
+ * The hero (the owner, 2026-12-09: "pon 2 imágenes del widget"): the product's own widget twice, captured live on its
+ * landing after a real question each. Behind, its dark theme; in front and a step lower, its light one, lapping over
+ * the first one's edge. Each frame takes the widget panel's own corners (12 px on 380 x 550). On a phone they stack,
+ * the second over the first one's empty foot.
+ */
+[data-world="sakurai"] .cw-hero .cw-shot {
+  border-radius: 3.6% / 2.5%;
+}
+
+[data-world="sakurai"] .cw-hero .cw-shot--back {
+  grid-column: 1 / span 10;
+  grid-row: 1;
+  z-index: 1;
+}
+
+[data-world="sakurai"] .cw-hero .cw-shot--front {
+  grid-column: 3 / span 10;
+  grid-row: 2;
+  z-index: 2;
+  margin-top: -24%;
+}
+
+/* a sakura glyph before each heading, as on the landing's sections */
+[data-world="sakurai"] .cw-heading::before {
+  content: "";
+  display: block;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-bottom: 1rem;
+  background: var(--cw-sakura-light);
+  -webkit-mask: var(--cw-glyph) center / contain no-repeat;
+  mask: var(--cw-glyph) center / contain no-repeat;
+  --cw-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath id='p' d='M12 12c-1.6-2.1-4-4.4-3.7-7.3.2-2 1.6-3.2 2.9-2.7.5.2.7.7.8 1.2.1-.5.4-1 .8-1.2 1.3-.5 2.7.7 2.9 2.7.3 2.9-2.1 5.2-3.7 7.3Z'/%3E%3Cuse href='%23p' transform='rotate(72 12 12)'/%3E%3Cuse href='%23p' transform='rotate(144 12 12)'/%3E%3Cuse href='%23p' transform='rotate(216 12 12)'/%3E%3Cuse href='%23p' transform='rotate(288 12 12)'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* the body's one capture: the dashboard tour's card, with the card's own corners (20 px on 560 x 392) */
+[data-world="sakurai"] .cw-body-shots .cw-shot {
+  border-radius: 3.8% / 5.4%;
+}
+
+[data-world="sakurai"] .cw-decisions {
+  counter-reset: cw-decision;
+}
+
+[data-world="sakurai"] .cw-decision {
+  counter-increment: cw-decision;
+  padding: 1.5rem 1.5rem 1.65rem;
+  border-radius: 1rem;
+  background: var(--cw-card);
+  box-shadow: 0 0 0 1px var(--cw-line);
+}
+
+[data-world="sakurai"] .cw-decision::before {
+  /* decoration: the list already numbers its items for a screen reader */
+  content: counter(cw-decision, decimal-leading-zero) / "";
+  display: block;
+  margin-bottom: 0.9rem;
+  font: 600 2.25rem/1 var(--ff-serif), Georgia, serif;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--cw-sakura-light);
+}
+
+[data-world="sakurai"] .cw-decision h3 {
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
+  line-height: 1.05;
+}
+
+/* the stack as the dashboard's knowledge base: one row per source, each ticked */
+[data-world="sakurai"] .cw-stack {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 30rem;
+}
+
+[data-world="sakurai"] .cw-stack li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+[data-world="sakurai"] .cw-stack li::after {
+  content: "";
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.4l2.6 2.6L14 7.6' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / 100% no-repeat,
+    var(--cw-sakura);
+}
+
+/* wider: side by side, the second a step lower and over the first one's edge */
+@media (min-width: 40rem) {
+  [data-world="sakurai"] .cw-hero .cw-shot--back {
+    grid-column: 1 / span 6;
+    grid-row: 1;
+  }
+  [data-world="sakurai"] .cw-hero .cw-shot--front {
+    grid-column: 7 / span 6;
+    grid-row: 1;
+    margin-top: 18%;
+    margin-left: -7%;
+  }
+}
+
+@media (min-width: 64rem) {
+  [data-world="sakurai"] .cw-hero {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  }
+  [data-world="sakurai"] .cw-title {
+    font-size: clamp(4rem, 1rem + 6.5vw, 7.5rem);
+  }
+}
+
+/* ── Rally Voley: the court at night ──────────────────────────────────────────────────────────────────────────── */
+/*
+ * From the app (Rally Voley's own stylesheet): a warm near-black ground and surfaces, ink #f4f0e8, the team in
+ * teal #63c2b8, the rival in coral #ee8a66, amber #f2c14e for what is live, the court's two floors (#38231c the
+ * rival's, #1c3230 the team's) and its net. Its wide, heavy display face (Bricolage Grotesque) is set in Schibsted
+ * Grotesk 800 with tabular figures; its tracked capitals in Geist Mono.
+ */
+[data-world="rally-voley"] {
+  --cw-ground: var(--world-rally-voley);
+  --cw-surface: #1d1b19;
+  --cw-line: #35322e;
+  --cw-ink: #f4f0e8;
+  --cw-soft: #a39d93;
+  --cw-amber: #f2c14e;
+  --cw-ours: var(--world-rally-voley-accent);
+  --cw-rival: #ee8a66;
+  --cw-floor-ours: #1c3230;
+  --cw-floor-rival: #38231c;
+  --cw-focus: var(--cw-amber);
+  /* the light ink on the floors and capsules, the caption on the team's floor, the net's tape, the phone's bezel */
+  --cw-ink-soft: #d8d1c5;
+  --cw-on-ours: #c9d6d3;
+  --cw-net: #e9e3d6;
+  --cw-bezel: #0b0a09;
+}
+
+/* the hero is the court: the rival's floor at the top, the net, the team's floor below */
+/* (the rival's floor runs from the top of the view to the foot of the words, edge to edge; the net is strung there,
+ * so it never crosses a line of text, whatever the width) */
+[data-world="rally-voley"] .cw-hero {
+  isolation: isolate;
+  background: var(--cw-floor-ours);
+}
+
+[data-world="rally-voley"] .cw-hero__text {
+  z-index: auto;
+  padding-bottom: 3rem;
+}
+
+[data-world="rally-voley"] .cw-hero__text::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -20rem -100vw 0;
+  background:
+    radial-gradient(40rem 24rem at 50% 18rem, rgb(255 255 255 / 0.05), transparent 70%),
+    var(--cw-floor-rival);
+}
+
+[data-world="rally-voley"] .cw-hero__text::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto -100vw 0;
+  height: 1.125rem;
+  translate: 0 50%;
+  border-top: 3px solid var(--cw-net);
+  background:
+    repeating-linear-gradient(90deg, rgb(233 227 214 / 0.35) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(0deg, rgb(233 227 214 / 0.35) 0 1px, transparent 1px 7px),
+    rgb(10 10 9 / 0.85);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+
+[data-world="rally-voley"] .cw-title {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+[data-world="rally-voley"] .cw-lede {
+  color: var(--cw-ink-soft);
+}
+
+[data-world="rally-voley"] :is(.cw-prose, .cw-decision p, .cw-caption) {
+  color: var(--cw-soft);
+}
+
+[data-world="rally-voley"] .cw-hero .cw-caption {
+  color: var(--cw-on-ours);
+}
+
+[data-world="rally-voley"] .cw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.9rem;
+  border: 1px solid rgb(244 240 232 / 0.22);
+  border-radius: 999px;
+  font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cw-ink-soft);
+}
+
+/* (the two capsules are wide: on a phone they stack, so the mono face arriving late never rewraps them) */
+@media (max-width: 29.99rem) {
+  [data-world="rally-voley"] .cw-tags {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* "in development" as the app's own live marker: amber, outlined, with its dot */
+[data-world="rally-voley"] .cw-tag--status {
+  border-color: rgb(242 193 78 / 0.7);
+  color: var(--cw-amber);
+}
+
+[data-world="rally-voley"] .cw-tag--status::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--cw-amber);
+}
+
+[data-world="rally-voley"] .cw-shot {
+  overflow: hidden;
+  border-radius: 1.5rem;
+  background: var(--cw-surface);
+  box-shadow:
+    0 0 0 1px var(--cw-line),
+    0 30px 70px -28px rgb(0 0 0 / 0.85);
+}
+
+[data-world="rally-voley"] .cw-shot--phone {
+  border-radius: 2rem;
+  box-shadow:
+    0 0 0 1px var(--cw-line),
+    0 0 0 7px var(--cw-bezel),
+    0 0 0 8px var(--cw-line),
+    0 30px 70px -24px rgb(0 0 0 / 0.9);
+}
+
+[data-world="rally-voley"] .cw-hero .cw-shot--back {
+  grid-column: 1 / span 10;
+  grid-row: 1;
+}
+
+[data-world="rally-voley"] .cw-hero .cw-shot--front {
+  grid-column: 5 / span 8;
+  grid-row: 1;
+  margin-top: 38%;
+  z-index: 1;
+}
+
+/* the decisions as the match's event list: a rail with a point on it per event, ours and theirs in turn */
+[data-world="rally-voley"] .cw-decisions {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-left: 1.75rem;
+}
+
+[data-world="rally-voley"] .cw-decisions::before {
+  content: "";
+  position: absolute;
+  left: 0.4rem;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--cw-line);
+}
+
+[data-world="rally-voley"] .cw-decision {
+  position: relative;
+  padding: 1.35rem 1.5rem 1.5rem;
+  border-radius: 1.5rem;
+  background: var(--cw-surface);
+  box-shadow: 0 0 0 1px var(--cw-line);
+}
+
+[data-world="rally-voley"] .cw-decision::before {
+  content: "";
+  position: absolute;
+  left: -1.75rem;
+  top: 1.65rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 4px;
+  background: var(--cw-ours);
+  box-shadow: 0 0 0 4px var(--cw-ground);
+}
+
+[data-world="rally-voley"] .cw-decision:nth-child(even)::before {
+  background: var(--cw-rival);
+}
+
+/* the stack as the app's outlined capsules ("PARTIDO TERMINADO") */
+[data-world="rally-voley"] .cw-stack li {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  background: var(--cw-surface);
+  box-shadow: inset 0 0 0 1px var(--cw-line);
+  font: 500 0.75rem/1 var(--ff-mono), ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cw-ink-soft);
+}
+
+/* wide: the words on the rival's floor at the left, the screens straddling the net at the right */
+@media (min-width: 64rem) {
+  [data-world="rally-voley"] .cw-hero {
+    align-items: start;
+  }
+  [data-world="rally-voley"] .cw-hero__text {
+    padding-top: 1rem;
+    padding-bottom: 4rem;
+  }
+  [data-world="rally-voley"] .cw-hero .cw-shot--back {
+    grid-column: 1 / span 9;
+  }
+  [data-world="rally-voley"] .cw-hero .cw-shot--front {
+    grid-column: 8 / span 5;
+    margin-top: 24%;
+  }
+}
+
+/* the work list's foot: the address set a size smaller, and never wider than the column (Task 6d, item 5) */
+[data-case] .frame-foot .frame-foot__address {
+  font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  overflow-wrap: anywhere;
+}

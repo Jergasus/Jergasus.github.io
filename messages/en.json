@@ -20,14 +20,6 @@
       "wip": "In design"
     }
   },
-  "business": {
-    "step1Label": "Talk",
-    "step1Desc": "Tell me about your business, what you need and what you want to say.",
-    "step2Label": "Design & build",
-    "step2Desc": "I create a custom site: original design, clean code and optimised for mobile.",
-    "step3Label": "Launch",
-    "step3Desc": "Your website live, ready to bring in customers from day one."
-  },
   "about": {
     "photoAlt": "Portrait of Jesús García",
     "bio": "I’m a full-stack developer based in Barcelona. I finish my Computer Engineering degree at FIB-UPC in January 2027. I build websites and digital products from start to finish, and I’m setting up a small web studio for local businesses."
@@ -95,11 +87,12 @@
     "visit": "Visit {site}",
     "newTab": "opens in a new tab",
     "imageAlt": "Screenshot of {project}",
+    "imageAltPhone": "Screenshot of {project} on a phone",
     "previous": "Previous",
     "next": "Next",
     "homeKicker": "Home",
-    "allWork": "All projects",
-    "backHome": "Back to home",
+    "indexKicker": "Index",
+    "backPlaza": "Back to the plaza",
     "kindProduct": "Own product",
     "projectNav": "Other projects"
   },
@@ -177,7 +170,13 @@
           "body": "A separate Worker built with Hono handles Discord: it verifies every interaction’s signature, stores every attempt on the server so nobody can fake a result, and draws the daily summary image. It shares the D1 database with the site."
         }
       ],
-      "stackNote": "Next.js 16 and React 19 on Cloudflare Workers, with D1 as the database. GSAP for animation, next-intl for both languages, Discord’s Embedded App SDK for the Activity, and Vitest and Playwright for testing."
+      "stackNote": "Next.js 16 and React 19 on Cloudflare Workers, with D1 as the database. GSAP for animation, next-intl for both languages, Discord’s Embedded App SDK for the Activity, and Vitest and Playwright for testing.",
+      "shots": {
+        "board-desktop": "QuestDay’s home on desktop: the logo, the day’s number and the three quests as coloured cards taped to the page, Reveal in pink, Guess the % in blue and Emoji in lime green, each with its Play button.",
+        "percent-phone": "Guess the % on a phone: the day’s quest asks what share of a video game’s players unlocked an achievement; below it, a slider to answer, starting at 50%, and the Guess button.",
+        "revela-phone": "Reveal on a phone, at the start: the first clue to the day’s video game on a white card, the other five still locked, a video game search and the button to skip and see another clue.",
+        "emoji-phone": "Emoji on a phone, at the start: the first emojis of the day’s video game on white cards, the rest still locked, a video game search and the button to skip and see another emoji."
+      }
     },
     "sakurai": {
       "title": "SakurAI: an AI chat that answers from each site’s own content",
@@ -202,7 +201,12 @@
           "body": "An agent can re-read its site every week or every month. One hourly tick asks which agents are due, instead of one scheduled job per agent; after three failures in a row it emails the owner, and after five it stops trying."
         }
       ],
-      "stackNote": "NestJS with MongoDB (Mongoose), and Google Gemini for chat, embeddings and tool calling. The dashboard and the widget are Angular. The API runs on Railway, the dashboard and the landing page on Vercel, and GitHub Actions builds and tests both parts on every change to main."
+      "stackNote": "NestJS with MongoDB (Mongoose), and Google Gemini for chat, embeddings and tool calling. The dashboard and the widget are Angular. The API runs on Railway, the dashboard and the landing page on Vercel, and GitHub Actions builds and tests both parts on every change to main.",
+      "shots": {
+        "widget-dark": "The SakurAI widget, open on getsakurai.com in its dark theme, in Spanish: the question “How is it installed on my site?” and its answer in three numbered steps: upload the content, customise the agent and embed it.",
+        "widget-light": "The same widget in its light theme, in Spanish: the end of the previous answer, the question “Which languages does it answer in?” and the answer: it adapts to the language each visitor writes in.",
+        "look-card": "The Appearance card of the dashboard tour on getsakurai.com: the agent’s name, “My Store AI”, three colours, three avatars, the position “Bottom right” and, below, a sample site with the widget’s button in its corner."
+      }
     },
     "rallyVoley": {
       "title": "Rally Voley: live volleyball stats",
@@ -227,28 +231,18 @@
           "body": "Getting in needs no email and no password: one code to view and another to score, stored only as keyed hashes (HMAC). Rosters keep the shirt number, first name and position, nothing else."
         }
       ],
-      "stackNote": "Next.js 16 as a static export, Dexie over IndexedDB on the phone, and a Cloudflare Worker with D1 for sync. GSAP for motion that respects the reduced-motion preference, and Vitest and Playwright for testing."
+      "stackNote": "Next.js 16 as a static export, Dexie over IndexedDB on the phone, and a Cloudflare Worker with D1 for sync. GSAP for motion that respects the reduced-motion preference, and Vitest and Playwright for testing.",
+      "caption": "Screens from the app, with its built-in sample match.",
+      "shots": {
+        "report-desktop": "Rally Voley’s report on desktop, with the app’s sample match (its interface is in Spanish): “Partido terminado” (match over), Equipo de ejemplo 3, Rival de ejemplo 2, the five sets (24–26, 25–23, 25–22, 19–25 and 15–13) and the first thing that decided the match: a lot of points given away, 34%, 37 of the rival’s 109 points are the team’s own errors; and the second: with a good reception, a point, 67%.",
+        "court-phone": "Rally Voley’s court on a phone, halfway through the sample match’s first set: 13–10 on the scoreboard, the rival’s half at the top and, below the net, the team’s six positions as big buttons with each shirt number and role (6 outside hitter, 3 opposite, 2 middle, 10 libero in for 5, 1 setter and 4 serving); at the bottom, “Remate del 2 · 13–10” (a kill by number 2), Undo and the run of points.",
+        "rotations-phone": "The sample report’s Rotations tab: the balance of points won and lost in each rotation, R1 to R6 (+7, +3, −3, −1, −12 and +5), with R5 highlighted, and its detail: 15–27 and the court showing who stood in each position.",
+        "points-phone": "The sample report’s Points tab: the five sets as tabs, the chart of the first set’s score difference (24–26), each team’s best run (5 and 4) and the runs of three points or more."
+      }
     }
   },
   "home": {
-    "visitSite": "Visit the site",
-    "readCase": "Read the case study",
-    "whatsappCta": "Message me on WhatsApp",
-    "studioLine": "I’m setting up a small web studio for local businesses.",
-    "stillAlt": {
-      "hero": "A small clay-style shopfront at night, its shutters down, its sign reading “{sign}”, lit by one warm spotlight against a deep blue backdrop.",
-      "opening": "The same shopfront at dusk with its shutter half raised and warm light on inside; its sign is lit and reads “{sign}”.",
-      "le-tigre-cakes": "The shopfront dressed for Le Tigre Cakes: a near-black facade, a pink neon sign reading “LE TIGRE”, a pink and black awning and the café’s website playing in the window.",
-      "los-3-toboganes": "The shopfront dressed for Los 3 Toboganes: a cream facade, a burgundy door and striped awning, a sign reading “LOS TRES TOBOGANES” and the tapas bar’s website in the window.",
-      "process": "The shopfront taken apart into three layers floating apart on a light grey background: a blue blueprint outline, the clay facade with its awning, and the lights, the sign reading “{sign}” and a screen.",
-      "contact": "The shopfront at night with its door open, its sign reading “{sign}”, its window lit and warm light spilling out onto the pavement."
-    },
-    "inspect": {
-      "open": "Take a closer look",
-      "close": "Back",
-      "visit": "Visit the site",
-      "readCase": "Read the case study"
-    }
+    "whatsappCta": "Message me on WhatsApp"
   },
   "showcase": {
     "hero": {
@@ -256,38 +250,108 @@
       "statement": "Your business, <hi>open</hi> online too.",
       "sub": "Custom websites for bars, cafés and shops in Barcelona."
     },
-    "opening": {
-      "statement": "The <hi>lights</hi> come on."
-    },
     "leTigre": {
       "kicker": "Café and bakery · El Prat"
     },
     "los3Toboganes": {
       "kicker": "Tapas bar · El Prat"
     },
-    "process": {
-      "statement": "How a website <hi>comes together</hi>."
-    },
-    "products": {
-      "statement": "I also build <hi>products</hi>."
-    },
     "contact": {
       "statement": "Come in, <hi>let’s talk.</hi>",
       "sub": "Tell me what you have and I’ll tell you how I’d do it.",
       "direct": "Or write to me directly"
-    },
-    "index": {
-      "label": "Sections",
-      "hero": "Home",
-      "opening": "What I do",
-      "process": "How I work",
-      "products": "Products",
-      "contact": "Contact"
     }
   },
   "footer": {
-    "channels": "Find me",
     "building": "Building now",
-    "back": "Back to the entrance"
+    "back": "Back to the entrance",
+    "switcher": "Language, in the footer"
+  },
+  "film": {
+    "label": "The story",
+    "beats": {
+      "foot": {
+        "title": "custom websites for local businesses",
+        "body": "A hanging scroll unrolls with an ink painting of a red torii at the foot of a path of steps."
+      },
+      "climb": {
+        "title": "The climb",
+        "body": "The camera goes into the painting and climbs a few stone steps between red torii."
+      },
+      "clouds": {
+        "title": "Into the clouds",
+        "body": "The path rises into a sea of ink clouds."
+      },
+      "descent": {
+        "title": "The clouds part",
+        "body": "The camera comes down as the clouds part over the plaza."
+      },
+      "hub": {
+        "title": "The plaza",
+        "body": "A plaza of wooden stalls around a koi pond: my clients on one side, {clients}; my products on the other, {products}."
+      },
+      "finale": {
+        "title": "Let’s talk",
+        "body": "Message me on WhatsApp or by email and let’s talk about your project."
+      }
+    },
+    "stills": {
+      "foot": "A hanging scroll on a dark wall: a dark blue brocade mounting around an ink painting of a red torii at the foot of a stone path between pines, signed “Jesús García” with a small red seal.",
+      "climb": "An ink drawing of a red torii at the foot of a stone stairway, more red gates rising behind it between brush-painted cedars.",
+      "clouds": "Inside a tunnel of red torii set close together over stone steps that climb into a white mist.",
+      "descent": "Ink clouds parting over a walled plaza seen from above: wooden stalls, a dark round pond and a stone path.",
+      "hub": "A plaza drawn in ink, seen from above: wooden stalls with coloured noren around a round koi pond, a large camphor tree behind it and a low fence all around."
+    },
+    "live": {
+      "explore": "Explore the {name} website",
+      "tap": "Tap to explore",
+      "click": "Click to explore",
+      "close": "Close",
+      "readCase": "Case study",
+      "openTab": "Open in a new tab",
+      "frameTitle": "{name}: the real website",
+      "loading": "Opening the site…"
+    },
+    "hud": {
+      "header": "HEADER",
+      "image": "IMAGE",
+      "text": "TEXT",
+      "buttons": "BUTTONS"
+    },
+    "hub": {
+      "label": "The stalls on the plaza",
+      "enter": "Step into {name}",
+      "bar": "Contact and links",
+      "work": "Work",
+      "linkedin": "LinkedIn (opens in a new tab)",
+      "github": "GitHub (opens in a new tab)",
+      "top": "Back to the start",
+      "hint": "Drag to look around · tap a stall"
+    },
+    "shop": {
+      "back": "Back to the plaza",
+      "title": "Inside {name}",
+      "fly": "You go in through the {name} window and its website builds itself, piece by piece, over an ink sketch on washi paper.",
+      "paper": "You go in through the {name} window and its website arrives folded like a sheet of paper, then unfolds."
+    },
+    "pond": {
+      "key": "The pond: about me and contact",
+      "tag": "The pond",
+      "close": "Back to the plaza",
+      "find": "Find me"
+    }
+  },
+  "works": {
+    "title": "Work",
+    "metaTitle": "Work · Jesús García",
+    "description": "Every website and product I have made: websites for local businesses and my own products.",
+    "lede": "Websites for local businesses and my own products.",
+    "business": "Website for a business",
+    "product": "Own product",
+    "visit": "Visit the website",
+    "readCase": "Case study",
+    "back": "Back home",
+    "newTab": "opens in a new tab",
+    "imageAlt": "Screenshot of {project}"
   }
 }

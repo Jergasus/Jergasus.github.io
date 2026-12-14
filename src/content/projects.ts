@@ -4,6 +4,17 @@ export type ProjectStatus = 'live' | 'building' | 'wip';
 /** A `business` is a site built for a real local business; a `product` is one of his own. */
 export type ProjectKind = 'business' | 'product';
 
+/** One layout's film media (scripts/capture-shots.ts): the first-screen shot the build slices. */
+export interface FilmMedia {
+  shot: string;
+}
+
+/**
+ * How a case's site builds itself in its story (spec §8f/§8g): `fly`, its pieces fly in over a
+ * washi sketch and click into place (Le Tigre's); `paper`, it arrives as a folded sheet and unfolds.
+ */
+export type BuildStyle = 'fly' | 'paper';
+
 export interface Project {
   slug: ProjectSlug;
   name: string;
@@ -13,7 +24,21 @@ export interface Project {
   stack: string[];
   hasCaseStudy: boolean;
   preview: { avif: string; webp: string } | null;
+  /**
+   * A featured case gets the film's full dive and build (spec §8c, 2-3 of them):
+   * swapping in a better case is this flag plus its film media.
+   */
+  featured: boolean;
+  /** The phone (390 px) and desktop (1440 px) film media and its build style; null when not featured (no story). */
+  film: { mobile: FilmMedia; desktop: FilmMedia; build: BuildStyle } | null;
 }
+
+/** The film media a featured case's capture writes (scripts/capture-shots.ts). */
+const filmMedia = (slug: ProjectSlug, build: BuildStyle): Project['film'] => ({
+  mobile: { shot: `/film/shots/${slug}.390.webp` },
+  desktop: { shot: `/film/shots/${slug}.1440.webp` },
+  build,
+});
 
 export const projects: readonly Project[] = [
   {
@@ -25,6 +50,8 @@ export const projects: readonly Project[] = [
     stack: ['Next.js 16', 'React 19', 'Tailwind 4', 'GSAP', 'three.js', 'React Three Fiber'],
     hasCaseStudy: true,
     preview: { avif: '/previews/le-tigre-cakes.avif', webp: '/previews/le-tigre-cakes.webp' },
+    featured: true,
+    film: filmMedia('le-tigre-cakes', 'fly'),
   },
   {
     slug: 'los-3-toboganes',
@@ -36,6 +63,8 @@ export const projects: readonly Project[] = [
     stack: ['Next.js 16', 'React 19', 'Tailwind 4', 'shadcn/ui', 'GSAP', 'next-intl', 'Vitest', 'Playwright'],
     hasCaseStudy: true,
     preview: { avif: '/previews/los-3-toboganes.avif', webp: '/previews/los-3-toboganes.webp' },
+    featured: true,
+    film: filmMedia('los-3-toboganes', 'paper'),
   },
   {
     slug: 'questday',
@@ -57,6 +86,8 @@ export const projects: readonly Project[] = [
     ],
     hasCaseStudy: true,
     preview: { avif: '/previews/questday.avif', webp: '/previews/questday.webp' },
+    featured: false,
+    film: null,
   },
   {
     slug: 'sakurai',
@@ -67,6 +98,8 @@ export const projects: readonly Project[] = [
     stack: ['NestJS', 'MongoDB', 'Google Gemini', 'Angular'],
     hasCaseStudy: true,
     preview: { avif: '/previews/sakurai.avif', webp: '/previews/sakurai.webp' },
+    featured: false,
+    film: null,
   },
   {
     slug: 'rally-voley',
@@ -78,6 +111,8 @@ export const projects: readonly Project[] = [
     stack: ['Next.js 16', 'GSAP', 'Dexie', 'Cloudflare Workers', 'D1', 'Vitest', 'Playwright'],
     hasCaseStudy: true,
     preview: { avif: '/previews/rally-voley.avif', webp: '/previews/rally-voley.webp' },
+    featured: false,
+    film: null,
   },
 ];
 

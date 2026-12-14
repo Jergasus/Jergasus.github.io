@@ -20,14 +20,6 @@
       "wip": "En diseño"
     }
   },
-  "business": {
-    "step1Label": "Hablamos",
-    "step1Desc": "Me cuentas qué es tu negocio, qué necesitas y qué quieres transmitir.",
-    "step2Label": "Diseño y desarrollo",
-    "step2Desc": "Creo una web a medida: diseño propio, código limpio y optimizada para móvil.",
-    "step3Label": "Publicamos",
-    "step3Desc": "Tu web online, lista para recibir clientes desde el primer día."
-  },
   "about": {
     "photoAlt": "Retrato de Jesús García",
     "bio": "Soy desarrollador full-stack en Barcelona. En enero de 2027 acabo Ingeniería Informática en la FIB-UPC. Construyo webs y productos digitales de principio a fin, y estoy montando un pequeño estudio web para negocios locales."
@@ -95,11 +87,12 @@
     "visit": "Visitar {site}",
     "newTab": "se abre en otra pestaña",
     "imageAlt": "Captura de pantalla de {project}",
+    "imageAltPhone": "Captura de {project} en un móvil",
     "previous": "Anterior",
     "next": "Siguiente",
     "homeKicker": "Inicio",
-    "allWork": "Todos los proyectos",
-    "backHome": "Volver al inicio",
+    "indexKicker": "Índice",
+    "backPlaza": "Volver a la plaza",
     "kindProduct": "Producto propio",
     "projectNav": "Otros proyectos"
   },
@@ -177,7 +170,13 @@
           "body": "Un Worker aparte, hecho con Hono, atiende a Discord: verifica la firma de cada interacción, guarda cada intento en el servidor para que nadie pueda falsear su resultado y dibuja la imagen del resumen diario. Comparte la base de datos D1 con la web."
         }
       ],
-      "stackNote": "Next.js 16 y React 19 sobre Cloudflare Workers, con D1 como base de datos. GSAP para la animación, next-intl para los dos idiomas, el SDK de Embedded Apps de Discord para la actividad, y Vitest y Playwright para las pruebas."
+      "stackNote": "Next.js 16 y React 19 sobre Cloudflare Workers, con D1 como base de datos. GSAP para la animación, next-intl para los dos idiomas, el SDK de Embedded Apps de Discord para la actividad, y Vitest y Playwright para las pruebas.",
+      "shots": {
+        "board-desktop": "La portada de QuestDay en escritorio: el logo, el número del día y las tres misiones como tarjetas de colores sujetas con cinta, Revela en rosa, Adivina el % en azul y Emoji en verde lima, cada una con su botón Jugar.",
+        "percent-phone": "Adivina el % en el móvil: la misión del día pregunta qué porcentaje de jugadores de un videojuego consiguió un logro; debajo, un deslizador para responder, que empieza en el 50 %, y el botón Adivinar.",
+        "revela-phone": "Revela en el móvil, al empezar: la primera pista sobre el videojuego del día en una tarjeta blanca, las otras cinco aún cerradas, un buscador de videojuegos y el botón para saltar y ver otra pista.",
+        "emoji-phone": "Emoji en el móvil, al empezar: los primeros emojis del videojuego del día en tarjetas blancas, los demás aún cerrados, un buscador de videojuegos y el botón para saltar y ver otro emoji."
+      }
     },
     "sakurai": {
       "title": "SakurAI: un chat con IA que responde con el contenido de cada web",
@@ -202,7 +201,12 @@
           "body": "El agente puede volver a leer la web cada semana o cada mes. Un único reloj por hora pregunta qué agentes tocan, en vez de una tarea programada por agente; al tercer fallo seguido avisa al dueño por correo y al quinto deja de intentarlo."
         }
       ],
-      "stackNote": "NestJS con MongoDB (Mongoose) y Google Gemini para el chat, los embeddings y las herramientas. El panel y el widget son Angular. La API corre en Railway, el panel y la landing en Vercel, y GitHub Actions compila y prueba las dos partes en cada cambio que llega a main."
+      "stackNote": "NestJS con MongoDB (Mongoose) y Google Gemini para el chat, los embeddings y las herramientas. El panel y el widget son Angular. La API corre en Railway, el panel y la landing en Vercel, y GitHub Actions compila y prueba las dos partes en cada cambio que llega a main.",
+      "shots": {
+        "widget-dark": "El widget de SakurAI, abierto en getsakurai.com con su tema oscuro, «Respuestas automáticas»: la pregunta «¿Cómo se instala en mi web?» y su respuesta en tres pasos numerados: subir el contenido, personalizar el agente e incrustarlo.",
+        "widget-light": "El mismo widget con su tema claro: el final de la respuesta anterior, la pregunta «¿En qué idiomas responde?» y la respuesta: se adapta al idioma en que le escribe cada visitante.",
+        "look-card": "La tarjeta Apariencia del recorrido por el panel en getsakurai.com: el nombre del agente, «My Store AI», tres colores, tres avatares, la posición «Abajo a la derecha» y, debajo, una web de ejemplo con el botón del widget en su esquina."
+      }
     },
     "rallyVoley": {
       "title": "Rally Voley: estadísticas de vóley en directo",
@@ -227,28 +231,18 @@
           "body": "Para entrar no hace falta correo ni contraseña: hay un código para ver y otro para anotar, guardados solo como hash con clave (HMAC). Las plantillas guardan el dorsal, el nombre de pila y la posición, nada más."
         }
       ],
-      "stackNote": "Next.js 16 en exportación estática, Dexie sobre IndexedDB en el móvil y un Worker de Cloudflare con D1 para sincronizar. GSAP para el movimiento, que respeta la preferencia de movimiento reducido, y Vitest y Playwright para las pruebas."
+      "stackNote": "Next.js 16 en exportación estática, Dexie sobre IndexedDB en el móvil y un Worker de Cloudflare con D1 para sincronizar. GSAP para el movimiento, que respeta la preferencia de movimiento reducido, y Vitest y Playwright para las pruebas.",
+      "caption": "Capturas de la app con su partido de ejemplo.",
+      "shots": {
+        "report-desktop": "El informe de Rally Voley en escritorio, con el partido de ejemplo de la app: «Partido terminado», Equipo de ejemplo 3, Rival de ejemplo 2, los cinco sets (24–26, 25–23, 25–22, 19–25 y 15–13) y lo primero que decidió el partido: muchos puntos regalados, un 34 %, 37 de 109 puntos del rival son fallos propios; y lo segundo: con buena recepción, punto, un 67 %.",
+        "court-phone": "La pista de Rally Voley en el móvil a mitad del primer set del partido de ejemplo: 13–10 en el marcador, la mitad del rival arriba y, bajo la red, las seis posiciones del equipo como botones grandes con su dorsal y su puesto (6 punta, 3 opuesto, 2 central, 10 líbero por el 5, 1 colocador y 4 al saque); abajo, «Remate del 2 · 13–10», Deshacer y la racha de puntos.",
+        "rotations-phone": "La pestaña Rotaciones del informe de ejemplo: el balance de puntos a favor y en contra de cada rotación, de R1 a R6 (+7, +3, −3, −1, −12 y +5), con R5 resaltada, y su detalle: 15–27 y la pista con quién estaba en cada posición.",
+        "points-phone": "La pestaña Puntos del informe de ejemplo: los cinco sets como pestañas, la gráfica de la diferencia de marcador del primer set (24–26), la mejor racha de cada equipo (5 y 4) y las rachas de tres puntos o más."
+      }
     }
   },
   "home": {
-    "visitSite": "Visitar la web",
-    "readCase": "Leer el caso",
-    "whatsappCta": "Escríbeme por WhatsApp",
-    "studioLine": "Estoy montando un pequeño estudio web para negocios locales.",
-    "stillAlt": {
-      "hero": "Una pequeña tienda de arcilla de noche, con la persiana bajada y el rótulo “{sign}”, iluminada por un único foco cálido sobre un fondo azul profundo.",
-      "opening": "La misma tienda al anochecer, con la persiana a medio subir y luz cálida dentro; el rótulo está encendido y dice “{sign}”.",
-      "le-tigre-cakes": "La tienda vestida para Le Tigre Cakes: fachada casi negra, rótulo de neón rosa con el texto “LE TIGRE”, toldo rosa y negro y la web de la cafetería reproduciéndose en el escaparate.",
-      "los-3-toboganes": "La tienda vestida para Los 3 Toboganes: fachada crema, puerta y toldo a rayas burdeos, rótulo con el texto “LOS TRES TOBOGANES” y la web del bar de tapas en el escaparate.",
-      "process": "La tienda desmontada en tres capas que flotan separadas sobre un fondo gris claro: un plano azul, la fachada de arcilla con su toldo, y las luces, el rótulo “{sign}” y una pantalla.",
-      "contact": "La tienda de noche con la puerta abierta, el rótulo “{sign}”, el escaparate iluminado y una luz cálida que se derrama sobre la acera."
-    },
-    "inspect": {
-      "open": "Ver de cerca",
-      "close": "Volver",
-      "visit": "Visitar la web",
-      "readCase": "Leer el caso"
-    }
+    "whatsappCta": "Escríbeme por WhatsApp"
   },
   "showcase": {
     "hero": {
@@ -256,38 +250,108 @@
       "statement": "Tu negocio, <hi>abierto</hi> también en internet.",
       "sub": "Webs a medida para bares, cafeterías y tiendas de Barcelona."
     },
-    "opening": {
-      "statement": "Se <hi>enciende</hi> la luz."
-    },
     "leTigre": {
       "kicker": "Cafetería y pastelería · El Prat"
     },
     "los3Toboganes": {
       "kicker": "Bar de tapas · El Prat"
     },
-    "process": {
-      "statement": "Así se <hi>monta</hi> una web."
-    },
-    "products": {
-      "statement": "También construyo <hi>productos</hi>."
-    },
     "contact": {
       "statement": "Pasa, <hi>hablemos.</hi>",
       "sub": "Cuéntame qué tienes y te digo cómo lo haría.",
       "direct": "O escríbeme directamente"
-    },
-    "index": {
-      "label": "Secciones",
-      "hero": "Inicio",
-      "opening": "Qué hago",
-      "process": "Cómo trabajo",
-      "products": "Productos",
-      "contact": "Contacto"
     }
   },
   "footer": {
-    "channels": "Dónde encontrarme",
     "building": "Construyendo ahora",
-    "back": "Volver a la entrada"
+    "back": "Volver a la entrada",
+    "switcher": "Idioma, en el pie de página"
+  },
+  "film": {
+    "label": "La historia",
+    "beats": {
+      "foot": {
+        "title": "webs a medida para negocios locales",
+        "body": "Un rollo colgante se despliega con una pintura a tinta de un torii rojo, al pie de un camino de escalones."
+      },
+      "climb": {
+        "title": "La subida",
+        "body": "La cámara entra en la pintura y sube unos escalones de piedra entre torii rojos."
+      },
+      "clouds": {
+        "title": "Entre las nubes",
+        "body": "El camino se adentra en un mar de nubes de tinta."
+      },
+      "descent": {
+        "title": "Las nubes se abren",
+        "body": "La cámara baja mientras las nubes se abren sobre la plaza."
+      },
+      "hub": {
+        "title": "La plaza",
+        "body": "Una plaza de puestos de madera alrededor de un estanque con carpas: a un lado mis clientes, {clients}; al otro mis productos, {products}."
+      },
+      "finale": {
+        "title": "Hablemos",
+        "body": "Escríbeme por WhatsApp o por correo y hablamos de tu proyecto."
+      }
+    },
+    "stills": {
+      "foot": "Un rollo colgante en una pared oscura: un montaje de brocado azul oscuro alrededor de una pintura a tinta de un torii rojo al pie de un camino de piedra entre pinos, firmada «Jesús García» con un pequeño sello rojo.",
+      "climb": "Dibujo a tinta de un torii rojo al pie de una escalera de piedra, con más puertas rojas subiendo detrás entre cedros pintados a pincel.",
+      "clouds": "Dentro de un túnel de torii rojos muy juntos sobre escalones de piedra que suben hacia una niebla blanca.",
+      "descent": "Nubes de tinta que se abren sobre una plaza cercada vista desde arriba: puestos de madera, un estanque redondo y oscuro y un camino de piedra.",
+      "hub": "Una plaza dibujada a tinta vista desde arriba: puestos de madera con noren de colores alrededor de un estanque redondo con carpas, un gran alcanforero detrás y una valla baja alrededor."
+    },
+    "live": {
+      "explore": "Explorar la web de {name}",
+      "tap": "Toca para explorar",
+      "click": "Clic para explorar",
+      "close": "Cerrar",
+      "readCase": "Leer el caso",
+      "openTab": "Abrir en una pestaña nueva",
+      "frameTitle": "{name}: la web real",
+      "loading": "Abriendo la web…"
+    },
+    "hud": {
+      "header": "CABECERA",
+      "image": "IMAGEN",
+      "text": "TEXTO",
+      "buttons": "BOTONES"
+    },
+    "hub": {
+      "label": "Los puestos de la plaza",
+      "enter": "Entrar en {name}",
+      "bar": "Contacto y enlaces",
+      "work": "Trabajos",
+      "linkedin": "LinkedIn (se abre en otra pestaña)",
+      "github": "GitHub (se abre en otra pestaña)",
+      "top": "Volver al inicio",
+      "hint": "Arrastra para moverte · toca un puesto"
+    },
+    "shop": {
+      "back": "Volver a la plaza",
+      "title": "{name}, por dentro",
+      "fly": "Entras por el escaparate de {name} y su web se construye sola, pieza a pieza, sobre un boceto a tinta en papel washi.",
+      "paper": "Entras por el escaparate de {name} y su web llega doblada como una hoja de papel y se despliega."
+    },
+    "pond": {
+      "key": "El estanque: quién soy y contacto",
+      "tag": "El estanque",
+      "close": "Volver a la plaza",
+      "find": "Encuéntrame"
+    }
+  },
+  "works": {
+    "title": "Trabajos",
+    "metaTitle": "Trabajos · Jesús García",
+    "description": "Todas las webs y productos que he hecho: webs para negocios locales y mis propios productos.",
+    "lede": "Webs para negocios locales y mis propios productos.",
+    "business": "Web para un negocio",
+    "product": "Producto propio",
+    "visit": "Ver la web",
+    "readCase": "Leer el caso",
+    "back": "Volver al inicio",
+    "newTab": "se abre en otra pestaña",
+    "imageAlt": "Captura de pantalla de {project}"
   }
 }

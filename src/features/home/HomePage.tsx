@@ -1,107 +1,234 @@
+import type { CSSProperties } from 'react';
+import { ArrowLeftIcon } from '@phosphor-icons/react/ssr';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getProject } from '@/content/projects';
-import { BEATS, CASES, type Beat } from '@/content/showcase';
+import { SITE_NAME } from '@/content/site';
+import type { ProjectSlug } from '@/content/projects';
+import { BEATS, beatMid, beatValues, type Beat } from '@/content/story';
 import { localizedPath } from '@/i18n/localized-path';
 import type { Locale } from '@/i18n/routing';
-import { InspectDialog, type InspectItem } from '@/features/stage/InspectDialog';
+import { FILM_CUE } from '@/features/film/chrome';
+import { Film } from '@/features/film/Film';
+import { STORY_HEIGHT_VH, STORY_STORIES } from '@/features/film/shopTimeline';
+import { StoryRun, type StoryCopy } from '@/features/film/StoryRun';
+import { LiveSite, LiveSiteButton, type LiveItem } from '@/features/film/LiveSite';
 import { StructuredData } from '@/features/seo/StructuredData';
 import { personJsonLd } from '@/features/seo/jsonld';
-import { Stage } from '@/features/stage/Stage';
-import { CaseSection } from './CaseSection';
-import { ContactSection } from './ContactSection';
-import { HeadingFocus } from './HeadingFocus';
-import { Hero } from './Hero';
-import { OpeningSection } from './OpeningSection';
-import { ProcessSection } from './ProcessSection';
-import { ProductsStrip } from './ProductsStrip';
-import { SectionIndex, type IndexItem } from './SectionIndex';
+import { CalmStalls } from './CalmStalls';
+import { CalmStill } from './CalmStill';
+import { FilmContact } from './FilmContact';
+import { HubBar, HubList, HubOverlay, PlazaHint } from './HubParts';
+import { PondPanel } from './PondPanel';
 import { SiteFooter } from './SiteFooter';
+import { stillOf } from './stills';
 import { WhatsAppPill } from './WhatsAppPill';
 
-/** One beat of the story as its section. */
-function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
-  const props = { locale, backdrop: beat.backdrop };
-  switch (beat.id) {
-    case 'hero':
-      return <Hero {...props} />;
-    case 'opening':
-      return <OpeningSection {...props} />;
-    case 'le-tigre-cakes':
-    case 'los-3-toboganes':
-      return <CaseSection {...props} slug={beat.id} />;
-    case 'process':
-      return <ProcessSection {...props} />;
-    case 'products':
-      return <ProductsStrip {...props} />;
-    case 'contact':
-      return <ContactSection {...props} />;
-  }
+/** How wide a beat's still shows on a wider view (globals.css `.calm-still`): its column, or the whole first screen. */
+const STILL_SIZES = { beat: '(min-width: 64rem) 58vw, 92vw', cover: 'max(100vw, 160lvh)' } as const;
+
+/**
+ * One beat of the film as HTML (spec §8d): its text is visually hidden while
+ * the film plays (no visible subtitles) and reads as a calm page on the
+ * static tier. Each sits in the film's wrapper where a link to it lands. The
+ * first beat's heading is the page's h1: his name, the one visible word of the
+ * opening, fixed top left while the film plays.
+ */
+async function BeatSection({ beat, locale }: { beat: Beat; locale: Locale }) {
+  const t = await getTranslations({ locale, namespace: `film.beats.${beat.id}` });
+  const tStill = await getTranslations({ locale, namespace: 'film.stills' });
+  const still = stillOf(beat.id);
+  const heading = `${beat.anchor}-heading`;
+  const opening = beat.id === 'foot';
+  return (
+    <section
+      id={beat.anchor}
+      data-beat={beat.id}
+      aria-labelledby={heading}
+      className="beat"
+      style={{ '--mid': beatMid(beat) } as CSSProperties}
+    >
+      {/* The calm page (spec §2, §8i): one still of the film per beat, its box in the HTML so nothing shifts. */}
+      {still && (
+        <div className={opening ? 'calm-still calm-still--cover' : 'calm-still'}>
+          <CalmStill
+            still={still}
+            alt={tStill(beat.id as 'foot')}
+            sizes={opening ? STILL_SIZES.cover : STILL_SIZES.beat}
+            cover={opening}
+          />
+        </div>
+      )}
+      <div className="beat__text">
+        {opening ? (
+          <h1 id={heading} tabIndex={-1} className="beat__title">
+            <span data-film-name className="film-name">
+              {SITE_NAME}
+            </span>
+            <span className="beat__sr">
+              <span className="beat__comma">, </span>
+              <span className="beat__pitch">{t('title')}</span>
+            </span>
+          </h1>
+        ) : (
+          <h2 id={heading} tabIndex={-1} className="beat__title beat__sr">
+            {t('title')}
+          </h2>
+        )}
+        <p className="beat__body beat__sr">{t('body', beatValues(beat.id, locale))}</p>
+      </div>
+      {beat.project && <ExploreCue slug={beat.project} cueKey={FILM_CUE} title={t('title')} locale={locale} />}
+      {beat.id === 'hub' && <HubList locale={locale} />}
+    </section>
+  );
 }
 
 /**
- * The home, HTML first (spec §8.1): seven sections on their colour blocks, one
- * per beat of the shopfront's story, and the footer. Every section is a
- * `[data-stage-stop]` carrying its backdrop; the 3D stage reads them to pose
- * the shop, and the page is complete without it. The inspect dialog opens a
- * case's site up close, from its card or from the shop window.
+ * The explore cue of a story's built site (owner, 2026-12-01): once the site is built, the page
+ * itself is the way in (a click or a tap on it opens the real site, Film.tsx).
+ * Visible: the client's name, tiny, top left (where his own name sat in beat
+ * 1), and a small label under the page, "Toca para explorar" (or "Clic" on a
+ * mouse). For the keyboard and screen readers: a real button and the case
+ * link, visually hidden until focused. Its strength follows the film
+ * (chrome.ts); on the static tier it is part of the calm page.
  */
-export async function HomePage({ locale }: { locale: Locale }) {
-  setRequestLocale(locale);
-  const [t, tHome, tCase, tMeta] = await Promise.all([
-    getTranslations({ locale, namespace: 'showcase.index' }),
-    getTranslations({ locale, namespace: 'home' }),
-    getTranslations({ locale, namespace: 'casePage' }),
-    getTranslations({ locale, namespace: 'meta' }),
+async function ExploreCue({ slug, cueKey, title, locale }: { slug: ProjectSlug; cueKey: string; title: string; locale: Locale }) {
+  const project = getProject(slug);
+  if (!project?.liveUrl) return null;
+  const t = await getTranslations({ locale, namespace: 'film.live' });
+  return (
+    <div data-film-explore={cueKey} className="film-explore">
+      {/* The section's h2 already says this to screen readers. */}
+      <span className="film-explore__name" aria-hidden="true">
+        {title}
+      </span>
+      <span className="film-explore__label" aria-hidden="true">
+        <span className="film-explore__touch">{t('tap')}</span>
+        <span className="film-explore__mouse">{t('click')}</span>
+      </span>
+      <div className="film-explore__keys">
+        <LiveSiteButton slug={slug} label={t('explore', { name: project.name })} className="film-explore__key" />
+        {project.hasCaseStudy && (
+          <a className="film-explore__key" href={localizedPath(`/work/${slug}/`, locale)}>
+            {t('readCase')}
+            <span className="sr-only"> {project.name}</span>
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Every stall's story (spec §8f/§8g, shopStore.ts): its copy, translated here, drawn by StoryRun once the page has
+ * hydrated (a story only opens from the film); and the way back to the plaza (an icon button, its label in the
+ * visitor's language), after the story in the tab order (its heading takes the focus as it opens, its explore keys
+ * come next).
+ */
+async function Stories({ locale }: { locale: Locale }) {
+  const [t, tLive] = await Promise.all([
+    getTranslations({ locale, namespace: 'film.shop' }),
+    getTranslations({ locale, namespace: 'film.live' }),
   ]);
-  // What "Ver de cerca" and a click on the shop window show (spec §8.2): the cases, each with its clip.
-  const inspectItems: InspectItem[] = CASES.flatMap((slug) => {
-    const project = getProject(slug);
-    if (!project) return [];
+  const stories: StoryCopy[] = STORY_STORIES.flatMap((story) => {
+    const project = getProject(story.slug);
+    if (!project?.liveUrl) return [];
     return [
       {
-        id: slug,
+        slug: project.slug,
+        title: t('title', { name: project.name }),
+        body: t(story.build === 'paper' ? 'paper' : 'fly', { name: project.name }),
         name: project.name,
-        liveUrl: project.liveUrl,
-        caseHref: project.hasCaseStudy ? localizedPath(`/work/${slug}/`, locale) : null,
-        alt: tCase('imageAlt', { project: project.name }),
+        tap: tLive('tap'),
+        click: tLive('click'),
+        explore: tLive('explore', { name: project.name }),
+        readCase: project.hasCaseStudy ? { label: tLive('readCase'), href: localizedPath(`/work/${project.slug}/`, locale) } : null,
       },
     ];
   });
-  const index: IndexItem[] = BEATS.map(({ id }) => ({
-    id,
-    label: id === 'le-tigre-cakes' || id === 'los-3-toboganes' ? (getProject(id)?.name ?? id) : t(id),
-  }));
+  return (
+    <div className="shop-story__run" style={{ '--story-vh': STORY_HEIGHT_VH } as CSSProperties}>
+      <StoryRun stories={stories} />
+      <button type="button" data-shop-back className="shop-back" aria-label={t('back')} title={t('back')}>
+        <ArrowLeftIcon aria-hidden="true" size={20} weight="bold" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The home: Dentro del escaparate (spec §6, §8g), one short film driven by
+ * the scroll: up the torii path, above the clouds and down onto the plaza.
+ * The film's wrapper holds one section per beat (the story's text, for
+ * screen readers, search and the static tier); the journey's frames and the
+ * plaza's 3D are fixed behind it. The scroll ends on the plaza (the hub), the end of the page
+ * while the film plays: its overlay and compact footer bar sit over it. After
+ * the film, the contact form and the footer, for no-JS, the static tier,
+ * screen readers and search (visually hidden while the film plays).
+ */
+export async function HomePage({ locale }: { locale: Locale }) {
+  setRequestLocale(locale);
+  const [tMeta, tFilm, tLive, tHud] = await Promise.all([
+    getTranslations({ locale, namespace: 'meta' }),
+    getTranslations({ locale, namespace: 'film' }),
+    getTranslations({ locale, namespace: 'film.live' }),
+    getTranslations({ locale, namespace: 'film.hud' }),
+  ]);
+  // The cases whose real site can open over the film (spec §8d): beat 4's and every stall story's.
+  const liveSlugs = [...new Set([...BEATS.flatMap((beat) => (beat.project ? [beat.project] : [])), ...STORY_STORIES.map((s) => s.slug)])];
+  const liveItems: LiveItem[] = liveSlugs.flatMap((slug) => {
+    const project = getProject(slug);
+    if (!project?.liveUrl) return [];
+    return [
+      {
+        slug: project.slug,
+        name: project.name,
+        liveUrl: project.liveUrl,
+        title: tLive('frameTitle', { name: project.name }),
+      },
+    ];
+  });
 
   return (
     <>
       <StructuredData data={personJsonLd(tMeta('jobTitle'))} />
-      {/* The live 3D stage, fixed behind everything (client only). */}
-      <Stage locale={locale} />
-      <InspectDialog
-        items={inspectItems}
-        strings={{
-          close: tHome('inspect.close'),
-          visit: tHome('inspect.visit'),
-          readCase: tHome('inspect.readCase'),
-          newTab: tCase('newTab'),
-        }}
-      />
+      {/* Without JavaScript the film cannot play: the beats read as the calm page. */}
+      <noscript>
+        <style>{'.film{height:auto}.beat{position:static;height:auto}.beat .beat__sr{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal}.film-name{position:static}.film-cue,.film-hud{display:none}.film-explore__name,.film-explore__label,.film-explore__keys>button{display:none}.film-explore__keys{position:static;opacity:1;clip-path:none;width:auto;height:auto}.hub-overlay,.hub-bar,.hub-list{display:none}[data-calm-stalls]{display:block}.calm-stall__links>button{display:none}'}</style>
+      </noscript>
+      <main aria-label={tFilm('label')}>
+        <Film
+          locale={locale}
+          hud={{ header: tHud('header'), image: tHud('image'), text: tHud('text'), buttons: tHud('buttons') }}
+          stories={<Stories locale={locale} />}
+        >
+          {/* (on the calm page the work comes first: the stalls right after the opening, the film's chapters after
+              them, compact: Task 6d, item 13) */}
+          {BEATS.flatMap((beat) => [
+            <BeatSection key={beat.id} beat={beat} locale={locale} />,
+            ...(beat.id === 'foot' ? [<CalmStalls key="calm-stalls" locale={locale} />] : []),
+          ])}
+        </Film>
+        {/* Right after the film in the tab order: from the plaza's list of stalls, the next Tab is its bar ("↑"). */}
+        <HubBar locale={locale} />
+        <PondPanel locale={locale}>
+          <FilmContact locale={locale} />
+        </PondPanel>
+      </main>
+      <HubOverlay locale={locale} />
+      <PlazaHint locale={locale} />
       <div
         data-dock
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-between gap-2 px-3 pb-[var(--dock-pad)] md:px-6"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-dock)] flex items-end justify-end gap-2 px-3 pb-[var(--dock-pad)] md:px-6"
       >
-        <SectionIndex items={index} label={t('label')} />
-        <div className="pointer-events-auto ml-auto">
+        <div className="pointer-events-auto">
           <WhatsAppPill locale={locale} />
         </div>
       </div>
-      <main>
-        {BEATS.map((beat) => (
-          <BeatSection key={beat.id} beat={beat} locale={locale} />
-        ))}
-      </main>
       <SiteFooter locale={locale} />
-      <HeadingFocus />
+      <LiveSite
+        items={liveItems}
+        strings={{ close: tLive('close'), loading: tLive('loading'), openTab: tLive('openTab') }}
+      />
     </>
   );
 }
