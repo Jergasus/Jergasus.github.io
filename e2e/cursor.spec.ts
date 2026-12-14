@@ -174,7 +174,8 @@ test.describe('with reduced motion', () => {
 const MAGENTA = 'color: rgb(255, 0, 255) !important; background: rgb(255, 0, 255) !important;';
 async function inkOver(page: Page, sel: string, show: (page: Page) => Promise<void>) {
   await show(page);
-  await page.addStyleTag({ content: `${sel}, ${sel} * { ${MAGENTA} }` });
+  // (its own motion held too: the cue's pulse alone moves its count by 4 % between two captures, with no ink at all)
+  await page.addStyleTag({ content: `${sel}, ${sel} * { ${MAGENTA} animation-play-state: paused !important; }` });
   const b = await page.evaluate((s) => {
     const r = document.querySelector(s)!.getBoundingClientRect();
     // (whole pixels round it: a 1 px line sits on a half pixel)

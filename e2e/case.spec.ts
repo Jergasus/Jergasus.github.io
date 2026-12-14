@@ -155,7 +155,7 @@ test('los tres toboganes tells its case in every language', async ({ page }) => 
     const main = study(page);
     await expect(main.getByRole('heading', { level: 3 })).toHaveCount(4);
     await expect(main.getByRole('link', { name: VISIT })).toHaveAttribute('href', 'https://los-3-toboganes.vercel.app');
-    // The shop in its dressing, and the site's own screenshot.
+    // The site's own first screen: on a desktop, and on a phone standing in front of it.
     await expect(main.getByRole('img')).toHaveCount(2);
   }
 });

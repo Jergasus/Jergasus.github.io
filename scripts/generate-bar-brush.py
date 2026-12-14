@@ -1,5 +1,5 @@
 # Generates the plaza bar's brush texture as two inline SVGs (seeded, so a re-run gives the same marks) and writes
-# them into globals.css. Run: python3 brush.py <path to globals.css>
+# them into globals.css. Run: python3 scripts/generate-bar-brush.py <path to globals.css>
 import random, sys, re
 INK = '%2315110e'; PAPER = '%23efe6d2'
 def enc(svg): return svg.replace('<', '%3C').replace('>', '%3E').replace('"', "'")
