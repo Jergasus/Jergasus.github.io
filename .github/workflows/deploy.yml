@@ -48,7 +48,7 @@ jobs:
           CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
           # 'false' lets search engines in; anything else keeps them out
           # (src/content/indexing.ts).
-          SITE_NOINDEX: 'true'
+          SITE_NOINDEX: 'false'
         run: npm run build
 
       - name: Upload Pages artifact
