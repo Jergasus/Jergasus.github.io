@@ -66,5 +66,8 @@ test('crawlers may read the page to find the noindex, and the sitemap has the th
   expect(robots).not.toContain('Disallow');
   const map = await (await request.get('/sitemap.xml')).text();
   expect([...map.matchAll(/<loc>([^<]+)</g)].map((m) => m[1])).toEqual(LOCALES.map((l) => SITE + HOME[l]));
+  // Google Search Console asks for its file now and then: served as it is, and out of the sitemap
+  expect(await (await request.get('/google19791a97193aa14c.html')).text()).toBe('google-site-verification: google19791a97193aa14c.html');
+  expect(map).not.toContain('google');
   expect(JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers).toContainEqual({ key: 'X-Robots-Tag', value: 'noindex, nofollow' });
 });
