@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { onlyForNext, stripRuntime } from './strip-runtime';
+import { GOOGLE, notListed, onlyForNext, PAGES, stripRuntime } from './strip-runtime';
 
 // What `next build` writes into an exported page (seen in an exported page, Next 16.3): the polyfills for old
 // browsers, the runtime as async scripts with their preloads, and the RSC payload, which repeats the whole page.
@@ -49,5 +50,16 @@ describe('the files that only Next asks for', () => {
   it('its chunks and the text payloads go; the site stays', () => {
     for (const f of ['_next/static/chunks/a.js', 'index.txt', 'ca/index.txt', '__next._tree.txt', '_not-found/index.html']) expect(onlyForNext(f), f).toBe(true);
     for (const f of ['robots.txt', 'caida/fuentes/OFL-jost.txt', 'index.html', 'caida/motor/main-A.js', 'sitemap.xml', 'og/es.jpg', '404.html']) expect(onlyForNext(f), f).toBe(false);
+  });
+});
+
+describe('the pages of the export', () => {
+  it('stops at one nobody listed, and lets through the four pages and the file of Google Search Console', () => {
+    expect(notListed([...PAGES, GOOGLE, '404/index.html', '_not-found/index.html', 'og/es.jpg'])).toEqual([]);
+    expect(notListed(['prueba.html', 'google0000000000000000.html'])).toEqual(['prueba.html', 'google0000000000000000.html']);
+  });
+
+  it('the file of Google Search Console is there, as Google gave it', () => {
+    expect(readFileSync(`public/${GOOGLE}`, 'utf8')).toBe(`google-site-verification: ${GOOGLE}`);
   });
 });

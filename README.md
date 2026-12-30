@@ -14,6 +14,7 @@ A static page and one script. Next.js 16 renders the HTML in the three languages
 | `src/features/caida/*.ts` | The sums, tested apart: the stops, the gestures, the journeys, the wind, the explosion, the gust of wind on his coat. |
 | `src/features/caida/motor` | The engine: `pagina.ts` (clock, gestures, address), `mundo.ts` (what is drawn), `shaders.ts`. |
 | `public/caida` | Pictures, videos and fonts (Italiana and Jost, SIL OFL, licences beside them). |
+| `public/google19791a97193aa14c.html` | Proof for Google Search Console that the site is his. It stays, as it is. |
 | `e2e/` | The browser tests. `archivo/` is kept to be read, not run. |
 
 It works for everybody: with less motion the stops fade into each other and nothing plays; when saving data no video is asked for; without WebGL the same picture stays still; without JavaScript, or if the engine fails, all of it is a plain page that scrolls.
