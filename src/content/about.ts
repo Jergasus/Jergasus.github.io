@@ -45,6 +45,7 @@ export const personJsonLd = (locale: Locale, url: string) => ({
   '@context': 'https://schema.org',
   '@type': 'Person',
   name: 'Jesús García',
+  alternateName: 'Jergasus',
   url,
   sameAs: [contact.linkedin, contact.github, contact.instagram],
   description: about[locale].description,

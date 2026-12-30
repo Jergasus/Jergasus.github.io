@@ -15,6 +15,9 @@ describe.each(routing.locales)('who he is, %s', (locale) => {
     expect(words).toContain('Facultat d’Informàtica de Barcelona');
     for (const k of ld.knowsAbout) expect(words).toContain(k);
   });
+  it('tells search engines that Jergasus is the same person', () => {
+    expect(ld).toMatchObject({ name: 'Jesús García', alternateName: 'Jergasus' });
+  });
   it('gives the year he graduates and the technologies a line of their own', () => {
     expect(facts[0].lines).toContain(YEAR[locale]);
     expect(facts[1].lines[1]).toMatch(/^\.NET, React, Angular (y|i|and) Azure\.$/);
