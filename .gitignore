@@ -1,0 +1,44 @@
+# dependencies
+node_modules
+
+# Next.js
+.next
+out
+
+# TypeScript incremental build state
+tsconfig.tsbuildinfo
+
+# the owner's phone and email (README, "Contact data"), and any other local setting
+.env*.local
+
+# testing
+test-results
+playwright-report
+
+# project workspace
+.superpowers
+
+# raw screenshot intermediates
+assets/raw-previews/
+assets/raw-screens/
+# product case captures
+assets/raw-cases/
+
+# local forbidden-terms list (contains client names that must not appear in public source)
+content/forbidden-terms.local.txt
+.playwright-mcp/
+
+# font sources
+assets/font-src/
+
+# Blender kit build output (raw GLB + lightmap PNG)
+art/blender/out/
+
+
+# raw captures of the discarded annotated gallery (local only)
+assets/raw-galeria/
+
+# Vercel CLI link and build output
+.vercel
+# the page's engine, bundled by scripts/build-motor.ts on every build
+public/caida/motor/

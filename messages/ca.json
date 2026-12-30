@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "title": "Jesús García · Desenvolupador web full-stack"
+  },
+  "title": {
+    "name": "Títol",
+    "phrase": "Faig webs a mida per a negocis i desenvolupo programari full-stack.",
+    "scroll": "Baixa",
+    "swipe": "Llisca"
+  },
+  "about": {
+    "title": "Qui soc"
+  },
+  "webs": {
+    "title": "Els meus webs",
+    "visit": "Mira el web",
+    "visitOf": "de {name} (s’obre en una pestanya nova)",
+    "proposal": "Proposta de disseny: el negoci no l’ha encarregada.",
+    "own": "Producte propi",
+    "le-tigre-cakes": "Web d’una cafeteria i pastisseria del Prat, amb el seu rètol de neó en 3D",
+    "sakurai": "Xat amb IA que respon amb el contingut de cada client, integrat al seu web",
+    "jv-tournaments": "Tornejos gratuïts de Just Volleyball, d’1 contra 1 a 6 contra 6, amb llista d’espera",
+    "questday": "Plataforma de trencaclosques diaris que funciona dins de Discord"
+  },
+  "contact": {
+    "menu": "Contacte",
+    "title": "Vols un web?",
+    "text": "Sempre parles amb mi, de principi a fi. Et passo un pressupost tancat abans de començar.",
+    "email": "Correu",
+    "back": "Torna al títol",
+    "message": "Hola, Jesús. He vist el teu portfolio i m’agradaria parlar d’un web.",
+    "emailSubject": "Un web per al meu negoci"
+  },
+  "nav": {
+    "sections": "Seccions",
+    "stops": "Parades",
+    "language": "Canvia l’idioma",
+    "live": "{stop}, {n} de {total}"
+  },
+  "notFound": {
+    "title": "No es troba la pàgina",
+    "text": "La pàgina que busques no existeix o ha canviat d’adreça.",
+    "back": "Torna a l’inici"
+  }
+}

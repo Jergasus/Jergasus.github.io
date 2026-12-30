@@ -1,0 +1,41 @@
+
+/* the other two languages: small, on the title and only there (the one thing the mock-up did not have) */
+.idiomas { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); left: clamp(28px, 5.2vw, 110px); display: flex; margin-left: -14px; }
+.idiomas::before { content: ''; position: absolute; z-index: -1; inset: -14px -30px; background: radial-gradient(closest-side, rgb(11 9 8 / 0.86) 42%, transparent); pointer-events: none; }
+.idiomas a { position: relative; display: grid; place-items: center; min-width: 46px; min-height: 44px; color: #cbbfa9; font: 500 0.9375rem/1 Jost, sans-serif; letter-spacing: 0.06em; text-decoration: none; transition: color 160ms; }
+.idiomas a[aria-current] { color: var(--marfil); }
+.idiomas a[aria-current]::after { content: ''; position: absolute; left: 50%; top: calc(50% + 11px); width: 16px; height: 1px; margin-left: -8px; background: var(--oro); }
+.idiomas a:active { color: #ffe9b8; }
+@media (hover: hover) and (pointer: fine) { .idiomas a:hover { color: #ffe9b8; } }
+@media (max-aspect-ratio: 4/5) { .idiomas { left: 22px; } }
+/* the longest of the three menus, on narrow phones */
+@media (max-aspect-ratio: 4/5) and (max-width: 430px) { :lang(ca) .titulo nav a { font-size: min(1.45rem, 5.6vw); } }
+
+/* the plain page: without JavaScript, or when the engine does not arrive. Everything, one part under the other */
+html:not(.con) [data-contact], html:not(.con) .vias li:has([data-contact]) { display: none; }
+html:not(.js), html:not(.js) body { overflow: auto; height: auto; touch-action: auto; }
+html:not(.js) :is(.escenario, .sala, main, .titulo, .lugar, .nombres, .obra) { position: static; width: auto; height: auto; overflow: visible; opacity: 1; pointer-events: auto; }
+html:not(.js) :is(#mundo, .escena, .velo, .pista, .cuenta, .marco, #destello, .voz, .enlace) { display: none; }
+html:not(.js) :is(.nombres, .obra h3, .lugar, .lugar[data-parada])::before { content: none; }
+html:not(.js) .sala { max-width: 46rem; margin: auto; padding: 1rem 22px 4rem; }
+html:not(.js) main { display: flex; flex-direction: column; }
+html:not(.js) .idiomas { position: relative; order: -1; inset: auto; }
+html:not(.js) .titulo { position: relative; inset: auto; isolation: isolate; padding-top: min(66vw, 26rem); }
+html:not(.js) .titulo::before { content: ''; position: absolute; z-index: -1; left: 50%; top: -5rem; width: min(100vw, 52rem); aspect-ratio: 1; transform: translateX(-50%); background: url(/caida/img/arbol-movil.avif) 50% 0 / cover no-repeat; -webkit-mask: radial-gradient(closest-side at 50% 42%, #000 45%, transparent); mask: radial-gradient(closest-side at 50% 42%, #000 45%, transparent); }
+html:not(.js) h1 { font-size: min(16vw, 6.4rem); }
+html:not(.js) .titulo nav { display: block; }
+html:not(.js) .titulo nav a { font-size: 1.6rem; }
+html:not(.js) .titulo nav a::before { display: none; }
+html:not(.js) #t-webs { position: static; width: auto; height: auto; clip-path: none; margin-top: 3.5rem; font: 400 min(11vw, 4rem)/1 Italiana, serif; }
+html:not(.js) .lugar { margin-top: 3.5rem; }
+/* he, on his balcony, behind the railing: the same picture as in the world, in its place of the same square */
+html:not(.js) .lugar[data-parada="quien-soy"]::before { content: ''; position: static; display: block; width: min(100%, 30rem); height: auto; aspect-ratio: 1; margin: -2rem auto 0; background: linear-gradient(90deg, transparent 78%, var(--negro) 99%), url(/caida/img/yo-movil.avif) 31.818% 32.8125% / 31.25% auto no-repeat, url(/caida/img/terraza-movil.avif) 0 0 / 100% 100% no-repeat; -webkit-mask: linear-gradient(#000 70%, transparent 97%); mask: linear-gradient(#000 70%, transparent 97%); }
+html:not(.js) :is(.lugar, .lugar[data-parada]) h2 { font-size: min(11vw, 4rem); white-space: normal; text-shadow: none; }
+html:not(.js) :is(.caja, .lugar .datos.caja) { max-width: none; max-height: none; }
+html:not(.js) .nombres { display: block; padding: 0; border: 0; }
+html:not(.js) .nombres li { margin: 2rem 0 3.2rem; }
+html:not(.js) .nombres li > a:first-child { display: none; }
+html:not(.js) .nombres li .obra { display: block; }
+html:not(.js) .nombres li .obra::before { content: ''; display: block; position: static; aspect-ratio: 1.6; margin-bottom: 1.2rem; border: 1px solid rgb(211 167 90 / 0.5); background: var(--foto) 50% 0 / cover; }
+html:not(.js) .obra .ver { position: static; width: auto; }
+html:not(.js) .vias { flex-wrap: wrap; justify-content: flex-start; gap: 0.2rem 2rem; margin-top: 1rem; }

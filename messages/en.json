@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "title": "Jesús García · Full-stack web developer"
+  },
+  "title": {
+    "name": "Title",
+    "phrase": "I build custom websites for businesses and develop full-stack software.",
+    "scroll": "Scroll",
+    "swipe": "Swipe"
+  },
+  "about": {
+    "title": "About me"
+  },
+  "webs": {
+    "title": "My websites",
+    "visit": "Visit the site",
+    "visitOf": "of {name} (opens in a new tab)",
+    "proposal": "Design proposal: not commissioned by the business.",
+    "own": "My own product",
+    "le-tigre-cakes": "Website for a café and bakery in El Prat, with its neon sign in 3D",
+    "sakurai": "AI chat that answers from each customer’s own content, right on their site",
+    "jv-tournaments": "Free Just Volleyball tournaments, from 1v1 to 6v6, with a waiting list",
+    "questday": "Daily puzzle platform that runs inside Discord"
+  },
+  "contact": {
+    "menu": "Contact",
+    "title": "Want a website?",
+    "text": "You always deal with me, from start to finish. You get a fixed quote before I start.",
+    "email": "Email",
+    "back": "Back to the title",
+    "message": "Hi Jesús, I’ve seen your portfolio and I’d like to talk about a website.",
+    "emailSubject": "A website for my business"
+  },
+  "nav": {
+    "sections": "Sections",
+    "stops": "Stops",
+    "language": "Change language",
+    "live": "{stop}, {n} of {total}"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "The page you are looking for does not exist or has a new address.",
+    "back": "Back to home"
+  }
+}

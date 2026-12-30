@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "title": "Jesús García · Desarrollador web full-stack"
+  },
+  "title": {
+    "name": "Título",
+    "phrase": "Hago webs a medida para negocios y desarrollo software full-stack.",
+    "scroll": "Baja",
+    "swipe": "Desliza"
+  },
+  "about": {
+    "title": "Quién soy"
+  },
+  "webs": {
+    "title": "Mis webs",
+    "visit": "Ver la web",
+    "visitOf": "de {name} (se abre en otra pestaña)",
+    "proposal": "Propuesta de diseño: el negocio no la ha encargado.",
+    "own": "Producto propio",
+    "le-tigre-cakes": "Web de una cafetería y pastelería de El Prat, con su cartel de neón en 3D",
+    "sakurai": "Chat con IA que responde con el contenido de cada cliente, integrado en su web",
+    "jv-tournaments": "Torneos gratis de Just Volleyball, de 1 contra 1 a 6 contra 6, con lista de espera",
+    "questday": "Plataforma de puzles diarios que funciona dentro de Discord"
+  },
+  "contact": {
+    "menu": "Contacto",
+    "title": "¿Quieres una web?",
+    "text": "Hablas siempre conmigo, de principio a fin. Te paso un presupuesto cerrado antes de empezar.",
+    "email": "Correo",
+    "back": "Volver al título",
+    "message": "Hola Jesús, he visto tu portfolio y me gustaría hablar de una web.",
+    "emailSubject": "Una web para mi negocio"
+  },
+  "nav": {
+    "sections": "Secciones",
+    "stops": "Paradas",
+    "language": "Cambiar idioma",
+    "live": "{stop}, {n} de {total}"
+  },
+  "notFound": {
+    "title": "No se encuentra la página",
+    "text": "La página que buscas no existe o ha cambiado de dirección.",
+    "back": "Volver al inicio"
+  }
+}

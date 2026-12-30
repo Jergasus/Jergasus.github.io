@@ -1,0 +1,38 @@
+{
+  "name": "jergasus-portfolio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx scripts/build-motor.ts && next dev",
+    "build": "tsx scripts/build-motor.ts && next build && tsx scripts/strip-runtime.ts && tsx scripts/old-links.ts && tsx scripts/check-contact.ts",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:visual": "VISUAL=1 playwright test --project=visual",
+    "serve": "serve out -l 4173 --no-clipboard",
+    "icons": "node scripts/generate-icons.mjs",
+    "og": "tsx scripts/generate-og.ts",
+    "lint": "eslint . && tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "16.3.6",
+    "next-intl": "^4.14.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "0.28.2",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.6",
+    "serve": "^14.2.6",
+    "sharp": "^0.35.4",
+    "tsx": "^4.19.4",
+    "typescript": "^5",
+    "vitest": "^5.0.1"
+  }
+}

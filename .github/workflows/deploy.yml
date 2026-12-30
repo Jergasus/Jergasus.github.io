@@ -1,0 +1,74 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Nothing by default: each job asks for exactly what it needs.
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # No later step pushes, so the token is not left in .git/config.
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The content guards (copy rules, message parity) run against what is
+      # about to ship.
+      - name: Test
+        run: npm test
+
+      # The phone and the email live only in the repository's secrets. Without
+      # them, or with one of them written in a page or in the repo, this step
+      # fails and the published site stays as it is.
+      - name: Build
+        env:
+          CONTACT_PHONE: ${{ secrets.CONTACT_PHONE }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          # 'false' lets search engines in; anything else keeps them out
+          # (src/content/indexing.ts).
+          SITE_NOINDEX: 'true'
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: out
+
+  # A job of its own, as in GitHub's Pages starter workflows: deploy-pages
+  # looks the artifact up through the API, which may not list an upload made
+  # moments earlier in the same job ("No artifacts named github-pages").
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
